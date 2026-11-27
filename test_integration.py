@@ -2229,6 +2229,28 @@ class TestTakeoffTab:
         assert _heading_anchor("METR's acceleration assessment") == \
             "metrs-acceleration-assessment"
 
+    def test_single_futures_draw_three_paths_inside_the_chart(self):
+        """Off by default; on, the Projected ECI chart gains three thin single
+        scenarios spanning the median's dates, distinct, each hover naming its
+        RSI percentile."""
+        def eci_chart(at):
+            return next(s for s in (json.loads(c.proto.spec) for c in _tk_charts(at))
+                        if any(d.get("name") == "Projected ECI" for d in s["data"]))
+
+        at = self._app()
+        assert not any(d.get("name") == "Single futures" for d in eci_chart(at)["data"])
+        at.checkbox(key="tk_single_futures").check().run()
+        _assert_no_error(at, "Takeoff / single futures")
+        spec = eci_chart(at)
+        [median] = [d for d in spec["data"] if d.get("name") == "Projected ECI"]
+        futures = [d for d in spec["data"] if d.get("name") == "Single futures"]
+        assert len(futures) == 3
+        assert [f["hovertemplate"].split("th-")[0] for f in futures] == ["10", "50", "90"]
+        assert len({json.dumps(f["y"]) for f in futures}) == 3
+        for f in futures:
+            assert f["x"] == median["x"]
+            assert median["x"][0] <= f["x"][0] and f["x"][-1] <= median["x"][-1]
+
     def test_default_render_and_stable_rerun(self):
         at = self._app()
         assert at.session_state["_active_tab"] == "Takeoff"

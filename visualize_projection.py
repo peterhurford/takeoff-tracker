@@ -21771,7 +21771,8 @@ def _tk_run_seeded(day):
     """`_tk_run(day)` under Takeoff's seed, computed once per rerun for the
     tabs and sections that read it (Pacing's US, China's takeoff)."""
     key = (day, tuple(sorted((k, repr(v)) for k, v in st.session_state.items()
-                             if k.startswith(("tk_", "rsi_", "pc_rsiw"))
+                             if (k.startswith(("tk_", "rsi_", "pc_rsiw"))
+                                 and k not in _TK_VIEW_KEYS)
                              or k in _SHIP_LAG_DEFAULTS)))
     if key not in _TK_RUN_MEMO:
         _TK_RUN_MEMO.clear()
@@ -25491,6 +25492,9 @@ _TK_DEFAULTS.update({"tk_fast_share": 60.0, "tk_internal_validation": 0.0,
 # `takeoff.DEFAULTS` at the app's defaults, for fits that read "the defaults".
 _TK_MODEL_DEFAULTS = dict(takeoff.DEFAULTS, **{
     k[3:]: v for k, v in _TK_DEFAULTS.items() if k[3:] in takeoff.DEFAULTS})
+# Display only: off `_tk_run_seeded`'s memo key, so toggling never reruns the model.
+_TK_DEFAULTS["tk_single_futures"] = False
+_TK_VIEW_KEYS = {"tk_single_futures"}
 
 # Research work by activity: (activity, the model's stage it belongs to, human
 # hours at each automation level AL0..AL5 as a share of an unassisted
@@ -27356,9 +27360,32 @@ def _tk_first_reach(paths, years, level):
 _TK_ECI_VIEW_PAST_ULTRA = 50
 
 
-def _tk_eci_fig(result, today, eci, markers=()):
+# Single futures on the Projected ECI chart: the RSI-date percentiles they stand
+# for, and how many scenarios nearest each in RSI rank one is picked from.
+_TK_FUTURE_PCTS = (10, 50, 90)
+_TK_FUTURE_NEIGHBORS = 50
+
+
+def _tk_single_futures(paths, rsi):
+    """[(percentile, scenario)]: for each of `_TK_FUTURE_PCTS`, the scenario
+    with the middle ECI at the chart's end among the `_TK_FUTURE_NEIGHBORS`
+    nearest that percentile in RSI rank (never-reached RSI ranks last)."""
+    paths = np.asarray(paths, dtype=float)
+    n = len(paths)
+    k = min(_TK_FUTURE_NEIGHBORS, n)
+    order = np.argsort(np.asarray(rsi, dtype=float), kind="stable")
+    out = []
+    for pct in _TK_FUTURE_PCTS:
+        lo = min(max(int(round(pct / 100 * (n - 1))) - k // 2, 0), n - k)
+        near = order[lo:lo + k]
+        out.append((pct, int(near[np.argsort(paths[near, -1], kind="stable")[k // 2]])))
+    return out
+
+
+def _tk_eci_fig(result, today, eci, markers=(), futures=False):
     """Projected ECI (median, middle 80%) against today's trend continued,
-    with the measured US frontier since 2024 leading into it."""
+    with the measured US frontier since 2024 leading into it; with `futures`,
+    the single scenarios `_tk_single_futures` picks as thin lines."""
     x = _tk_dates(result, today)
     years = result["workflow_progress"]["years"]
     q = np.quantile(eci["paths"], [.1, .5, .9], axis=0).T
@@ -27398,6 +27425,17 @@ def _tk_eci_fig(result, today, eci, markers=()):
     fig.add_trace(go.Scatter(x=x, y=q[:, 2], mode="lines", line=dict(width=0),
                              fill="tonexty", fillcolor=_TK_US["band"],
                              name="Middle 80% of scenarios", hoverinfo="skip"))
+    if futures:
+        coding = np.asarray(result["coding_at"], dtype=float)
+        rsi = np.asarray(result["events"]["RSI"], dtype=float)
+        for i, (pct, s) in enumerate(_tk_single_futures(eci["paths"], rsi)):
+            fig.add_trace(go.Scatter(
+                x=x, y=eci["paths"][s], mode="lines", name="Single futures",
+                legendgroup="futures", showlegend=i == 0, opacity=0.55,
+                line=dict(color=_TK_US["line"], width=1),
+                hovertemplate=f"{pct}th-percentile RSI date<br>Coding automated "
+                              f"{_tk_date(coding[s], today)}, RSI {_tk_date(rsi[s], today)}"
+                              "<br>%{x|%b %Y}: ECI %{y:.0f}<extra></extra>"))
     fig.add_trace(go.Scatter(
         x=x, y=q[:, 1], mode="lines", name="Projected ECI",
         line=dict(color=_TK_US["line"], width=2.5),
@@ -30288,8 +30326,16 @@ def _render_takeoff(loading):
          "for both would also fit the climb but credit an algorithm-driven takeoff less, "
          "so ultraintelligence would come later. For the first 6 months ECI is floored at the trend, since no new model has "
          "shipped yet."))
-    st.plotly_chart(_tf(_tk_to(_tk_eci_fig(result, today, eci, markers), view_end)),
-                    width="stretch")
+    st.plotly_chart(_tf(_tk_to(_tk_eci_fig(
+        result, today, eci, markers,
+        futures=st.session_state.get("tk_single_futures", False)), view_end)),
+        width="stretch")
+    st.checkbox("Show single futures", key="tk_single_futures",
+                help="Three scenarios drawn on their own, at the 10th, 50th and 90th "
+                     "percentile of RSI date: each the one with the middle end ECI among "
+                     f"the {_TK_FUTURE_NEIGHBORS} nearest it in RSI rank. The median is "
+                     "smooth because scenarios take off at different dates; a single "
+                     "future bends after its own RSI.")
     with st.expander("How fast ECI climbs, and 2025-level progress each year",
                      key="tk_ex_eci_pace"):
         st.markdown("**How fast ECI climbs**")
