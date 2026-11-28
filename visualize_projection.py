@@ -7287,8 +7287,8 @@ _RSI_DEFAULTS = {
     "rsi_notyet_ramp": 30.0,
     # Likelihood a crossing already made would still show no sign: the
     # reality check keeps that share of each pre-today draw (0 is the hard
-    # cut). 22% reads ~10% at today on the Nov 2026 forecasts.
-    "rsi_unseen_pct": 22.0,
+    # cut). 25% reads ~11% at today on the Nov 2026 forecasts.
+    "rsi_unseen_pct": 25.0,
     "rsi_atc_penalty": 0,
     "rsi_custom_dt_dist": "Lognormal",
 }
@@ -20459,15 +20459,31 @@ def _pc_render_rsi_blend(components, origin, survival=None, horizon=None,
                      "today are dropped and the rest renormalized, and the blend "
                      "down-weights each milestone by the mass it put in the past. "
                      "Assumes a crossing would be known by now.")
+            _q = float(st.session_state.get("rsi_unseen_pct",
+                                            _RSI_DEFAULTS["rsi_unseen_pct"]))
+            _why = ""
+            if _notyet and raw_days is not None and 0 < _q < 100:
+                # Pre-penalty, so the arithmetic closes; the readout is the curve's.
+                _before = np.mean(raw_days <= 0) * 100
+                _after = np.mean((model_days if penalty else blend_days) <= 0) * 100
+                _why = (f"\n\nWhy the chance at today is lower than this: seeing no "
+                        f"sign is {100 / _q:.3g}\u00d7 likelier if it hasn't happened. "
+                        f"Before the check the blend puts {_before:.0f}% before "
+                        f"today; the check keeps {_q:.0f}% of that, "
+                        f"{_q * _before / 100:.0f} points, against the "
+                        f"{100 - _before:.0f}% after today, nearly all of which "
+                        f"survives, so {_after:.0f}% of what is left is before "
+                        "today: Bayes' rule.")
             st.number_input(
                 "Chance a crossing would still be unseen (%)", min_value=0.0,
                 max_value=100.0, step=1.0, key="rsi_unseen_pct", disabled=not _notyet,
                 help="If a milestone had already been crossed inside a lab, the "
-                     "chance we would still see no sign of it. The reality check "
-                     "keeps that share of every date before today, a passed "
-                     "milestone's included, so each milestone that passes raises "
-                     "the chance at today. 0 is the hard cut: nothing crossed by "
-                     "today. 100 is no update.")
+                     "chance we would still see no sign of it: a likelihood, not "
+                     "the chance at today. The reality check keeps that share of "
+                     "every date before today, a passed milestone's included, so "
+                     "each milestone that passes raises the chance at today. 0 is "
+                     "the hard cut: nothing crossed by today. 100 is no update."
+                     + _why)
             if _notyet:
                 st.caption(f"Today (est.): {np.mean(blend_days <= 0) * 100:.0f}% "
                            "already crossed, the curve's value at today.")

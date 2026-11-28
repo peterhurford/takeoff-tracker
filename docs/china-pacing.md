@@ -327,14 +327,15 @@ the window — the closer a crossing, the more visible its run-up would already
 be. On the release clock an active window grows by that range's lower bound
 via `_pc_ramp_for()` — a model shipping that soon finished training a
 report lag earlier — and the fine print quotes the window actually applied. Survival stays the expected likelihood, so the weight × survival mixing is
-unchanged. `rsi_unseen_pct` (default 22%, *Chance a crossing would still be unseen*)
+unchanged. `rsi_unseen_pct` (default 25%, *Chance a crossing would still be unseen*)
 softens the cut for a crossing made inside a lab and not yet visible: it is the likelihood
 of no sign yet given such a crossing, so a past sample is kept with that probability at
 its own date, and inside the ramp a sample keeps max(q, t/N), so each CDF passes through
 today with no step. One likelihood for every milestone, set directly: the blend's share at
-today is its output, read out under the input (*Today (est.)*), and it rises as milestones
+today is its output, read out under the input (*Today (est.)*, the Bayes arithmetic in its
+hover), and it rises as milestones
 pass. Solving q to hit a typed share at today instead would pin that share, so a passing
-milestone would only displace others' mass. The 22% default reads ~10% at today on the
+milestone would only displace others' mass. The 25% default reads ~11% at today on the
 Nov 2026 forecasts. 0 restores the hard cut; 100 is no update. `_pc_condition_setting()` turns the
 checkbox and share into the machinery's `condition` (False, or the share).
 `test_condition_on_today_truncates_and_reweights`,
