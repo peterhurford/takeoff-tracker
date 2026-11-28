@@ -347,16 +347,15 @@ rather than adding to it, so that overlap is the smooth model's (over a year, ow
 0.66 vs 0.71 in natural logs, copied 11.8 vs 11.9 ECI, without and with jumps), and
 `jump_corr` only sets which scenarios are lucky together. Chinese jumps reach the US six months later at
 `tk_cn_jump_leak` (100%) of their unshared part, 1 - `jump_corr`, through a second US run.
-China gets a jump before its paired US scenario in 11% of scenarios. At the defaults China's
-ultraintelligence moves from Aug to May 2029 and its RSI from Feb to Jan 2029, against
-breakthroughs off everywhere; the leak back leaves the US medians where they were and
+China gets a jump before its paired US scenario in 11% of scenarios. The leak back leaves the US medians where they were and
 pulls the late ends of its ranges in (RSI's 90th percentile Aug to Jul 2029, ECI 250's Feb
 2030 to Nov 2029). The leak back is one pass, adding a US and a China run to each Takeoff
-rerun (3.6 to 4.1 s cold). On Pacing, China's crossing with no pacing moves from after 2031
-(46% of scenarios by 2031) to Mar 2031 (80%: Sep 2028 to past 2031). China's own jumps carry
-that: with them off and the US's on, 7% cross by 2031, since the US alone gets resets and
-the judgment effect. The share sits near half, so the card's month swings with small
-changes (Jan to Apr 2031 across `jump_corr` 0 to 1, in no order).
+rerun (3.6 to 4.1 s cold). Resets raise a scenario's ceiling by at most `reset_cap_oom` (3) in all: uncapped, a runaway
+taking many jumps raised it without limit. With copied ideas counting toward China's
+difficulty and the cap, 22-23% of scenarios see China catch the US by 2031 with no pacing
+(10% without breakthroughs, 63% with copying a stock of its own), and China's
+ultraintelligence is Jun 2029 (Aug 2029 without breakthroughs). The cap leaves the US's
+dates where they were (RSI Apr 2028, ECI 250 Sep 2028, 2027 spark share 27%).
 
 The judgment elasticity is still calibrated once at the ρ setting, not per draw.
 
@@ -505,9 +504,12 @@ run; everything else is the same equation.
   `absorb` years. Optional per-month scales (`distill_scale`, `leak_scale` by the month an
   idea left, `theft_scale`), a one-off `theft_jump` and `weight_theft` let policy act on
   each channel over time (`FOLLOWER_OPTIONAL`). The stock counts toward capability, AI help, copies and
-  hours at once, but not into the research stock, so copied ideas neither raise its
-  difficulty nor wait on scale (its training scale did not make them). Each channel's
-  cumulative ECI is `follow_eci`.
+  hours at once, but not into the research stock, so copied ideas do not wait on scale
+  (its training scale did not make them). `copied_difficulty` (app 1) of it counts toward
+  the follower's own difficulty and ceiling, since copied ideas come from the pool its own
+  research draws on: at 0, China nearing its ceiling held its own research's full run plus
+  everything copied, and passed the US late in a runaway (49% of scenarios by 2031 without
+  breakthroughs; 10% at 1). Each channel's cumulative ECI is `follow_eci`.
 
 `compute_path` / `experiment_path` replace constant compute growth with log paths, for
 policy that bends a country's compute over time (the post-RSI boost then multiplies the

@@ -173,6 +173,12 @@ DEFAULTS = {
     # A follower's breakthroughs against its paired leader scenario's
     # (`jump_draws`); unmeasured.
     "jump_corr": 0.3,
+    # Total a draw's resets can raise its software ceiling (and forgive), OOM.
+    "reset_cap_oom": 3.0,
+    # Share of a follower's copied capability (distilled, leaked, stolen) that
+    # counts toward its own difficulty and ceiling, as ideas from the same
+    # pool its research would find; 0 keeps copying a stock of its own.
+    "copied_difficulty": 0.0,
 }
 # Jumps a draw can take (later ones go smooth) and a reset's size range (OOM).
 JUMP_SLOTS = 24
@@ -279,9 +285,11 @@ def validate(params):
          "and each spread 0 to 400%."),
         (0 <= p["jump_share"] < 100 and 0.5 <= p["jump_tail"] <= 5
          and 1.5 <= p["jump_cap_oom"] <= 6 and 0 <= p["jump_taste"] <= 3
-         and 0 <= p["reset_chance"] <= 100 and 0 <= p["jump_corr"] <= 1,
+         and 0 <= p["reset_chance"] <= 100 and 0 <= p["jump_corr"] <= 1
+         and 0 <= p["reset_cap_oom"] <= 20 and 0 <= p["copied_difficulty"] <= 1,
          "Breakthroughs need a share 0 up to 100%, a tail exponent 0.5-5, a cap of "
-         "1.5-6 OOM, a judgment power 0-3, a reset chance 0-100% and a correlation 0-1."),
+         "1.5-6 OOM, a judgment power 0-3, a reset chance 0-100%, a correlation 0-1, a reset "
+         "cap 0-20 OOM and a copied share counting toward difficulty of 0-1."),
     )
     for ok, message in checks:
         if not ok:
@@ -1040,6 +1048,7 @@ def _k_draw(i, d, s, a, o):
     taken = 0
     arrived = 0
     forgiven = 0.0
+    raised = 0.0
     ceil_now = ceil
     fast_next = s.fast_time
     fast_snapshot = init
@@ -1266,7 +1275,9 @@ def _k_draw(i, d, s, a, o):
                     (cr + d.exp_share[i] * d.exp_rate[i]) / 2 if d.has_history[i]
                     else cr + d.exp_growth[i] / 2)))
             labor_part = (1 - weight) * labor_part + weight * par * d.hire_effect[i] / 2 * mid
-        gained = software - init - forgiven
+        # Progress difficulty counts: forgiven by resets, plus copied ideas.
+        off = forgiven - s.copied_difficulty * follow_log
+        gained = software - init - off
         log_x, penalty = difficulty(gained, ceil_now)
         ref_log_x, ref_penalty = difficulty(reference_gained, ceil)
         ref_research = _k_ces_log(
@@ -1280,16 +1291,19 @@ def _k_draw(i, d, s, a, o):
         sr_log = np.log(sr) + d.auto_log[i] * _k_clip(1 - share_now / d.human0[i], 0.0, 1.0)
         log_amount = sr_log + research_log + log_dt
         pace = np.exp(_k_min(research_log - penalty, 700.0))
-        updated = init + forgiven + advance(gained, log_x, log_amount, ceil_now)
+        updated = init + off + advance(gained, log_x, log_amount, ceil_now)
         if s.jumping and taken < JUMP_SLOTS and updated < big:
-            step_gain = _k_max(updated - init - forgiven - gained, 0.0)
+            step_gain = _k_max(updated - init - off - gained, 0.0)
             updated -= s.jump_share * step_gain
             hazard += s.jump_share * step_gain * np.exp(
                 _k_min(s.jump_taste * judgment_log, 30.0)) / s.jump_mean
             while taken < JUMP_SLOTS and hazard >= d.jump_at[i, taken]:
                 updated += d.jump_size[i, taken]
-                reset = d.jump_reset[i, taken]
-                forgiven += _k_min(reset, _k_max(updated - init - forgiven, 0.0))
+                reset = _k_min(d.jump_reset[i, taken], s.reset_cap - raised)
+                forgive = _k_min(reset, _k_max(updated - init - off, 0.0))
+                forgiven += forgive
+                off += forgive
+                raised += reset
                 if capped:
                     ceil_now += reset
                 o.jump_times[i, taken] = end
@@ -1504,6 +1518,7 @@ def _k_draw(i, d, s, a, o):
     o.boost_log[i] = boost_log
     o.obs[i] = obs
     o.held[0, i], o.held[1, i], o.held[2, i], o.held[3, i] = held0, held1, held2, held3
+    o.raised[i] = raised
 
 
 def _k_run_py(d, s, a, o):
@@ -1567,7 +1582,7 @@ _KSettings = namedtuple("_KSettings", (
     "cw1", "has_cpath", "has_epath", "has_cut", "has_use_cut", "follower",
     "fol_w0", "fol_w1", "fol_theft", "fol_absorb", "fol_ppy", "fol_software_ppy",
     "has_trained", "fol_lo", "fol_step", "has_distill_scale", "has_leak_scale",
-    "has_theft_scale", "jumping", "jump_share", "jump_taste", "jump_mean",
+    "has_theft_scale", "jumping", "jump_share", "jump_taste", "jump_mean", "reset_cap", "copied_difficulty",
     "has_inbound", "has_theft_jump", "tj_when", "tj_share", "tj_skip", "tj_lift",
     "has_weight_theft", "wt_when", "wt_ongoing"))
 _KPaths = namedtuple("_KPaths", (
@@ -1581,7 +1596,7 @@ _KOut = namedtuple("_KOut", (
     "software", "deployed", "deployed_software", "fast_deployed", "training_used",
     "delivered_rate", "advantage", "stopped_at", "last_labor", "last_experiments",
     "last_pace", "last_reference_pace", "last_factors", "boost_log", "obs", "held",
-    "jump_times"))
+    "jump_times", "raised"))
 
 
 def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding, rsi,
@@ -1663,6 +1678,8 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
         has_theft_scale=bool(raw and raw["theft_scale"] is not None),
         jumping=bool(v["jumping"]), jump_share=float(p["jump_share"]) / 100,
         jump_taste=float(p["jump_taste"]), jump_mean=float(v["jump_mean"]),
+        reset_cap=float(p["reset_cap_oom"]) * np.log(10),
+        copied_difficulty=float(p["copied_difficulty"]) if fol is not None else 0.0,
         has_inbound=bool(v["has_inbound"]),
         has_theft_jump=tj is not None,
         tj_when=float(tj[0]) if tj is not None else 0.0,
@@ -1714,7 +1731,7 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
         last_experiments=np.zeros(n), last_pace=np.zeros(n),
         last_reference_pace=np.zeros(n), last_factors=np.zeros((6, n)),
         boost_log=np.zeros(n), obs=np.zeros(n, dtype=np.int64), held=np.zeros((4, n)),
-        jump_times=v["jump_times"])
+        jump_times=v["jump_times"], raised=np.zeros(n))
     for arr in (o.coding, o.rsi) + tuple(histories) + (pace_history, reference_pace_history,
                                                       agent_share_history, boost_history):
         assert arr.flags.c_contiguous and arr.dtype == float
@@ -1823,8 +1840,9 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     share, each idea arriving spread over the next `absorb` years) or being
     stolen (a share, at once). That
     inflow is its own additive stock: it counts toward capability, AI help and
-    hours at once, never into the research stock, so it neither raises
-    difficulty nor waits on scale. Distillation never carries the follower
+    hours at once, never into the research stock, so it never waits on scale;
+    `copied_difficulty` of it counts toward the follower's own difficulty and
+    ceiling (0 by default, the app's 1). Distillation never carries the follower
     past the leader's released frontier, leaked and stolen ideas past its
     trained one (`trained`, else the released). The result's `follow_eci` keeps each
     channel's cumulative ECI per month.
@@ -2344,6 +2362,8 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     hazard = np.zeros(n)
     taken = np.zeros(n, dtype=np.int64)
     forgiven = np.zeros(n)
+    raised = np.zeros(n)
+    reset_cap = p["reset_cap_oom"] * np.log(10)
     ceiling_now = ceiling.copy()
     jump_times = np.full((n, JUMP_SLOTS), np.inf)
     if inbound is None:
@@ -2419,6 +2439,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         for k, key in enumerate(_K_FACTORS):
             last_factors[key] = o.last_factors[k]
         held_now = tuple(o.held)
+        raised = o.raised
         observation_index = o.obs
         t = np.full(n, float(p["years"]))
     while np.any(t < p["years"] - 1e-12):
@@ -2625,7 +2646,9 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
             labor_part = (1 - weight) * labor_part + weight * parallel * hire_effect / 2 * mid
         # Difficulty: beta per unit of progress, rising toward the ceiling,
         # where returns to research reach 0 (penalty = -beta C ln(1 - S/C)).
-        gained = software - initial_stock - forgiven
+        # Progress difficulty counts: forgiven by resets, plus copied ideas.
+        off = forgiven - (p["copied_difficulty"] * follow_log if fol is not None else 0.0)
+        gained = software - initial_stock - off
 
         def difficulty_at(progress, c):
             """(log x, penalty) at `progress` above today's stock, ceiling `c`."""
@@ -2670,13 +2693,13 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
                 return np.where(capped, near, plain)
             return progress + np.exp(np.minimum(amount_log, 100))
 
-        updated = initial_stock + forgiven + advance(gained, log_x, log_amount, ceiling_now)
+        updated = initial_stock + off + advance(gained, log_x, log_amount, ceiling_now)
         if jumping:
             # Breakthroughs: `jump_share` of the step's smooth progress becomes
             # hazard, each unit of it 1 / `jump_mean` jumps (more with AI
             # judgment); a jump fires as the hazard passes its draw's threshold.
             live = active & (taken < JUMP_SLOTS) & (updated < 1e6)
-            step_gain = np.where(live, np.maximum(updated - initial_stock - forgiven - gained, 0),
+            step_gain = np.where(live, np.maximum(updated - initial_stock - off - gained, 0),
                                  0)
             updated = updated - p["jump_share"] / 100 * step_gain
             hazard = hazard + p["jump_share"] / 100 * step_gain * np.exp(np.minimum(
@@ -2687,9 +2710,13 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
                 if not fire.any():
                     break
                 updated = updated + np.where(fire, jump_size[draw_index, slot], 0)
-                reset = np.where(fire, jump_reset[draw_index, slot], 0)
-                forgiven = forgiven + np.where(fire, np.minimum(
-                    reset, np.maximum(updated - initial_stock - forgiven, 0)), 0)
+                reset = np.where(fire, np.minimum(jump_reset[draw_index, slot],
+                                                  reset_cap - raised), 0)
+                forgive = np.where(fire, np.minimum(
+                    reset, np.maximum(updated - initial_stock - off, 0)), 0)
+                forgiven = forgiven + forgive
+                off = off + forgive
+                raised = raised + reset
                 ceiling_now = ceiling_now + np.where(capped, reset, 0)
                 jump_times[draw_index[fire], slot[fire]] = end[fire]
                 taken = taken + fire
@@ -3057,6 +3084,8 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         # Each draw's breakthrough times (years; inf for slots not reached)
         # and sizes (natural-log efficiency, by slot).
         "jump_times": jump_times, "jump_sizes": jump_size,
+        # Each draw's ceiling raised by resets, OOM (at most `reset_cap_oom`).
+        "ceiling_raised_oom": raised / np.log(10),
     }
 
 

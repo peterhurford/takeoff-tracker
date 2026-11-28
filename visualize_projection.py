@@ -25474,6 +25474,8 @@ _TK_DEFAULTS.update({"tk_speed_slope": 0.44, "tk_copies_compute": 1.0, "tk_exp_s
 # Breakthroughs (`jump_share`): half of algorithmic progress as 10x+ jumps, a
 # reset chance and a judgment power that are judgments, not fits.
 _TK_DEFAULTS.update({"tk_jump_share": 50.0, "tk_jump_taste": 0.5, "tk_reset_chance": 40.0})
+# China's copied ideas count toward its own difficulty and ceiling (`copied_difficulty`).
+_TK_DEFAULTS["tk_copied_difficulty"] = 1.0
 # `takeoff.DEFAULTS` at the app's defaults, for fits that read "the defaults".
 _TK_MODEL_DEFAULTS = dict(takeoff.DEFAULTS, **{
     k[3:]: v for k, v in _TK_DEFAULTS.items() if k[3:] in takeoff.DEFAULTS})
@@ -29290,6 +29292,12 @@ def _tk_cn_sidebar(number):
                "Share of each Chinese breakthrough's new part (1 minus the correlation "
                "above) the US gains, six months after China finds it, as DeepSeek-R1's "
                "recipe spread. The US runs a second time with these arriving. 0 off.")
+        number("Copied ideas use up China's own (share)", "copied_difficulty", 0.0, 1.0, 0.1,
+               "Share of what China distills, leaks or steals from the US that counts "
+               "toward its own diminishing returns and software ceiling: copied ideas "
+               "come from the same pool its research would find. 1 counts them in full, "
+               "so copying cannot carry China past the ceiling its own research would "
+               "reach; 0 keeps copying a separate stock on top.")
 
 
 def render_takeoff():
@@ -29782,6 +29790,11 @@ def _render_takeoff(loading):
                    "(uniform) of past progress stop counting toward ideas getting "
                    "harder, and the software ceiling rises as much. Forethought: leaving "
                    "paradigm shifts out understates the tails both ways. Unmeasured.")
+            number("Most resets can raise the ceiling (OOM)", "reset_cap_oom", 0.0, 20.0, 0.5,
+                   "Total, per scenario, that resets can raise the software ceiling and "
+                   "forgive of past progress. Without it a runaway taking many jumps "
+                   "raises its ceiling without limit. 3 is about one more Transformer-"
+                   "and-scaling era on top of the drawn ceiling. Unmeasured.")
 
             st.markdown("**Compute and successor cycles**")
             

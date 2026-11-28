@@ -1565,7 +1565,8 @@ def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
         params, lead, eci, fol = _leader_and_follower(n=n, theft=0.05)
         fol["trained"] = eci + 3.0
         if case == "follower_breakthroughs":
-            params = dict(params, jump_share=50, reset_chance=40, jump_taste=0.5)
+            params = dict(params, jump_share=50, reset_chance=40, jump_taste=0.5,
+                          copied_difficulty=1.0)
         if case.startswith("follower_theft"):
             fol.update(theft_jump=(1.5, 0.5, 2.0, 1.0),
                        weight_theft=(3.0, case == "follower_theft_ongoing"))
@@ -1718,3 +1719,23 @@ def test_inbound_ideas_add_when_they_arrive():
     gain = hit["software_log"] - base["software_log"]
     # Near zero for a draw at its ceiling, where feedback can leave it a hair lower.
     assert (gain > -0.01).all() and np.median(gain) > 1
+
+
+def test_resets_raise_the_ceiling_at_most_the_cap():
+    kw = dict(n=200, onset_years=np.full(200, 0.5))
+    run = lambda cap: tk.simulate(dict(years=6, jump_share=60, reset_chance=100,
+                                       reset_cap_oom=cap), **kw)["ceiling_raised_oom"]
+    wide, tight = run(20.0), run(2.0)
+    assert wide.max() > 2.0 and tight.max() <= 2.0 + 1e-9
+    assert (run(0.0) == 0).all()
+
+
+def test_copied_ideas_count_toward_a_followers_difficulty():
+    """With `copied_difficulty` on, what a follower copies uses up its own easy
+    ideas: its own research gains less, and its total no more than without."""
+    params, lead, eci, fol = _leader_and_follower(n=60)
+    own = lambda c: _follow(dict(params, copied_difficulty=c), lead, eci, fol, n=60)
+    free, counted = own(0.0), own(1.0)
+    assert np.median(counted["software_log"]) < np.median(free["software_log"])
+    cap = lambda r: r["workflow_progress"]["capability_log"][:, -1]
+    assert np.median(cap(counted)) <= np.median(cap(free))

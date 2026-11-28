@@ -3691,9 +3691,11 @@ class TestPacingTab:
         # The public ECI line's own rate, so the paced US is still caught
         # before 2032 and the leak has a crossing to move.
         at.session_state["tk_eci_today"] = round(vp_fit_ppy(), 2)
-        # Absorption timing is checked on a smooth US path; with breakthroughs
+        # Absorption timing is checked on a smooth US path with copying a stock
+        # of its own; with breakthroughs, or copied ideas using up China's own,
         # the slow and fast crossings can tie.
         at.session_state["tk_jump_share"] = 0.0
+        at.session_state["tk_copied_difficulty"] = 0.0
         _plan(at, pace=15)
 
         def surpass(at):
