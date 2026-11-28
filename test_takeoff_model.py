@@ -1483,7 +1483,8 @@ def _per_draw_curves(n, rng):
     "defaults", "app", "shared_curve", "switches_off", "no_difficulty", "runaway",
     "cut_and_review", "paths", "follower", "follower_scales", "bar_spread",
     "human_uplift", "no_ai", "train_hold", "ai_frozen", "ai_frozen_behind",
-    "speed_copies_experiments", "speed_copies_experiments_no_ai"])
+    "speed_copies_experiments", "speed_copies_experiments_no_ai", "breakthroughs",
+    "breakthroughs_uncapped"])
 def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
     rng = np.random.default_rng(11)
     n = 120
@@ -1520,6 +1521,13 @@ def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
     elif case == "speed_copies_experiments_no_ai":
         _loops_agree(monkeypatch, dict(years=6, speed_slope=0.44, copies_compute=1.0,
                                        exp_software=0.5), n, ai_limit=(1.0, None, 4.0), **app)
+    elif case == "breakthroughs":
+        r = _loops_agree(monkeypatch, dict(years=6, jump_share=50, jump_taste=0.5,
+                                           reset_chance=40), n, **app)
+        assert np.isfinite(r["jump_times"]).any()
+    elif case == "breakthroughs_uncapped":
+        _loops_agree(monkeypatch, dict(years=4, jump_share=60, reset_chance=100,
+                                       ceiling_high_oom=0), n, onset_years=onset)
     elif case == "human_uplift":
         r = _loops_agree(monkeypatch, dict(years=6, human_uplift=0.3), n, **app)
         assert len(np.unique(r["draws"]["human_uplift"])) == n
@@ -1605,3 +1613,54 @@ def test_speed_copies_and_experiment_settings_at_zero_are_todays_model():
         moved = tk.simulate(dict(years=4, **on), n=200)
         assert np.nanmedian(moved["software_log"]) > np.nanmedian(
             base["software_log"]), on
+
+
+# ── Breakthroughs (`jump_share`) ──
+
+def test_breakthroughs_at_zero_share_are_todays_model():
+    """At 0 share the other breakthrough settings do nothing, and turning jumps
+    on leaves every other per-draw value as it was (their own RNG stream)."""
+    kw = dict(n=80, onset_years=np.full(80, 1.0))
+    base = tk.simulate(dict(years=3), **kw)
+    off = tk.simulate(dict(years=3, jump_taste=1.0, reset_chance=100), **kw)
+    np.testing.assert_array_equal(base["workflow_progress"]["capability_log"],
+                                  off["workflow_progress"]["capability_log"])
+    assert not np.isfinite(off["jump_times"]).any()
+    on = tk.simulate(dict(years=3, jump_share=50), **kw)
+    for k, v in base["draws"].items():
+        np.testing.assert_array_equal(v, on["draws"][k], err_msg=k)
+
+
+def test_breakthroughs_keep_expected_progress():
+    """Jumps take their share out of the smooth progress, so over half a year,
+    before the extra progress feeds back, mean software progress holds within 10%;
+    the median falls, since most futures see no jump yet."""
+    kw = dict(n=2000, onset_years=np.full(2000, np.inf))
+    smooth = tk.simulate(dict(years=0.5), **kw)["software_log"]
+    lumpy = tk.simulate(dict(years=0.5, jump_share=50), **kw)
+    assert abs(lumpy["software_log"].mean() / smooth.mean() - 1) < 0.1
+    assert np.median(lumpy["software_log"]) < np.median(smooth)
+    assert 0 < np.isfinite(lumpy["jump_times"][:, 0]).mean() < 0.5
+
+
+def test_breakthrough_sizes_are_capped_pareto_above_10x():
+    p = tk.validate(dict(jump_tail=1.2, jump_cap_oom=3.0, reset_chance=40))
+    at, size, reset, mean = tk.jump_draws(p, 4000, slice(None))
+    assert (np.diff(at, axis=1) > 0).all()
+    assert size.min() >= np.log(10) and size.max() <= 3 * np.log(10)
+    assert abs(size.mean() / mean - 1) < 0.01
+    # P(at least 100x | at least 10x) = 10^-1.2, renormalized under the cap.
+    share = (10 ** -1.2 - 10 ** -2.4) / (1 - 10 ** -2.4)
+    assert abs((size >= 2 * np.log(10)).mean() - share) < 0.01
+    assert abs((reset > 0).mean() - 0.4) < 0.01
+    assert reset[reset > 0].min() >= np.log(10) and reset.max() <= 3 * np.log(10)
+
+
+def test_resets_and_judgment_speed_breakthrough_futures():
+    """Resets forgive difficulty and AI judgment raises the jump rate, so each
+    moves capability up from jumps alone."""
+    kw = dict(n=300, onset_years=np.full(300, 1.0))
+    cap = lambda **x: np.median(tk.simulate(dict(years=3, jump_share=50, **x), **kw)[
+        "workflow_progress"]["capability_log"][:, -1])
+    assert cap(reset_chance=100) > cap()
+    assert cap(jump_taste=1.0) > cap()

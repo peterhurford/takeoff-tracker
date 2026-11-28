@@ -305,6 +305,38 @@ algorithmic efficiency nears it; no scenario then runs away without bound. It mo
 the share making 10 years of progress in RSI's first year from 31% to 20% and the
 ultraintelligence median from Oct to Nov 2028.
 
+## Breakthroughs
+
+`jump_share` of each step's software progress arrives as jumps of at least 10x at random
+times instead of smoothly. That share of the step's progress becomes hazard, each unit
+1 / E[size] jumps, and a jump fires when the hazard passes its draw's next unit-exponential
+threshold; so expected progress is unchanged (the trend is fitted to a history that
+already holds its breakthroughs), and the jump rate follows research effort, AI help and
+difficulty like everything else. Sizes are Pareto above 10x with exponent `jump_tail`
+(1.2), capped at 10^`jump_cap_oom` (1,000x). The app's 50% gives about 0.2 jumps a year at
+2012-2024's progress of ~0.5 OOM a year, the count of three 10x+ innovations (Transformer,
+instruction tuning, reasoning RL), between Ho et al. 2024 (Transformer ~20% of gains) and
+Gundlach et al. 2025 (two shifts 88%). The rate is also multiplied by AI research judgment
+over today's to `jump_taste` (app 0.5), which adds expected progress. With chance
+`reset_chance` (app 40%) a jump is a paradigm: 1-3 OOM of past progress stop counting
+toward difficulty and the ceiling rises as much. A jump adds to software, so it pays off
+at scale like any other gain.
+
+At the app's defaults (seed 42, 1,000 scenarios), against breakthroughs off:
+
+| | RSI | ECI 250 | 2027 ECI gain (10th/50th/90th) | 2027 spark share |
+|---|---|---|---|---|
+| Off | Mar 2028 (Aug 2027-Aug 2029) | Oct 2028 (Feb 2028-Apr 2030) | 17 / 27 / 56 | 15% |
+| Jumps | Apr 2028 (Aug 2027-Oct 2029) | Oct 2028 (Feb 2028-May 2030) | 13 / 23 / 61 | 20% |
+| + resets | Apr 2028 (Aug 2027-Aug 2029) | Sep 2028 (Dec 2027-Mar 2030) | 13 / 23 / 81 | 25% |
+| + judgment | Apr 2028 (Aug 2027-Aug 2029) | Sep 2028 (Dec 2027-Feb 2030) | 13 / 23 / 86 | 27% |
+
+A spark is a 3-month ECI gain of at least 32.4 starting in 2027. 36-38% of scenarios
+get a jump in 2027, since the model's progress then runs about twice history's. The median
+scenario has none and progresses at half the smooth rate, so medians barely move and the
+tails widen. Of the 2027 sparks, 4% flatten in the next six months (under half a year of
+today's ECI pace): resets renew returns, so a spark rarely fizzles on its own.
+
 The judgment elasticity is still calibrated once at the ρ setting, not per draw.
 
 FOOM here means much progress fast after RSI, measured as the first-year progress card

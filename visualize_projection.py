@@ -25468,6 +25468,9 @@ _TK_DEFAULTS["tk_reallocate_compute"] = bool(takeoff.DEFAULTS["reallocate_comput
 # METR's horizon elasticity halved (horizon is task length, not speed), copies
 # proportional to inference compute, half of algorithms cheapening experiments.
 _TK_DEFAULTS.update({"tk_speed_slope": 0.44, "tk_copies_compute": 1.0, "tk_exp_software": 0.5})
+# Breakthroughs (`jump_share`): half of algorithmic progress as 10x+ jumps, a
+# reset chance and a judgment power that are judgments, not fits.
+_TK_DEFAULTS.update({"tk_jump_share": 50.0, "tk_jump_taste": 0.5, "tk_reset_chance": 40.0})
 # `takeoff.DEFAULTS` at the app's defaults, for fits that read "the defaults".
 _TK_MODEL_DEFAULTS = dict(takeoff.DEFAULTS, **{
     k[3:]: v for k, v in _TK_DEFAULTS.items() if k[3:] in takeoff.DEFAULTS})
@@ -29410,6 +29413,18 @@ def _render_takeoff(loading):
                    "gains at the pace AI-frozen research would make never wait. The labor"
                    "\u2013compute setting above is about discovering gains; this is about "
                    "when a discovered gain pays off.")
+            number("Algorithmic progress arriving as breakthroughs (%)", "jump_share",
+                   0.0, 95.0, 5.0,
+                   "This share of algorithmic progress comes as rare jumps of 10\u00d7 or "
+                   "more at random times, the rest smoothly, so expected progress is "
+                   "unchanged and jumps come faster as research speeds up. At 50% that is "
+                   "about one 10\u00d7+ jump every five years at 2012\u20132024's pace "
+                   "of algorithmic progress, the historical count (Transformer, "
+                   "instruction tuning, reasoning RL), and a 36% chance of one in 2027, "
+                   "when the model's progress runs about twice as fast. Gundlach et al. 2025 put two shifts, Transformers and "
+                   "Chinchilla scaling, at 88% of measured gains; Ho et al. 2024 put the "
+                   "Transformer near 20%. Sizes, resets and the judgment effect are under "
+                   "Advanced, *Breakthroughs*. 0 keeps progress smooth.")
             number("More AI researchers as algorithms improve (power)", "ai_copies",
                    0.0, 2.0, 0.1,
                    "Better algorithms let the same compute run more copies of the AI "
@@ -29695,6 +29710,31 @@ def _render_takeoff(loading):
                    "hold today's research pace with AI frozen, as the past trend has; "
                    "0 leaves compute as the only growing input.")
             
+            st.markdown("**Breakthroughs**")
+            number("Breakthrough size tail (Pareto exponent)", "jump_tail", 0.5, 5.0, 0.1,
+                   "Jump sizes above 10\u00d7 fall off as a power law with this exponent: "
+                   "at 1.2, 1 in 16 jumps is 100\u00d7 or more. Lower is a heavier tail. "
+                   "No study fits a size distribution; 1.2 fits about three 10\u00d7+ "
+                   "innovations and one near 100\u00d7 (the Transformer at 2023 compute) "
+                   "since 2012.")
+            number("Largest breakthrough (OOM)", "jump_cap_oom", 1.5, 6.0, 0.5,
+                   "Cap on one jump's size, in orders of magnitude: 3 is 1,000\u00d7. "
+                   "Gundlach et al. put the Transformer at ~350\u00d7 extrapolated to "
+                   "2023 compute.")
+            number("Breakthroughs rise with AI research judgment (power)", "jump_taste",
+                   0.0, 3.0, 0.1,
+                   "The jump rate is multiplied by AI research judgment over today's to "
+                   "this power, on top of research speed: better judgment finds big ideas "
+                   "more than small ones. This adds expected progress. AI helped prove the "
+                   "Riemann hypothesis (Nov 2026), while the AI-found ML gains measured so "
+                   "far are small (AlphaEvolve's kernel ~1%). Unmeasured; 0 off.")
+            number("Breakthroughs that reset diminishing returns (%)", "reset_chance",
+                   0.0, 100.0, 5.0,
+                   "Chance a jump is a new paradigm: 1\u20133 orders of magnitude "
+                   "(uniform) of past progress stop counting toward ideas getting "
+                   "harder, and the software ceiling rises as much. Forethought: leaving "
+                   "paradigm shifts out understates the tails both ways. Unmeasured.")
+
             st.markdown("**Compute and successor cycles**")
             
             
