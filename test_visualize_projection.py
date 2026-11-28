@@ -8190,6 +8190,30 @@ def test_concurrent_seeded_blocks_keep_their_streams():
 _MEMO_CALLS = []
 
 
+class TestCodeChangeClearsCaches:
+    """A push rerun in the same process drops every process-wide cache, since a
+    cache_data key misses changes in the functions the cached one calls."""
+
+    def _run(self, monkeypatch, seen, digest):
+        cleared = []
+        monkeypatch.setattr(vp.st, "cache_data",
+                            types.SimpleNamespace(clear=lambda: cleared.append(1)),
+                            raising=False)
+        memo = {"fig": 1}
+        vp._drop_caches_if_code_changed(digest, seen, memo)
+        return cleared, memo
+
+    def test_first_run_and_same_code_keep_the_caches(self, monkeypatch):
+        seen = types.SimpleNamespace()
+        assert self._run(monkeypatch, seen, "a") == ([], {"fig": 1})
+        assert self._run(monkeypatch, seen, "a") == ([], {"fig": 1})
+
+    def test_changed_code_clears_both(self, monkeypatch):
+        seen = types.SimpleNamespace(digest="old")
+        assert self._run(monkeypatch, seen, "new") == ([1], {})
+        assert seen.digest == "new"
+
+
 class TestFigMemo:
     """`_fig_memo` builds a figure once per input and replays its draws."""
 

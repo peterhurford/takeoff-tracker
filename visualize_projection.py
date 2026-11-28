@@ -25,6 +25,8 @@ import pickle
 import hashlib
 import importlib
 import threading
+import sys
+import types
 from pathlib import Path
 import takeoff_model as takeoff
 from datetime import datetime, timedelta
@@ -36,6 +38,27 @@ warnings.filterwarnings('ignore')
 _TK_SOURCE_DIGEST = hashlib.sha256(Path(takeoff.__file__).read_bytes()).hexdigest()
 if getattr(takeoff, "SOURCE_DIGEST", None) != _TK_SOURCE_DIGEST:
     importlib.reload(takeoff)
+
+# A push can land as a rerun in the same process, and a cache_data key covers
+# only the cached function's own source, not what it calls: so every
+# process-wide cache is dropped when the app's code changes
+# (`TestCodeChangeClearsCaches`).
+def _drop_caches_if_code_changed(digest, seen, memo):
+    """Clear `st.cache_data` and `memo` when `digest` differs from the one
+    `seen` (a process-lifetime holder) recorded last run, then record it."""
+    if getattr(seen, "digest", digest) != digest:
+        clear = getattr(st.cache_data, "clear", None)
+        if clear is not None:
+            clear()
+        memo.clear()
+    seen.digest = digest
+
+
+_drop_caches_if_code_changed(
+    hashlib.sha256(b"".join(Path(f).read_bytes() for f in
+                            (__file__, takeoff.__file__, thresholds.__file__))).hexdigest(),
+    sys.modules.setdefault("_vp_code_digest", types.ModuleType("_vp_code_digest")),
+    takeoff.__dict__.setdefault("_vp_fig_memo", {}))
 
 st.set_page_config(page_title="AI Capability Projections", layout="wide")
 
