@@ -170,6 +170,9 @@ DEFAULTS = {
     # forgiven and the ceiling rises as much. 0 share is today's model.
     "jump_share": 0.0, "jump_tail": 1.2, "jump_cap_oom": 3.0, "jump_taste": 0.0,
     "reset_chance": 0.0,
+    # A follower's breakthroughs against its paired leader scenario's
+    # (`jump_draws`); unmeasured.
+    "jump_corr": 0.3,
 }
 # Jumps a draw can take (later ones go smooth) and a reset's size range (OOM).
 JUMP_SLOTS = 24
@@ -276,9 +279,9 @@ def validate(params):
          "and each spread 0 to 400%."),
         (0 <= p["jump_share"] < 100 and 0.5 <= p["jump_tail"] <= 5
          and 1.5 <= p["jump_cap_oom"] <= 6 and 0 <= p["jump_taste"] <= 3
-         and 0 <= p["reset_chance"] <= 100,
+         and 0 <= p["reset_chance"] <= 100 and 0 <= p["jump_corr"] <= 1,
          "Breakthroughs need a share 0 up to 100%, a tail exponent 0.5-5, a cap of "
-         "1.5-6 OOM, a judgment power 0-3 and a reset chance 0-100%."),
+         "1.5-6 OOM, a judgment power 0-3, a reset chance 0-100% and a correlation 0-1."),
     )
     for ok, message in checks:
         if not ok:
@@ -687,14 +690,24 @@ def ceiling_step(log_x, log_amount, k, ceiling):
     return np.where(np.abs(k - 1) < 1e-9, unit, np.where(k > 1, above, below))
 
 
-def jump_draws(p, total, keep_rows):
+def jump_draws(p, total, keep_rows, follower=False):
     """Each draw's breakthroughs, drawn for the full run from their own stream
     (the other draws stay as they were): the cumulative hazard at which each
     of `JUMP_SLOTS` jumps fires (unit exponential gaps), its size and the
     difficulty a reset forgives (natural logs; 0 for no reset), and the mean
-    size, which converts progress into hazard."""
+    size, which converts progress into hazard. A `follower`'s draws are its
+    paired leader rows' through a Gaussian copula at `jump_corr`: at 1 the
+    same ideas in the same order, each found when its own research has done
+    enough; at 0 independent."""
     rng = np.random.default_rng([int(p["seed"]), 0x6A756D70])
-    gaps, size_u, reset_u, amount_u = (rng.random((4, total, JUMP_SLOTS))[:, keep_rows])
+    u = rng.random((4, total, JUMP_SLOTS))[:, keep_rows]
+    if follower:
+        own = np.random.default_rng([int(p["seed"]), 0x6A756D70, 1]).random(
+            (4, total, JUMP_SLOTS))[:, keep_rows]
+        nd, rho = NormalDist(), p["jump_corr"]
+        z = lambda x: np.vectorize(nd.inv_cdf)(np.clip(x, 1e-12, 1 - 1e-12))
+        u = np.vectorize(nd.cdf)(rho * z(u) + np.sqrt(1 - rho ** 2) * z(own))
+    gaps, size_u, reset_u, amount_u = u
     at = np.cumsum(-np.log1p(-gaps), axis=1)
     # Truncated exponential in log10 size above 10x: Pareto with a cap.
     lam, span = p["jump_tail"] * np.log(10), p["jump_cap_oom"] - 1
@@ -729,8 +742,7 @@ def reference_software(years, rate, compute_rate, parallel, initial_throughput, 
 
 # ---------------------------------------------------------------------------
 # Compiled step loop. `simulate`'s weekly loop, one draw at a time in scalar
-# code (draws never interact; `theft_jump` / `weight_theft`, not compiled,
-# keep the numpy loop). The numpy loop below stays the
+# code (draws never interact). The numpy loop below stays the
 # reference: `test_the_compiled_loop_matches_the_numpy_loop` holds the two
 # together, so a change to one is made in both.
 # ---------------------------------------------------------------------------
@@ -1026,6 +1038,7 @@ def _k_draw(i, d, s, a, o):
     deployed = 0.0
     hazard = 0.0
     taken = 0
+    arrived = 0
     forgiven = 0.0
     ceil_now = ceil
     fast_next = s.fast_time
@@ -1069,6 +1082,7 @@ def _k_draw(i, d, s, a, o):
     boost_log = 0.0
     follow_log = 0.0
     fe0 = fe1 = fe2 = fe3 = 0.0
+    theft_jumped = weights_taken = False
     held0 = held1 = held2 = held3 = 0.0
     coding_recorded = o.coding[i] <= 0
     rsi = o.rsi[i]
@@ -1280,6 +1294,11 @@ def _k_draw(i, d, s, a, o):
                     ceil_now += reset
                 o.jump_times[i, taken] = end
                 taken += 1
+        if s.has_inbound:
+            m_in = d.in_times.shape[1]
+            while arrived < m_in and updated < big and d.in_times[i, arrived] <= end:
+                updated += d.in_sizes[i, arrived]
+                arrived += 1
         if fol:
             standing = d.fol_eci_now[i] + s.fol_w0 * now0 + s.fol_w1 * (
                 updated - init + follow_log)
@@ -1313,10 +1332,25 @@ def _k_draw(i, d, s, a, o):
             ideas = f_leak + f_theft
             keep = _k_min(ideas, _k_max(room, 0.0)) / ideas if ideas > 0 else 0.0
             f_leak, f_theft = f_leak * keep, f_theft * keep
+            # One-off and ongoing theft, as the numpy loop lands them.
+            if s.has_theft_jump and not theft_jumped and end >= s.tj_when - 1e-12:
+                ahead = (_k_row_interp(a.fol_trained[i], fy, s.fol_ppy, end) - standing
+                         - f_dist - f_leak)
+                f_theft = f_theft + (s.tj_share * _k_max(ahead - s.tj_skip, 0.0) + s.tj_lift)
+                theft_jumped = True
+            f_w = 0.0
+            if s.has_weight_theft and end >= s.wt_when - 1e-12 and (
+                    s.wt_ongoing or not weights_taken):
+                deployed_eci = d.fol_eci_now[i] + s.fol_w0 * now0 + s.fol_w1 * (
+                    now1 + follow_log)
+                f_w = _k_max(_k_row_interp(a.fol_trained[i], fy, s.fol_ppy, end) - deployed_eci
+                             - (0.0 + f_dist + f_leak + f_theft + 0.0), 0.0)
+                weights_taken = True
             fe0 += f_dist
             fe1 += f_leak
             fe2 += f_theft
-            follow_log = follow_log + (0.0 + f_dist + f_leak + f_theft + 0.0) / s.fol_w1
+            fe3 += f_w
+            follow_log = follow_log + (0.0 + f_dist + f_leak + f_theft + f_w) / s.fol_w1
         reference_gained = advance(reference_gained, ref_log_x, ref_log_amount, ceil)
         diverged = updated > big
         if diverged and not np.isfinite(rsi) and s.floor <= d.bar[i]:
@@ -1519,7 +1553,8 @@ _KDraws = namedtuple("_KDraws", (
     "human0", "hire_effect", "input_rate", "exp_slope", "coding_level", "taste_slope", "drift",
     "rho", "beta", "ceiling", "scale_share", "scale_lag", "fast_fraction", "bcr", "fol_rate",
     "fol_eci_now", "fol_slope", "fol_distill", "fol_leak", "bar", "theta", "agent0", "exp0",
-    "limit_back", "auto_log", "speed_slope", "exp_soft", "jump_at", "jump_size", "jump_reset"))
+    "limit_back", "auto_log", "speed_slope", "exp_soft", "jump_at", "jump_size", "jump_reset",
+    "in_times", "in_sizes"))
 _KSettings = namedtuple("_KSettings", (
     "years", "step", "boost", "rsi_delay", "rsi_ramp", "slow_at", "transfer", "parallel",
     "sh0", "ai_speed", "ai_copies", "copies_compute", "hire_rate", "after_rate",
@@ -1532,7 +1567,9 @@ _KSettings = namedtuple("_KSettings", (
     "cw1", "has_cpath", "has_epath", "has_cut", "has_use_cut", "follower",
     "fol_w0", "fol_w1", "fol_theft", "fol_absorb", "fol_ppy", "fol_software_ppy",
     "has_trained", "fol_lo", "fol_step", "has_distill_scale", "has_leak_scale",
-    "has_theft_scale", "jumping", "jump_share", "jump_taste", "jump_mean"))
+    "has_theft_scale", "jumping", "jump_share", "jump_taste", "jump_mean",
+    "has_inbound", "has_theft_jump", "tj_when", "tj_share", "tj_skip", "tj_lift",
+    "has_weight_theft", "wt_when", "wt_ongoing"))
 _KPaths = namedtuple("_KPaths", (
     "grid", "cyears", "cv0", "cv1", "cv2", "cv_2d", "cpath_years", "cpath_logs", "epath_years",
     "epath_logs", "cut_years", "cut_logs", "agents_logs", "experiments_logs", "fol_years",
@@ -1562,6 +1599,8 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
     def path(pair):
         return (dummy_years, dummy_logs) if pair is None else (f64(pair[0]), f64(pair[1]))
     raw = fol["raw"] if fol is not None else None
+    tj = fol["theft_jump"] if fol is not None else None
+    wt = fol["weight_theft"] if fol is not None else None
     d = _KDraws(
         starts=f64(v["starts"]), halves=f64(v["halves"]), today_hours=f64(v["today_hours"]),
         **{k: per(v[k]) for k in (
@@ -1581,7 +1620,8 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
         fol_distill=np.zeros(n) if raw is None else per(fol["distill"]),
         fol_leak=np.zeros(n) if raw is None else per(fol["leak"]),
         auto_log=per(v["auto_log"]), jump_at=f64(v["jump_at"]), jump_size=f64(v["jump_size"]),
-        jump_reset=f64(v["jump_reset"]))
+        jump_reset=f64(v["jump_reset"]), in_times=f64(v["in_times"]),
+        in_sizes=f64(v["in_sizes"]))
     shares = v["shares"]
     s = _KSettings(
         years=float(p["years"]), step=float(step), boost=float(v["boost"]),
@@ -1622,7 +1662,15 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
         has_leak_scale=bool(raw and raw["leak_scale"] is not None),
         has_theft_scale=bool(raw and raw["theft_scale"] is not None),
         jumping=bool(v["jumping"]), jump_share=float(p["jump_share"]) / 100,
-        jump_taste=float(p["jump_taste"]), jump_mean=float(v["jump_mean"]))
+        jump_taste=float(p["jump_taste"]), jump_mean=float(v["jump_mean"]),
+        has_inbound=bool(v["has_inbound"]),
+        has_theft_jump=tj is not None,
+        tj_when=float(tj[0]) if tj is not None else 0.0,
+        tj_share=float(tj[1]) if tj is not None else 0.0,
+        tj_skip=float(tj[2]) if tj is not None else 0.0,
+        tj_lift=float(tj[3]) if tj is not None else 0.0,
+        has_weight_theft=wt is not None, wt_when=float(wt[0]) if wt is not None else 0.0,
+        wt_ongoing=bool(wt[1]) if wt is not None else False)
     if human_curve is not None:
         own = list(human_curve[2:])
         stage = [own[k] if k < len(own) else human_curve[1] for k in range(3)]
@@ -1687,8 +1735,13 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
              coding_weights=None, human_curve=None, software_scale=None, automated_scale=None,
              experiment_rates=None, historical_experiment_rate=None, follower=None,
              compute_path=None, experiment_path=None, draw_rows=None, compute_cut=None,
-             review=None, ai_limit=None, train_hold=None):
+             review=None, ai_limit=None, train_hold=None, inbound=None):
     """Weekly research and successor cycles, with censored milestone draws.
+
+    `inbound` = (times, sizes), each draws x k: ideas found abroad that reach
+    this run (years from today; natural-log efficiency), each added to the
+    software stock when it arrives and counted toward difficulty like this
+    run's own progress.
 
     RSI is the first time research direction is at or under its draw's bar
     (median `full_human`%, `full_human_spread`) of baseline human hours with
@@ -2283,15 +2336,28 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     # cycle (which could move an entire milestone to the next successor).
     t = np.zeros(n)
     stopped_at = np.full(n, np.inf)
-    # Breakthroughs (`jump_draws`); a follower's own research stays smooth.
-    jumping = p["jump_share"] > 0 and fol is None
-    jump_at, jump_size, jump_reset, jump_mean = jump_draws(p, total, keep_rows)
+    # Breakthroughs (`jump_draws`), a follower's correlated with its leader's.
+    jumping = p["jump_share"] > 0
+    jump_at, jump_size, jump_reset, jump_mean = jump_draws(p, total, keep_rows,
+                                                           follower=fol is not None)
     draw_index = np.arange(n)
     hazard = np.zeros(n)
     taken = np.zeros(n, dtype=np.int64)
     forgiven = np.zeros(n)
     ceiling_now = ceiling.copy()
     jump_times = np.full((n, JUMP_SLOTS), np.inf)
+    if inbound is None:
+        in_times, in_sizes = np.full((n, 1), np.inf), np.zeros((n, 1))
+    else:
+        in_times, in_sizes = (np.asarray(x, dtype=float) for x in inbound)
+        if in_times.shape != in_sizes.shape or in_times.ndim != 2 or len(in_times) != n \
+                or np.isnan(in_times).any() or not np.isfinite(in_sizes).all():
+            raise ValueError("Give inbound ideas as two matching draws x k arrays of "
+                             "arrival times and finite sizes.")
+        order = np.argsort(in_times, axis=1)
+        in_times = np.take_along_axis(in_times, order, axis=1)
+        in_sizes = np.take_along_axis(in_sizes, order, axis=1)
+    arrived = np.zeros(n, dtype=np.int64)
     # Extra log compute from `rsi_compute_boost` after each draw's RSI; the
     # frozen-AI reference never gets it.
     boost = p["rsi_compute_boost"] - 1
@@ -2310,8 +2376,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     carried_hours = None
     histories = (capability_history, realized_history, validated_history, reference_history)
     held_now = tuple(np.zeros(n) for _ in histories)
-    if COMPILED and _numba is not None and (fol is None or (
-            fol["theft_jump"] is None and fol["weight_theft"] is None)):
+    if COMPILED and _numba is not None:
         # The compiled loop fills the same arrays; the numpy loop then
         # finds every draw at the horizon and does not run.
         o = _k_simulate(
@@ -2343,7 +2408,8 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
                    own_experiments=own_experiments, boost=boost,
                    reference_train_compute=reference_train_compute,
                    grid=workflow_grid, jumping=jumping, jump_at=jump_at, jump_size=jump_size,
-                   jump_reset=jump_reset, jump_mean=jump_mean, jump_times=jump_times))
+                   jump_reset=jump_reset, jump_mean=jump_mean, jump_times=jump_times,
+                   in_times=in_times, in_sizes=in_sizes, has_inbound=inbound is not None))
         (software, deployed, deployed_software, fast_deployed, training_used,
          delivered_rate, advantage, stopped_at, last_labor, last_experiments, last_pace,
          last_reference_pace, boost_log) = (
@@ -2627,6 +2693,15 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
                 ceiling_now = ceiling_now + np.where(capped, reset, 0)
                 jump_times[draw_index[fire], slot[fire]] = end[fire]
                 taken = taken + fire
+        if inbound is not None:
+            for _ in range(in_times.shape[1]):
+                slot = np.minimum(arrived, in_times.shape[1] - 1)
+                land = (active & (arrived < in_times.shape[1]) & (updated < 1e6)
+                        & (in_times[draw_index, slot] <= end))
+                if not land.any():
+                    break
+                updated = updated + np.where(land, in_sizes[draw_index, slot], 0)
+                arrived = arrived + land
         if fol is not None:
             # The follower's inflow over the step, in ECI, toward the leader's
             # released frontier from where its own research stands.
@@ -2979,8 +3054,9 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         # follower's clock for reading this run's hours (`FOLLOWER_KEYS`).
         "software_rate": software_rate, "capability_rate": baseline_capability_rate,
         "stopped_at": stopped_at,
-        # Each draw's breakthrough times (years; inf for slots not reached).
-        "jump_times": jump_times,
+        # Each draw's breakthrough times (years; inf for slots not reached)
+        # and sizes (natural-log efficiency, by slot).
+        "jump_times": jump_times, "jump_sizes": jump_size,
     }
 
 

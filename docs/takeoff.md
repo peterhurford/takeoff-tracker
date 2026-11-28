@@ -67,7 +67,7 @@ every draw at the centre (`test_each_scenario_draws_its_own_human_uplift`). Chin
 passes `draw_rows`, so each Chinese twin uses its US scenario's theta.
 Rows 25 and 26 draw each scenario's AI speed slope (`speed_slope`, lognormal) and experiments' software share (`exp_software`, logit-normal); with `copies_compute` they are off at 0 and enter both step loops (`TAKEOFF_MODEL.md`, *Fast and slow feedback*). Their spreads are in `_TK_NOT_WIDGETS`.
 
-Breakthroughs (`jump_share`, `jump_tail`, `jump_cap_oom`, `jump_taste`, `reset_chance`; `TAKEOFF_MODEL.md`, *Breakthroughs*) are off at 0 in `takeoff.DEFAULTS` and on in `_TK_DEFAULTS` (50%, 0.5, 40%). `jump_draws` draws them from their own stream keyed on the seed, so turning them on moves no other draw (`test_breakthroughs_at_zero_share_are_todays_model`). The jump share comes out of each step's smooth progress as hazard (`test_breakthroughs_keep_expected_progress`), never added on top: the software trend is fitted to a history that already holds past breakthroughs. A reset forgives difficulty through `forgiven` and raises that draw's ceiling (`ceiling_now` / `ceil_now`); the frozen-AI reference keeps the drawn ceiling and smooth progress. A follower's own research stays smooth. Both step loops carry it (`compiled_loop` cases `breakthroughs`, `breakthroughs_uncapped`); `result["jump_times"]` holds each draw's jump times.
+Breakthroughs (`jump_share`, `jump_tail`, `jump_cap_oom`, `jump_taste`, `reset_chance`; `TAKEOFF_MODEL.md`, *Breakthroughs*) are off at 0 in `takeoff.DEFAULTS` and on in `_TK_DEFAULTS` (50%, 0.5, 40%). `jump_draws` draws them from their own stream keyed on the seed, so turning them on moves no other draw (`test_breakthroughs_at_zero_share_are_todays_model`). The jump share comes out of each step's smooth progress as hazard (`test_breakthroughs_keep_expected_progress`), never added on top: the software trend is fitted to a history that already holds past breakthroughs. A reset forgives difficulty through `forgiven` and raises that draw's ceiling (`ceiling_now` / `ceil_now`); the frozen-AI reference keeps the drawn ceiling and smooth progress. A follower draws its own jumps through a Gaussian copula on its paired US rows at `jump_corr` (`test_a_followers_breakthroughs_track_its_leaders_at_the_correlation`); its rate follows its own research. Breakthroughs leak back: when `jump_share` and `tk_cn_jump_leak` are on, `_tk_run` runs China on the first US run, puts `_tk_inbound(cn, …)` in `inputs["inbound"]` and runs the US again, so every `_tk_finish` on those inputs (Pacing's levers) takes the same arrivals. Each US scenario takes its China twin's jumps (an unpaired one its neighbour's below) `_TK_INBOUND_LAG` later, at `tk_cn_jump_leak` x (1 - `jump_corr`) of their size (`TestTakeoffInbound`); `simulate(inbound=…)` adds them to the software stock on arrival (`test_inbound_ideas_add_when_they_arrive`). One pass each way: China is not rerun on the second US pass. Both step loops carry jumps and inbound ideas (`compiled_loop` cases `breakthroughs`, `breakthroughs_uncapped`, `follower_breakthroughs`, `inbound`); `result["jump_times"]` / `["jump_sizes"]` hold each draw's.
 Row 18 draws each scenario's software ceiling (`ceiling_low_oom`–`ceiling_high_oom`, default
 6–16 orders of magnitude above today's efficiency, Forethought's range): difficulty rises so
 returns to research fall linearly to 0 there (penalty −βC·ln(1−S/C); `ceiling_step` is the
@@ -337,10 +337,11 @@ at `_TK_PACE_VIEW`, since a runaway's pace reaches ~1e300.
 **Two copies of the step loop.** `simulate` runs its weekly loop compiled
 (`_k_draw`, numba, one draw at a time, draws in parallel up to the cgroup CPU quota,
 `_cpu_quota`) whenever numba is installed; the numpy loop in `simulate` stays as the
-reference and runs for `theft_jump` / `weight_theft`, which fire when *every* draw has passed
-a date and so need the lockstep loop, or with `COMPILED = False`. Any change to the step's
-equations goes into both; `test_the_compiled_loop_matches_the_numpy_loop` runs ten
-configurations through each and allows float reordering in at most 2% of draws (results do
+reference and runs only with `COMPILED = False`: `theft_jump` / `weight_theft` land per draw
+in both (cases `follower_theft_once`, `follower_theft_ongoing`), since the lockstep numpy loop
+takes as many steps as its busiest draw, and a runaway's day-long runs made it several times
+slower. Any change to the step's equations goes into both;
+`test_the_compiled_loop_matches_the_numpy_loop` runs its configurations through each and allows float reordering in at most 2% of draws (results do
 not depend on the thread count). Everything before and after the loop is shared. The
 compiled code caches to `__pycache__` keyed on the file's mtime, so the first call after
 the file changes (each deploy) compiles for ~15s locally; later processes load in ~0.4s.

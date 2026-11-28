@@ -1484,7 +1484,8 @@ def _per_draw_curves(n, rng):
     "cut_and_review", "paths", "follower", "follower_scales", "bar_spread",
     "human_uplift", "no_ai", "train_hold", "ai_frozen", "ai_frozen_behind",
     "speed_copies_experiments", "speed_copies_experiments_no_ai", "breakthroughs",
-    "breakthroughs_uncapped"])
+    "breakthroughs_uncapped", "follower_breakthroughs", "inbound", "follower_theft_once",
+    "follower_theft_ongoing"])
 def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
     rng = np.random.default_rng(11)
     n = 120
@@ -1525,6 +1526,10 @@ def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
         r = _loops_agree(monkeypatch, dict(years=6, jump_share=50, jump_taste=0.5,
                                            reset_chance=40), n, **app)
         assert np.isfinite(r["jump_times"]).any()
+    elif case == "inbound":
+        times = np.where(rng.random((n, 3)) < 0.5, rng.uniform(0, 5, (n, 3)), np.inf)
+        _loops_agree(monkeypatch, dict(years=6, jump_share=50), n,
+                     inbound=(times, rng.uniform(0, 3, (n, 3))), **app)
     elif case == "breakthroughs_uncapped":
         _loops_agree(monkeypatch, dict(years=4, jump_share=60, reset_chance=100,
                                        ceiling_high_oom=0), n, onset_years=onset)
@@ -1559,6 +1564,12 @@ def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
     else:
         params, lead, eci, fol = _leader_and_follower(n=n, theft=0.05)
         fol["trained"] = eci + 3.0
+        if case == "follower_breakthroughs":
+            params = dict(params, jump_share=50, reset_chance=40, jump_taste=0.5)
+        if case.startswith("follower_theft"):
+            fol.update(theft_jump=(1.5, 0.5, 2.0, 1.0),
+                       weight_theft=(3.0, case == "follower_theft_ongoing"))
+            params = dict(params, jump_share=50)
         if case == "follower_scales":
             m = len(fol["years"])
             fol.update(distill_scale=np.linspace(1, 0.2, m), leak_scale=np.full(m, 0.5),
@@ -1664,3 +1675,46 @@ def test_resets_and_judgment_speed_breakthrough_futures():
         "workflow_progress"]["capability_log"][:, -1])
     assert cap(reset_chance=100) > cap()
     assert cap(jump_taste=1.0) > cap()
+
+
+def test_a_followers_breakthroughs_track_its_leaders_at_the_correlation():
+    """At 1 a follower's draws are its paired leader rows' (same ideas, same
+    order); at 0 its own; between, the gaps correlate."""
+    rows = np.arange(0, 400, 2)
+    p = lambda c: tk.validate(dict(jump_corr=c, reset_chance=40))
+    lead = tk.jump_draws(p(0.3), 400, rows)
+    same = tk.jump_draws(p(1.0), 400, rows, follower=True)
+    for a, b in zip(lead[:3], same[:3]):
+        np.testing.assert_allclose(a, b, rtol=1e-6, atol=1e-9)
+    gaps = lambda d: np.diff(d[0], axis=1, prepend=0).ravel()
+    corr = lambda c: np.corrcoef(gaps(lead), gaps(tk.jump_draws(p(c), 400, rows,
+                                                                follower=True)))[0, 1]
+    assert abs(corr(0.0)) < 0.05 < corr(0.3) < corr(0.7) < 0.99
+
+
+def test_a_follower_gets_breakthroughs_of_its_own():
+    params, lead, eci, fol = _leader_and_follower(n=60)
+    on = dict(params, jump_share=50)
+    smooth = _follow(params, lead, eci, fol, n=60)
+    lumpy = _follow(on, lead, eci, fol, n=60)
+    assert not np.isfinite(smooth["jump_times"]).any()
+    assert np.isfinite(lumpy["jump_times"]).any()
+
+
+def test_inbound_ideas_add_when_they_arrive():
+    """An inbound idea of size 0, or one arriving past the horizon, changes
+    nothing; one arriving at a year adds from then on, and only then."""
+    n = 50
+    kw = dict(n=n, onset_years=np.full(n, np.inf))
+    base = tk.simulate(dict(years=2), **kw)
+    cap = lambda r: r["workflow_progress"]["capability_log"]
+    t = np.ones((n, 1))
+    for inbound in ((t, np.zeros((n, 1))), (t * 5, np.full((n, 1), 2.3))):
+        np.testing.assert_array_equal(cap(tk.simulate(dict(years=2), inbound=inbound, **kw)),
+                                      cap(base))
+    hit = tk.simulate(dict(years=2), inbound=(t, np.full((n, 1), 2.3)), **kw)
+    years = base["workflow_progress"]["years"]
+    np.testing.assert_array_equal(cap(hit)[:, years < 1], cap(base)[:, years < 1])
+    gain = hit["software_log"] - base["software_log"]
+    # Near zero for a draw at its ceiling, where feedback can leave it a hair lower.
+    assert (gain > -0.01).all() and np.median(gain) > 1

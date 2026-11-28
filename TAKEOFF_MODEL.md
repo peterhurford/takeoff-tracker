@@ -337,6 +337,20 @@ scenario has none and progresses at half the smooth rate, so medians barely move
 tails widen. Of the 2027 sparks, 4% flatten in the next six months (under half a year of
 today's ECI pace): resets renew returns, so a spark rarely fizzles on its own.
 
+China's takeoff gets its own breakthroughs at its own research's rate, drawn through a
+Gaussian copula on its paired US scenario's at `jump_corr` (0.3): at 1 the same ideas in
+the same order, each found when China's research has done enough. US jumps already reach
+China through the leak and theft channels, capped at the gap to the US trained frontier,
+which China's own jumps close. Chinese jumps reach the US six months later at
+`tk_cn_jump_leak` (100%) of their unshared part, 1 - `jump_corr`, through a second US run.
+China gets a jump before its paired US scenario in 11% of scenarios. At the defaults China's
+ultraintelligence moves from Aug to May 2029 and its RSI from Feb to Jan 2029, against
+breakthroughs off everywhere; the leak back leaves the US medians where they were and
+pulls the late ends of its ranges in (RSI's 90th percentile Aug to Jul 2029, ECI 250's Feb
+2030 to Nov 2029). The leak back is one pass, adding a US and a China run to each Takeoff
+rerun (3.6 to 4.1 s cold). On Pacing, China's crossing with no pacing moves from after 2031
+(46% of scenarios by 2031) to Mar 2031 (80%: Sep 2028 to past 2031).
+
 The judgment elasticity is still calibrated once at the ρ setting, not per draw.
 
 FOOM here means much progress fast after RSI, measured as the first-year progress card

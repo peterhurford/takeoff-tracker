@@ -3578,6 +3578,8 @@ class TestPacingTab:
         """At the defaults (no pacing) China does not catch up by *Project
         through*, yet the compute ratios and mix still draw, to that year."""
         at = _fresh_app()
+        # Without breakthroughs: with them China catches up by 2031 at the median.
+        at.session_state["tk_jump_share"] = 0.0
         at.run()
         _switch_tab(at, "Pacing")
         _assert_no_error(at, "Pacing / defaults")
@@ -4855,6 +4857,8 @@ class TestPacingTab:
         10% keeps the US climbing, so China catches it later than a pause,
         on a bar that has moved up."""
         at = _fresh_app()
+        # Without breakthroughs: with them China catches up by 2031 at the median.
+        at.session_state["tk_jump_share"] = 0.0
         at.run()
         _switch_tab(at, "Pacing")
         assert at.checkbox(key="pc_withhold").value is False
