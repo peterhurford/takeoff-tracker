@@ -341,7 +341,11 @@ China's takeoff gets its own breakthroughs at its own research's rate, drawn thr
 Gaussian copula on its paired US scenario's at `jump_corr` (0.3): at 1 the same ideas in
 the same order, each found when China's research has done enough. US jumps already reach
 China through the leak and theft channels, capped at the gap to the US trained frontier,
-which China's own jumps close. Chinese jumps reach the US six months later at
+which China's own jumps close. Ideas are not tracked one by one, so a shared idea can come
+both through China's own research and a leak; China's jumps replace its smooth research
+rather than adding to it, so that overlap is the smooth model's (over a year, own research
+0.66 vs 0.71 in natural logs, copied 11.8 vs 11.9 ECI, without and with jumps), and
+`jump_corr` only sets which scenarios are lucky together. Chinese jumps reach the US six months later at
 `tk_cn_jump_leak` (100%) of their unshared part, 1 - `jump_corr`, through a second US run.
 China gets a jump before its paired US scenario in 11% of scenarios. At the defaults China's
 ultraintelligence moves from Aug to May 2029 and its RSI from Feb to Jan 2029, against
@@ -349,7 +353,10 @@ breakthroughs off everywhere; the leak back leaves the US medians where they wer
 pulls the late ends of its ranges in (RSI's 90th percentile Aug to Jul 2029, ECI 250's Feb
 2030 to Nov 2029). The leak back is one pass, adding a US and a China run to each Takeoff
 rerun (3.6 to 4.1 s cold). On Pacing, China's crossing with no pacing moves from after 2031
-(46% of scenarios by 2031) to Mar 2031 (80%: Sep 2028 to past 2031).
+(46% of scenarios by 2031) to Mar 2031 (80%: Sep 2028 to past 2031). China's own jumps carry
+that: with them off and the US's on, 7% cross by 2031, since the US alone gets resets and
+the judgment effect. The share sits near half, so the card's month swings with small
+changes (Jan to Apr 2031 across `jump_corr` 0 to 1, in no order).
 
 The judgment elasticity is still calibrated once at the ρ setting, not per draw.
 
