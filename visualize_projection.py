@@ -7275,7 +7275,7 @@ def render_rli():
 # ── RSI (CoBench: automating Anthropic's own AI R&D) ─────────────────────
 
 _RSI_RESET_KEYS = [
-    "rsi_timing", "rsi_notyet", "rsi_notyet_ramp", "rsi_already_pct",
+    "rsi_timing", "rsi_notyet", "rsi_notyet_ramp", "rsi_unseen_pct",
     "rsi_atc_penalty",
     "rsi_custom_dt_lo", "rsi_custom_dt_hi", "rsi_custom_dt_dist",
     "rsi_custom_pos_lo", "rsi_custom_pos_hi", "rsi_al5_lag_mo",
@@ -7285,24 +7285,25 @@ _RSI_DEFAULTS = {
     "rsi_timing": "Training run finished",
     "rsi_notyet": True,
     "rsi_notyet_ramp": 30.0,
-    # Chance a milestone has already been crossed, unseen: the reality check
-    # leaves this much at today instead of none (0 is the hard cut).
-    "rsi_already_pct": 10.0,
+    # Likelihood a crossing already made would still show no sign: the
+    # reality check keeps that share of each pre-today draw (0 is the hard
+    # cut). 22% reads ~10% at today on the Nov 2026 forecasts.
+    "rsi_unseen_pct": 22.0,
     "rsi_atc_penalty": 0,
     "rsi_custom_dt_dist": "Lognormal",
 }
 
 
-def _pc_condition_setting(notyet=None, already_pct=None):
+def _pc_condition_setting(notyet=None, unseen_pct=None):
     """The milestone machinery's `condition`: False with the reality check off,
-    else the share left at today for "already crossed, unseen" (0.0 is the
-    hard cut at today, the old default)."""
+    else the likelihood a crossing already made is still unseen (0.0 is the
+    hard cut at today)."""
     ss = st.session_state
     notyet = ss.get("rsi_notyet", True) if notyet is None else notyet
     if not notyet:
         return False
-    pct = ss.get("rsi_already_pct", _RSI_DEFAULTS["rsi_already_pct"]) \
-        if already_pct is None else already_pct
+    pct = ss.get("rsi_unseen_pct", _RSI_DEFAULTS["rsi_unseen_pct"]) \
+        if unseen_pct is None else unseen_pct
     return round(float(pct) / 100, 4)
 
 
@@ -20340,14 +20341,14 @@ def _pc_rsi_onset(today):
     # The editors render above on the same page, so read the keys, never set
     # them: a widget's key cannot change once it is drawn.
     settings = {k: st.session_state.get(k, _RSI_DEFAULTS[k]) for k in
-                ("rsi_timing", "rsi_notyet", "rsi_notyet_ramp", "rsi_already_pct",
+                ("rsi_timing", "rsi_notyet", "rsi_notyet_ramp", "rsi_unseen_pct",
                  "rsi_atc_penalty")}
     for slug, default in _PC_RSI_WEIGHTS.items():
         key = _PC_RSI_W_KEY + slug
         settings[key] = st.session_state.get(key, default)
     components, survival, raw, _ = _pc_rsi_components(
         today, settings["rsi_timing"],
-        _pc_condition_setting(settings["rsi_notyet"], settings["rsi_already_pct"]),
+        _pc_condition_setting(settings["rsi_notyet"], settings["rsi_unseen_pct"]),
         settings["rsi_notyet_ramp"])
     components, raw = _pc_blend_parts(components), raw and _pc_blend_parts(raw)
     weights = {slug: float(settings[_PC_RSI_W_KEY + slug])
@@ -20459,12 +20460,17 @@ def _pc_render_rsi_blend(components, origin, survival=None, horizon=None,
                      "down-weights each milestone by the mass it put in the past. "
                      "Assumes a crossing would be known by now.")
             st.number_input(
-                "Chance it has already happened, unseen (%)", min_value=0.0,
-                max_value=50.0, step=1.0, key="rsi_already_pct", disabled=not _notyet,
-                help="How much of each milestone's probability the reality check "
-                     "leaves at today, for a crossing already made inside a lab and "
-                     "not yet visible. From there the chance climbs on without a "
-                     "step. 0 is the hard cut: nothing crossed by today.")
+                "Chance a crossing would still be unseen (%)", min_value=0.0,
+                max_value=100.0, step=1.0, key="rsi_unseen_pct", disabled=not _notyet,
+                help="If a milestone had already been crossed inside a lab, the "
+                     "chance we would still see no sign of it. The reality check "
+                     "keeps that share of every date before today, a passed "
+                     "milestone's included, so each milestone that passes raises "
+                     "the chance at today. 0 is the hard cut: nothing crossed by "
+                     "today. 100 is no update.")
+            if _notyet:
+                st.caption(f"Today (est.): {np.mean(blend_days <= 0) * 100:.0f}% "
+                           "already crossed, the curve's value at today.")
             st.number_input(
                 "Also discount the next … days", min_value=0.0, max_value=365.0,
                 step=5.0, key="rsi_notyet_ramp", disabled=not _notyet,
@@ -20596,9 +20602,9 @@ def _pc_milestone_components(timing_label, today, condition, ramp_days, n, data_
 def _pc_passed():
     """{slug: (date, reading)} for each card whose own series has already
     reached its bar: the first reading at or past it. Such a card shows
-    "Passed" instead of a forecast, and with "not crossed yet" on it carries no
-    blend weight: the blend assumes the threshold is ahead, and `already`
-    allows only for crossings nobody has seen (`TestPcPassed`)."""
+    "Passed" instead of a forecast, and its blend draws all sit on that date:
+    evidence the bar was too low and evidence automated coding is here, which
+    the reality check weighs like any crossing before today (`TestPcPassed`)."""
     series = [
         (f"staff_{_PC_RSI_SURVEY_TARGET_X:.0f}x", load_rsi_survey(), 'uplift',
          _PC_RSI_SURVEY_TARGET_X, lambda r, v: f"{v:g}\u00d7 ({r['name']})"),
@@ -20765,15 +20771,19 @@ def _pc_milestone_draws(timing_label, today, condition, ramp_days, n, us_lag=Non
     _cap = [(slug, lab, r[0], _pc_report_lag(r[1], rel, timing_label, n=n,
                                              us_lag=us_lag))
             for slug, lab, r, rel, _n in _cap if r is not None]
+    # A passed card is data, not a forecast: under its definition the bar
+    # was crossed on its first reading, so every draw sits on that date. The
+    # reality check then weighs it like any other crossing before today.
+    passed = _pc_passed()
+    _cap = [(slug, lab, a, np.full(len(d), float((passed[slug][0] - a).days))
+             if slug in passed else d) for slug, lab, a, d in _cap]
     survival, _cap_raw = None, None
     ramp_days = _pc_ramp_for(timing_label, ramp_days, us_lag)
     if condition is not False and condition is not None:
         _cap_raw = _cap
-        already = 0.0 if condition is True else float(condition)
+        unseen = 0.0 if condition is True else float(condition)
         _cap, survival = _pc_condition_on_today(_cap, today, ramp_days=ramp_days,
-                                                already=already)
-        for slug in _pc_passed():      # seen crossed: not the unseen `already`
-            survival[slug] = 0.0
+                                                unseen=unseen)
     return _cap, survival, _cap_raw, _notes
 
 
@@ -21091,7 +21101,7 @@ def _pc_tasteval_predict_eta(n=None, samples=False):
     return _pc_eta_out(anchor, np.exp(np.log(med) + sigma * z), samples)
 
 
-def _pc_condition_on_today(components, today, ramp_days=0.0, already=0.0):
+def _pc_condition_on_today(components, today, ramp_days=0.0, unseen=0.0):
     """Condition each milestone on not having crossed by `today`.
 
     Every ETA sampler already truncates at its own anchor (`days_to >= 0`);
@@ -21105,11 +21115,13 @@ def _pc_condition_on_today(components, today, ramp_days=0.0, already=0.0):
     crossing, the more visible its run-up would already be, so "no signs
     today" argues against it in proportion. 0 disables the ramp.
 
-    `already` softens the cut: a crossing already made but not yet seen keeps
-    likelihood q instead of 0, q solved so the past holds `already` of the
-    kept mass, at its own dates. Inside the ramp a sample keeps
-    max(q, t/ramp_days), so the CDF passes through today at `already` with
-    no step (`test_already_leaves_that_share_at_today`). 0 is the hard cut.
+    `unseen` is the likelihood of seeing no sign yet given a crossing already
+    made: a past sample is kept with that probability, at its own date, and
+    inside the ramp a sample keeps max(unseen, t/ramp_days), so each CDF
+    passes through today with no step. One likelihood for one observation,
+    shared by every milestone: the share at today is its output, and it rises
+    as milestones pass (`test_unseen_is_one_likelihood_for_every_milestone`).
+    0 is the hard cut; 1 is no update.
 
     Returns (conditioned components, {slug: survival fraction}); a component
     with no surviving samples drops out entirely. The blend must then mix
@@ -21123,23 +21135,8 @@ def _pc_condition_on_today(components, today, ramp_days=0.0, already=0.0):
         rel = days + (anchor - today).days
         future = (np.clip(rel / float(ramp_days), 0.0, 1.0) if ramp_days > 0
                   else (rel > 0).astype(float))
-        future = np.where(rel > 0, future, 0.0)
-        q = 0.0
-        past = float(np.sum(rel <= 0))
-        if already > 0 and past > 0:
-            def share(q):
-                kept = q * past
-                return kept / (kept + np.maximum(future, q)[rel > 0].sum())
-            lo, hi = 0.0, 1.0
-            if share(1.0) <= already:
-                lo = 1.0
-            else:
-                for _ in range(40):
-                    mid = (lo + hi) / 2
-                    lo, hi = (mid, hi) if share(mid) < already else (lo, mid)
-            q = lo
-        prob = np.where(rel > 0, np.maximum(future, q), q)
-        if ramp_days > 0 or q > 0:
+        prob = np.where(rel > 0, np.maximum(future, unseen), unseen)
+        if ramp_days > 0 or unseen > 0:
             keep = np.random.random(len(days)) < prob
         else:
             keep = rel > 0

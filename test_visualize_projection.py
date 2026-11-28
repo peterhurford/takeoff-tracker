@@ -6553,25 +6553,46 @@ class TestPacing:
         assert 0.4 < surv["mid"] < 0.6
         assert {c[0] for c in out} == {"mid", "far"}
 
-    def test_already_leaves_that_share_at_today(self):
-        """The soft reality check: past mass is kept at today until it is
-        `already` of what survives, and the ramp climbs on from there."""
+    def test_unseen_keeps_that_share_of_the_past(self):
+        """The soft reality check: each pre-today draw is kept w.p. `unseen`
+        at its own date, and the ramp climbs on from there with no step."""
         today = datetime(2026, 8, 24)
         days = np.r_[np.full(3000, -40.0), np.linspace(1, 400, 7000)]
         np.random.seed(0)
         out, surv = vp._pc_condition_on_today([("m", "m", today, days)], today,
-                                              ramp_days=90.0, already=0.05)
+                                              ramp_days=90.0, unseen=0.2)
         kept = out[0][3]
-        assert np.mean(kept <= 0) == pytest.approx(0.05, abs=0.01)
-        assert (kept[kept <= 0] == -40.0).all()   # kept at their own dates: no step at today
-        # Just past today the keep rate starts at the past's rate q, not at zero.
-        q = np.sum(kept <= 0) / 3000
+        assert np.sum(kept <= 0) / 3000 == pytest.approx(0.2, abs=0.02)
+        assert (kept[kept <= 0] == -40.0).all()   # kept at their own dates
         near = np.sum((kept > 0) & (kept <= 9)) / np.sum((days > 0) & (days <= 9))
-        assert q > 0.02 and near == pytest.approx(q, rel=0.5)
+        assert near == pytest.approx(0.2, rel=0.5)
         np.random.seed(0)
         hard, _ = vp._pc_condition_on_today([("m", "m", today, days)], today,
-                                            ramp_days=90.0, already=0.0)
-        assert (hard[0][3] > 0).all()     # 0 is the old hard cut
+                                            ramp_days=90.0, unseen=0.0)
+        assert (hard[0][3] > 0).all()     # 0 is the hard cut
+        _, none = vp._pc_condition_on_today([("m", "m", today, days)], today,
+                                            ramp_days=90.0, unseen=1.0)
+        assert none == {"m": 1.0}         # 1 is no update
+
+    def test_unseen_is_one_likelihood_for_every_milestone(self):
+        """The same `unseen` for every milestone, so the blend's share at
+        today is an output: a milestone moving its mass before today (as one
+        does on passing) raises it rather than being traded off."""
+        today = datetime(2026, 8, 24)
+        fwd = np.linspace(1, 400, 10000)
+        early = np.r_[np.full(8000, -40.0), np.linspace(1, 400, 2000)]
+
+        def today_share(comps):
+            np.random.seed(0)
+            out, surv = vp._pc_condition_on_today(comps, today, ramp_days=30.0,
+                                                  unseen=0.2)
+            blend = vp._pc_rsi_blend_samples(
+                out, {c[0]: surv[c[0]] for c in out}, today, n=40000)
+            return np.mean(blend <= 0)
+        before = today_share([("a", "a", today, early), ("b", "b", today, fwd)])
+        passed = today_share([("a", "a", today, early),
+                              ("b", "b", today, np.full(10000, -10.0))])
+        assert passed > before + 0.2
 
     def test_condition_setting_reads_the_checkbox_and_share(self):
         assert vp._pc_condition_setting(False, 5.0) is False
@@ -7890,8 +7911,8 @@ def test_takeoff_card_dates_round_to_the_nearest_month():
     assert vp._tk_date(np.inf, today) == "Beyond horizon"
 
 class TestPcPassed:
-    """A card whose own series already reached its bar reads "Passed" and,
-    under the hard "not crossed yet" cut, carries no blend weight."""
+    """A card whose own series already reached its bar reads "Passed", its
+    blend draws on that date, weighed by the reality check."""
 
     def test_staff_and_code_are_passed_and_dated_by_their_first_reading(self):
         passed = vp._pc_passed()
@@ -7905,15 +7926,25 @@ class TestPcPassed:
         # Bars no series has reached stay forecasts.
         assert f"rdauto_{vp._RSI_AUTO_TARGET:.0f}" not in passed
 
-    @pytest.mark.parametrize("condition", [True, 0.05])
-    def test_passed_cards_get_zero_weight_when_conditioned(self, condition):
-        """Zero under the hard cut and under the default 5% `already`, which
-        allows for unseen crossings, not ones the data shows."""
-        _cap, survival, _raw, _notes = vp._pc_milestone_components(
-            vp._RSI_DEFAULTS['rsi_timing'], datetime(2026, 11, 6), condition,
-            0.0, 400, 'k', 1)
-        for slug in vp._pc_passed():
-            assert survival[slug] == 0.0
+    def test_passed_cards_are_crossings_the_check_weighs(self):
+        """Zero weight under the hard cut; under a soft one a passed card keeps
+        weight, every kept draw on its passed date, and survives less than any
+        forecast card, having put all its mass before today."""
+        today = datetime(2026, 11, 6)
+        passed = vp._pc_passed()
+        _cap, hard, _raw, _notes = vp._pc_milestone_components(
+            vp._RSI_DEFAULTS['rsi_timing'], today, True, 0.0, 400, 'k', 1)
+        assert all(hard[slug] == 0.0 for slug in passed)
+        cap, soft, raw, _notes = vp._pc_milestone_components(
+            vp._RSI_DEFAULTS['rsi_timing'], today, 0.2, 0.0, 400, 'k', 1)
+        by = {c[0]: c for c in cap}
+        for slug in passed:
+            assert soft[slug] > 0
+            _, _, a, d = by[slug]
+            assert (d == (passed[slug][0] - a).days).all()
+            # Survival is q itself: all its mass is before today.
+            assert soft[slug] < min(v for k, v in soft.items()
+                                    if k not in passed and k in vp._PC_RSI_WEIGHTS)
 
 
 class TestTkPaceComparison:

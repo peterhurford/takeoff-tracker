@@ -327,20 +327,25 @@ the window — the closer a crossing, the more visible its run-up would already
 be. On the release clock an active window grows by that range's lower bound
 via `_pc_ramp_for()` — a model shipping that soon finished training a
 report lag earlier — and the fine print quotes the window actually applied. Survival stays the expected likelihood, so the weight × survival mixing is
-unchanged. `rsi_already_pct` (default 10%, *Chance it has already happened,
-unseen*) softens the cut for a crossing made inside a lab and not yet visible: a
-past sample keeps likelihood q, solved so it holds that share of the kept mass, at its
-own date; inside the ramp a sample keeps max(q, t/N), so the CDF passes through today at
-that share with no step. 0 restores the hard cut. `_pc_condition_setting()` turns the
+unchanged. `rsi_unseen_pct` (default 22%, *Chance a crossing would still be unseen*)
+softens the cut for a crossing made inside a lab and not yet visible: it is the likelihood
+of no sign yet given such a crossing, so a past sample is kept with that probability at
+its own date, and inside the ramp a sample keeps max(q, t/N), so each CDF passes through
+today with no step. One likelihood for every milestone, set directly: the blend's share at
+today is its output, read out under the input (*Today (est.)*), and it rises as milestones
+pass. Solving q to hit a typed share at today instead would pin that share, so a passing
+milestone would only displace others' mass. The 22% default reads ~10% at today on the
+Nov 2026 forecasts. 0 restores the hard cut; 100 is no update. `_pc_condition_setting()` turns the
 checkbox and share into the machinery's `condition` (False, or the share).
 `test_condition_on_today_truncates_and_reweights`,
 `test_condition_ramp_discounts_the_near_future`,
-`test_already_leaves_that_share_at_today`.
+`test_unseen_keeps_that_share_of_the_past`, `test_unseen_is_one_likelihood_for_every_milestone`.
 
 A card whose own series has already reached its bar (`_pc_passed()`, the first
-reading at or past it) reads *Passed* with that reading, and with the checkbox on
-its survival is 0 whatever `rsi_already_pct` says: that share is for crossings
-nobody has seen, and this one is in the data (`TestPcPassed`).
+reading at or past it) reads *Passed* with that reading, and its blend draws all sit on
+that date, check on or off. The reality check then weighs it like any crossing before
+today: survival q, so it keeps that share of its weight, all of it at today. Zeroing it instead would discard the evidence, and as every card passed the
+blend would shrink to the last unpassed one (`TestPcPassed`).
 
 Under the cards sits *Automated coder projection* (`_pc_render_rsi_blend()`):
 no single benchmark defines the threshold, so each milestone is treated as one
