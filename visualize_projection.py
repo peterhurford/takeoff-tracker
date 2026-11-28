@@ -27199,16 +27199,10 @@ def _tk_eci_rates(params, hist=None, ppy=None):
 
 
 def _tk_pace_base_parts():
-    """The 1x research pace's ECI climb at the sidebar's compute setting:
+    """The 1x research pace's ECI climb at the historical compute growth:
     {'ppy' (the US frontier's 2024-25 fit, points a year), 'compute' (the
     points compute adds), 'algo' (the rest)}, as `_tk_eci_today_pace` divides."""
-    ss = st.session_state
-    params = dict(takeoff.DEFAULTS,
-                  compute_growth=float(ss.get("tk_compute_growth",
-                                              takeoff.DEFAULTS["compute_growth"])))
-    hist = (_tk_hist_compute_rate() if ss.get("tk_dc_compute", True)
-            else np.log(params["compute_growth"]))
-    r = _tk_eci_rates(params, hist)
+    r = _tk_eci_rates(takeoff.DEFAULTS, _tk_hist_compute_rate())
     return {"ppy": r["ppy"], "compute": r["ppy"] - r["algo_ppy"], "algo": r["algo_ppy"]}
 
 
@@ -28296,7 +28290,10 @@ def _tk_run(today, progress=None):
     # Takeoff gets the same draws.
     with _seeded_rng(_tk_seed()):
         dc = _tk_dc_compute(today, n) if ss("tk_dc_compute") else None
-    compute_rates, hist_compute = dc if dc else (None, None)
+    # The compute growth behind today's trend is history either way: the flat
+    # rate is the projection only, so lowering it cannot credit the past climb
+    # to algorithms (`test_flat_compute_reads_history_from_the_data_centers`).
+    compute_rates, hist_compute = dc if dc else (None, _tk_hist_compute_rate())
     # Today's ECI growth sets today's software pace: the doubling time is the
     # fitted line's, sped up so the modeled growth today is `tk_eci_today`.
     # ECI per unit of efficiency stays the fit's.
@@ -29584,7 +29581,8 @@ def _render_takeoff(loading):
                              f"trend) over the next {_TK_DC_AVG_YEARS} years, whatever the "
                              "chart horizon. Off: the flat rate below.")
             number("Compute growth per year (×)", "compute_growth", 1.0, 5.0, 0.1,
-                   "Used when the data-center projection is off.")
+                   "Used when the data-center projection is off, as the projection "
+                   "only: the growth behind today's ECI trend stays the Data Centers fit.")
             number("Coding date tracks research direction (correlation)", "coding_pairing",
                    0.0, 1.0, 0.1,
                    "How closely each scenario's coding-automation date, from the RSI "

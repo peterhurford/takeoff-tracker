@@ -79,7 +79,7 @@ held back deliberately for safety is a separate policy scenario (Pacing's ban), 
 Compute growth comes from the Data Centers tab by default: each draw takes one sampled US
 largest-training-run trajectory (recorded steps, catalogued plans under slip, then the
 fitted trend) averaged over a fixed five years, whatever the chart horizon. Off, it is the
-flat `compute_growth`. From the end of 2030, where Epoch's analysis finds today's scaling
+flat `compute_growth`, for the projection only: today's trend stays read at the Data Centers fit. From the end of 2030, where Epoch's analysis finds today's scaling
 feasible, compute keeps `compute_slowdown`% (default 50) of its log growth, about 3× a year
 becoming 1.7×. That is an assumption: no published estimate gives the post-2030 rate. From each scenario's own RSI
 date, `rsi_compute_boost` (default 2) multiplies its log compute growth, standing in for AI

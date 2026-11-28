@@ -7419,6 +7419,25 @@ class TestTakeoffEciToday:
         # ECI per unit of efficiency is the fitted line's, not stretched.
         assert r["software"] == pytest.approx(vp._tk_eci_rates(tk.DEFAULTS, hist)["software"])
 
+    def test_flat_compute_reads_history_from_the_data_centers(self, monkeypatch):
+        """With the data-center projection off, the flat rate is the
+        projection only: today's ECI split and software pace stay the Data
+        Centers fit's, so less compute growth never brings ultraintelligence
+        sooner."""
+        day = vp._today().replace(hour=0, minute=0, second=0, microsecond=0)
+        runs = {}
+        for g in (1.0, 2.0):
+            monkeypatch.setattr(vp.st, "session_state",
+                                {"tk_dc_compute": False, "tk_compute_growth": g})
+            vp._TK_RUN_MEMO.clear()
+            runs[g] = vp._tk_run_seeded(day)
+            assert runs[g]["result"]["hist_compute"] == pytest.approx(vp._tk_hist_compute_rate())
+        assert runs[1.0]["software_pace"] == pytest.approx(runs[2.0]["software_pace"])
+        assert runs[1.0]["result"]["eci_rates"] == runs[2.0]["result"]["eci_rates"]
+        ultra = {g: np.median(np.where(np.isfinite(r["eci"]["ultra"]), r["eci"]["ultra"], 1e9))
+                 for g, r in runs.items()}
+        assert ultra[1.0] > ultra[2.0]
+
     def test_compute_alone_above_the_setting_has_no_pace(self):
         import takeoff_model as tk
         assert vp._tk_eci_today_pace(tk.DEFAULTS, vp._tk_hist_compute_rate(), 0.5) is None

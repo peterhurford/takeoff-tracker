@@ -300,7 +300,9 @@ must not move dates) into one rate per draw, passed as
 `compute_slowdown`% of itself (`grown`/`log_level`, exact two-rate integrals;
 `test_compute_slows_to_its_late_rate_from_the_slowdown_date`). The ECI scale then uses that series' historical fit as the
 compute growth behind today's trend, so only a projected change in compute growth moves ECI
-(`test_compute_follows_the_data_center_projection_unless_toggled_off`).
+(`test_compute_follows_the_data_center_projection_unless_toggled_off`). With the projection
+off it still does: the flat rate is the projection only, or a lower rate would credit today's
+climb to algorithms and bring dates sooner (`test_flat_compute_reads_history_from_the_data_centers`).
 
 `train_hold=` (Pacing's *Freeze training compute*) is not a third step-loop option: `simulate`'s
 setup turns it into a per-draw training-only `compute_cut`, the frontier's rise since the start,
