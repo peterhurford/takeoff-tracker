@@ -13,7 +13,7 @@ trained model, e.g. Anthropic's Model 4 projected onto Epoch's scale, carried to
 as `_tk_eci_scale(lead_years=…)`; `eci["released"]` keeps the release
 (`test_today_is_the_trained_frontier_a_ship_lag_past_the_release`), and release-dated
 milestone cards are pulled back over 0.7–1.3× the US lag (`_pc_report_lag_days`). On Pacing
-a China release at t races the US as of t less China's lag (`us_path_cn`); the bar, the
+a China release at t races the US as of t less China's lag (`_PcUsPath.path_cn`); the bar, the
 milestone table and the time to surpass are trained against trained on every clock, while
 on *Model release* each side's dates add its own lag (the race's too, by site country), so
 China's sit 49 days nearer the US's (the lag difference) (`test_pause_dates_follow_timing_in_lockstep`,
