@@ -153,30 +153,17 @@ def load_ukcyber_tlo(mtime=None):
 
 
 def ukc_tlo_lag_rows():
-    """TLO models plus their lag rows, computed exactly as the narrow ones are.
-
-    Shared by the headline callout and the cross-check section so the two can't
-    drift apart on which frontier or lag convention they use.
-    """
+    """TLO models plus their lag rows, computed exactly as the narrow ones are:
+    the one source for the headline callout and the cross-check section."""
     tlo_all = load_ukcyber_tlo(_ukc_tlo_mtime())
     return tlo_all, ukc_lag_rows(tlo_all, [m for m in tlo_all if m['is_frontier']])
 
 
 def ukc_open_only_on_tlo(narrow_lag_rows, tlo_lag_rows):
     """The newest open-weight model the cyber range has measured but the narrow
-    tasks have not -- or None when the two suites cover the same models.
-
-    Kimi K3 is the case this exists for. AISI/CAISI ran only a selective set on
-    it (ExploitBench + the TLO range), not the 70-task narrow suite, so it has
-    no point on the main chart and would otherwise not surface until the
-    cross-check section at the very bottom of the tab. Returns None once the
-    narrow suite catches up, so the callout is a data-coverage notice that
-    disappears on its own rather than a permanent panel.
-
-    Only reports a model newer than every open-weight model on the narrow
-    chart: an *older* gap in TLO coverage is a curiosity, not a case of the
-    headline chart being out of date.
-    """
+    tasks have not (so it has no point on the main chart), or None. Only a model
+    newer than every open-weight one on the narrow chart counts, so the callout
+    disappears once the narrow suite catches up."""
     narrow_names = {r['name'] for r in narrow_lag_rows}
     missing = [r for r in tlo_lag_rows if r['name'] not in narrow_names]
     if not missing:
@@ -188,14 +175,10 @@ def ukc_open_only_on_tlo(narrow_lag_rows, tlo_lag_rows):
 
 
 def _ukc_frontier_match_for_score(frontier, score):
-    """First closed-frontier model that matched or beat `score`.
-
-    This is the *optimistic* end of the lag bracket -- see
-    `_ukc_frontier_crossing`. AISI's published annotations use this convention,
-    so it is also the calibration check on the digitization.
-
-    Returns None if no frontier model reaches it (the model is ahead, not behind).
-    """
+    """First closed-frontier model that matched or beat `score`: the optimistic
+    end of the lag bracket (`_ukc_frontier_crossing`), and AISI's own convention,
+    so the calibration check on the digitization. None if none reaches it (the
+    model is ahead)."""
     for m in frontier:
         if m['cyber_score'] >= score:
             return m
@@ -212,16 +195,9 @@ def _ukc_frontier_crossing(frontier, score):
     """Date the closed frontier reached `score`, interpolated between the two
     bracketing released models.
 
-    Snapping to the next model up would equate scores that are far apart:
-    DeepSeek-V4-Pro's 55.7% sits in a 10-point gap between GPT-5 (52.5%,
-    Aug 2025) and Opus 4.5 (62.6%, Nov 2025). Calling it "as good as Opus 4.5"
-    credits it with ~7 points it does not have and understates its lag by
-    ~2.4 months. Interpolating places the crossing where the frontier plausibly
-    passed that level instead.
-
-    The honest caveat is that no model was released in that gap, so the crossing
-    date is an estimate; `ukc_lag_rows` carries the bracketing models alongside
-    it so the width of that uncertainty stays visible.
+    Snapping to the next model up would equate scores far apart (DeepSeek-V4-Pro's
+    55.7% sits in a 10-point gap between GPT-5 and Opus 4.5). No model was
+    released inside the gap, so `ukc_lag_rows` carries the bracketing models too.
 
     Returns (crossing_date, below_model, above_model); crossing_date is None if
     the frontier never reaches the score.
@@ -253,7 +229,7 @@ def ukc_lag_rows(models, frontier):
     the lower bound credits the open model with matching the stronger model
     above it, the upper bound only credits it with beating the weaker model
     below. No model was released between them, so that width is real
-    uncertainty rather than noise.
+    uncertainty.
     """
     rows = []
     for m in models:
@@ -283,16 +259,10 @@ _UKC_TARGET = 90.0
 
 
 def ukc_target_eta(models, frontier, target=_UKC_TARGET):
-    """When do open-weight models reach `target`% success?
-
-    Modelled as the closed frontier's crossing date plus the measured
-    open-weight lag -- the same frontier+lag structure the tab is built on,
-    and the only approach the data supports. Fitting a trend through the
-    open-weight points alone would extrapolate from two models released 53
-    days apart; see `ukc_target_eta_direct` for that as a cross-check.
-
-    Returns None if the frontier never reaches the target.
-    """
+    """When do open-weight models reach `target`% success: the closed frontier's
+    crossing date plus the measured open-weight lag (a trend through the two
+    open-weight points alone is `ukc_target_eta_direct`, a cross-check). None if
+    the frontier never reaches the target."""
     crossing, below, above = _ukc_frontier_crossing(frontier, target)
     if crossing is None:
         return None
@@ -314,12 +284,9 @@ def ukc_target_eta(models, frontier, target=_UKC_TARGET):
 
 
 def ukc_target_eta_direct(models, target=_UKC_TARGET):
-    """Cross-check: extrapolate the open-weight points themselves, in logit space.
-
-    Deliberately not the headline -- with only two open-weight models this
-    slope is very sensitive to either point. Useful only to check the
-    lag-based estimate lands in the same season.
-    """
+    """Cross-check: the open-weight points themselves extrapolated in logit space.
+    Two points make the slope fragile, so it only checks the lag-based estimate
+    lands in the same season."""
     open_models = sorted([m for m in models if m['weights'] == 'open'],
                          key=lambda m: m['date'])
     if len(open_models) < 2:

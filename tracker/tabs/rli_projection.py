@@ -14,7 +14,7 @@ from tracker.stats import _inv_logit, _logit, _lognormal_from_ci, fit_line, supe
 from tracker.widgets import _reset_on_as_of_change, _ss_number_input
 from tracker.data.rli import _rli_start_draws, _rli_start_interval
 from tracker.projection import (
-    _sample_ci, _superexp_fit,
+    _fc_breakpoint_selects, _fc_last_segment_slope, _sample_ci, _superexp_fit,
 )
 
 _RLI_BASES = ["Linear (logit)", "Piecewise linear (logit)", "Superexponential (logit)"]
@@ -73,30 +73,17 @@ def _rli_projection_controls(p, *, basis_help, expander, start_label, start_help
                 # Plain Linear: one segment, and no stale segment count
                 cfg['n_segments'] = 1
                 st.session_state.pop(f"{p}_piecewise_n_seg", None)
-            if cfg['n_segments'] >= 2:
+            def default_bp1_idx():
                 default_bp1 = bp_names[len(bp_names) // 2]
-                bp1_idx = (bp_names.index(default_bp1) if default_bp1 in bp_names
-                           else len(bp_names) // 2)
-                bp1_name = st.selectbox("Breakpoint", bp_names[1:],
-                                        index=max(0, bp1_idx - 1), key=f"{p}_bp1_select")
-                cfg['breakpoints'].append(bp1_name)
-            if cfg['n_segments'] >= 3:
-                remaining = bp_names[bp_names.index(bp1_name) + 1:]
-                bp2_name = st.selectbox("Breakpoint 2", remaining[:-1],
-                                        index=len(remaining[:-1]) // 2, key=f"{p}_bp2_select")
-                cfg['breakpoints'].append(bp2_name)
+                return (bp_names.index(default_bp1) if default_bp1 in bp_names
+                        else len(bp_names) // 2)
+            cfg['breakpoints'] = _fc_breakpoint_selects(
+                bp_names, cfg['n_segments'], default_bp1_idx, f"{p}_bp1_select", f"{p}_bp2_select")
 
             # Doubling-time defaults from the last segment
             if cfg['n_segments'] >= 2 and cfg['breakpoints']:
-                last_bp_idx = (bp_names.index(cfg['breakpoints'][-1])
-                               if cfg['breakpoints'][-1] in bp_names else 0)
-                seg_days = pre_days[last_bp_idx:]
-                seg_logit = pre_logit[last_bp_idx:]
-                if len(seg_days) >= 2:
-                    seg_params = fit_line(seg_days, seg_logit)
-                    seg_dt = round(np.log(2) / seg_params[1]) if seg_params[1] > 0 else pre_dt
-                else:
-                    seg_dt = pre_dt
+                slope = _fc_last_segment_slope(bp_names, cfg['breakpoints'], pre_days, pre_logit)
+                seg_dt = round(np.log(2) / slope) if slope is not None and slope > 0 else pre_dt
                 default_dt_lo = float(round(max(5.0, seg_dt / 2), 0))
                 default_dt_hi = float(round(seg_dt * 2, 0))
             else:

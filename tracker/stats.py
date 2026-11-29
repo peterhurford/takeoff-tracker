@@ -91,7 +91,7 @@ def superexp_trajectory(days, dt_0, halflife, dt_floor):
     """
     dt_0 = np.asarray(dt_0)
     if dt_0.ndim == 0:
-        # scalar path (unchanged)
+        # scalar path
         t_cap = halflife * np.log2(dt_0 / dt_floor) if dt_0 > dt_floor else 0.0
         se_phase = np.minimum(days, t_cap)
         y_se = (halflife / (dt_0 * np.log(2))) * (2 ** (se_phase / halflife) - 1)
@@ -119,7 +119,7 @@ def _pctiles(x, qs):
 def _fan_days(last):
     """Day offsets 0..`last` for a fan chart: weekly, plus `last` so the fan
     reaches the axis end. A day is under a pixel at these charts' spans, and
-    daily points made the Takeoff tab ship ~4 MB of chart JSON."""
+    weekly points keep the chart JSON small."""
     return np.unique(np.append(np.arange(0, last + 1, 7, dtype=float), float(last)))
 
 

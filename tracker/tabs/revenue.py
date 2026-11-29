@@ -17,6 +17,7 @@ from tracker.widgets import (
 )
 from tracker.today_forward import _add_today_vline, _tf
 from tracker.backtest import _backtest_stats, _backtest_summary, _bt_color_for
+from tracker.projection import _add_level_line
 from tracker.data.revenue import _ANTHROPIC_REVENUE, _CN_REVENUE, _OPENAI_REVENUE, _parse_revenue
 
 
@@ -194,20 +195,9 @@ def _rev_median_past(median):
     return (m.year, m.month) < (t.year, t.month)
 
 
-def render_revenue():
-    _tab_intro("Revenue",
-               "**How fast is the leading AI labs' revenue growing?** Annualized "
-               "revenue run-rate (ARR) for OpenAI and Anthropic; the fans extend each "
-               "lab's growth over the last year, slowing as it goes.",
-               through=[("OpenAI", _newest(_parse_revenue(_OPENAI_REVENUE)[0])),
-                        ("Anthropic", _newest(_parse_revenue(_ANTHROPIC_REVENUE)[0])),
-                        ("Chinese labs", _newest(
-                            datetime.strptime(p[0], "%Y-%m-%d")
-                            for lab in _CN_REVENUE.values() for p in lab['points']))])
-
-    openai_dates, openai_vals = _parse_revenue(_OPENAI_REVENUE)
-    anthropic_dates, anthropic_vals = _parse_revenue(_ANTHROPIC_REVENUE)
-
+def _rev_as_of_options(openai_dates, openai_vals, anthropic_dates, anthropic_vals):
+    """*Project as of* choices, one per report date labelled with that day's
+    figures, and the current pick: (labels, every date, picked label, its index)."""
     # Build "project as of" options from combined dates
     _all_rev_dates = sorted(set(openai_dates + anthropic_dates))
     _rev_date_labels = []
@@ -225,362 +215,219 @@ def render_revenue():
     _rev_as_of_label = st.session_state.get('rev_proj_as_of', _rev_date_labels[-1])
     if _rev_as_of_label not in _rev_date_labels:
         _rev_as_of_label = _rev_date_labels[-1]
-    _rev_as_of_idx = _rev_date_labels.index(_rev_as_of_label)
-    _rev_as_of_date = _all_rev_dates[_rev_as_of_idx]
+    return _rev_date_labels, _all_rev_dates, _rev_as_of_label, _rev_date_labels.index(_rev_as_of_label)
 
-    # Filter data to "as of" cutoff for fitting
-    oai_dates_fit = [d for d in openai_dates if d <= _rev_as_of_date]
-    oai_vals_fit = [v for d, v in zip(openai_dates, openai_vals) if d <= _rev_as_of_date]
-    ant_dates_fit = [d for d in anthropic_dates if d <= _rev_as_of_date]
-    ant_vals_fit = [v for d, v in zip(anthropic_dates, anthropic_vals) if d <= _rev_as_of_date]
-    comb_dates, comb_vals = _rev_combined_series(
-        openai_dates, openai_vals, anthropic_dates, anthropic_vals)
-    comb_dates_fit = [d for d in comb_dates if d <= _rev_as_of_date]
-    comb_vals_fit = [v for d, v in zip(comb_dates, comb_vals) if d <= _rev_as_of_date]
-    _rev_backtesting = _rev_as_of_idx < len(_all_rev_dates) - 1
-    oai_can_project = len(oai_vals_fit) >= 3
-    ant_can_project = len(ant_vals_fit) >= 3
-    comb_can_project = len(comb_vals_fit) >= 3
 
-    # Anthropic's fit, and the sum's, start once it has caught up with OpenAI.
-    _rev_ant_since = _rev_caught_up(oai_dates_fit, oai_vals_fit, ant_dates_fit, ant_vals_fit)
+def _rev_series_controls(sr, since, fallback_dt):
+    """A series' fit window and doubling-time CI, its defaults from the OLS
+    doubling time over that window, written into `sr`."""
+    key = sr['key']
+    dates_fit, vals_fit = sr['dates_fit'], sr['vals_fit']
+    sr['n_recent'] = st.slider("Fit to last N points", 3, len(vals_fit),
+                               value=_rev_year_n(dates_fit, since), key=f"{key}_n_recent",
+                               help=_REV_N_HELP)
+    _log = np.log2(np.array(vals_fit))
+    _days = np.array([(d - dates_fit[0]).days for d in dates_fit], dtype=float)
+    _p = fit_line(_days[-sr['n_recent']:], _log[-sr['n_recent']:])
+    _ols_dt = 1.0 / _p[1] if _p[1] > 0 else fallback_dt
+    sr['dt_lo'] = _ss_number_input(st, "DT CI low (days)", f"{key}_dt_lo",
+                                   float(round(max(10, _ols_dt * 0.65))), min_value=5.0, step=5.0)
+    sr['dt_hi'] = _ss_number_input(st, "DT CI high (days)", f"{key}_dt_hi",
+                                   float(round(_ols_dt * 1.5)), min_value=10.0, step=5.0)
 
-    # Clamp slider session state values if they exceed filtered data length
-    if st.session_state.get('oai_n_recent', 0) > len(oai_vals_fit):
-        st.session_state.pop('oai_n_recent', None)
-    if st.session_state.get('ant_n_recent', 0) > len(ant_vals_fit):
-        st.session_state.pop('ant_n_recent', None)
-    if st.session_state.get('comb_n_recent', 0) > len(comb_vals_fit):
-        st.session_state.pop('comb_n_recent', None)
 
-    with st.sidebar:
-        st.header("Revenue Projection")
-        rev_end_year = st.radio(
-            "Project through", _end_year_options(), horizontal=True, key="rev_end_year",
-            index=_end_year_options().index(_REV_DEFAULTS["rev_end_year"]))
-        log_scale = st.checkbox("Log scale", value=True, key="rev_log_scale")
-        rev_2025_only = st.checkbox("2025+ only", value=False, key="rev_2025_only")
-        show_milestones = st.toggle("Milestones", value=True, key="rev_milestones")
-        show_labels = st.toggle("Labels", value=True, key="rev_labels")
-        show_combined = st.toggle(
-            "Combined line", value=False, key="rev_combined",
-            help="Add OpenAI + Anthropic as one series, fitted and projected "
-                 "like the other two. The two companies report on different "
-                 "days, so each is interpolated to the other's dates (held "
-                 "flat past its own last report) before summing. The sum "
-                 "mixes bases: Anthropic's figures include cloud-partner "
-                 "sales and OpenAI's do not.")
+def _rev_sidebar(series, date_labels, as_of_label, ant_since):
+    """The tab's sidebar, drawn into the current container; returns the
+    tab-wide settings and writes each series' own into its dict."""
+    st.header("Revenue Projection")
+    cfg = dict(end_year=st.radio(
+        "Project through", _end_year_options(), horizontal=True, key="rev_end_year",
+        index=_end_year_options().index(_REV_DEFAULTS["rev_end_year"])))
+    cfg['log_scale'] = st.checkbox("Log scale", value=True, key="rev_log_scale")
+    cfg['since_2025'] = st.checkbox("2025+ only", value=False, key="rev_2025_only")
+    cfg['milestones'] = st.toggle("Milestones", value=True, key="rev_milestones")
+    cfg['labels'] = st.toggle("Labels", value=True, key="rev_labels")
+    cfg['combined'] = st.toggle(
+        "Combined line", value=False, key="rev_combined",
+        help="Add OpenAI + Anthropic as one series, fitted and projected "
+             "like the other two. The two companies report on different "
+             "days, so each is interpolated to the other's dates (held "
+             "flat past its own last report) before summing. The sum "
+             "mixes bases: Anthropic's figures include cloud-partner "
+             "sales and OpenAI's do not.")
 
-        with st.expander("Projection range"):
-            st.selectbox(
-                "Project as of",
-                _rev_date_labels,
-                index=_rev_date_labels.index(_rev_as_of_label),
-                key='rev_proj_as_of',
-                help="Backtest: project from an earlier date's vantage point.",
-            )
-            rev_hl_lo = _ss_number_input(
-                st, "Growth half-life, 80% CI low (years)", "rev_hl_lo", _REV_HALF_LIFE[0],
-                min_value=0.1, max_value=50.0, step=0.1,
-                help="Every lab's growth rate halves this often, so each fan levels off "
-                     "instead of compounding at today's pace: a fan starting at D "
-                     "doublings a year levels off D × half-life ÷ ln 2 doublings up. "
-                     "The default is a judgment, set between the companies' own "
-                     "forecasts ($280B for OpenAI in 2030, $190-200B for Anthropic in "
-                     "2028) and bullish outside ones. 50 is close to no slowdown.")
-            rev_hl_hi = _ss_number_input(
-                st, "Growth half-life, 80% CI high (years)", "rev_hl_hi", _REV_HALF_LIFE[1],
-                min_value=0.1, max_value=50.0, step=0.1)
+    with st.expander("Projection range"):
+        st.selectbox(
+            "Project as of",
+            date_labels,
+            index=date_labels.index(as_of_label),
+            key='rev_proj_as_of',
+            help="Backtest: project from an earlier date's vantage point.",
+        )
+        cfg['hl_lo'] = _ss_number_input(
+            st, "Growth half-life, 80% CI low (years)", "rev_hl_lo", _REV_HALF_LIFE[0],
+            min_value=0.1, max_value=50.0, step=0.1,
+            help="Every lab's growth rate halves this often, so each fan levels off "
+                 "instead of compounding at today's pace: a fan starting at D "
+                 "doublings a year levels off D × half-life ÷ ln 2 doublings up. "
+                 "The default is a judgment, set between the companies' own "
+                 "forecasts ($280B for OpenAI in 2030, $190-200B for Anthropic in "
+                 "2028) and bullish outside ones. 50 is close to no slowdown.")
+        cfg['hl_hi'] = _ss_number_input(
+            st, "Growth half-life, 80% CI high (years)", "rev_hl_hi", _REV_HALF_LIFE[1],
+            min_value=0.1, max_value=50.0, step=0.1)
 
-        with st.expander("OpenAI projection"):
-            if oai_can_project:
-                oai_n_recent = st.slider("Fit to last N points", 3, len(oai_vals_fit),
-                                          value=_rev_year_n(oai_dates_fit), key="oai_n_recent",
-                                          help=_REV_N_HELP)
-                # Pre-compute OLS DT for defaults
-                _oai_log = np.log2(np.array(oai_vals_fit))
-                _oai_days = np.array([(d - oai_dates_fit[0]).days for d in oai_dates_fit], dtype=float)
-                _oai_p = fit_line(_oai_days[-oai_n_recent:], _oai_log[-oai_n_recent:])
-                _oai_ols_dt = 1.0 / _oai_p[1] if _oai_p[1] > 0 else 200
-                _oai_dt_lo_def = float(round(max(10, _oai_ols_dt * 0.65)))
-                _oai_dt_hi_def = float(round(_oai_ols_dt * 1.5))
-                oai_dt_lo = _ss_number_input(st, "DT CI low (days)", "oai_dt_lo",
-                                              _oai_dt_lo_def, min_value=5.0, step=5.0)
-                oai_dt_hi = _ss_number_input(st, "DT CI high (days)", "oai_dt_hi",
-                                              _oai_dt_hi_def, min_value=10.0, step=5.0)
-            else:
-                st.caption("Need ≥3 data points to project")
-
-        with st.expander("Anthropic projection"):
-            if ant_can_project:
-                ant_n_recent = st.slider("Fit to last N points", 3, len(ant_vals_fit),
-                                          value=_rev_year_n(ant_dates_fit, _rev_ant_since), key="ant_n_recent",
-                                          help=_REV_N_HELP)
-                _ant_log = np.log2(np.array(ant_vals_fit))
-                _ant_days = np.array([(d - ant_dates_fit[0]).days for d in ant_dates_fit], dtype=float)
-                _ant_p = fit_line(_ant_days[-ant_n_recent:], _ant_log[-ant_n_recent:])
-                _ant_ols_dt = 1.0 / _ant_p[1] if _ant_p[1] > 0 else 100
-                _ant_dt_lo_def = float(round(max(10, _ant_ols_dt * 0.65)))
-                _ant_dt_hi_def = float(round(_ant_ols_dt * 1.5))
-                ant_dt_lo = _ss_number_input(st, "DT CI low (days)", "ant_dt_lo",
-                                              _ant_dt_lo_def, min_value=5.0, step=5.0)
-                ant_dt_hi = _ss_number_input(st, "DT CI high (days)", "ant_dt_hi",
-                                              _ant_dt_hi_def, min_value=10.0, step=5.0)
-            else:
-                st.caption("Need ≥3 data points to project")
-
-        comb_n_recent = len(comb_vals_fit)
-        comb_dt_lo = comb_dt_hi = None
-        if show_combined:
-            with st.expander("Combined projection"):
-                if comb_can_project:
-                    comb_n_recent = st.slider("Fit to last N points", 3, len(comb_vals_fit),
-                                              value=_rev_year_n(comb_dates_fit,
-                                                                _rev_ant_since),
-                                              key="comb_n_recent", help=_REV_N_HELP)
-                    _comb_log = np.log2(np.array(comb_vals_fit))
-                    _comb_days = np.array([(d - comb_dates_fit[0]).days for d in comb_dates_fit],
-                                          dtype=float)
-                    _comb_p = fit_line(_comb_days[-comb_n_recent:], _comb_log[-comb_n_recent:])
-                    _comb_ols_dt = 1.0 / _comb_p[1] if _comb_p[1] > 0 else 200
-                    comb_dt_lo = _ss_number_input(st, "DT CI low (days)", "comb_dt_lo",
-                                                  float(round(max(10, _comb_ols_dt * 0.65))),
-                                                  min_value=5.0, step=5.0)
-                    comb_dt_hi = _ss_number_input(st, "DT CI high (days)", "comb_dt_hi",
-                                                  float(round(_comb_ols_dt * 1.5)),
-                                                  min_value=10.0, step=5.0)
-                else:
-                    st.caption("Need ≥3 data points to project")
-
-    _rev_cis = ([(oai_dt_lo, oai_dt_hi)] if oai_can_project else []) + \
-               ([(ant_dt_lo, ant_dt_hi)] if ant_can_project else []) + [(comb_dt_lo, comb_dt_hi)]
-    if rev_hl_lo > rev_hl_hi:
-        st.error("Growth half-life low must be ≤ high.")
-        st.stop()
-    for _ci_lo, _ci_hi in _rev_cis:
-        if _ci_lo is not None and _ci_hi is not None and _ci_lo > _ci_hi:
-            st.error("DT CI low must be ≤ DT CI high.")
-            st.stop()
-
-    proj_end = _proj_end(rev_end_year, max(
-        [d[-1] for d in (oai_dates_fit, ant_dates_fit) if len(d)] or [datetime.now()]))
-
-    # Filter display data for 2025+ if toggled (projections still use all data for fitting)
-    _rev_cutoff = datetime(2025, 1, 1) if rev_2025_only else datetime(2000, 1, 1)
-    _oai_display = [(d, v) for d, v in zip(openai_dates, openai_vals) if d >= _rev_cutoff]
-    _ant_display = [(d, v) for d, v in zip(anthropic_dates, anthropic_vals) if d >= _rev_cutoff]
-    oai_display_dates = [d for d, _ in _oai_display]
-    oai_display_vals = [v for _, v in _oai_display]
-    ant_display_dates = [d for d, _ in _ant_display]
-    ant_display_vals = [v for _, v in _ant_display]
-    _comb_display = [(d, v) for d, v in zip(comb_dates, comb_vals) if d >= _rev_cutoff]
-    comb_display_dates = [d for d, _ in _comb_display]
-    comb_display_vals = [v for _, v in _comb_display]
-    x_start = min(oai_display_dates[0], ant_display_dates[0]) - timedelta(days=30)
-
-    oai_proj_dates = oai_pcts = oai_dt = oai_ols_dates = oai_ols_vals = oai_traj = None
-    ant_proj_dates = ant_pcts = ant_dt = ant_ols_dates = ant_ols_vals = ant_traj = None
-    comb_proj_dates = comb_pcts = comb_dt = comb_ols_dates = comb_ols_vals = comb_traj = None
-
-    if oai_can_project:
-        oai_proj_dates, oai_pcts, oai_dt, oai_dt_lo_eff, oai_dt_hi_eff, oai_ols_dates, oai_ols_vals, oai_traj = \
-            _rev_fit_and_project(oai_dates_fit, oai_vals_fit, oai_n_recent, proj_end,
-                                  dt_lo_override=oai_dt_lo, dt_hi_override=oai_dt_hi,
-                                  half_life=(rev_hl_lo, rev_hl_hi))
-
-    if ant_can_project:
-        ant_proj_dates, ant_pcts, ant_dt, ant_dt_lo_eff, ant_dt_hi_eff, ant_ols_dates, ant_ols_vals, ant_traj = \
-            _rev_fit_and_project(ant_dates_fit, ant_vals_fit, ant_n_recent, proj_end,
-                                  dt_lo_override=ant_dt_lo, dt_hi_override=ant_dt_hi,
-                                  half_life=(rev_hl_lo, rev_hl_hi))
-
-    if show_combined and comb_can_project:
-        comb_proj_dates, comb_pcts, comb_dt, comb_dt_lo_eff, comb_dt_hi_eff, \
-            comb_ols_dates, comb_ols_vals, comb_traj = \
-            _rev_fit_and_project(comb_dates_fit, comb_vals_fit, comb_n_recent, proj_end,
-                                  dt_lo_override=comb_dt_lo, dt_hi_override=comb_dt_hi,
-                                  half_life=(rev_hl_lo, rev_hl_hi))
-
-    # Backtest stats
-    oai_bt_results = []
-    ant_bt_results = []
-    comb_bt_results = []
-    if _rev_backtesting:
-        if oai_can_project:
-            oai_future = [{'date': d, 'value': v}
-                          for d, v in zip(openai_dates, openai_vals) if d > _rev_as_of_date]
-            oai_bt_results = _backtest_stats(
-                oai_future, oai_traj, oai_dates_fit[-1], proj_end,
-                lambda m: m['value'], lambda m: f"OAI {m['date'].strftime('%b %Y')}",
-            )
-        if ant_can_project:
-            ant_future = [{'date': d, 'value': v}
-                          for d, v in zip(anthropic_dates, anthropic_vals) if d > _rev_as_of_date]
-            ant_bt_results = _backtest_stats(
-                ant_future, ant_traj, ant_dates_fit[-1], proj_end,
-                lambda m: m['value'], lambda m: f"Ant {m['date'].strftime('%b %Y')}",
-            )
-        if show_combined and comb_traj is not None:
-            comb_future = [{'date': d, 'value': v}
-                           for d, v in zip(comb_dates, comb_vals) if d > _rev_as_of_date]
-            comb_bt_results = _backtest_stats(
-                comb_future, comb_traj, comb_dates_fit[-1], proj_end,
-                lambda m: m['value'], lambda m: f"Sum {m['date'].strftime('%b %Y')}",
-            )
-
-    fig = go.Figure()
-
-    # --- Fan bands ---
-    _bt_results_map = {"OpenAI": oai_bt_results, "Anthropic": ant_bt_results,
-                       _REV_COMBINED_NAME: comb_bt_results}
-    _can_project_map = {"OpenAI": oai_can_project, "Anthropic": ant_can_project,
-                        _REV_COMBINED_NAME: comb_can_project}
-
-    _rev_series = [
-        ("OpenAI", oai_proj_dates, oai_pcts, '#10a37f', oai_display_dates, oai_display_vals,
-         oai_ols_dates, oai_ols_vals, oai_dt),
-        ("Anthropic", ant_proj_dates, ant_pcts, '#d4a574', ant_display_dates, ant_display_vals,
-         ant_ols_dates, ant_ols_vals, ant_dt),
-    ]
-    if show_combined:
-        _rev_series.append(
-            (_REV_COMBINED_NAME, comb_proj_dates, comb_pcts, _REV_COMBINED_COLOR,
-             comb_display_dates, comb_display_vals, comb_ols_dates, comb_ols_vals, comb_dt))
-
-    _rev_companies = []
-    for _name, _proj_dates, _pcts, _color, _disp_dates, _disp_vals, \
-            _ols_dates_raw, _ols_vals_raw, _dt in _rev_series:
-        if not _can_project_map[_name]:
-            # No projection — just show data points
-            _rev_companies.append((_name, None, None, _color, _disp_dates, _disp_vals,
-                                   None, None, None))
-            continue
-        _ols_disp = [(d, v) for d, v in zip(_ols_dates_raw, _ols_vals_raw) if d >= _rev_cutoff]
-        _rev_companies.append((_name, _proj_dates, _pcts, _color, _disp_dates, _disp_vals,
-                               [d for d, _ in _ols_disp], [v for _, v in _ols_disp], _dt))
-
-    for name, p_dates, pcts, base_color, data_dates, data_vals, \
-            ols_dates, ols_vals, dt in _rev_companies:
-        # Parse base color to rgba
-        r, g, b = int(base_color[1:3], 16), int(base_color[3:5], 16), int(base_color[5:7], 16)
-
-        if pcts is not None:
-            bands = [
-                (pcts[5], pcts[95], f'rgba({r},{g},{b},0.08)', f'{name} 90% CI'),
-                (pcts[10], pcts[90], f'rgba({r},{g},{b},0.15)', f'{name} 80% CI'),
-                (pcts[25], pcts[75], f'rgba({r},{g},{b},0.25)', f'{name} 50% CI'),
-            ]
-            for lo, hi, color, label in bands:
-                x_poly = p_dates + p_dates[::-1]
-                y_poly = list(hi) + list(lo[::-1])
-                fig.add_trace(go.Scatter(
-                    x=x_poly, y=y_poly,
-                    fill='toself', fillcolor=color,
-                    line=dict(width=0),
-                    name=label, hoverinfo='skip', showlegend=False,
-                ))
-
-            # Median projection line
-            fig.add_trace(go.Scatter(
-                x=p_dates, y=list(pcts[50]),
-                mode='lines',
-                line=dict(color=base_color, width=2, dash='dash'),
-                name=f'{name} median projection',
-                hovertemplate='%{{x|%b %Y}}<br>{name}: %{{y:.1f}}B<extra></extra>'.format(name=name),
-            ))
-
-            # OLS trend line
-            fig.add_trace(go.Scatter(
-                x=ols_dates, y=list(ols_vals),
-                mode='lines',
-                line=dict(color=base_color, width=2),
-                name=f'{name} trend (DT={dt:.0f}d)',
-                hoverinfo='skip', showlegend=True,
-            ))
-
-        # Data points — split into used vs future when backtesting
-        bt_results = _bt_results_map[name]
-        if _rev_backtesting:
-            used_dates = [d for d in data_dates if d <= _rev_as_of_date]
-            used_vals = [v for d, v in zip(data_dates, data_vals) if d <= _rev_as_of_date]
-            future_dates = [d for d in data_dates if d > _rev_as_of_date]
-            future_vals = [v for d, v in zip(data_dates, data_vals) if d > _rev_as_of_date]
-
-            # Used points — normal style
-            if used_dates:
-                hover_texts = [f"{name}<br>{d.strftime('%b %Y')}<br>{_fmt_revenue(v)}"
-                               for d, v in zip(used_dates, used_vals)]
-                fig.add_trace(go.Scatter(
-                    x=used_dates, y=used_vals,
-                    mode='markers' + ('+text' if show_labels else ''),
-                    marker=dict(color=base_color, size=9, line=dict(color='white', width=1)),
-                    text=[_fmt_revenue(v) for v in used_vals] if show_labels else None,
-                    textposition='top right',
-                    textfont=dict(size=8, color=base_color),
-                    hovertext=hover_texts, hoverinfo='text',
-                    name=name, showlegend=True,
-                ))
-
-            # Future points — backtest colored diamonds
-            bt_lookup = {r['date']: r for r in bt_results}
-            for d, v in zip(future_dates, future_vals):
-                bt_r = bt_lookup.get(d)
-                pt_color = _bt_color_for(bt_r) if bt_r else '#aaaaaa'
-                pct_label = f"P{bt_r['percentile']:.0f}" if bt_r else ""
-                hover = f"{name}<br>{d.strftime('%b %Y')}<br>{_fmt_revenue(v)}"
-                if bt_r:
-                    hover += f"<br>{pct_label}"
-                fig.add_trace(go.Scatter(
-                    x=[d], y=[v],
-                    mode='markers+text',
-                    marker=dict(color=pt_color, size=11, symbol='diamond',
-                                line=dict(color='white', width=1)),
-                    text=pct_label,
-                    textposition='top right',
-                    textfont=dict(size=8, color=pt_color),
-                    hovertext=hover, hoverinfo='text',
-                    showlegend=False,
-                ))
+    oai, ant, comb = series
+    with st.expander("OpenAI projection"):
+        if oai['can_project']:
+            _rev_series_controls(oai, None, 200)
         else:
-            hover_texts = [f"{name}<br>{d.strftime('%b %Y')}<br>{_fmt_revenue(v)}"
-                           for d, v in zip(data_dates, data_vals)]
+            st.caption("Need ≥3 data points to project")
+
+    with st.expander("Anthropic projection"):
+        if ant['can_project']:
+            _rev_series_controls(ant, ant_since, 100)
+        else:
+            st.caption("Need ≥3 data points to project")
+
+    comb['n_recent'] = len(comb['vals_fit'])
+    comb['dt_lo'] = comb['dt_hi'] = None
+    if cfg['combined']:
+        with st.expander("Combined projection"):
+            if comb['can_project']:
+                _rev_series_controls(comb, ant_since, 200)
+            else:
+                st.caption("Need ≥3 data points to project")
+    return cfg
+
+
+def _rev_add_series(fig, sr, backtesting, as_of_date, show_labels):
+    """One series on the chart: its fan, median and trend when it projects,
+    then its reports (later ones as backtest diamonds when backtesting)."""
+    name, base_color = sr['name'], sr['color']
+    data_dates, data_vals = sr['display_dates'], sr['display_vals']
+    pcts = sr['pcts']
+    # Parse base color to rgba
+    r, g, b = int(base_color[1:3], 16), int(base_color[3:5], 16), int(base_color[5:7], 16)
+
+    if pcts is not None:
+        p_dates, ols_dates, ols_vals, dt = sr['proj_dates'], sr['ols_disp_dates'], sr['ols_disp_vals'], sr['dt']
+        bands = [
+            (pcts[5], pcts[95], f'rgba({r},{g},{b},0.08)', f'{name} 90% CI'),
+            (pcts[10], pcts[90], f'rgba({r},{g},{b},0.15)', f'{name} 80% CI'),
+            (pcts[25], pcts[75], f'rgba({r},{g},{b},0.25)', f'{name} 50% CI'),
+        ]
+        for lo, hi, color, label in bands:
+            x_poly = p_dates + p_dates[::-1]
+            y_poly = list(hi) + list(lo[::-1])
             fig.add_trace(go.Scatter(
-                x=data_dates, y=data_vals,
+                x=x_poly, y=y_poly,
+                fill='toself', fillcolor=color,
+                line=dict(width=0),
+                name=label, hoverinfo='skip', showlegend=False,
+            ))
+
+        # Median projection line
+        fig.add_trace(go.Scatter(
+            x=p_dates, y=list(pcts[50]),
+            mode='lines',
+            line=dict(color=base_color, width=2, dash='dash'),
+            name=f'{name} median projection',
+            hovertemplate='%{{x|%b %Y}}<br>{name}: %{{y:.1f}}B<extra></extra>'.format(name=name),
+        ))
+
+        # OLS trend line
+        fig.add_trace(go.Scatter(
+            x=ols_dates, y=list(ols_vals),
+            mode='lines',
+            line=dict(color=base_color, width=2),
+            name=f'{name} trend (DT={dt:.0f}d)',
+            hoverinfo='skip', showlegend=True,
+        ))
+
+    # Data points — split into used vs future when backtesting
+    bt_results = sr['bt']
+    if backtesting:
+        used_dates = [d for d in data_dates if d <= as_of_date]
+        used_vals = [v for d, v in zip(data_dates, data_vals) if d <= as_of_date]
+        future_dates = [d for d in data_dates if d > as_of_date]
+        future_vals = [v for d, v in zip(data_dates, data_vals) if d > as_of_date]
+
+        # Used points — normal style
+        if used_dates:
+            hover_texts = [f"{name}<br>{d.strftime('%b %Y')}<br>{_fmt_revenue(v)}"
+                           for d, v in zip(used_dates, used_vals)]
+            fig.add_trace(go.Scatter(
+                x=used_dates, y=used_vals,
                 mode='markers' + ('+text' if show_labels else ''),
                 marker=dict(color=base_color, size=9, line=dict(color='white', width=1)),
-                text=[_fmt_revenue(v) for v in data_vals] if show_labels else None,
+                text=[_fmt_revenue(v) for v in used_vals] if show_labels else None,
                 textposition='top right',
                 textfont=dict(size=8, color=base_color),
                 hovertext=hover_texts, hoverinfo='text',
                 name=name, showlegend=True,
             ))
 
+        # Future points — backtest colored diamonds
+        bt_lookup = {r['date']: r for r in bt_results}
+        for d, v in zip(future_dates, future_vals):
+            bt_r = bt_lookup.get(d)
+            pt_color = _bt_color_for(bt_r) if bt_r else '#aaaaaa'
+            pct_label = f"P{bt_r['percentile']:.0f}" if bt_r else ""
+            hover = f"{name}<br>{d.strftime('%b %Y')}<br>{_fmt_revenue(v)}"
+            if bt_r:
+                hover += f"<br>{pct_label}"
+            fig.add_trace(go.Scatter(
+                x=[d], y=[v],
+                mode='markers+text',
+                marker=dict(color=pt_color, size=11, symbol='diamond',
+                            line=dict(color='white', width=1)),
+                text=pct_label,
+                textposition='top right',
+                textfont=dict(size=8, color=pt_color),
+                hovertext=hover, hoverinfo='text',
+                showlegend=False,
+            ))
+    else:
+        hover_texts = [f"{name}<br>{d.strftime('%b %Y')}<br>{_fmt_revenue(v)}"
+                       for d, v in zip(data_dates, data_vals)]
+        fig.add_trace(go.Scatter(
+            x=data_dates, y=data_vals,
+            mode='markers' + ('+text' if show_labels else ''),
+            marker=dict(color=base_color, size=9, line=dict(color='white', width=1)),
+            text=[_fmt_revenue(v) for v in data_vals] if show_labels else None,
+            textposition='top right',
+            textfont=dict(size=8, color=base_color),
+            hovertext=hover_texts, hoverinfo='text',
+            name=name, showlegend=True,
+        ))
+
+
+def _rev_chart(cfg, shown, all_series, backtesting, as_of_date, x_start, proj_end):
+    """The US labs' ARR chart: each shown series, milestones, the backtest's
+    start line and later-report traces, on a log or linear axis."""
+    fig = go.Figure()
+    for sr in shown:
+        _rev_add_series(fig, sr, backtesting, as_of_date, cfg['labels'])
+
     # --- Milestone hlines ---
-    if show_milestones:
+    if cfg['milestones']:
         x_lo = x_start
         x_hi = proj_end
         _ms_colors = ['#888888', '#666666', '#c0392b', '#8e44ad', '#2c3e50']
         for (val, label), color in zip(_REV_MILESTONES, _ms_colors):
-            fig.add_trace(go.Scatter(
-                x=[x_lo, x_hi], y=[val, val],
-                mode='lines', line=dict(color=color, width=1.2, dash='dot'),
-                hoverinfo='skip', showlegend=False,
-            ))
-            fig.add_annotation(
-                x=1.0, xref='paper', y=val, text=f"  {label}",
-                showarrow=False, xanchor='left', yanchor='middle',
-                font=dict(size=10, color=color))
+            _add_level_line(fig, val, label, color, x_lo, x_hi)
 
     # --- Backtest traces ---
-    if _rev_backtesting:
-        fig.add_vline(x=_rev_as_of_date, line=dict(color='#e67e22', width=2, dash='dash'), opacity=0.8)
+    if backtesting:
+        fig.add_vline(x=as_of_date, line=dict(color='#e67e22', width=2, dash='dash'), opacity=0.8)
         fig.add_annotation(
-            x=_rev_as_of_date, y=1.0, yref='paper',
+            x=as_of_date, y=1.0, yref='paper',
             text='  Projection start', showarrow=False, textangle=-90,
             font=dict(size=10, color='#e67e22'), xanchor='right', yanchor='top',
         )
-        for bt_results, bt_color in [(oai_bt_results, '#10a37f'), (ant_bt_results, '#d4a574'),
-                                     (comb_bt_results, _REV_COMBINED_COLOR)]:
+        for sr in all_series:
+            bt_results, bt_color = sr['bt'], sr['color']
             if len(bt_results) >= 2:
                 fig.add_trace(go.Scatter(
                     x=[r['date'] for r in bt_results],
@@ -593,19 +440,11 @@ def render_revenue():
     _add_today_vline(fig)
 
     # --- Layout ---
-    yaxis_type = "log" if log_scale else "linear"
-    all_display_vals = oai_display_vals + ant_display_vals
-    if show_combined:
-        all_display_vals = all_display_vals + comb_display_vals
+    yaxis_type = "log" if cfg['log_scale'] else "linear"
+    all_display_vals = [v for sr in shown for v in sr['display_vals']]
     y_min_data = min(all_display_vals)
     # Use 90th pctile (not 95th) to set range — 95th can be absurdly large
-    _y_max_parts = []
-    if oai_pcts is not None:
-        _y_max_parts.append(oai_pcts[90][-1])
-    if ant_pcts is not None:
-        _y_max_parts.append(ant_pcts[90][-1])
-    if comb_pcts is not None:
-        _y_max_parts.append(comb_pcts[90][-1])
+    _y_max_parts = [sr['pcts'][90][-1] for sr in all_series if sr['pcts'] is not None]
     y_max_proj = max(_y_max_parts) if _y_max_parts else max(all_display_vals)
     y_max = max(max(all_display_vals), y_max_proj) * 1.5
 
@@ -621,7 +460,7 @@ def render_revenue():
         legend=dict(x=0.02, y=0.98, bgcolor='rgba(255,255,255,0.8)'),
         hovermode='x unified',
     )
-    if log_scale:
+    if cfg['log_scale']:
         tickvals = [0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000]
         ticktext = ["$10M", "$30M", "$100M", "$300M", "$1B", "$3B", "$10B", "$30B",
                      "$100B", "$300B", "$1T", "$3T"]
@@ -631,47 +470,39 @@ def render_revenue():
         )
     else:
         fig.update_yaxes(range=[0, y_max])
+    return fig
 
-    st.plotly_chart(_tf(fig), width="stretch")
-    st.warning("Warning: how fast growth slows is a judgment (the growth half-life under "
-               "*Projection range*); the reports so far show no slowdown.")
 
-    # --- Backtest summary ---
-    if _rev_backtesting:
-        all_bt = oai_bt_results + ant_bt_results
-        if all_bt:
-            _backtest_summary(all_bt)
-
-    # --- Milestone arrival estimates ---
+def _rev_milestone_details(shown, backtesting):
+    """*Milestone details*: each projecting series' arrival at the ARR
+    milestones it had not reached by *Project as of*."""
     # A milestone the series had reached by *Project as of* is dropped; one
     # reached later is still a prediction, so a backtest keeps it.
     def _rev_reached(vals_fit):
         return max(vals_fit) if vals_fit else 0.0
-    if show_milestones:
-        with st.expander("Milestone details"):
-            _ms_rows = [("OpenAI", oai_proj_dates, oai_traj, _rev_reached(oai_vals_fit)),
-                        ("Anthropic", ant_proj_dates, ant_traj, _rev_reached(ant_vals_fit))]
-            if show_combined:
-                _ms_rows.append((_REV_COMBINED_NAME, comb_proj_dates, comb_traj,
-                                 _rev_reached(comb_vals_fit)))
-            for name, p_dates, traj, reached in _ms_rows:
-                if p_dates is None or traj is None:
+    with st.expander("Milestone details"):
+        for sr in shown:
+            name, p_dates, traj = sr['name'], sr['proj_dates'], sr['traj']
+            reached = _rev_reached(sr['vals_fit'])
+            if p_dates is None or traj is None:
+                continue
+            arrival_rows = []
+            for val, label in _REV_MILESTONES:
+                if val <= reached:
                     continue
-                arrival_rows = []
-                for val, label in _REV_MILESTONES:
-                    if val <= reached:
-                        continue
-                    row = _arrival_row(traj, val, p_dates[0], label, cis=(50, 80))
-                    # Live, `reached` is the latest report: a median already
-                    # past is the trend's reading, not a reported crossing.
-                    if not _rev_backtesting and _rev_median_past(row["Median"]):
-                        row["Median"] += " (implied by trend, not yet reported)"
-                    arrival_rows.append(row)
-                if arrival_rows:
-                    st.markdown(f"**{name}**")
-                    st.table(arrival_rows)
+                row = _arrival_row(traj, val, p_dates[0], label, cis=(50, 80))
+                # Live, `reached` is the latest report: a median already
+                # past is the trend's reading, not a reported crossing.
+                if not backtesting and _rev_median_past(row["Median"]):
+                    row["Median"] += " (implied by trend, not yet reported)"
+                arrival_rows.append(row)
+            if arrival_rows:
+                st.markdown(f"**{name}**")
+                st.table(arrival_rows)
 
-    # --- Doubling times ---
+
+def _rev_doubling_times(openai_dates, openai_vals, anthropic_dates, anthropic_vals):
+    """*Historical doubling times*: each lab's growth between consecutive reports."""
     with st.expander("Historical doubling times"):
         col1, col2 = st.columns(2)
         for col, name, dates, vals in [
@@ -694,6 +525,114 @@ def render_revenue():
                             })
                 if rows:
                     st.table(rows)
+
+
+def render_revenue():
+    _tab_intro("Revenue",
+               "**How fast is the leading AI labs' revenue growing?** Annualized "
+               "revenue run-rate (ARR) for OpenAI and Anthropic; the fans extend each "
+               "lab's growth over the last year, slowing as it goes.",
+               through=[("OpenAI", _newest(_parse_revenue(_OPENAI_REVENUE)[0])),
+                        ("Anthropic", _newest(_parse_revenue(_ANTHROPIC_REVENUE)[0])),
+                        ("Chinese labs", _newest(
+                            datetime.strptime(p[0], "%Y-%m-%d")
+                            for lab in _CN_REVENUE.values() for p in lab['points']))])
+
+    openai_dates, openai_vals = _parse_revenue(_OPENAI_REVENUE)
+    anthropic_dates, anthropic_vals = _parse_revenue(_ANTHROPIC_REVENUE)
+    _rev_date_labels, _all_rev_dates, _rev_as_of_label, _rev_as_of_idx = _rev_as_of_options(
+        openai_dates, openai_vals, anthropic_dates, anthropic_vals)
+    _rev_as_of_date = _all_rev_dates[_rev_as_of_idx]
+    _rev_backtesting = _rev_as_of_idx < len(_all_rev_dates) - 1
+
+    # One dict per series; "as of" filters the fitted reports.
+    comb_dates, comb_vals = _rev_combined_series(
+        openai_dates, openai_vals, anthropic_dates, anthropic_vals)
+    series = [dict(name=name, key=key, bt_prefix=bt_prefix, dates=dates, vals=vals, color=color,
+                   dates_fit=[d for d in dates if d <= _rev_as_of_date],
+                   vals_fit=[v for d, v in zip(dates, vals) if d <= _rev_as_of_date],
+                   proj_dates=None, pcts=None, dt=None, traj=None, bt=[])
+              for name, key, bt_prefix, dates, vals, color in (
+                  ("OpenAI", "oai", "OAI", openai_dates, openai_vals, '#10a37f'),
+                  ("Anthropic", "ant", "Ant", anthropic_dates, anthropic_vals, '#d4a574'),
+                  (_REV_COMBINED_NAME, "comb", "Sum", comb_dates, comb_vals, _REV_COMBINED_COLOR))]
+    oai, ant, comb = series
+    for sr in series:
+        sr['can_project'] = len(sr['vals_fit']) >= 3
+
+    # Anthropic's fit, and the sum's, start once it has caught up with OpenAI.
+    _rev_ant_since = _rev_caught_up(oai['dates_fit'], oai['vals_fit'],
+                                    ant['dates_fit'], ant['vals_fit'])
+
+    # Clamp slider session state values if they exceed filtered data length
+    for sr in series:
+        if st.session_state.get(f"{sr['key']}_n_recent", 0) > len(sr['vals_fit']):
+            st.session_state.pop(f"{sr['key']}_n_recent", None)
+
+    with st.sidebar:
+        cfg = _rev_sidebar(series, _rev_date_labels, _rev_as_of_label, _rev_ant_since)
+
+    _rev_cis = ([(oai['dt_lo'], oai['dt_hi'])] if oai['can_project'] else []) + \
+               ([(ant['dt_lo'], ant['dt_hi'])] if ant['can_project'] else []) + \
+               [(comb['dt_lo'], comb['dt_hi'])]
+    if cfg['hl_lo'] > cfg['hl_hi']:
+        st.error("Growth half-life low must be ≤ high.")
+        st.stop()
+    for _ci_lo, _ci_hi in _rev_cis:
+        if _ci_lo is not None and _ci_hi is not None and _ci_lo > _ci_hi:
+            st.error("DT CI low must be ≤ DT CI high.")
+            st.stop()
+
+    proj_end = _proj_end(cfg['end_year'], max(
+        [d[-1] for d in (oai['dates_fit'], ant['dates_fit']) if len(d)] or [datetime.now()]))
+
+    # Filter display data for 2025+ if toggled (projections still use all data for fitting)
+    _rev_cutoff = datetime(2025, 1, 1) if cfg['since_2025'] else datetime(2000, 1, 1)
+    for sr in series:
+        _display = [(d, v) for d, v in zip(sr['dates'], sr['vals']) if d >= _rev_cutoff]
+        sr['display_dates'] = [d for d, _ in _display]
+        sr['display_vals'] = [v for _, v in _display]
+    x_start = min(oai['display_dates'][0], ant['display_dates'][0]) - timedelta(days=30)
+
+    shown = [oai, ant] + ([comb] if cfg['combined'] else [])
+    for sr in shown:
+        if sr['can_project']:
+            sr['proj_dates'], sr['pcts'], sr['dt'], _dt_lo_eff, _dt_hi_eff, \
+                _ols_dates, _ols_vals, sr['traj'] = \
+                _rev_fit_and_project(sr['dates_fit'], sr['vals_fit'], sr['n_recent'], proj_end,
+                                      dt_lo_override=sr['dt_lo'], dt_hi_override=sr['dt_hi'],
+                                      half_life=(cfg['hl_lo'], cfg['hl_hi']))
+            _ols_disp = [(d, v) for d, v in zip(_ols_dates, _ols_vals) if d >= _rev_cutoff]
+            sr['ols_disp_dates'] = [d for d, _ in _ols_disp]
+            sr['ols_disp_vals'] = [v for _, v in _ols_disp]
+
+    # Backtest stats
+    if _rev_backtesting:
+        for sr in shown:
+            if sr['traj'] is not None:
+                _future = [{'date': d, 'value': v}
+                           for d, v in zip(sr['dates'], sr['vals']) if d > _rev_as_of_date]
+                sr['bt'] = _backtest_stats(
+                    _future, sr['traj'], sr['dates_fit'][-1], proj_end,
+                    lambda m: m['value'],
+                    lambda m, _p=sr['bt_prefix']: f"{_p} {m['date'].strftime('%b %Y')}",
+                )
+
+    fig = _rev_chart(cfg, shown, series, _rev_backtesting, _rev_as_of_date, x_start, proj_end)
+    st.plotly_chart(_tf(fig), width="stretch")
+    st.warning("Warning: how fast growth slows is a judgment (the growth half-life under "
+               "*Projection range*); the reports so far show no slowdown.")
+
+    # --- Backtest summary ---
+    if _rev_backtesting:
+        all_bt = oai['bt'] + ant['bt']
+        if all_bt:
+            _backtest_summary(all_bt)
+
+    if cfg['milestones']:
+        _rev_milestone_details(shown, _rev_backtesting)
+
+    _rev_doubling_times(openai_dates, openai_vals, anthropic_dates, anthropic_vals)
 
     _fn_caption(
         "Figures are approximate ARR compiled from public reports and media "
@@ -719,7 +658,7 @@ def render_revenue():
 
     _us_series = [("OpenAI", openai_dates, openai_vals),
                   ("Anthropic", anthropic_dates, anthropic_vals)]
-    _render_rev_china(_us_series, show_labels)
+    _render_rev_china(_us_series, cfg['labels'])
     _render_rev_us_china(_us_series)
 
 
