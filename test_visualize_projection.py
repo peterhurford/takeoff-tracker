@@ -1106,6 +1106,29 @@ class TestCcSegmentFits:
         assert fits == []
 
 
+class TestEciMetrFit:
+    """The ECI -> METR horizon conversion: one lab-neutral fit, stored, refit by
+    `refit_eci_metr.py --write` (docs/tabs.md, ECI row)."""
+
+    def test_eci_metr_fit_matches_the_data(self):
+        assert vp._eci_metr_fit() == vp._ECI_METR_FIT, (
+            "METR or ECI data moved the fit: run `python refit_eci_metr.py --write`")
+
+    def test_every_recent_metr_model_has_an_eci_score(self):
+        matched = {m['name'] for m, _ in vp._eci_metr_pairs()}
+        missing = [m['name'] for m in vp.metr_all if m['date'] >= datetime(2025, 1, 1)
+                   and m['suite'] != 'th11_only' and m['name'] not in matched
+                   and m['name'] not in vp._METR_ECI_UNSCORED]
+        assert not missing, f"add to _METR_ECI_ALIASES or _METR_ECI_UNSCORED: {missing}"
+
+    def test_conversion_tracks_measured_recent_models(self):
+        sd = vp._ECI_METR_FIT['p50'][2]
+        for m, e in vp._eci_metr_pairs():
+            if m['date'] >= datetime(2026, 1, 1):
+                off = abs(np.log2(vp._eci_to_metr_p50_min(e)[0] / m['p50_min']))
+                assert off < 3 * sd, (m['name'], off)
+
+
 class TestEciOrgMatching:
     """Every per-company view on the ECI tab resolves a company by substring
     match on Epoch's `Organization`, which Epoch spells several ways."""

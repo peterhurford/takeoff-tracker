@@ -192,11 +192,12 @@ The NIST mirror serves figures at full resolution if you strip the `styles/<pres
    ```
    (use `load_frontier`, `load_data_centers`, `load_rli_data`, `load_ukcyber`, or `_cn_rev_rows()` for the Chinese labs, as appropriate). Then run `pytest -q`.
 
-7. **Rerun China's scale-dependence range.** After any change that reaches the Takeoff or Pacing defaults, run `cpu-slots --slots 3 -- python scale_sens.py --write` (~10 min): it measures China's crossing at the scale-dependent share's median and 80% edges and rewrites `_PC_SCALE_SENS_AT`, the Pacing card's help. Report the old and new line.
+7. **Refit ECI to METR.** After a METR or ECI refresh, run `python refit_eci_metr.py --write` (seconds): it refits `_ECI_METR_FIT`, the ECI-to-METR horizon conversion, and lists any METR model it could not match to an ECI score. Report the old and new fit.
+8. **Rerun China's scale-dependence range.** After any change that reaches the Takeoff or Pacing defaults, run `cpu-slots --slots 3 -- python scale_sens.py --write` (~10 min): it measures China's crossing at the scale-dependent share's median and 80% edges and rewrites `_PC_SCALE_SENS_AT`, the Pacing card's help. Report the old and new line.
 
-8. **Report.** Give a per-source table: Updated / Already current / Skipped (with reason). For updates, list the specific new entries (name, value, date). For "already current," state you verified against the canonical source. Surface any judgment calls and anything you deliberately left out.
+9. **Report.** Give a per-source table: Updated / Already current / Skipped (with reason). For updates, list the specific new entries (name, value, date). For "already current," state you verified against the canonical source. Surface any judgment calls and anything you deliberately left out.
 
-9. **Analyze implications.** Based on the report, see if any key assumptions in e.g. RSI timelines or the pacing plan change.
+10. **Analyze implications.** Based on the report, see if any key assumptions in e.g. RSI timelines or the pacing plan change.
 
 ## Guardrails
 
