@@ -102,6 +102,41 @@ def _rli_days_to(logit_needed, logit_slopes, superexp, hl, dt_floor):
     return np.maximum(days_to, 0)
 
 
+def _rli_cards_and_tables(cards, cfg, draws, rli_current, rli_milestones):
+    """The score cards (in `cards`, above the chart) and *Milestone details*."""
+    rli_current_score = rli_current['rli_score']
+    rli_proj_logit_slope, rli_proj_start_logit = draws['slope'], draws['start']
+    rli_is_superexp, rli_superexp_halflife = cfg['superexp'], cfg['halflife']
+    rli_superexp_dt_floor = cfg['dt_floor']
+    # ── Projections row ───────────────────────────────────────────────────
+    rli_start_logit = rli_proj_start_logit
+    eoy_targets = _fc_card_targets()
+    _rli_slope_floor = np.log(2) / rli_superexp_dt_floor if rli_is_superexp else None
+
+    def _proj_rli_at(elapsed_days):
+        """Each draw's RLI score (%) `elapsed_days` after the current model."""
+        return _rli_score_at(elapsed_days, rli_start_logit, rli_proj_logit_slope,
+                             rli_current_score, rli_is_superexp, rli_superexp_halflife,
+                             _rli_slope_floor)
+
+    def _show_card(label, display_s, p10_s, p90_s, measured, _date):
+        st.metric(label=label, value=f"{display_s:.1f}%")
+        st.caption("measured" if measured
+                   else f"80% CI: {p10_s:.1f}% \u2013 {p90_s:.1f}%")
+
+    _fc_cards(cards, rli_current, rli_current['name'], eoy_targets, _proj_rli_at,
+              rli_current_score, _show_card)
+
+    rli_milestone_thresholds = [(s, l) for s, l, _c in rli_milestones]
+    _fc_milestone_tables(
+        _fc_prob_rows(rli_milestone_thresholds, eoy_targets, rli_current['date'], _proj_rli_at),
+        [_fc_arrival_row(ms_label, _rli_days_to(
+            _logit(score_threshold / 100) - rli_start_logit, rli_proj_logit_slope,
+            rli_is_superexp, rli_superexp_halflife, rli_superexp_dt_floor),
+            rli_current['date'], score_threshold <= rli_current_score)
+         for score_threshold, ms_label in rli_milestone_thresholds])
+
+
 def render_rli():
     _init_tab_state("_reset_rli", _RLI_RESET_KEYS, _RLI_DEFAULTS)
 
@@ -143,9 +178,9 @@ def render_rli():
     rli_proj_basis, rli_is_superexp = cfg['basis'], cfg['superexp']
     rli_piecewise_n_segments, rli_piecewise_breakpoints = cfg['n_segments'], cfg['breakpoints']
     rli_custom_dt_lo, rli_custom_dt_hi = cfg['dt_lo'], cfg['dt_hi']
-    rli_superexp_halflife, rli_superexp_dt_floor = cfg['halflife'], cfg['dt_floor']
+    rli_superexp_halflife = cfg['halflife']
     rli_superexp_dt_ci_lo, rli_superexp_dt_ci_hi = cfg['se_dt_lo'], cfg['se_dt_hi']
-    rli_proj_dt, rli_proj_logit_slope, rli_proj_start_logit = draws['dt'], draws['slope'], draws['start']
+    rli_proj_dt = draws['dt']
     if rli_is_superexp:
         _rli_se_A, _rli_se_K = draws['se_A'], draws['se_K']
         rli_superexp_dt_fitted = draws['se_dt_fitted']
@@ -275,33 +310,7 @@ def render_rli():
     if rli_is_backtesting and rli_backtest_results:
         _backtest_summary(rli_backtest_results)
 
-    # ── Projections row ───────────────────────────────────────────────────
-    rli_start_logit = rli_proj_start_logit
-    eoy_targets = _fc_card_targets()
-    _rli_slope_floor = np.log(2) / rli_superexp_dt_floor if rli_is_superexp else None
-
-    def _proj_rli_at(elapsed_days):
-        """Each draw's RLI score (%) `elapsed_days` after the current model."""
-        return _rli_score_at(elapsed_days, rli_start_logit, rli_proj_logit_slope,
-                             rli_current_score, rli_is_superexp, rli_superexp_halflife,
-                             _rli_slope_floor)
-
-    def _show_card(label, display_s, p10_s, p90_s, measured, _date):
-        st.metric(label=label, value=f"{display_s:.1f}%")
-        st.caption("measured" if measured
-                   else f"80% CI: {p10_s:.1f}% \u2013 {p90_s:.1f}%")
-
-    _fc_cards(cards, rli_current, rli_current['name'], eoy_targets, _proj_rli_at,
-              rli_current_score, _show_card)
-
-    rli_milestone_thresholds = [(s, l) for s, l, _c in _rli_milestones]
-    _fc_milestone_tables(
-        _fc_prob_rows(rli_milestone_thresholds, eoy_targets, rli_current['date'], _proj_rli_at),
-        [_fc_arrival_row(ms_label, _rli_days_to(
-            _logit(score_threshold / 100) - rli_start_logit, rli_proj_logit_slope,
-            rli_is_superexp, rli_superexp_halflife, rli_superexp_dt_floor),
-            rli_current['date'], score_threshold <= rli_current_score)
-         for score_threshold, ms_label in rli_milestone_thresholds])
+    _rli_cards_and_tables(cards, cfg, draws, rli_current, _rli_milestones)
 
     _fn_caption(
         "RLI = Remote Labor Index (remotelabor.ai), fitted in logit space. "

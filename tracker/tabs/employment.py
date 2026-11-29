@@ -87,100 +87,116 @@ _EMP_TODAY_HELP = ("Today's figure is the model's implied displacement from "
                    "today's RLI score and the sliders, not a measured one.")
 
 
-def render_employment():
-    _init_tab_state("_reset_emp", _EMP_RESET_KEYS, _EMP_DEFAULTS)
+def _emp_sidebar():
+    """The tab's sidebar, drawn into the current container: the RLI projection's
+    settings and the economic model's; returns them as a dict."""
+    st.header("Employment Model")
 
-    # ── Sidebar ──────────────────────────────────────────────────────────
-    with st.sidebar:
-        st.header("Employment Model")
+    cfg = _rli_projection_controls(
+        "emp", basis_help="Controls how the RLI score is projected forward.",
+        expander="RLI advanced options", subheader="RLI Projection",
+        start_label="Start CI", start_help=_EMP_START_HELP,
+        se_start_label="Start spread", se_start_help=_EMP_POS_HELP)
+    emp_proj_as_of_name = cfg['as_of_name']
 
-        cfg = _rli_projection_controls(
-            "emp", basis_help="Controls how the RLI score is projected forward.",
-            expander="RLI advanced options", subheader="RLI Projection",
-            start_label="Start CI", start_help=_EMP_START_HELP,
-            se_start_label="Start spread", se_start_help=_EMP_POS_HELP)
-        emp_proj_as_of_name = cfg['as_of_name']
+    # --- Economic model parameters ---
+    st.markdown("---")
+    st.subheader("Economic Model")
+    st.button("Reset to defaults", key="reset_emp_all",
+              on_click=lambda: st.session_state.update(_reset_emp=True))
+    emp_rli_coverage = st.slider("RLI Coverage of Remote/Digital Work (%)",
+                                  0.0, 100.0, key="emp_rli_coverage",
+                                  help="Percent of remote/digital task-hours the RLI benchmark represents.")
+    emp_supervision = st.slider("AI Supervision Overhead (%)",
+                                 0.0, 50.0, key="emp_supervision_overhead",
+                                 help="New overhead for human QA/supervision of AI outputs.")
+    emp_remote_share = st.slider("Remote/Digital Share of US Jobs (%)",
+                                  0.0, 100.0, key="emp_remote_digital_share",
+                                  help="Percent of all US jobs that are remote/digital.")
+    emp_base_unemp = st.slider("Base Unemployment Rate (%)",
+                                0.0, 15.0, key="emp_base_unemployment",
+                                help="Baseline unemployment rate before AI displacement.")
+    emp_jevons = st.slider("Jevons/Reallocation Recovery (%)",
+                            0.0, 100.0, key="emp_jevons_recovery",
+                            help="How much displacement gets absorbed by Jevons paradox & reallocation.")
+    emp_lag_days = st.slider("Adoption Lag (days)",
+                              0.0, 1460.0, key="emp_adoption_lag", step=30.0,
+                              help="Delay between AI capability and labor market impact. Default ~1 year.")
 
-        # --- Economic model parameters ---
-        st.markdown("---")
-        st.subheader("Economic Model")
-        st.button("Reset to defaults", key="reset_emp_all",
-                  on_click=lambda: st.session_state.update(_reset_emp=True))
-        emp_rli_coverage = st.slider("RLI Coverage of Remote/Digital Work (%)",
-                                      0.0, 100.0, key="emp_rli_coverage",
-                                      help="Percent of remote/digital task-hours the RLI benchmark represents.")
-        emp_supervision = st.slider("AI Supervision Overhead (%)",
-                                     0.0, 50.0, key="emp_supervision_overhead",
-                                     help="New overhead for human QA/supervision of AI outputs.")
-        emp_remote_share = st.slider("Remote/Digital Share of US Jobs (%)",
-                                      0.0, 100.0, key="emp_remote_digital_share",
-                                      help="Percent of all US jobs that are remote/digital.")
-        emp_base_unemp = st.slider("Base Unemployment Rate (%)",
-                                    0.0, 15.0, key="emp_base_unemployment",
-                                    help="Baseline unemployment rate before AI displacement.")
-        emp_jevons = st.slider("Jevons/Reallocation Recovery (%)",
-                                0.0, 100.0, key="emp_jevons_recovery",
-                                help="How much displacement gets absorbed by Jevons paradox & reallocation.")
-        emp_lag_days = st.slider("Adoption Lag (days)",
-                                  0.0, 1460.0, key="emp_adoption_lag", step=30.0,
-                                  help="Delay between AI capability and labor market impact. Default ~1 year.")
+    st.markdown("---")
+    st.subheader("Display")
+    emp_display_mode = st.radio("Show as", ["Unemployment Rate (%)", "Jobs Lost Above Baseline"],
+                                 horizontal=True, key="emp_display_mode")
+    if emp_display_mode == "Jobs Lost Above Baseline":
+        emp_labor_force = _ss_number_input(st,
+            "US Labor Force (millions)", "emp_labor_force", 167.0,
+            min_value=50.0, max_value=500.0, step=1.0,
+            help="US civilian labor force size in millions.")
+    else:
+        emp_labor_force = st.session_state.get("emp_labor_force", 167.0)
 
-        st.markdown("---")
-        st.subheader("Display")
-        emp_display_mode = st.radio("Show as", ["Unemployment Rate (%)", "Jobs Lost Above Baseline"],
-                                     horizontal=True, key="emp_display_mode")
-        if emp_display_mode == "Jobs Lost Above Baseline":
-            emp_labor_force = _ss_number_input(st,
-                "US Labor Force (millions)", "emp_labor_force", 167.0,
-                min_value=50.0, max_value=500.0, step=1.0,
-                help="US civilian labor force size in millions.")
-        else:
-            emp_labor_force = st.session_state.get("emp_labor_force", 167.0)
+    with st.expander("Uncertainty parameters"):
+        _emp_bu_c1, _emp_bu_c2 = st.columns(2)
+        emp_base_unemp_lo = _ss_number_input(_emp_bu_c1,
+            "Base unemp CI low (%)", "emp_base_unemp_lo", 2.5,
+            min_value=0.0, max_value=15.0, step=0.5,
+            help="80% CI at 1 year. Uncertainty starts at 0 and grows with √time.")
+        emp_base_unemp_hi = _ss_number_input(_emp_bu_c2,
+            "Base unemp CI high (%)", "emp_base_unemp_hi", 5.5,
+            min_value=0.0, max_value=15.0, step=0.5,
+            help="80% CI at 1 year. Uncertainty starts at 0 and grows with √time.")
+        _emp_jv_c1, _emp_jv_c2 = st.columns(2)
+        emp_jevons_lo = _ss_number_input(_emp_jv_c1,
+            "Jevons CI low (%)", "emp_jevons_lo", 15.0,
+            min_value=0.0, max_value=100.0, step=5.0)
+        emp_jevons_hi = _ss_number_input(_emp_jv_c2,
+            "Jevons CI high (%)", "emp_jevons_hi", 45.0,
+            min_value=0.0, max_value=100.0, step=5.0)
+        _emp_lag_c1, _emp_lag_c2 = st.columns(2)
+        emp_lag_lo = _ss_number_input(_emp_lag_c1,
+            "Lag CI low (days)", "emp_lag_lo", 180.0,
+            min_value=0.0, max_value=1460.0, step=30.0)
+        emp_lag_hi = _ss_number_input(_emp_lag_c2,
+            "Lag CI high (days)", "emp_lag_hi", 730.0,
+            min_value=0.0, max_value=1460.0, step=30.0)
+        for _ci_name, _ci_lo, _ci_hi in (("Base unemp", emp_base_unemp_lo, emp_base_unemp_hi),
+                                         ("Jevons", emp_jevons_lo, emp_jevons_hi),
+                                         ("Lag", emp_lag_lo, emp_lag_hi)):
+            if _ci_lo > _ci_hi:
+                st.error(f"{_ci_name} CI low must be ≤ {_ci_name} CI high.")
+                st.stop()
 
-        with st.expander("Uncertainty parameters"):
-            _emp_bu_c1, _emp_bu_c2 = st.columns(2)
-            emp_base_unemp_lo = _ss_number_input(_emp_bu_c1,
-                "Base unemp CI low (%)", "emp_base_unemp_lo", 2.5,
-                min_value=0.0, max_value=15.0, step=0.5,
-                help="80% CI at 1 year. Uncertainty starts at 0 and grows with √time.")
-            emp_base_unemp_hi = _ss_number_input(_emp_bu_c2,
-                "Base unemp CI high (%)", "emp_base_unemp_hi", 5.5,
-                min_value=0.0, max_value=15.0, step=0.5,
-                help="80% CI at 1 year. Uncertainty starts at 0 and grows with √time.")
-            _emp_jv_c1, _emp_jv_c2 = st.columns(2)
-            emp_jevons_lo = _ss_number_input(_emp_jv_c1,
-                "Jevons CI low (%)", "emp_jevons_lo", 15.0,
-                min_value=0.0, max_value=100.0, step=5.0)
-            emp_jevons_hi = _ss_number_input(_emp_jv_c2,
-                "Jevons CI high (%)", "emp_jevons_hi", 45.0,
-                min_value=0.0, max_value=100.0, step=5.0)
-            _emp_lag_c1, _emp_lag_c2 = st.columns(2)
-            emp_lag_lo = _ss_number_input(_emp_lag_c1,
-                "Lag CI low (days)", "emp_lag_lo", 180.0,
-                min_value=0.0, max_value=1460.0, step=30.0)
-            emp_lag_hi = _ss_number_input(_emp_lag_c2,
-                "Lag CI high (days)", "emp_lag_hi", 730.0,
-                min_value=0.0, max_value=1460.0, step=30.0)
-            for _ci_name, _ci_lo, _ci_hi in (("Base unemp", emp_base_unemp_lo, emp_base_unemp_hi),
-                                             ("Jevons", emp_jevons_lo, emp_jevons_hi),
-                                             ("Lag", emp_lag_lo, emp_lag_hi)):
-                if _ci_lo > _ci_hi:
-                    st.error(f"{_ci_name} CI low must be ≤ {_ci_name} CI high.")
-                    st.stop()
+    st.markdown("---")
+    with st.expander("Projection range"):
+        st.selectbox(
+            "Project as of",
+            datasets.rli_frontier_names(),
+            index=datasets.rli_frontier_names().index(emp_proj_as_of_name),
+            key='_emp_proj_as_of',
+            help="Project from an earlier model's vantage point.",
+        )
+        _emp_end_year = st.radio(
+            "Project through", _end_year_options(),
+            horizontal=True, key="emp_end_year")
+    return dict(cfg=cfg, emp_rli_coverage=emp_rli_coverage, emp_supervision=emp_supervision,
+                emp_remote_share=emp_remote_share, emp_base_unemp=emp_base_unemp,
+                emp_jevons=emp_jevons, emp_lag_days=emp_lag_days,
+                emp_display_mode=emp_display_mode, emp_labor_force=emp_labor_force,
+                emp_base_unemp_lo=emp_base_unemp_lo, emp_base_unemp_hi=emp_base_unemp_hi,
+                emp_jevons_lo=emp_jevons_lo, emp_jevons_hi=emp_jevons_hi,
+                emp_lag_lo=emp_lag_lo, emp_lag_hi=emp_lag_hi, _emp_end_year=_emp_end_year)
 
-        st.markdown("---")
-        with st.expander("Projection range"):
-            st.selectbox(
-                "Project as of",
-                datasets.rli_frontier_names(),
-                index=datasets.rli_frontier_names().index(emp_proj_as_of_name),
-                key='_emp_proj_as_of',
-                help="Project from an earlier model's vantage point.",
-            )
-            _emp_end_year = st.radio(
-                "Project through", _end_year_options(),
-                horizontal=True, key="emp_end_year")
 
+def _emp_simulate(sb):
+    """The RLI projection's draws run through the adoption lag and the
+    displacement model: every draw's unemployment (and jobs lost) by day,
+    with their percentiles."""
+    cfg, emp_rli_coverage, emp_supervision = sb['cfg'], sb['emp_rli_coverage'], sb['emp_supervision']
+    emp_remote_share, emp_base_unemp, emp_jevons = sb['emp_remote_share'], sb['emp_base_unemp'], sb['emp_jevons']
+    emp_lag_days, emp_display_mode, emp_labor_force = sb['emp_lag_days'], sb['emp_display_mode'], sb['emp_labor_force']
+    emp_base_unemp_lo, emp_base_unemp_hi, emp_jevons_lo = sb['emp_base_unemp_lo'], sb['emp_base_unemp_hi'], sb['emp_jevons_lo']
+    emp_jevons_hi, emp_lag_lo, emp_lag_hi = sb['emp_jevons_hi'], sb['emp_lag_lo'], sb['emp_lag_hi']
+    _emp_end_year = sb['_emp_end_year']
     # ── The RLI projection's draws ───────────────────────────────────────
     draws = _rli_projection_draws(cfg)
     emp_frontier_used = draws['used']
@@ -293,28 +309,31 @@ def render_employment():
         jobs_pct75 = np.percentile(jobs_above_baseline, 75, axis=0)
         jobs_pct90 = np.percentile(jobs_above_baseline, 90, axis=0)
         jobs_pct95 = np.percentile(jobs_above_baseline, 95, axis=0)
+    out = dict(emp_frontier_used=emp_frontier_used, emp_current=emp_current,
+               proj_end_date=proj_end_date, proj_days_arr=proj_days_arr, proj_dates=proj_dates,
+               rli_traj_frac=rli_traj_frac, _bu_sigma_1yr=_bu_sigma_1yr, rli_cov=rli_cov,
+               supervision=supervision, remote_share=remote_share,
+               adjusted_unemp_pct=adjusted_unemp_pct, pct5=pct5, pct10=pct10, pct25=pct25,
+               pct50=pct50, pct75=pct75, pct90=pct90, pct95=pct95, rli_pct_pct=rli_pct_pct,
+               rli_p50=rli_p50, _is_jobs_mode=_is_jobs_mode)
+    if _is_jobs_mode:
+        out.update(jobs_above_baseline=jobs_above_baseline, jobs_pct5=jobs_pct5, jobs_pct10=jobs_pct10,
+                   jobs_pct25=jobs_pct25, jobs_pct50=jobs_pct50, jobs_pct75=jobs_pct75,
+                   jobs_pct90=jobs_pct90, jobs_pct95=jobs_pct95)
+    return out
 
-    # ── Main content ─────────────────────────────────────────────────────
-    _tab_intro("Employment",
-               "**How much unemployment could AI's remote-work gains cause?** A simple "
-               "displacement model driven by the Remote Labor Index projection and the "
-               "sidebar's assumptions.",
-               through=[("Remote Labor Index", _newest(m['date'] for m in datasets.rli_all()))])
-    cards = st.container()   # the cards are computed after the chart, shown above it
 
-    # ── Fan chart ──────────────────────────────────────────────────────────
+def _emp_chart(sim, emp_base_unemp):
+    """The fan chart of unemployment, or of jobs lost above the base rate."""
+    proj_dates, proj_end_date, rli_p50 = sim['proj_dates'], sim['proj_end_date'], sim['rli_p50']
+    _is_jobs_mode = sim['_is_jobs_mode']
     fig = go.Figure()
 
-    if _is_jobs_mode:
-        _chart_lo5, _chart_hi95 = jobs_pct5, jobs_pct95
-        _chart_lo10, _chart_hi90 = jobs_pct10, jobs_pct90
-        _chart_lo25, _chart_hi75 = jobs_pct25, jobs_pct75
-        _chart_med = jobs_pct50
-    else:
-        _chart_lo5, _chart_hi95 = pct5, pct95
-        _chart_lo10, _chart_hi90 = pct10, pct90
-        _chart_lo25, _chart_hi75 = pct25, pct75
-        _chart_med = pct50
+    _pre = 'jobs_pct' if _is_jobs_mode else 'pct'
+    _chart_lo5, _chart_hi95 = sim[_pre + '5'], sim[_pre + '95']
+    _chart_lo10, _chart_hi90 = sim[_pre + '10'], sim[_pre + '90']
+    _chart_lo25, _chart_hi75 = sim[_pre + '25'], sim[_pre + '75']
+    _chart_med = sim[_pre + '50']
 
     # Fan bands
     _add_fan_bands(fig, proj_dates, [(_chart_lo5, _chart_hi95), (_chart_lo10, _chart_hi90), (_chart_lo25, _chart_hi75)], "231,76,60")
@@ -388,10 +407,15 @@ def render_employment():
 
     _fc_layout(fig, [proj_dates[0] - timedelta(days=10), proj_end_date + timedelta(days=30)],
                _fc_yaxis(_y_title, [0, y_max], ticksuffix=_y_suffix))
+    return fig
 
-    st.plotly_chart(fig, width="stretch")
-    st.warning("Warning: incomplete, not final.")
 
+def _emp_cards(cards, sim, emp_base_unemp):
+    """One card per target date (in `cards`, above the chart); returns the
+    targets inside the projection."""
+    emp_current, proj_days_arr, proj_end_date = sim['emp_current'], sim['proj_days_arr'], sim['proj_end_date']
+    adjusted_unemp_pct, rli_pct_pct, _is_jobs_mode = sim['adjusted_unemp_pct'], sim['rli_pct_pct'], sim['_is_jobs_mode']
+    jobs_above_baseline = sim.get('jobs_above_baseline')
     # ── Projections row ──────────────────────────────────────────────────
     eoy_targets = [
         ("Today", _today()),
@@ -424,7 +448,16 @@ def render_employment():
                         f"displacement so far at about {p50_u - emp_base_unemp:.1f} "
                         "points. " + _EMP_TODAY_HELP if label == "Today" else None))
                     st.caption(f"80% CI: {p10_u:.1f}% – {p90_u:.1f}%\nRLI: {p50_r:.1f}%")
+    return valid_targets
 
+
+def _emp_breakdown(sim, sb, valid_targets):
+    """*Model breakdown*: the displacement model step by step at a chosen date."""
+    emp_current, proj_days_arr, rli_traj_frac = sim['emp_current'], sim['proj_days_arr'], sim['rli_traj_frac']
+    _bu_sigma_1yr, rli_cov, supervision = sim['_bu_sigma_1yr'], sim['rli_cov'], sim['supervision']
+    remote_share, _is_jobs_mode = sim['remote_share'], sim['_is_jobs_mode']
+    emp_lag_days, emp_base_unemp, emp_jevons = sb['emp_lag_days'], sb['emp_base_unemp'], sb['emp_jevons']
+    emp_labor_force = sb['emp_labor_force']
     # ── Model breakdown at a reference date ──────────────────────────────
     with st.expander("Model breakdown"):
         _bd_options = {label: d for label, d in valid_targets}
@@ -504,6 +537,12 @@ def render_employment():
             ]
         st.table(breakdown_rows)
 
+
+def _emp_milestone_tables(sim, valid_targets):
+    """*Milestone details*: each level's probability by date, and its arrival."""
+    emp_current, proj_days_arr, adjusted_unemp_pct = sim['emp_current'], sim['proj_days_arr'], sim['adjusted_unemp_pct']
+    _is_jobs_mode = sim['_is_jobs_mode']
+    jobs_above_baseline = sim.get('jobs_above_baseline')
     # ── Milestone table ──────────────────────────────────────────────────
     if _is_jobs_mode:
         _emp_milestones = [
@@ -531,6 +570,31 @@ def render_employment():
                       lambda elapsed: _ms_data[:, min(max(elapsed, 0), len(proj_days_arr) - 1)]),
         [_arrival_row(_ms_data, threshold, emp_current['date'], ms_label)
          for threshold, ms_label in _emp_milestones])
+
+
+def render_employment():
+    _init_tab_state("_reset_emp", _EMP_RESET_KEYS, _EMP_DEFAULTS)
+
+    with st.sidebar:
+        sb = _emp_sidebar()
+
+    sim = _emp_simulate(sb)
+
+    # ── Main content ─────────────────────────────────────────────────────
+    _tab_intro("Employment",
+               "**How much unemployment could AI's remote-work gains cause?** A simple "
+               "displacement model driven by the Remote Labor Index projection and the "
+               "sidebar's assumptions.",
+               through=[("Remote Labor Index", _newest(m['date'] for m in datasets.rli_all()))])
+    cards = st.container()   # the cards are computed after the chart, shown above it
+
+    fig = _emp_chart(sim, sb['emp_base_unemp'])
+    st.plotly_chart(fig, width="stretch")
+    st.warning("Warning: incomplete, not final.")
+
+    valid_targets = _emp_cards(cards, sim, sb['emp_base_unemp'])
+    _emp_breakdown(sim, sb, valid_targets)
+    _emp_milestone_tables(sim, valid_targets)
 
     _fn_caption(
         "A simple economic displacement model \u2014 what it assumes, and what "

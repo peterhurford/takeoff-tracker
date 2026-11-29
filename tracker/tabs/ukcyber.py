@@ -55,161 +55,167 @@ _UKC_DEFAULTS = {
 _UKC_OPEN_COLORS = {"China": "#8e44ad", "US": "#e67e22"}
 
 
-def render_ukcyber():
-    _init_tab_state("_reset_ukc", _UKC_RESET_KEYS, _UKC_DEFAULTS)
+def _ukc_advanced(cfg, fr_used, ukc_days, ukc_logit, ukc_ols_dt):
+    """*Advanced options*: segments and breakpoints, the odds-doubling and
+    position CIs (superexponential: half-life and floor), written into `cfg`."""
+    ukc_basis = cfg['basis']
+    _ukc_names_used = [m['name'] for m in fr_used]
+    with st.expander("Advanced options"):
+        st.button("Reset to defaults", key="reset_ukc",
+                  on_click=lambda: st.session_state.update(_reset_ukc=True))
 
-    # ── Sidebar ──────────────────────────────────────────────────────────
-    with st.sidebar:
-        st.header("Cyber Projection")
+        if ukc_basis == "Piecewise linear (logit)":
+            if st.session_state.get("ukc_piecewise_n_seg", 1) < 2:
+                st.session_state["ukc_piecewise_n_seg"] = 2
+            _seg_opts = [2, 3] if len(_ukc_names_used) >= 5 else [2]
+            cfg['n_segments'] = st.radio("Segments", _seg_opts, horizontal=True,
+                                         key="ukc_piecewise_n_seg")
+            if len(_ukc_names_used) >= 3:
+                _bp_choices = _ukc_names_used[1:-1] or _ukc_names_used[1:]
+                _bp1 = st.selectbox("Breakpoint", _bp_choices,
+                                    index=len(_bp_choices) // 2, key="ukc_bp1_select")
+                cfg['breakpoints'].append(_bp1)
+                # Only the last segment is extrapolated, so a second
+                # breakpoint moves the fit's start later.
+                _bp2_choices = _ukc_names_used[_ukc_names_used.index(_bp1) + 1:-1]
+                if cfg['n_segments'] >= 3 and _bp2_choices:
+                    cfg['breakpoints'].append(st.selectbox(
+                        "Breakpoint 2", _bp2_choices,
+                        index=len(_bp2_choices) // 2, key="ukc_bp2_select"))
+        else:
+            st.session_state.pop("ukc_piecewise_n_seg", None)
+        ukc_bps = cfg['breakpoints']
 
-        ukc_as_of_name = st.session_state.get('_ukc_proj_as_of', datasets.ukc_frontier_names()[-1])
-        if ukc_as_of_name not in datasets.ukc_frontier_names():
-            ukc_as_of_name = datasets.ukc_frontier_names()[-1]
-        ukc_as_of_idx = datasets.ukc_frontier_names().index(ukc_as_of_name)
+        # Slope defaults come from the last segment actually being extrapolated.
+        _seg_start = _ukc_names_used.index(ukc_bps[-1]) if ukc_bps and ukc_bps[-1] in _ukc_names_used else 0
+        _seg_days, _seg_logit = ukc_days[_seg_start:], ukc_logit[_seg_start:]
+        if len(_seg_days) >= 2:
+            _seg_params = fit_line(_seg_days, _seg_logit)
+            _seg_dt = round(np.log(2) / _seg_params[1]) if _seg_params[1] > 0 else ukc_ols_dt
+        else:
+            _seg_dt = ukc_ols_dt
 
-        ukc_basis = st.radio(
-            "Projection basis",
-            ["Linear (logit)", "Piecewise linear (logit)", "Superexponential (logit)"],
-            key="ukc_proj_basis",
-            help="All projections fit in logit space so success rates stay bounded 0–100%.")
-        ukc_is_superexp = ukc_basis == "Superexponential (logit)"
+        # Reset slope CIs when the segmentation changes under them.
+        _seg_config = (ukc_basis, cfg['n_segments'], tuple(ukc_bps))
+        if st.session_state.get("_ukc_seg_config") != _seg_config:
+            st.session_state["_ukc_seg_config"] = _seg_config
+            st.session_state.pop("ukc_custom_dt_lo", None)
+            st.session_state.pop("ukc_custom_dt_hi", None)
 
-        # Pre-fit the closed frontier for data-driven CI defaults.
-        _ukc_fr_used = datasets.ukc_frontier_all()[:ukc_as_of_idx + 1]
-        _ukc_base = datasets.ukc_frontier_all()[0]['date']
-        _ukc_days = np.array([(m['date'] - _ukc_base).days for m in _ukc_fr_used], dtype=float)
-        _ukc_logit = _logit(np.array([m['cyber_score'] / 100 for m in _ukc_fr_used]))
-        _ukc_params = fit_line(_ukc_days, _ukc_logit) if len(_ukc_fr_used) >= 2 else np.array([0.0, 0.007])
-        _ukc_ols_dt = round(np.log(2) / _ukc_params[1]) if _ukc_params[1] > 0 else 100
+        _cur_score = fr_used[-1]['cyber_score']
 
-        ukc_bps = []
-        ukc_n_segments = 1
-        ukc_dt_lo = ukc_dt_hi = None
-        ukc_pos_lo = ukc_pos_hi = None
-        ukc_dt_dist = "Lognormal"
-        ukc_halflife = ukc_dt_floor = None
-        ukc_se_dt_lo = ukc_se_dt_hi = None
-
-        _ukc_names_used = [m['name'] for m in _ukc_fr_used]
-
-        with st.expander("Advanced options"):
-            st.button("Reset to defaults", key="reset_ukc",
-                      on_click=lambda: st.session_state.update(_reset_ukc=True))
-
-            if ukc_basis == "Piecewise linear (logit)":
-                if st.session_state.get("ukc_piecewise_n_seg", 1) < 2:
-                    st.session_state["ukc_piecewise_n_seg"] = 2
-                _seg_opts = [2, 3] if len(_ukc_names_used) >= 5 else [2]
-                ukc_n_segments = st.radio("Segments", _seg_opts, horizontal=True,
-                                          key="ukc_piecewise_n_seg")
-                if len(_ukc_names_used) >= 3:
-                    _bp_choices = _ukc_names_used[1:-1] or _ukc_names_used[1:]
-                    _bp1 = st.selectbox("Breakpoint", _bp_choices,
-                                        index=len(_bp_choices) // 2, key="ukc_bp1_select")
-                    ukc_bps.append(_bp1)
-                    # Only the last segment is extrapolated, so a second
-                    # breakpoint moves the fit's start later.
-                    _bp2_choices = _ukc_names_used[_ukc_names_used.index(_bp1) + 1:-1]
-                    if ukc_n_segments >= 3 and _bp2_choices:
-                        ukc_bps.append(st.selectbox(
-                            "Breakpoint 2", _bp2_choices,
-                            index=len(_bp2_choices) // 2, key="ukc_bp2_select"))
-            else:
-                st.session_state.pop("ukc_piecewise_n_seg", None)
-
-            # Slope defaults come from the last segment actually being extrapolated.
-            _seg_start = _ukc_names_used.index(ukc_bps[-1]) if ukc_bps and ukc_bps[-1] in _ukc_names_used else 0
-            _seg_days, _seg_logit = _ukc_days[_seg_start:], _ukc_logit[_seg_start:]
-            if len(_seg_days) >= 2:
-                _seg_params = fit_line(_seg_days, _seg_logit)
-                _seg_dt = round(np.log(2) / _seg_params[1]) if _seg_params[1] > 0 else _ukc_ols_dt
-            else:
-                _seg_dt = _ukc_ols_dt
-
-            # Reset slope CIs when the segmentation changes under them.
-            _seg_config = (ukc_basis, ukc_n_segments, tuple(ukc_bps))
-            if st.session_state.get("_ukc_seg_config") != _seg_config:
-                st.session_state["_ukc_seg_config"] = _seg_config
-                st.session_state.pop("ukc_custom_dt_lo", None)
-                st.session_state.pop("ukc_custom_dt_hi", None)
-
-            _cur_score = _ukc_fr_used[-1]['cyber_score']
-
-            if ukc_is_superexp:
-                _c1, _c2 = st.columns(2)
-                ukc_halflife = _ss_number_input(_c1, "Rate half-life (days)",
-                    "ukc_superexp_halflife", 365, min_value=30, max_value=5000, step=30,
-                    help="How quickly the rate accelerates. Lower = faster.")
-                ukc_dt_floor = _ss_number_input(_c2, "Min odds 2× time (days)",
-                    "ukc_superexp_dt_floor", 15.0, min_value=1.0, max_value=500.0, step=1.0,
-                    help="Rate can't exceed this. Prevents runaway projections.")
-                _s1, _s2 = st.columns(2)
-                ukc_se_dt_lo = _ss_number_input(_s1, "Odds 2× CI low (days)",
-                    "ukc_superexp_dt_ci_lo", float(round(max(5.0, _seg_dt / 2))),
-                    min_value=5.0, max_value=2000.0, step=5.0)
-                ukc_se_dt_hi = _ss_number_input(_s2, "Odds 2× CI high (days)",
-                    "ukc_superexp_dt_ci_hi", float(round(_seg_dt * 2)),
-                    min_value=5.0, max_value=5000.0, step=5.0)
-                if ukc_se_dt_lo > ukc_se_dt_hi:
-                    st.error("Odds 2× CI low must be ≤ CI high.")
-                    st.stop()
-            else:
-                _d1, _d2 = st.columns(2)
-                ukc_dt_lo = _ss_number_input(_d1, "Odds 2× time CI low (days)",
-                    "ukc_custom_dt_lo", float(round(max(5.0, _seg_dt / 2))),
-                    min_value=5.0, max_value=2000.0, step=5.0,
-                    help="Fast scenario: days for the odds p/(1-p) to double.")
-                ukc_dt_hi = _ss_number_input(_d2, "Odds 2× time CI high (days)",
-                    "ukc_custom_dt_hi", float(round(_seg_dt * 2)),
-                    min_value=5.0, max_value=5000.0, step=5.0,
-                    help="Slow scenario: days for the odds to double.")
-                if ukc_dt_lo > ukc_dt_hi:
-                    st.error("Odds 2× CI low must be ≤ CI high.")
-                    st.stop()
-                ukc_dt_dist = st.radio("Trend distribution",
-                    ["Normal", "Lognormal", "Log-log"], horizontal=True,
-                    key="ukc_custom_dt_dist")
-
-            _p1, _p2 = st.columns(2)
-            ukc_pos_lo = _ss_number_input(_p1, "Pos CI low (%)", "ukc_custom_pos_lo",
-                round(max(_cur_score - 2.0, 0.1), 2), min_value=0.01, max_value=99.9, step=0.1)
-            ukc_pos_hi = _ss_number_input(_p2, "Pos CI high (%)", "ukc_custom_pos_hi",
-                round(min(_cur_score + 2.0, 99.9), 2), min_value=0.02, max_value=99.99, step=0.1)
-            if ukc_pos_lo > ukc_pos_hi:
-                st.error("Position CI low must be ≤ CI high.")
+        if cfg['superexp']:
+            _c1, _c2 = st.columns(2)
+            cfg['halflife'] = _ss_number_input(_c1, "Rate half-life (days)",
+                "ukc_superexp_halflife", 365, min_value=30, max_value=5000, step=30,
+                help="How quickly the rate accelerates. Lower = faster.")
+            cfg['dt_floor'] = _ss_number_input(_c2, "Min odds 2× time (days)",
+                "ukc_superexp_dt_floor", 15.0, min_value=1.0, max_value=500.0, step=1.0,
+                help="Rate can't exceed this. Prevents runaway projections.")
+            _s1, _s2 = st.columns(2)
+            cfg['se_dt_lo'] = _ss_number_input(_s1, "Odds 2× CI low (days)",
+                "ukc_superexp_dt_ci_lo", float(round(max(5.0, _seg_dt / 2))),
+                min_value=5.0, max_value=2000.0, step=5.0)
+            cfg['se_dt_hi'] = _ss_number_input(_s2, "Odds 2× CI high (days)",
+                "ukc_superexp_dt_ci_hi", float(round(_seg_dt * 2)),
+                min_value=5.0, max_value=5000.0, step=5.0)
+            if cfg['se_dt_lo'] > cfg['se_dt_hi']:
+                st.error("Odds 2× CI low must be ≤ CI high.")
                 st.stop()
+        else:
+            _d1, _d2 = st.columns(2)
+            cfg['dt_lo'] = _ss_number_input(_d1, "Odds 2× time CI low (days)",
+                "ukc_custom_dt_lo", float(round(max(5.0, _seg_dt / 2))),
+                min_value=5.0, max_value=2000.0, step=5.0,
+                help="Fast scenario: days for the odds p/(1-p) to double.")
+            cfg['dt_hi'] = _ss_number_input(_d2, "Odds 2× time CI high (days)",
+                "ukc_custom_dt_hi", float(round(_seg_dt * 2)),
+                min_value=5.0, max_value=5000.0, step=5.0,
+                help="Slow scenario: days for the odds to double.")
+            if cfg['dt_lo'] > cfg['dt_hi']:
+                st.error("Odds 2× CI low must be ≤ CI high.")
+                st.stop()
+            cfg['dt_dist'] = st.radio("Trend distribution",
+                ["Normal", "Lognormal", "Log-log"], horizontal=True,
+                key="ukc_custom_dt_dist")
 
-        st.markdown("---")
-        ukc_show_labels = st.toggle("Labels", key="ukc_labels")
-        ukc_show_open = st.toggle("Open-weight models", key="ukc_show_open")
-        ukc_show_lag = st.toggle("Lag markers", key="ukc_show_lag")
+        _p1, _p2 = st.columns(2)
+        cfg['pos_lo'] = _ss_number_input(_p1, "Pos CI low (%)", "ukc_custom_pos_lo",
+            round(max(_cur_score - 2.0, 0.1), 2), min_value=0.01, max_value=99.9, step=0.1)
+        cfg['pos_hi'] = _ss_number_input(_p2, "Pos CI high (%)", "ukc_custom_pos_hi",
+            round(min(_cur_score + 2.0, 99.9), 2), min_value=0.02, max_value=99.99, step=0.1)
+        if cfg['pos_lo'] > cfg['pos_hi']:
+            st.error("Position CI low must be ≤ CI high.")
+            st.stop()
 
-        st.markdown("---")
-        with st.expander("Projection range"):
-            st.selectbox("Project as of", datasets.ukc_frontier_names(),
-                         index=ukc_as_of_idx, key='_ukc_proj_as_of',
-                         help="Backtest: project from an earlier model's vantage point.")
-            ukc_end_year = st.radio("Project through", _end_year_options(),
-                                    horizontal=True, key="ukc_end_year")
 
-    # ── Fit ──────────────────────────────────────────────────────────────
-    frontier_used = datasets.ukc_frontier_all()[:ukc_as_of_idx + 1]
+def _ukc_sidebar():
+    """The tab's sidebar, drawn into the current container; returns its settings."""
+    st.header("Cyber Projection")
+
+    ukc_as_of_name = st.session_state.get('_ukc_proj_as_of', datasets.ukc_frontier_names()[-1])
+    if ukc_as_of_name not in datasets.ukc_frontier_names():
+        ukc_as_of_name = datasets.ukc_frontier_names()[-1]
+    ukc_as_of_idx = datasets.ukc_frontier_names().index(ukc_as_of_name)
+
+    ukc_basis = st.radio(
+        "Projection basis",
+        ["Linear (logit)", "Piecewise linear (logit)", "Superexponential (logit)"],
+        key="ukc_proj_basis",
+        help="All projections fit in logit space so success rates stay bounded 0–100%.")
+    cfg = dict(as_of_idx=ukc_as_of_idx, basis=ukc_basis,
+               superexp=ukc_basis == "Superexponential (logit)",
+               breakpoints=[], n_segments=1, dt_lo=None, dt_hi=None, pos_lo=None, pos_hi=None,
+               dt_dist="Lognormal", halflife=None, dt_floor=None, se_dt_lo=None, se_dt_hi=None)
+
+    # Pre-fit the closed frontier for data-driven CI defaults.
+    _ukc_fr_used = datasets.ukc_frontier_all()[:ukc_as_of_idx + 1]
+    _ukc_base = datasets.ukc_frontier_all()[0]['date']
+    _ukc_days = np.array([(m['date'] - _ukc_base).days for m in _ukc_fr_used], dtype=float)
+    _ukc_logit = _logit(np.array([m['cyber_score'] / 100 for m in _ukc_fr_used]))
+    _ukc_params = fit_line(_ukc_days, _ukc_logit) if len(_ukc_fr_used) >= 2 else np.array([0.0, 0.007])
+    _ukc_ols_dt = round(np.log(2) / _ukc_params[1]) if _ukc_params[1] > 0 else 100
+
+    _ukc_advanced(cfg, _ukc_fr_used, _ukc_days, _ukc_logit, _ukc_ols_dt)
+
+    st.markdown("---")
+    cfg['labels'] = st.toggle("Labels", key="ukc_labels")
+    cfg['show_open'] = st.toggle("Open-weight models", key="ukc_show_open")
+    cfg['show_lag'] = st.toggle("Lag markers", key="ukc_show_lag")
+
+    st.markdown("---")
+    with st.expander("Projection range"):
+        st.selectbox("Project as of", datasets.ukc_frontier_names(),
+                     index=ukc_as_of_idx, key='_ukc_proj_as_of',
+                     help="Backtest: project from an earlier model's vantage point.")
+        cfg['end_year'] = st.radio("Project through", _end_year_options(),
+                                   horizontal=True, key="ukc_end_year")
+    return cfg
+
+
+def _ukc_fit_and_draw(cfg):
+    """The closed frontier's fit and the projection's draws for `cfg`: the
+    frontier used, the fitted segment, the odds-doubling draws (`dt`), their
+    logit slopes and the starting logits."""
+    frontier_used = datasets.ukc_frontier_all()[:cfg['as_of_idx'] + 1]
     base_date = datasets.ukc_frontier_all()[0]['date']
     days_used = np.array([(m['date'] - base_date).days for m in frontier_used], dtype=float)
     logit_used = _logit(np.array([m['cyber_score'] / 100 for m in frontier_used]))
     n_samples = N_SAMPLES
 
     _names_used = [m['name'] for m in frontier_used]
-    _break_idxs = [_names_used.index(b) for b in ukc_bps if b in _names_used]
+    _break_idxs = [_names_used.index(b) for b in cfg['breakpoints'] if b in _names_used]
     _last_seg_start = _break_idxs[-1] if _break_idxs else 0
 
     current = frontier_used[-1]
     current_day = (current['date'] - base_date).days
+    out = dict(used=frontier_used, base_date=base_date)
 
-    if ukc_is_superexp:
+    if cfg['superexp']:
+        ukc_halflife = cfg['halflife']
         se_A, se_K, z = _superexp_fit(days_used, logit_used, ukc_halflife)
         fitted_logit = se_A + se_K * 2 ** (current_day / ukc_halflife)
-        proj_dt = _lognormal_from_ci(ukc_se_dt_lo, ukc_se_dt_hi, n_samples)
+        proj_dt = _lognormal_from_ci(cfg['se_dt_lo'], cfg['se_dt_hi'], n_samples)
     else:
         _fit_days = days_used[_last_seg_start:]
         _fit_logit = logit_used[_last_seg_start:]
@@ -217,46 +223,23 @@ def render_ukcyber():
             _fit_days, _fit_logit = days_used, logit_used
         seg_params = fit_line(_fit_days, _fit_logit)
         fitted_logit = seg_params[0] + seg_params[1] * current_day
-        proj_dt = _sample_ci(ukc_dt_dist, ukc_dt_lo, ukc_dt_hi, n_samples)
+        proj_dt = _sample_ci(cfg['dt_dist'], cfg['dt_lo'], cfg['dt_hi'], n_samples)
+        out.update(fit_days=_fit_days, seg_params=seg_params)
 
     proj_logit_slope = np.log(2) / proj_dt
 
     # Position uncertainty, sampled in logit space so it respects the bound.
-    _pos_lo_logit, _pos_hi_logit = _logit(ukc_pos_lo / 100), _logit(ukc_pos_hi / 100)
+    _pos_lo_logit, _pos_hi_logit = _logit(cfg['pos_lo'] / 100), _logit(cfg['pos_hi'] / 100)
     _pos_sigma = max((_pos_hi_logit - _pos_lo_logit) / (2 * 1.282), 0)
     start_logit = np.random.normal(fitted_logit, _pos_sigma, n_samples)
+    out.update(dt=proj_dt, slope=proj_logit_slope, start=start_logit)
+    return out
 
-    # ── Trajectories ─────────────────────────────────────────────────────
-    proj_end_date = datetime(ukc_end_year, 12, 31)
-    proj_n_days = max((proj_end_date - current['date']).days + 1, 2)
-    proj_days_arr = np.arange(0, proj_n_days, 1)
-    proj_dates = [current['date'] + timedelta(days=int(d)) for d in proj_days_arr]
 
-    if ukc_is_superexp:
-        logit_traj = start_logit[:, None] + np.log(2) * superexp_trajectory(
-            proj_days_arr, proj_dt, ukc_halflife, ukc_dt_floor)
-    else:
-        logit_traj = start_logit[:, None] + proj_days_arr[None, :] * proj_logit_slope[:, None]
-    all_trajectories = _inv_logit(logit_traj) * 100
-
-    pct = _pctiles(all_trajectories, (5, 10, 25, 50, 75, 90, 95))
-
-    # ── Chart ────────────────────────────────────────────────────────────
-    _tab_intro("UK Cyber",
-               "**How far do open-weight models trail the closed frontier on AISI's "
-               "narrow cyber tasks?** Each point is a model's average success rate; the "
-               "fan projects the closed frontier, and the open-weight lag dates when "
-               "China reaches the target.",
-               through=[("AISI narrow tasks", _newest(m['date'] for m in datasets.ukc_all())),
-                        ("AISI/CAISI cyber range", _newest(
-                            m['date'] for m in load_ukcyber_tlo(_ukc_tlo_mtime())))])
-
-    # Computed before the chart because the callout below reports on it too.
-    lag_rows = ukc_lag_rows(datasets.ukc_all(), datasets.ukc_frontier_all())
-    tlo_all, tlo_lag_rows = ukc_tlo_lag_rows()
-    _render_ukcyber_newest_open(lag_rows, tlo_all, tlo_lag_rows)
-
-    # ── Time for open-weight models to reach the target ──────────────────
+def _render_ukcyber_eta():
+    """*Time for China to reach* the target: the closed frontier's crossing, the
+    measured open-weight lag and the window it gives; returns the cards' method
+    note for *How to read this*, or None before the frontier has crossed."""
     st.subheader(f"Time for China to reach {_UKC_TARGET:.0f}%")
 
     today = _today()
@@ -264,54 +247,53 @@ def render_ukcyber():
     if eta is None:
         st.info(f"The closed frontier has not yet reached {_UKC_TARGET:.0f}%, "
                 "so there is no crossing date to lag behind.")
-    else:
-        _c1, _c2, _c3 = st.columns(3)
-        with _c1:
-            st.metric("Closed frontier crossed it",
-                      eta['frontier_date'].strftime('%b %Y'))
-            _btw = [n for n in eta['frontier_between'] if n]
-            st.caption(" → ".join(_btw) if len(_btw) > 1 else (_btw[0] if _btw else ""))
-        with _c2:
-            # One unit after the bracket when both ends share it ("15–17 mo").
-            _a, _b = _pc_span(eta['lag_lo']), _pc_span(eta['lag_hi'])
-            if _a.split()[1] == _b.split()[1]:
-                _a = _a.split()[0]
-            st.metric("Measured open-weight lag", f"{_a}–{_b}")
-            st.caption("From the two open-weight models observed")
-        with _c3:
-            _lo, _hi = eta['date_lo'], eta['date_hi']
-            _span = (f"{_lo.strftime('%b')}–{_hi.strftime('%b %Y')}"
-                     if _lo.year == _hi.year else
-                     f"{_lo.strftime('%b %Y')}–{_hi.strftime('%b %Y')}")
-            st.metric(f"China reaches {_UKC_TARGET:.0f}%", _span)
-            _m_lo = (_lo - today).days / _UKC_DAYS_PER_MONTH
-            _m_hi = (_hi - today).days / _UKC_DAYS_PER_MONTH
-            _open_hit = any(m['weights'] == 'open' and m['cyber_score'] >= _UKC_TARGET
-                            for m in datasets.ukc_all())
-            if _m_hi < 0:
-                st.caption("Already passed")
-            elif _m_lo <= 0:
-                # Inside the window: say when it opened and whether any
-                # open-weight model has been measured at the target.
-                st.caption(f"Window opened {_lo:%b %Y}; " + (
-                    f"an open-weight model is measured at {_UKC_TARGET:.0f}%"
-                    if _open_hit else
-                    f"no open-weight model measured at {_UKC_TARGET:.0f}% yet"))
-            else:
-                st.caption(f"{_pc_span(_m_lo)}–{_pc_span(_m_hi)} from today")
+        return None
+    _c1, _c2, _c3 = st.columns(3)
+    with _c1:
+        st.metric("Closed frontier crossed it",
+                  eta['frontier_date'].strftime('%b %Y'))
+        _btw = [n for n in eta['frontier_between'] if n]
+        st.caption(" → ".join(_btw) if len(_btw) > 1 else (_btw[0] if _btw else ""))
+    with _c2:
+        # One unit after the bracket when both ends share it ("15–17 mo").
+        _a, _b = _pc_span(eta['lag_lo']), _pc_span(eta['lag_hi'])
+        if _a.split()[1] == _b.split()[1]:
+            _a = _a.split()[0]
+        st.metric("Measured open-weight lag", f"{_a}–{_b}")
+        st.caption("From the two open-weight models observed")
+    with _c3:
+        _lo, _hi = eta['date_lo'], eta['date_hi']
+        _span = (f"{_lo.strftime('%b')}–{_hi.strftime('%b %Y')}"
+                 if _lo.year == _hi.year else
+                 f"{_lo.strftime('%b %Y')}–{_hi.strftime('%b %Y')}")
+        st.metric(f"China reaches {_UKC_TARGET:.0f}%", _span)
+        _m_lo = (_lo - today).days / _UKC_DAYS_PER_MONTH
+        _m_hi = (_hi - today).days / _UKC_DAYS_PER_MONTH
+        _open_hit = any(m['weights'] == 'open' and m['cyber_score'] >= _UKC_TARGET
+                        for m in datasets.ukc_all())
+        if _m_hi < 0:
+            st.caption("Already passed")
+        elif _m_lo <= 0:
+            # Inside the window: say when it opened and whether any
+            # open-weight model has been measured at the target.
+            st.caption(f"Window opened {_lo:%b %Y}; " + (
+                f"an open-weight model is measured at {_UKC_TARGET:.0f}%"
+                if _open_hit else
+                f"no open-weight model measured at {_UKC_TARGET:.0f}% yet"))
+        else:
+            st.caption(f"{_pc_span(_m_lo)}–{_pc_span(_m_hi)} from today")
 
-        _direct = ukc_target_eta_direct(datasets.ukc_all(), _UKC_TARGET)
-        _open_dates = sorted(m['date'] for m in datasets.ukc_all() if m['weights'] == 'open')
-        _direct_txt = (f" Extrapolating the two open-weight models directly instead gives "
-                       f"{_direct.strftime('%b %Y')} — a fragile fit from {len(_open_dates)} points "
-                       f"{(_open_dates[-1] - _open_dates[0]).days} days apart, "
-                       "shown only as a sanity check."
-                       if _direct is not None else "")
-        _btw_txt = (f" (interpolated between {eta['frontier_between'][0]} and "
-                    f"{eta['frontier_between'][1]})"
-                    if all(eta['frontier_between']) else "")
-    # The cards' method note, drawn under the chart in *How to read this*.
-    _eta_note = None if eta is None else (
+    _direct = ukc_target_eta_direct(datasets.ukc_all(), _UKC_TARGET)
+    _open_dates = sorted(m['date'] for m in datasets.ukc_all() if m['weights'] == 'open')
+    _direct_txt = (f" Extrapolating the two open-weight models directly instead gives "
+                   f"{_direct.strftime('%b %Y')} — a fragile fit from {len(_open_dates)} points "
+                   f"{(_open_dates[-1] - _open_dates[0]).days} days apart, "
+                   "shown only as a sanity check."
+                   if _direct is not None else "")
+    _btw_txt = (f" (interpolated between {eta['frontier_between'][0]} and "
+                f"{eta['frontier_between'][1]})"
+                if all(eta['frontier_between']) else "")
+    return (
         f"The closed frontier reached {_UKC_TARGET:.0f}% around "
         f"{eta['frontier_date'].strftime('%b %Y')}{_btw_txt}; open-weight models "
         f"have trailed it by {eta['lag_lo']:.1f}–{eta['lag_hi']:.1f} "
@@ -321,14 +303,63 @@ def render_ukcyber():
                           "— snapping to the next model up would equate "
                           "scores several points apart."))
 
+
+def _ukc_add_open_models(fig, lag_rows, show_labels, show_lag):
+    """Open-weight models, coloured by country, each with its dotted lag back to
+    the closed frontier when `show_lag`."""
+    _legend_seen = set()
+    for r in lag_rows:
+        _color = _UKC_OPEN_COLORS.get(r['country'], '#8e44ad')
+        if r['lag_months'] is None:
+            _lag_txt = "<br>Ahead of the closed frontier"
+        else:
+            _lag_txt = f"<br>Lag: {r['lag_months']:.1f} mo behind frontier"
+            if r['lag_lo'] is not None and r['lag_hi'] is not None:
+                _lag_txt += (f"<br>Range: {r['lag_lo']:.1f}–{r['lag_hi']:.1f} mo"
+                             f"<br>(between {r['below_name']} and {r['above_name']})")
+        if show_lag and r['match_date'] is not None:
+            fig.add_trace(go.Scatter(
+                x=[r['match_date'], r['date']],
+                y=[r['cyber_score'], r['cyber_score']],
+                mode='lines', line=dict(color=_color, width=1.5, dash='dot'),
+                hoverinfo='skip', showlegend=False,
+            ))
+            fig.add_annotation(
+                x=r['match_date'] + (r['date'] - r['match_date']) / 2,
+                y=r['cyber_score'], text=f"{r['lag_months']:.1f} mo",
+                showarrow=False, yshift=-14,
+                font=dict(size=10, color=_color))
+        _show_legend = r['country'] not in _legend_seen
+        _legend_seen.add(r['country'])
+        fig.add_trace(go.Scatter(
+            x=[r['date']], y=[r['cyber_score']],
+            mode='markers' + ('+text' if show_labels else ''),
+            marker=dict(color=_color, size=12, symbol='square',
+                        line=dict(color='white', width=1)),
+            text=[r['name']] if show_labels else None,
+            textposition='bottom right', textfont=dict(size=9, color=_color),
+            name=f"Open-weight ({r['country']})",
+            showlegend=_show_legend,
+            hovertext=f"{r['name']}<br>{r['date'].strftime('%b %d, %Y')}<br>"
+                      f"Success: {r['cyber_score']:.1f}%<br>"
+                      f"{r['organization']} · {r['country']} · open{_lag_txt}",
+            hoverinfo='text',
+        ))
+
+
+def _ukc_chart(cfg, fit, proj_dates, proj_end_date, all_trajectories, pct, lag_rows):
+    """The closed frontier's fan chart with every model on it; returns (figure,
+    backtesting?, backtest rows)."""
+    current, base_date = fit['used'][-1], fit['base_date']
     fig = go.Figure()
 
     _add_fan_bands(fig, proj_dates, [(pct[5], pct[95]), (pct[10], pct[90]), (pct[25], pct[75])],
                    "52,152,219")
 
     # Historical OLS through the fitted segment, then the projected slope.
-    if not ukc_is_superexp:
-        _d0, _d1x = int(_fit_days[0]), int(_fit_days[-1])
+    if not cfg['superexp']:
+        seg_params = fit['seg_params']
+        _d0, _d1x = int(fit['fit_days'][0]), int(fit['fit_days'][-1])
         _hd = np.arange(_d0, _d1x + 1, 1)
         _hy = _inv_logit(seg_params[0] + seg_params[1] * _hd) * 100
         _seg_dt_disp = np.log(2) / seg_params[1] if seg_params[1] > 0 else float('inf')
@@ -344,7 +375,7 @@ def render_ukcyber():
                    for d, v in zip(proj_dates, pct[50])],
                   'Projection (median)', 'proj')
 
-    today = _add_today_vline(fig)
+    _add_today_vline(fig)
 
     # Target threshold the ETA below is measured against.
     fig.add_hline(y=_UKC_TARGET, line=dict(color='#e74c3c', width=1.5, dash='dot'),
@@ -355,7 +386,7 @@ def render_ukcyber():
 
     # Backtesting against later frontier models.
     is_backtesting, backtest_results, _bt_lookup = _fc_backtest(
-        datasets.ukc_frontier_all(), ukc_as_of_idx, all_trajectories, current['date'],
+        datasets.ukc_frontier_all(), cfg['as_of_idx'], all_trajectories, current['date'],
         proj_end_date, lambda m: m['cyber_score'], lambda m: m['name'])
 
     # Closed models that never set the frontier.
@@ -365,56 +396,18 @@ def render_ukcyber():
         _fc_add_also_ran(fig, m['date'], m['cyber_score'],
                          f"{m['name']}<br>{m['date'].strftime('%b %d, %Y')}<br>"
                          f"Success: {m['cyber_score']:.1f}%<br>{m['organization']} · closed",
-                         size=7, name=m['name'], show_labels=ukc_show_labels)
+                         size=7, name=m['name'], show_labels=cfg['labels'])
 
     # The closed frontier itself.
     for idx_m, m in enumerate(datasets.ukc_frontier_all()):
         hover = (f"{m['name']}<br>{m['date'].strftime('%b %d, %Y')}<br>"
                  f"Success: {m['cyber_score']:.1f}%<br>{m['organization']} · closed")
         _fc_add_frontier_point(fig, m['date'], m['cyber_score'], m['name'], hover, 'top right',
-                               ukc_show_labels, used=idx_m <= ukc_as_of_idx,
-                               selected=idx_m == ukc_as_of_idx, bt=_bt_lookup.get(m['name']))
+                               cfg['labels'], used=idx_m <= cfg['as_of_idx'],
+                               selected=idx_m == cfg['as_of_idx'], bt=_bt_lookup.get(m['name']))
 
-    # Open-weight models, plus the horizontal lag connector back to the frontier.
-    if ukc_show_open:
-        _legend_seen = set()
-        for r in lag_rows:
-            _color = _UKC_OPEN_COLORS.get(r['country'], '#8e44ad')
-            if r['lag_months'] is None:
-                _lag_txt = "<br>Ahead of the closed frontier"
-            else:
-                _lag_txt = f"<br>Lag: {r['lag_months']:.1f} mo behind frontier"
-                if r['lag_lo'] is not None and r['lag_hi'] is not None:
-                    _lag_txt += (f"<br>Range: {r['lag_lo']:.1f}–{r['lag_hi']:.1f} mo"
-                                 f"<br>(between {r['below_name']} and {r['above_name']})")
-            if ukc_show_lag and r['match_date'] is not None:
-                fig.add_trace(go.Scatter(
-                    x=[r['match_date'], r['date']],
-                    y=[r['cyber_score'], r['cyber_score']],
-                    mode='lines', line=dict(color=_color, width=1.5, dash='dot'),
-                    hoverinfo='skip', showlegend=False,
-                ))
-                fig.add_annotation(
-                    x=r['match_date'] + (r['date'] - r['match_date']) / 2,
-                    y=r['cyber_score'], text=f"{r['lag_months']:.1f} mo",
-                    showarrow=False, yshift=-14,
-                    font=dict(size=10, color=_color))
-            _show_legend = r['country'] not in _legend_seen
-            _legend_seen.add(r['country'])
-            fig.add_trace(go.Scatter(
-                x=[r['date']], y=[r['cyber_score']],
-                mode='markers' + ('+text' if ukc_show_labels else ''),
-                marker=dict(color=_color, size=12, symbol='square',
-                            line=dict(color='white', width=1)),
-                text=[r['name']] if ukc_show_labels else None,
-                textposition='bottom right', textfont=dict(size=9, color=_color),
-                name=f"Open-weight ({r['country']})",
-                showlegend=_show_legend,
-                hovertext=f"{r['name']}<br>{r['date'].strftime('%b %d, %Y')}<br>"
-                          f"Success: {r['cyber_score']:.1f}%<br>"
-                          f"{r['organization']} · {r['country']} · open{_lag_txt}",
-                hoverinfo='text',
-            ))
+    if cfg['show_open']:
+        _ukc_add_open_models(fig, lag_rows, cfg['labels'], cfg['show_lag'])
 
     if is_backtesting and backtest_results:
         _add_backtest_traces(fig, backtest_results, current['date'])
@@ -437,6 +430,52 @@ def render_ukcyber():
                     bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),
         plot_bgcolor='white', paper_bgcolor='white',
     )
+    return fig, is_backtesting, backtest_results
+
+
+def render_ukcyber():
+    _init_tab_state("_reset_ukc", _UKC_RESET_KEYS, _UKC_DEFAULTS)
+
+    with st.sidebar:
+        cfg = _ukc_sidebar()
+
+    fit = _ukc_fit_and_draw(cfg)
+    current = fit['used'][-1]
+
+    # ── Trajectories ─────────────────────────────────────────────────────
+    proj_end_date = datetime(cfg['end_year'], 12, 31)
+    proj_n_days = max((proj_end_date - current['date']).days + 1, 2)
+    proj_days_arr = np.arange(0, proj_n_days, 1)
+    proj_dates = [current['date'] + timedelta(days=int(d)) for d in proj_days_arr]
+
+    if cfg['superexp']:
+        logit_traj = fit['start'][:, None] + np.log(2) * superexp_trajectory(
+            proj_days_arr, fit['dt'], cfg['halflife'], cfg['dt_floor'])
+    else:
+        logit_traj = fit['start'][:, None] + proj_days_arr[None, :] * fit['slope'][:, None]
+    all_trajectories = _inv_logit(logit_traj) * 100
+
+    pct = _pctiles(all_trajectories, (5, 10, 25, 50, 75, 90, 95))
+
+    # ── Chart ────────────────────────────────────────────────────────────
+    _tab_intro("UK Cyber",
+               "**How far do open-weight models trail the closed frontier on AISI's "
+               "narrow cyber tasks?** Each point is a model's average success rate; the "
+               "fan projects the closed frontier, and the open-weight lag dates when "
+               "China reaches the target.",
+               through=[("AISI narrow tasks", _newest(m['date'] for m in datasets.ukc_all())),
+                        ("AISI/CAISI cyber range", _newest(
+                            m['date'] for m in load_ukcyber_tlo(_ukc_tlo_mtime())))])
+
+    # Computed before the chart because the callout below reports on it too.
+    lag_rows = ukc_lag_rows(datasets.ukc_all(), datasets.ukc_frontier_all())
+    tlo_all, tlo_lag_rows = ukc_tlo_lag_rows()
+    _render_ukcyber_newest_open(lag_rows, tlo_all, tlo_lag_rows)
+
+    _eta_note = _render_ukcyber_eta()
+
+    fig, is_backtesting, backtest_results = _ukc_chart(
+        cfg, fit, proj_dates, proj_end_date, all_trajectories, pct, lag_rows)
 
     st.plotly_chart(fig, width="stretch")
     if is_backtesting and backtest_results:
