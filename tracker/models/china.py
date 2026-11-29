@@ -779,8 +779,8 @@ def _cc_country_pace_check(today):
 
 # China cluster-capacity estimate — largest *single cluster's* 2-month training
 # FLOP, to match the US buildout line (which is the largest single site, not a
-# national total). No Epoch buildout data for China, so this is a judgment
-# (mid-2026):
+# national total). Epoch's catalogue now has some Chinese sites, but not enough
+# to read China's largest cluster from, so this is a judgment (mid-2026):
 #  • China's *total* fleet is large — mostly smuggled / third-country-routed
 #    NVIDIA (H100/H800/H20/B200) plus a domestic Huawei Ascend fleet (~250–300k
 #    usable 910C in 2026, HBM-capped; SemiAnalysis). But total compute ≠ one
