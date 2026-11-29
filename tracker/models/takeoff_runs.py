@@ -65,6 +65,21 @@ def _tk_run_cut_seeded(day, cut, years=None, review=None, limit=None, cap=None):
     return memo[key][1]
 
 
+def _tk_human_curves(n, seed, today):
+    """Each stage's human hours for `n` scenarios, (years, ladder, direction,
+    experiments, verification), or None: the automation index's own projection,
+    each stage at its own hours per level and each scenario with its own AL4->AL5
+    gap, research direction log-blended with the next-step study's curve."""
+    human_curve = _tk_ladder_curves(_TK_AL_HUMAN_HOURS, n, seed)
+    nextstep = _tk_nextstep_curves(n, seed, today=today)
+    if human_curve is None:
+        return None
+    years_, ladder, (direction, experiments, verification) = human_curve
+    if nextstep is not None:
+        direction = _tk_blend_in_time(years_, direction, nextstep[1], _TK_NEXTSTEP_WEIGHT)
+    return (years_, ladder, direction, experiments, verification)
+
+
 def _tk_run(today, progress=None):
     """The Takeoff simulation as the Takeoff tab runs it, from its settings in
     session state (defaults for any not there): {'params', 'result', 'eci',
@@ -157,12 +172,9 @@ def _tk_run(today, progress=None):
     # keep the activity draws' spread around it.
     pace_today = round(float(software_pace), 2)
     pace_yield = pace_today / float(np.median(np.exp(experiment_starts)))
-    # A model at ultraintelligence has automated coding whatever the RSI projection's
-    # date says, so RSI no longer waits on a late inherited date past it.
-    # The model starts at today's trained frontier (`_tk_trained_now`): the
-    # lead over the latest release that puts it there.
-    # Each scenario starts at its own draw (`_tk_start_draws`), carried as an
-    # offset from the median every display quotes.
+    # The model starts at today's trained frontier (`_tk_trained_now`), each
+    # scenario at its own draw (`_tk_start_draws`), carried as an offset from
+    # the median every display quotes.
     eci_lead = max((_tk_trained_now(eci_today, today)
                     - _eci_entity_data("US best")[1][-1]['eci_score']) / eci_today, 0.0)
     _, eci_now, eci_ppy, eci_base = _tk_eci_scale(params, hist_compute, eci_lead,
@@ -171,19 +183,11 @@ def _tk_run(today, progress=None):
     eci_start_dev = _starts - np.median(_starts)
     eci_rates = _tk_eci_rates(params, hist_compute, ppy=eci_today)
     ultra = _tk_ultra_eci()
+    # A model at ultraintelligence has automated coding whatever the projection's
+    # date says, so RSI never waits on a later inherited date.
     coding_level = ultra - (eci_now + eci_start_dev)   # per draw, in ECI points
     coding_weights = (eci_rates["compute"], eci_rates["software"])
-    # Research hours follow the automation index's own projection, each stage
-    # at its own hours per level and each scenario with its own AL4->AL5 gap.
-    human_curve = _tk_ladder_curves(_TK_AL_HUMAN_HOURS, len(onset_years), params["seed"])
-    # Research direction also reads the next-step study, an independent
-    # measurement of that stage: a log blend of the two curves.
-    nextstep = _tk_nextstep_curves(len(onset_years), params["seed"], today=today)
-    if human_curve is not None:
-        years_, ladder, (direction, experiments, verification) = human_curve
-        if nextstep is not None:
-            direction = _tk_blend_in_time(years_, direction, nextstep[1], _TK_NEXTSTEP_WEIGHT)
-        human_curve = (years_, ladder, direction, experiments, verification)
+    human_curve = _tk_human_curves(len(onset_years), params["seed"], today)
     progress(1)
     rest = (experiment_starts, experiment_slopes, pace_yield, compute_rates,
             hist_compute, coding_level, coding_weights, human_curve)
@@ -408,15 +412,10 @@ def _cn_tk_run(today, run=None, pacing=None):
         base = np.concatenate([[0.0], np.cumsum(0.5 * (slow[1:] + slow[:-1]) * np.diff(years))])
         experiment_path = (years, experiment_rates[:, None] * base[None, :]
                            + np.asarray(pc["experiment_offset"], dtype=float)[None, :])
-    human_curve = _tk_ladder_curves(_TK_AL_HUMAN_HOURS, full_n, params["seed"])
-    nextstep = _tk_nextstep_curves(full_n, params["seed"], today=day)
+    human_curve = _tk_human_curves(full_n, params["seed"], day)
     if human_curve is not None:
-        years_, ladder, (direction, experiments, verification) = human_curve
-        if nextstep is not None:
-            direction = _tk_blend_in_time(years_, direction, nextstep[1], _TK_NEXTSTEP_WEIGHT)
-        human_curve = (years_,) + tuple(
-            v[keep] if np.ndim(v) == 2 and len(v) == full_n else v
-            for v in (ladder, direction, experiments, verification))
+        human_curve = (human_curve[0],) + tuple(
+            v[keep] if np.ndim(v) == 2 and len(v) == full_n else v for v in human_curve[1:])
     sim_params = (dict(params, years=min(params["years"], float(pc["horizon"])))
                   if pc.get("horizon") else params)
     out = _cn_tk_simulate(sim_params, _TK_SOURCE_DIGEST, software_scale, compute_rates,

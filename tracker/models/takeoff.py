@@ -427,7 +427,7 @@ _TK_CODING_FIT_MAX = 10.0
 def _tk_survey_coding(rows, experiments, capability_growth, copies_yearly=1.0,
                       uplift=1.0, amdahl=None, transfer=None):
     """Coding-labor elasticity implied by the staff survey: the yearly growth
-    of its gain over no AI (`_rsi_survey_fit`, the RSI tab's fit), less the
+    of its gain over no AI (`_rsi_survey_fit`), less the
     part `copies_yearly` (more AI copies) already explains, against
     capability's: e1 = ln(growth) / ln(capability growth). The gain is
     transfer x (raw AI speedup - 1), so transfer cancels from its growth.
@@ -935,6 +935,24 @@ def _tk_dates(result, today):
 _TK_FACTOR_VIEW = 100
 
 
+def _tk_mult_stops(today, last_year, rsi_t):
+    """The dates the multiplication can be read at, as (label, years from today):
+    today and every month's end through 2030 inside the charts' `last_year`; and the
+    default pick, the month-end nearest the median RSI `rsi_t` (else the last)."""
+    stops = [("Today", 0.0)]
+    m = datetime(today.year, today.month, 1)
+    while m.year <= 2030:
+        nxt = datetime(m.year + (m.month == 12), m.month % 12 + 1, 1)
+        end_of = nxt - timedelta(days=1)
+        t = (end_of - today).days / 365.25
+        if 0 < t <= last_year:
+            stops.append((f"{end_of:%b %Y}", t))
+        m = nxt
+    auto = min(stops, key=lambda x: abs(x[1] - rsi_t))[0] \
+        if np.isfinite(rsi_t) else stops[-1][0]
+    return stops, auto
+
+
 def _tk_pace_labor(pace, parallel, rho, transfer):
     """(labor, raw AI speedup) that would give research `pace`× its 2024–25
     level through the model's research mean, experiment compute on trend:
@@ -1082,23 +1100,25 @@ def _tk_evidence_chain(params):
     }
 
 
-def _tk_evidence_math(c):
-    """Markdown with LaTeX: each step of `_tk_evidence_chain`, numbers filled in,
-    every input traced to its fit, source or sidebar prior, and what the result
-    means (`test_every_input_is_derived_or_named_as_a_prior`)."""
-    (pre, pre_m, pre_q, pre_e), (post, post_m, post_q, post_e) = c["tv"]
-    T, cy, yrs = c["T"], c["cap_y"], c["years"]
+def _tk_math_mon(d):
+    """A date as *Mon YYYY*, for the math section."""
+    return d.strftime("%b %Y")
 
-    def mon(d):
-        return d.strftime("%b %Y")
 
-    def day(d):
-        return f"{d:%b} {d.day}, {d:%Y}"
+def _tk_math_day(d):
+    """A date as *Mon D, YYYY*, for the math section."""
+    return f"{d:%b} {d.day}, {d:%Y}"
 
-    def elas(g, e):
-        return (rf"$$e = \frac{{\ln(({g:.2f} - 1 + {T:g})/{T:g})}}{{\ln {cy:.1f}}} = "
-                rf"\frac{{\ln {(g - 1 + T) / T:.2f}}}{{\ln {cy:.1f}}} = {e:.2f}$$")
 
+def _tk_math_elas(c, g, e):
+    """The LaTeX line solving g = 1 − T + T·cᵉ for the elasticity e (step 3)."""
+    T, cy = c["T"], c["cap_y"]
+    return (rf"$$e = \frac{{\ln(({g:.2f} - 1 + {T:g})/{T:g})}}{{\ln {cy:.1f}}} = "
+            rf"\frac{{\ln {(g - 1 + T) / T:.2f}}}{{\ln {cy:.1f}}} = {e:.2f}$$")
+
+
+def _tk_math_per_oom_src(c):
+    """Where step 1's ECI points per OOM of compute come from."""
     if c["fit_n"] is None:
         per_oom_src = ("No compute regression gave a usable positive coefficient, so compute "
                        "and algorithms are credited alike per unit of log effective compute: "
@@ -1112,17 +1132,21 @@ def _tk_evidence_math(c):
                        f"date, fitted on {sample}, gives {c['per_oom']:.2f} ECI points per "
                        "OOM. Release date is held fixed, so algorithms' gains go to the date "
                        "term, not this one.")
-    lines = (["*AI transfer is 0, so none of these readings reach the dynamics; they are "
-              "shown at full transfer.*"] if c.get("transfer_off") else []) + [
-        "*Every number below is a fit to named data, a published figure, or a prior, named "
-        "by its sidebar setting where it enters. Priors have no measurement behind them.*",
+    return per_oom_src
+
+
+def _tk_math_pace(c):
+    """Steps 1 and 2: today's pace from ECI, and the effective-compute yardstick."""
+    cy, yrs = c["cap_y"], c["years"]
+    per_oom_src = _tk_math_per_oom_src(c)
+    return [
         "**1. Today's pace, from ECI.** Pace is today's algorithmic ECI growth over "
         "2024–25's.",
         f"*Today's ECI growth, E = {c['E']:g} points a year.* The trained US frontier is "
         "the running best of every US lab's public models at release, plus METR's Anthropic "
         "rows on Epoch's scale (internal models at first internal use). Its climb is "
         f"smoothed by a local-linear fit with a {c['E_bw_months']:g}-month Gaussian kernel, "
-        f"read at the latest model ({c['E_last']['name']}, {day(c['E_last']['date'])}): "
+        f"read at the latest model ({c['E_last']['name']}, {_tk_math_day(c['E_last']['date'])}): "
         f"{c['E_raw']:.2f} points a year, rounded to the nearest 0.5: {c['E_default']:g}."
         + (f" The sidebar sets {c['E']:g} instead." if c['E'] != c['E_default'] else ""),
         f"*Compute's share, {c['c_pts']:.1f} points a year,* is two fits multiplied. "
@@ -1132,8 +1156,8 @@ def _tk_evidence_math(c):
         f"magnitude (OOM). Points per OOM: {per_oom_src}",
         rf"$${c['hist_oom']:.3f} \text{{ OOM a year}} \times {c['per_oom']:.2f} \text{{ points per OOM}} = {c['c_pts']:.2f} \text{{ points a year}}$$",
         f"*The 2024–25 baseline, {c['a_pts']:.1f} points a year.* A straight line through "
-        f"the US frontier's {c['base_n']} ECI records from {mon(c['base_from'])} to "
-        f"{mon(c['base_to'] - timedelta(days=1))} climbs {c['base_ppy']:.2f} points a year. "
+        f"the US frontier's {c['base_n']} ECI records from {_tk_math_mon(c['base_from'])} to "
+        f"{_tk_math_mon(c['base_to'] - timedelta(days=1))} climbs {c['base_ppy']:.2f} points a year. "
         "Less compute's share at the same compute growth (no separate 2024–25 compute rate "
         f"is fitted): {c['base_ppy']:.2f} − {c['c_pts']:.2f} = {c['a_pts']:.2f}.",
         rf"$$\text{{pace}} = \frac{{{c['E']:g} - {c['c_pts']:.2f}}}{{{c['a_pts']:.2f}}} = {c['pace']:.2f}\times$$",
@@ -1149,7 +1173,7 @@ def _tk_evidence_math(c):
         "months today.",
         "**2. Effective compute, the yardstick.** Effective compute is training compute "
         "times algorithmic efficiency. The evidence window is OpenAI's experiment series, "
-        f"{day(c['ex_from'])} to {day(c['ex_to'])}: {yrs:.2f} years. Over it, training "
+        f"{_tk_math_day(c['ex_from'])} to {_tk_math_day(c['ex_to'])}: {yrs:.2f} years. Over it, training "
         "compute grows at step 1's Data Centers rate, and algorithms double every "
         f"{c['sw_months']:.1f} months:",
         rf"$$\text{{compute}} = {c['hist_y']:.2f}^{{{yrs:.2f}}} = {c['compute']:.2f}\times \qquad \text{{algorithms}} = 2^{{{yrs:.2f} \times 12/{c['sw_months']:.1f}}} = {c['software']:.2f}\times$$",
@@ -1167,6 +1191,15 @@ def _tk_evidence_math(c):
         "inference compute) as something other than efficiency. A faster baseline shrinks "
         "every elasticity below, and faster effective compute ahead largely offsets that "
         "for the RSI date, but not for ultraintelligence, which a faster baseline delays.",
+    ]
+
+
+def _tk_math_judgment(c):
+    """Steps 3 and 4: from a growth rate to an elasticity, and judgment's three
+    readings."""
+    (pre, pre_m, pre_q, pre_e), (post, post_m, post_q, post_e) = c["tv"]
+    T = c["T"]
+    return [
         f"**3. From a growth rate to an elasticity.** T = {T:.0%} is the share of AI's "
         "gains that carries into research, a prior (sidebar *Extra AI research output that "
         "transfers*); nothing measures it. The model makes a quantity AI drives equal to "
@@ -1178,13 +1211,13 @@ def _tk_evidence_math(c):
         f"- *Next-step study (Anthropic):* at moments where a researcher's session went "
         "off-track, a judge compared each model's next step with the researcher's. Over "
         f"{c['ns_n']} frontier models, from winning {c['ns_first']:g}% of comparisons "
-        f"({mon(c['ns_from'])}) to {c['ns_last']:g}% ({mon(c['ns_to'])}), a line through the log-odds of that win "
+        f"({_tk_math_mon(c['ns_from'])}) to {c['ns_last']:g}% ({_tk_math_mon(c['ns_to'])}), a line through the log-odds of that win "
         f"rate against release date grows the odds ×{c['odds_y']:.2f} a year. Picking the "
         "better step more often is not proportionally more research, so judgment is taken "
         f"to grow as the odds to the power {c['odds_power']:g}, a prior halfway between "
         "counting the odds in full (1) and ignoring them (0): "
         f"{c['odds_y']:.2f}^{c['odds_power']:g} = ×{c['value_y']:.2f}.",
-        elas(c['value_y'], c['e_ns']),
+        _tk_math_elas(c, c['value_y'], c['e_ns']),
         "- *TasteVal (P-Zero Research, arXiv 2610.06824):* the compute multiplier, the "
         "GPU hours the best human expert needs to reach a score over the hours the model "
         f"needs, doubles every {pre:g} ECI points before GPT-5.2 and every {post:g} after "
@@ -1193,8 +1226,8 @@ def _tk_evidence_math(c):
         f"$2^{{{c['E']:g}/{post:g}}}$ = ×{post_m:.1f} a year. The multiplier saves "
         "experiment compute, which carries half the research input at today's balanced "
         f"point, so take the power {c['tv_power']:g}: ×{pre_q:.2f} and ×{post_q:.2f}.",
-        elas(pre_q, pre_e),
-        elas(post_q, post_e),
+        _tk_math_elas(c, pre_q, pre_e),
+        _tk_math_elas(c, post_q, post_e),
         "The three are combined by geometric mean with equal weights, so the steeper "
         "post-break regime carries a third:",
         rf"$$\text{{judgment}} = \sqrt[3]{{{c['e_ns']:.2f} \times {pre_e:.2f} \times {post_e:.2f}}} = {c['judgment_mean']:.2f}$$",
@@ -1203,63 +1236,74 @@ def _tk_evidence_math(c):
          + (f" The sidebar sets {c['judgment_set']:.2f} instead."
             if abs(c['judgment_set'] - c['judgment_mean']) > 0.005 else "")),
     ]
-    if c["fitted"] is not None:
-        par, w = c["parallel"], c["cal_weight"]
-        rho = c["substitution"]
-        lines += [
-            "**5. The experiment check.** OpenAI's weekly experiments per active "
-            f"experimenter (four-week average) went from {c['ex_m0']:g}× the 2025 level to "
-            f"{c['ex_m1']:g}× over the window: ×{c['exp_growth']:.2f}"
-            + (f", times a yield change of ×{c['yield']:g}" if c["yield"] != 1 else "")
-            + ". The model's research equation splits that growth into compute, AI labor "
-            "and judgment, and judgment gets what the other two leave.",
-            "*Compute.* Experiment compute grows with training compute, ×"
-            f"{c['compute']:.2f} over the window, at returns set by the parallelization "
-            f"exponent ({par:g}, a prior: sidebar *Parallelization exponent*)"
-            + (f", and each experiment gets cheaper with algorithms: the window's "
-               f"algorithmic gain, {c['cap'] / c['compute']:.2f}, to the power "
-               f"{c['exp_software']:g} (sidebar *Experiments cheaper with algorithms*), "
-               f"×{c['exp_sw']:.2f}" if c["exp_software"] else "") + ":",
-            (rf"$$\text{{left after compute}} = \frac{{{c['exp_growth']:.2f}}}{{({c['compute']:.2f} \times {c['exp_sw']:.2f})^{{{par:g}}}}} = \frac{{{c['exp_growth']:.2f}}}{{{c['compute_part']:.2f}}} = {c['residual']:.2f}\times$$"
-             if c["exp_software"] else
-             rf"$$\text{{left after compute}} = \frac{{{c['exp_growth']:.2f}}}{{{c['compute']:.2f}^{{{par:g}}}}} = \frac{{{c['exp_growth']:.2f}}}{{{c['compute_part']:.2f}}} = {c['residual']:.2f}\times$$"),
-            "*AI labor*, two parts, each through transfer T. Coding help grows with "
-            f"capability at step 6's elasticity, {c['coding']:.2f}: "
-            f"1 − T + T × {c['cap']:.2f}^{c['coding']:.2f}. People's falling share of the "
-            f"work: the automation index puts them at {c['h0']:.1%} of research hours at the "
-            f"window's start and {c['h1']:.1%} at its end. AI does its share "
-            f"{c['ai_speed']:g}× faster (a prior: sidebar *AI speed on automated work*), "
-            f"and by the end ×{c['copies_growth']:.2f} as fast in all: more copies from "
-            f"algorithms (the window's algorithmic gain, {c['cap'] / c['compute']:.2f}, to "
-            f"the power {c['ai_copies']:g}, a prior: sidebar *More AI researchers as "
-            f"algorithms improve*) and from inference compute ({c['compute']:.2f} to "
-            f"{c['copies_compute']:g}, a prior: sidebar *AI researchers from inference "
-            f"compute*), and faster AI (capability, {c['cap']:.2f}, to {c['speed_slope']:g}, "
-            "a prior: sidebar *AI speed rises with capability*). By Amdahl's law:",
-            rf"$$\text{{automation}} = \frac{{{c['h0']:.3f} + {1 - c['h0']:.3f}/{c['ai_speed']:g}}}{{{c['h1']:.3f} + {1 - c['h1']:.3f}/({c['ai_speed']:g} \times {c['copies_growth']:.2f})}} = {c['automation']:.2f}\times$$",
-            f"Coding's gain, K = 1 − T + T × {c['cap']:.2f}^{c['coding']:.2f}, reaches "
-            f"people's hours at its share θ (sidebar *Human uplift from AI coding*, "
-            f"{c['uplift']:g}) and speeds AI's share K^(1−θ)× on top of its copies, so "
-            "the automation gain becomes A_θ, with AI's speed at the end that much "
-            "higher. Averaged over the scenarios' draws of θ (step 6):",
-            rf"$$\text{{labor}} = \left[\operatorname{{mean}}_\theta\, K^{{\theta}} \left(1 - {T:g} + {T:g} \times A_\theta\right)\right]^{{{par:g}}} = {c['coding_factor']:.2f}\times$$",
-            "Labor and experiment compute combine as a CES mean with ρ = "
-            f"{rho:g} (a prior: sidebar *Labor–compute substitutability*); compute's part "
-            "was taken out above, so it enters at 1:",
-            (rf"$$\left(\frac{{{c['coding_factor']:.2f}^{{{rho:g}}} + 1}}{{2}}\right)^{{1/({rho:g})}} = {c['labor_part']:.2f}\times$$"
-             if abs(rho) > 1e-9 else
-             rf"$$\sqrt{{{c['coding_factor']:.2f} \times 1}} = {c['labor_part']:.2f}\times$$"),
-            "*Judgment* is the rest, read through T against the window's effective compute "
-            "growth (0 if the rest is below 1):",
-            rf"$$q = \frac{{{c['residual']:.2f}}}{{{c['labor_part']:.2f}}} = {c['quality']:.2f}\times, \qquad e = \frac{{\ln(({c['quality']:.2f} - 1 + {T:g})/{T:g})}}{{\ln {c['cap']:.2f}}} = {c['fitted']:.2f}$$",
-            f"Blended with step 4's reading at {w:g}% on this fit (sidebar *Weight on "
-            "empirical feedback estimate*):",
-            rf"$${1 - w / 100:g} \times {c['judgment_set']:.2f} + {w / 100:g} \times {c['fitted']:.2f} = \mathbf{{{c['judgment_used']:.2f}}}$$",
-        ]
-    lines += [
+
+
+def _tk_math_experiments(c):
+    """Step 5: the experiment check, empty when the calibration is off."""
+    if c["fitted"] is None:
+        return []
+    T = c["T"]
+    par, w = c["parallel"], c["cal_weight"]
+    rho = c["substitution"]
+    return [
+        "**5. The experiment check.** OpenAI's weekly experiments per active "
+        f"experimenter (four-week average) went from {c['ex_m0']:g}× the 2025 level to "
+        f"{c['ex_m1']:g}× over the window: ×{c['exp_growth']:.2f}"
+        + (f", times a yield change of ×{c['yield']:g}" if c["yield"] != 1 else "")
+        + ". The model's research equation splits that growth into compute, AI labor "
+        "and judgment, and judgment gets what the other two leave.",
+        "*Compute.* Experiment compute grows with training compute, ×"
+        f"{c['compute']:.2f} over the window, at returns set by the parallelization "
+        f"exponent ({par:g}, a prior: sidebar *Parallelization exponent*)"
+        + (f", and each experiment gets cheaper with algorithms: the window's "
+           f"algorithmic gain, {c['cap'] / c['compute']:.2f}, to the power "
+           f"{c['exp_software']:g} (sidebar *Experiments cheaper with algorithms*), "
+           f"×{c['exp_sw']:.2f}" if c["exp_software"] else "") + ":",
+        (rf"$$\text{{left after compute}} = \frac{{{c['exp_growth']:.2f}}}{{({c['compute']:.2f} \times {c['exp_sw']:.2f})^{{{par:g}}}}} = \frac{{{c['exp_growth']:.2f}}}{{{c['compute_part']:.2f}}} = {c['residual']:.2f}\times$$"
+         if c["exp_software"] else
+         rf"$$\text{{left after compute}} = \frac{{{c['exp_growth']:.2f}}}{{{c['compute']:.2f}^{{{par:g}}}}} = \frac{{{c['exp_growth']:.2f}}}{{{c['compute_part']:.2f}}} = {c['residual']:.2f}\times$$"),
+        "*AI labor*, two parts, each through transfer T. Coding help grows with "
+        f"capability at step 6's elasticity, {c['coding']:.2f}: "
+        f"1 − T + T × {c['cap']:.2f}^{c['coding']:.2f}. People's falling share of the "
+        f"work: the automation index puts them at {c['h0']:.1%} of research hours at the "
+        f"window's start and {c['h1']:.1%} at its end. AI does its share "
+        f"{c['ai_speed']:g}× faster (a prior: sidebar *AI speed on automated work*), "
+        f"and by the end ×{c['copies_growth']:.2f} as fast in all: more copies from "
+        f"algorithms (the window's algorithmic gain, {c['cap'] / c['compute']:.2f}, to "
+        f"the power {c['ai_copies']:g}, a prior: sidebar *More AI researchers as "
+        f"algorithms improve*) and from inference compute ({c['compute']:.2f} to "
+        f"{c['copies_compute']:g}, a prior: sidebar *AI researchers from inference "
+        f"compute*), and faster AI (capability, {c['cap']:.2f}, to {c['speed_slope']:g}, "
+        "a prior: sidebar *AI speed rises with capability*). By Amdahl's law:",
+        rf"$$\text{{automation}} = \frac{{{c['h0']:.3f} + {1 - c['h0']:.3f}/{c['ai_speed']:g}}}{{{c['h1']:.3f} + {1 - c['h1']:.3f}/({c['ai_speed']:g} \times {c['copies_growth']:.2f})}} = {c['automation']:.2f}\times$$",
+        f"Coding's gain, K = 1 − T + T × {c['cap']:.2f}^{c['coding']:.2f}, reaches "
+        f"people's hours at its share θ (sidebar *Human uplift from AI coding*, "
+        f"{c['uplift']:g}) and speeds AI's share K^(1−θ)× on top of its copies, so "
+        "the automation gain becomes A_θ, with AI's speed at the end that much "
+        "higher. Averaged over the scenarios' draws of θ (step 6):",
+        rf"$$\text{{labor}} = \left[\operatorname{{mean}}_\theta\, K^{{\theta}} \left(1 - {T:g} + {T:g} \times A_\theta\right)\right]^{{{par:g}}} = {c['coding_factor']:.2f}\times$$",
+        "Labor and experiment compute combine as a CES mean with ρ = "
+        f"{rho:g} (a prior: sidebar *Labor–compute substitutability*); compute's part "
+        "was taken out above, so it enters at 1:",
+        (rf"$$\left(\frac{{{c['coding_factor']:.2f}^{{{rho:g}}} + 1}}{{2}}\right)^{{1/({rho:g})}} = {c['labor_part']:.2f}\times$$"
+         if abs(rho) > 1e-9 else
+         rf"$$\sqrt{{{c['coding_factor']:.2f} \times 1}} = {c['labor_part']:.2f}\times$$"),
+        "*Judgment* is the rest, read through T against the window's effective compute "
+        "growth (0 if the rest is below 1):",
+        rf"$$q = \frac{{{c['residual']:.2f}}}{{{c['labor_part']:.2f}}} = {c['quality']:.2f}\times, \qquad e = \frac{{\ln(({c['quality']:.2f} - 1 + {T:g})/{T:g})}}{{\ln {c['cap']:.2f}}} = {c['fitted']:.2f}$$",
+        f"Blended with step 4's reading at {w:g}% on this fit (sidebar *Weight on "
+        "empirical feedback estimate*):",
+        rf"$${1 - w / 100:g} \times {c['judgment_set']:.2f} + {w / 100:g} \times {c['fitted']:.2f} = \mathbf{{{c['judgment_used']:.2f}}}$$",
+    ]
+
+
+def _tk_math_coding(c):
+    """Steps 6 and 7: coding labor from the staff surveys, and what the settings do."""
+    cy = c["cap_y"]
+    return [
         f"**6. Coding labor.** Anthropic staff surveys put their speedup with AI at "
         f"~{c['survey_now']:.0f}× today on the trend through all {c['survey_n']} readings "
-        f"since {mon(c['survey_from'])} (the latest, {c['survey_last_name']}, "
+        f"since {_tk_math_mon(c['survey_from'])} (the latest, {c['survey_last_name']}, "
         f"{c['survey_last']:g}×). What compounds is the gain over no AI (1× is no help), so "
         "the line is through ln(speedup − 1) against date: that gain grows "
         f"×{c['survey_y']:.2f} a year, so a year on the trend reads "
@@ -1310,6 +1354,12 @@ def _tk_evidence_math(c):
         "the experiment check partly offsets it (a higher coding number leaves less to "
         "credit to judgment).",
     ]
+
+
+def _tk_math_labor(c):
+    """Step 8: the labor and raw AI speedup today's pace implies, run backwards."""
+    T = c["T"]
+    lines = []
     par, rho = c["parallel"], c["substitution"]
     if c["labor_need"] is None:
         lines.append(
@@ -1337,6 +1387,20 @@ def _tk_evidence_math(c):
             + ". Partly by construction: step 6's elasticity is fitted to Anthropic's "
             "surveys; OpenAI's is not used.",
         ]
+    return lines
+
+
+def _tk_evidence_math(c):
+    """Markdown with LaTeX: each step of `_tk_evidence_chain`, numbers filled in,
+    every input traced to its fit, source or sidebar prior, and what the result
+    means (`test_every_input_is_derived_or_named_as_a_prior`)."""
+    lines = (["*AI transfer is 0, so none of these readings reach the dynamics; they are "
+              "shown at full transfer.*"] if c.get("transfer_off") else []) + [
+        "*Every number below is a fit to named data, a published figure, or a prior, named "
+        "by its sidebar setting where it enters. Priors have no measurement behind them.*",
+    ]
+    lines += _tk_math_pace(c) + _tk_math_judgment(c) + _tk_math_experiments(c)
+    lines += _tk_math_coding(c) + _tk_math_labor(c)
     return "\n\n".join(lines)
 
 
@@ -1560,7 +1624,7 @@ def _tk_eci_floor(now, ppy, years, pace_median, lag_years, compute_pts):
     """Today's trend continued, sped up as research speeds up: ECI grows at
     `compute_pts` plus the rest of `ppy` times the median research pace
     relative to today's, read `lag_years` earlier (a new model's training and
-    validation). The same for every scenario, as the fixed trend was."""
+    validation). The same for every scenario."""
     med = np.asarray(pace_median, dtype=float)
     if med.size != np.size(years) or not np.isfinite(med[0]) or med[0] <= 0:
         return now + ppy * years
@@ -2085,7 +2149,7 @@ _TK_SIM_END_YEAR = 2040
 
 # The simulator runs every `_TK_DRAW_STRIDE`th of the RSI projection's sorted
 # coding dates: half the draws, its run time about halved, and the inherited
-# CDF within one full-sample draw of the RSI tab's.
+# CDF within one full-sample draw of the projection's.
 _TK_DRAW_STRIDE = 2
 
 
@@ -2121,7 +2185,7 @@ def _tk_pair_onset(onset, ready, capability, corr, seed=0):
     later date goes with a later `ready` (the year research direction could be
     handed over), ties (never ready) broken by slower `capability`, at copula
     correlation `corr`. Only the pairing moves, so the dates' distribution is
-    exactly the RSI tab's."""
+    exactly the projection's."""
     n = len(onset)
     order = np.lexsort((-capability, ready))
     slow = takeoff.normal_scores(2 * (np.argsort(order) + 0.5) / n - 1)
