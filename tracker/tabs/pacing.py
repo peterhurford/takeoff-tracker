@@ -366,20 +366,14 @@ def _pc_render_rsi_blend(components, origin, survival=None, horizon=None,
 
 def _pc_rsi_dist_fig(days, origin, early, med, late, horizon=None,
                      raw_days=None, model_days=None):
-    """Cumulative probability that the blend has landed by each date.
+    """Cumulative probability that the blend has landed by each date, sampled daily so
+    the hover tracks continuously.
 
-    A CDF rather than a histogram: the blend is a mixture of milestones,
-    so a density is lumpy where its components sit and the bin width becomes a
-    presentation choice. The cumulative curve has neither problem, and reading
-    "X% by date D" off it is the question this section answers. Sampled daily
-    so the hover tracks continuously. `horizon` (the tab's *Project through*
-    year end) sets where the axis stops; without one it falls back to the
-    98th percentile, past which the curve is a flat tail that only costs
-    width. A median past the horizon simply isn't annotated — the curve
-    ending below 50% already says so. `raw_days` (the unconditioned blend)
-    draws as a dotted ghost behind the main curve; the grid starts at the
-    earlier of the two 0.5th percentiles so the ghost's nonzero value at
-    today — the mass the reality check removed — is visible.
+    The axis stops at `horizon` (the tab's *Project through* year end), else the 98th
+    percentile; a median past it goes unannotated. `raw_days` (the unconditioned blend)
+    draws as a dotted ghost and `model_days` (before the subjective penalty) dashed; the
+    grid starts at the earliest 0.5th percentile, so the ghost's value at today, the mass
+    the reality check removed, shows.
     """
     srt = np.sort(days)
     d0 = float(np.percentile(srt, 0.5))
@@ -425,7 +419,7 @@ def _pc_rsi_dist_fig(days, origin, early, med, late, horizon=None,
     fig.add_vrect(x0=early, x1=late, fillcolor='rgba(52,152,219,0.10)',
                   line_width=0, layer='below')
     # The median as a point on the curve where it crosses 50%, with a faint
-    # guide from the axis, rather than a full-height line.
+    # guide from the axis.
     if horizon is None or med <= horizon:
         fig.add_trace(go.Scatter(
             x=[dates[0], med], y=[50, 50], mode='lines', hoverinfo='skip',
@@ -887,7 +881,7 @@ def _pc_plan_fig(today, pause_d, pace, horizon):
     (`_pc_pace_changes`) and each use's R&D compute against no plan
     (`_pc_cut_spans`, overlapping spans multiplying)."""
     from plotly.subplots import make_subplots
-    chg =_pc_pace_changes(pause_d, pace, _pc_pace_windows(today))
+    chg = _pc_pace_changes(pause_d, pace, _pc_pace_windows(today))
     spans = _pc_cut_spans(today)
     dates = sorted({today, horizon, *(d for d, _ in chg),
                     *(d for a, b, _ in spans for d in (a, b) if d is not None)})

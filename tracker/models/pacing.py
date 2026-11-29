@@ -183,9 +183,8 @@ def _pc_ramp_for(timing_label, ramp_days, us_lag=None):
 # The tentative RSI blend. Each milestone is one operationalization of "the
 # recursive-self-improvement threshold"; the weight is how much credence it
 # gets, and the result is the *mixture* of their date distributions, not an
-# average of their medians — a mixture keeps each component's own spread, so a
-# late-but-uncertain milestone widens the answer instead of just shifting it.
-# Keyed by slug because the card labels are built from the target constants.
+# average of their medians. Keyed by slug because the card labels are built
+# from the target constants.
 _PC_RSI_WEIGHTS = {
     # Equal credence across the ten research cards. AL5 is a card only
     # (`_PC_RSI_CARD_ONLY`), outside the blend.
@@ -965,9 +964,7 @@ def _pc_card_rows(n):
 def _pc_clock_note(release_dated, timing_label, us_lag=None):
     """The clock sentence appended to a milestone card's hover.
 
-    Which clock a card is on is a per-card fact (`_pc_report_lag`), so it
-    belongs in that card's tooltip rather than in a shared paragraph that
-    has to name every milestone on each side of the split.
+    Which clock a card is on is a per-card fact (`_pc_report_lag`).
     """
     if timing_label == _PC_TIMING_RELEASE:
         return " Dates are model releases."
@@ -1044,8 +1041,7 @@ def _pc_milestone_draws(timing_label, today, condition, ramp_days, n, us_lag=Non
     """
     # (slug, label, eta, release_dated, note) — see `_pc_report_lag`. The
     # note is the card's hover: what fit produced the date and what the bar
-    # means, so the caption below stays one line instead of a wall of
-    # caveats keyed to nothing the reader can see.
+    # means.
     _cap = [(f"metr_{lab}",
              f"METR {lab} horizon reaches {_PC_METR_TARGET_HRS:.0f}h",
              _pc_metr_eta(datasets.frontier_all(), k, n=n, samples=True), True,
@@ -1212,12 +1208,9 @@ def _pc_when(rec, horizon=None):
 
 # METR time-horizon milestone quoted at the top of the tab: 174h, about one
 # work-month (1mo = 176h in this repo's work-time units). Both reliability
-# levels are cards — at a month-scale bar p50 is a credible candidate
-# definition, so its earlier firing is expressed as its own card and blend
-# weight rather than by exclusion (at the old 40h bar it was dropped as too
-# weak, firing ~9 months ahead of everything else). `_pc_metr_eta` still fits
-# on p50 (the METR tab's own default) and takes the displayed series as
-# `val_key`.
+# levels are cards, p50's earlier firing its own card and blend weight.
+# `_pc_metr_eta` fits on p50 (the METR tab's own default) and takes the
+# displayed series as `val_key`.
 _PC_METR_TARGET_HRS = 174.0
 _PC_METR_LEVELS = (("p50", "p50_min"), ("p80", "p80_min"))
 
@@ -1472,11 +1465,10 @@ def _pc_condition_on_today(components, today, ramp_days=0.0, unseen=0.0):
     0 is the hard cut; 1 is no update.
 
     Returns (conditioned components, {slug: survival fraction}); a component
-    with no surviving samples drops out entirely. The blend must then mix
-    with each weight multiplied by its survival — survival is the expected
-    likelihood, so that pair is exactly the mixture conditioned on the
-    observation, and a definition that put mass in the ruled-out region
-    loses credence in proportion.
+    with no surviving samples drops out entirely. The blend mixes with each
+    weight times its survival, the expected likelihood, which is exactly the
+    mixture conditioned on the observation
+    (`test_condition_on_today_truncates_and_reweights`).
     """
     out, survival = [], {}
     for slug, lab, anchor, days in components:
@@ -1549,9 +1541,8 @@ def _pc_rsi_atc_samples(days, penalty):
 # 30-day `_CC_RUN_COMPLETION_LAG` prep constant, which excludes the queue.
 _PC_SHIP_LAG_DAYS = 60
 
-# The ECI->METR bridge is a fit over today's models; a pause dated years out
-# maps to horizons of centuries, which is noise wearing a number's clothes.
-# Past this the state-of-play table says ">10y" instead.
+# The ECI->METR bridge is a fit over today's models: past this the
+# state-of-play table says ">10y".
 _PC_METR_CAP_HRS = 10 * 2000
 
 # Display names for the four rate terms, in _CC_CHANNELS order.
