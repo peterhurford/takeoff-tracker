@@ -17,6 +17,7 @@ from tracker.widgets import (
 )
 from tracker.today_forward import _add_today_vline, _tf
 from tracker.backtest import _backtest_stats, _backtest_summary, _bt_color_for
+from tracker.projection import _add_level_line
 from tracker.data.revenue import _ANTHROPIC_REVENUE, _CN_REVENUE, _OPENAI_REVENUE, _parse_revenue
 
 
@@ -561,15 +562,7 @@ def render_revenue():
         x_hi = proj_end
         _ms_colors = ['#888888', '#666666', '#c0392b', '#8e44ad', '#2c3e50']
         for (val, label), color in zip(_REV_MILESTONES, _ms_colors):
-            fig.add_trace(go.Scatter(
-                x=[x_lo, x_hi], y=[val, val],
-                mode='lines', line=dict(color=color, width=1.2, dash='dot'),
-                hoverinfo='skip', showlegend=False,
-            ))
-            fig.add_annotation(
-                x=1.0, xref='paper', y=val, text=f"  {label}",
-                showarrow=False, xanchor='left', yanchor='middle',
-                font=dict(size=10, color=color))
+            _add_level_line(fig, val, label, color, x_lo, x_hi)
 
     # --- Backtest traces ---
     if _rev_backtesting:

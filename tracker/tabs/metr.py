@@ -7,7 +7,6 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from tracker import datasets
-from tracker.dates import _today
 from tracker.config import N_SAMPLES, PROJ_DISCLAIMER
 from tracker.fmt import fmt_hrs, log2min_to_label, pretty
 from tracker.stats import (
@@ -16,12 +15,20 @@ from tracker.stats import (
 )
 from tracker.captions import _fn_caption, _newest, _tab_intro
 from tracker.widgets import (
-    _card_targets, _default_end_year, _default_view_end, _end_year_options, _proj_end,
+    _default_end_year, _default_view_end, _end_year_options, _proj_end,
     _reset_on_as_of_change, _ss_number_input,
 )
 from tracker.today_forward import _add_today_vline, _tf
-from tracker.backtest import _add_backtest_traces, _backtest_stats, _backtest_summary, _bt_color_for
-from tracker.projection import _add_fan_bands, _breakpoint_positions, _init_tab_state, _last_piecewise_segment, _piecewise_segments, _sample_ci, _superexp_fit
+from tracker.backtest import _add_backtest_traces, _backtest_summary
+from tracker.projection import (
+    _add_fan_bands, _add_level_line, _breakpoint_positions, _fc_add_also_ran, _fc_breakpoint_selects,
+    _fc_last_segment_slope,
+    _fc_add_frontier_point, _fc_add_segment_fits, _fc_add_trend, _fc_arrival_row, _fc_backtest,
+    _fc_card_targets, _fc_cards, _fc_days_to, _fc_growth, _fc_layout, _fc_line_curve,
+    _fc_line_through, _fc_milestone_tables, _fc_prob_rows, _fc_proj_grid, _fc_trajectories,
+    _fc_yaxis, _init_tab_state, _last_piecewise_segment, _piecewise_segments, _sample_ci,
+    _superexp_fit,
+)
 from tracker.data.metr import _metr_pos_ci
 from tracker.models.eci import _clear_label_positions, _METR_PLOT_PX
 
@@ -146,31 +153,16 @@ def render_metr():
                     # Plain Linear: force 1 segment, clear stale session state
                     piecewise_n_segments = 1
                     st.session_state.pop("piecewise_n_seg", None)
-                if piecewise_n_segments >= 2:
+                def _default_bp1_idx():
                     _default_bp1 = pretty(datasets.frontier_all()[datasets.gpt4o_idx()]['name']) if datasets.gpt4o_idx() <= proj_as_of_idx else _bp_names[len(_bp_names) // 2]
-                    _bp1_idx = _bp_names.index(_default_bp1) if _default_bp1 in _bp_names else len(_bp_names) // 2
-                    bp1_name = st.selectbox(
-                        "Breakpoint", _bp_names[1:],
-                        index=max(0, _bp1_idx - 1), key="bp1_select")
-                    piecewise_breakpoints.append(bp1_name)
-                if piecewise_n_segments >= 3:
-                    _bp1_pos = _bp_names.index(bp1_name)
-                    _remaining = _bp_names[_bp1_pos + 1:]
-                    bp2_name = st.selectbox(
-                        "Breakpoint 2", _remaining[:-1],
-                        index=len(_remaining[:-1]) // 2, key="bp2_select")
-                    piecewise_breakpoints.append(bp2_name)
+                    return _bp_names.index(_default_bp1) if _default_bp1 in _bp_names else len(_bp_names) // 2
+                piecewise_breakpoints = _fc_breakpoint_selects(
+                    _bp_names, piecewise_n_segments, _default_bp1_idx, "bp1_select", "bp2_select")
 
                 # Compute DT defaults from the actual last segment
                 if piecewise_n_segments >= 2 and piecewise_breakpoints:
-                    _last_bp_idx = _bp_names.index(piecewise_breakpoints[-1]) if piecewise_breakpoints[-1] in _bp_names else 0
-                    _pw_seg_days = _pre_days[_last_bp_idx:]
-                    _pw_seg_vals = _pre_vals[_last_bp_idx:]
-                    if len(_pw_seg_days) >= 2:
-                        _pw_seg_params = fit_line(_pw_seg_days, _pw_seg_vals)
-                        _pw_seg_dt = round(1.0 / _pw_seg_params[1]) if _pw_seg_params[1] > 0 else _pre_ols_dt
-                    else:
-                        _pw_seg_dt = _pre_ols_dt
+                    _slope = _fc_last_segment_slope(_bp_names, piecewise_breakpoints, _pre_days, _pre_vals)
+                    _pw_seg_dt = round(1.0 / _slope) if _slope is not None and _slope > 0 else _pre_ols_dt
                     _default_dt_lo = max(10, int(round(_pw_seg_dt / 2)))
                     _default_dt_hi = int(round(_pw_seg_dt * 2))
                 else:
@@ -398,16 +390,11 @@ def render_metr():
     # ── Plotly chart ─────────────────────────────────────────────────────────
 
     proj_end_date = _proj_end(_metr_end_year, current['date'])
-    proj_n_days = (proj_end_date - current['date']).days + 1
-    proj_days_arr = np.arange(0, proj_n_days, 1)
-    proj_dates = [current['date'] + timedelta(days=int(d)) for d in proj_days_arr]
+    proj_days_arr, proj_dates = _fc_proj_grid(proj_end_date, current['date'])
 
     # Build all trajectories with correlated (dt, start) pairs
-    if is_superexp:
-        all_trajectories = proj_start[:, None] + superexp_trajectory(
-            proj_days_arr, proj_dt, superexp_halflife, superexp_dt_floor)
-    else:
-        all_trajectories = proj_start[:, None] + proj_days_arr[None, :] / proj_dt[:, None]
+    all_trajectories = _fc_trajectories(proj_start, proj_dt, proj_days_arr, is_superexp,
+                                        superexp_halflife, superexp_dt_floor)
 
     # y-axis conversion: log2(minutes) -> display value
     def _yconv(log2min):
@@ -429,129 +416,54 @@ def render_metr():
     _add_fan_bands(fig, proj_dates, [(pct5, pct95), (pct10, pct90), (pct25, pct75)], "52,152,219")
 
     # --- Trend lines (the central line of the chart) ---
-    # Helper to build hover text for an OLS line over a date range
-    def _trend_hover(params, d_start, d_end, base_dt):
-        """Build hover texts for an OLS trend line sampled daily. Returns y in display coords."""
-        days_range = np.arange(d_start, d_end + 1, 1)
-        dates = [base_dt + timedelta(days=int(d)) for d in days_range]
-        y_log2 = params[0] + params[1] * days_range
+    def _curve(base_dt, days, y_log2):
+        """A trend line's (dates, display y, hovers) from log2(minutes) by day."""
+        dates = [base_dt + timedelta(days=int(d)) for d in days]
         y_display = _yconv(y_log2)
-        texts = []
-        for d, y in zip(dates, y_log2):
-            h = 2**y / 60
-            texts.append(f"{d.strftime('%b %d, %Y')}<br>Trend: {fmt_hrs(h, hours_only=hours_only)}")
+        texts = [f"{d.strftime('%b %d, %Y')}<br>Trend: {fmt_hrs(2**y / 60, hours_only=hours_only)}"
+                 for d, y in zip(dates, y_log2)]
         return dates, (y_display.tolist() if hasattr(y_display, 'tolist') else list(y_display)), texts
 
     if proj_basis in ("Linear", "Piecewise linear"):
-        _seg_colors = ['#e74c3c', '#f39c12', '#27ae60']
-        if piecewise_n_segments >= 2:
-            # Build segment ranges from breakpoint names
-            _bp_names_used = [pretty(m['name']) for m in frontier_used]
-            _break_idxs = _breakpoint_positions(_bp_names_used, piecewise_breakpoints)
-            # Build segment index ranges (breakpoint included in both adjacent segments)
-            _segments = _piecewise_segments(_break_idxs, n_used)
-            # Draw each segment
-            for si, seg_idx in enumerate(_segments):
-                if len(seg_idx) < 2:
-                    continue
-                seg_params = _fit_slope_p50_intercept_display(days_used[seg_idx], log2_used[seg_idx], log2_disp_used[seg_idx])
-                seg_dt = 1.0 / seg_params[1] if seg_params[1] > 0 else float('inf')
-                is_last = (si == len(_segments) - 1)
-                if is_last:
-                    # Historical portion: OLS through data points
-                    d0 = int(days_used[seg_idx[0]])
-                    d_last = int(days_used[seg_idx[-1]])
-                    dates_seg, y_seg, hover_seg = _trend_hover(seg_params, d0, d_last, base_date)
-                    fig.add_trace(go.Scatter(
-                        x=dates_seg, y=y_seg,
-                        mode='lines', line=dict(color='#2c3e50', width=2.5),
-                        name=f'Segment {si+1} ({seg_dt:.0f}d doubling)',
-                        hovertext=hover_seg, hoverinfo='text',
-                    ))
-                    # Projected portion: the sampled doubling times' median, from the last point
-                    _user_dt_center = float(np.median(proj_dt))
-                    _user_slope = 1.0 / _user_dt_center
-                    _ols_val_at_last = seg_params[0] + seg_params[1] * d_last
-                    _proj_intercept = _ols_val_at_last - _user_slope * d_last
-                    _proj_params = np.array([_proj_intercept, _user_slope])
-                    d1 = (proj_end_date - base_date).days
-                    dates_proj, y_proj, hover_proj = _trend_hover(_proj_params, d_last, d1, base_date)
-                    fig.add_trace(go.Scatter(
-                        x=dates_proj, y=y_proj,
-                        mode='lines', line=dict(color='#2980b9', width=2.5),
-                        name=f'Projection ({_user_dt_center:.0f}d doubling, CI {custom_dt_lo}\u2013{custom_dt_hi}d)',
-                        hovertext=hover_proj, hoverinfo='text',
-                    ))
-                else:
-                    d0 = int(days_used[seg_idx[0]])
-                    d1 = int(days_used[seg_idx[-1]])
-                    dates_seg, y_seg, hover_seg = _trend_hover(seg_params, d0, d1, base_date)
-                    fig.add_trace(go.Scatter(
-                        x=dates_seg, y=y_seg,
-                        mode='lines', line=dict(color=_seg_colors[si % len(_seg_colors)], width=2, dash='dash'),
-                        name=f'Segment {si+1} ({seg_dt:.0f}d doubling)',
-                        hovertext=hover_seg, hoverinfo='text',
-                    ))
-        else:
-            # Single OLS through full used frontier
-            custom_params = _fit_slope_p50_intercept_display(days_used, log2_used, log2_disp_used)
-            custom_ols_dt = 1.0 / custom_params[1] if custom_params[1] > 0 else float('inf')
-            # Historical portion: OLS through data points
-            d0 = int(days_used[0])
-            d_last = int(days_used[-1])
-            dates_seg, y_seg, hover_seg = _trend_hover(custom_params, d0, d_last, base_date)
-            fig.add_trace(go.Scatter(
-                x=dates_seg, y=y_seg,
-                mode='lines', line=dict(color='#2c3e50', width=2.5),
-                name=f'OLS trend ({custom_ols_dt:.0f}d doubling)',
-                hovertext=hover_seg, hoverinfo='text',
-            ))
+        _piecewise = piecewise_n_segments >= 2
+        _segments = (_piecewise_segments(_breakpoint_positions(
+            [pretty(m['name']) for m in frontier_used], piecewise_breakpoints), n_used)
+            if _piecewise else [slice(None)])
+        _last = _fc_add_segment_fits(
+            fig, _segments, days_used,
+            lambda idx: _fit_slope_p50_intercept_display(
+                days_used[idx], log2_used[idx], log2_disp_used[idx]),
+            lambda params: f"{(1.0 / params[1] if params[1] > 0 else float('inf')):.0f}d doubling",
+            _curve, base_date, _piecewise)
+        if _last is not None:
             # Projected portion: the sampled doubling times' median, from the last point
+            _seg_params, d_last = _last
             _user_dt_center = float(np.median(proj_dt))
-            _user_slope = 1.0 / _user_dt_center
-            _ols_val_at_last = custom_params[0] + custom_params[1] * d_last
-            _proj_intercept = _ols_val_at_last - _user_slope * d_last
-            _proj_params = np.array([_proj_intercept, _user_slope])
-            d1 = (proj_end_date - base_date).days
-            dates_proj, y_proj, hover_proj = _trend_hover(_proj_params, d_last, d1, base_date)
-            fig.add_trace(go.Scatter(
-                x=dates_proj, y=y_proj,
-                mode='lines', line=dict(color='#2980b9', width=2.5),
-                name=f'Projection ({_user_dt_center:.0f}d doubling, CI {custom_dt_lo}\u2013{custom_dt_hi}d)',
-                hovertext=hover_proj, hoverinfo='text',
-            ))
+            dates_proj, y_proj, hover_proj = _fc_line_curve(
+                _curve, base_date, _fc_line_through(_seg_params, d_last, 1.0 / _user_dt_center),
+                d_last, (proj_end_date - base_date).days)
+            _fc_add_trend(fig, dates_proj, y_proj, hover_proj,
+                          f'Projection ({_user_dt_center:.0f}d doubling, CI {custom_dt_lo}\u2013{custom_dt_hi}d)',
+                          'proj')
     elif proj_basis == "Superexponential":
         # Historical portion: fit curve through data
         d_start = int(days_used[0])
         d_last = int(days_used[-1])
         days_hist = np.arange(d_start, d_last + 1, 1)
-        y_hist = _se_A_disp + _se_K * 2 ** (days_hist / superexp_halflife)
-        dates_hist = [base_date + timedelta(days=int(d)) for d in days_hist]
-        hover_hist = [f"{dt.strftime('%b %d, %Y')}<br>Trend: {fmt_hrs(2**y / 60, hours_only=hours_only)}" for dt, y in zip(dates_hist, y_hist)]
-        y_hist_conv = _yconv(y_hist)
-        y_hist_conv = y_hist_conv.tolist() if hasattr(y_hist_conv, 'tolist') else list(y_hist_conv)
-        fig.add_trace(go.Scatter(
-            x=dates_hist, y=y_hist_conv,
-            mode='lines', line=dict(color='#2c3e50', width=2.5),
-            name=f'Superexp fit (DT\u2248{superexp_dt_fitted:.0f}d, HL={superexp_halflife}d)',
-            hovertext=hover_hist, hoverinfo='text',
-        ))
+        dates_hist, y_hist, hover_hist = _curve(
+            base_date, days_hist, _se_A_disp + _se_K * 2 ** (days_hist / superexp_halflife))
+        _fc_add_trend(fig, dates_hist, y_hist, hover_hist,
+                      f'Superexp fit (DT\u2248{superexp_dt_fitted:.0f}d, HL={superexp_halflife}d)')
         # Projected portion: use same formula as trajectories with center DT
         _se_user_dt = float(np.median(proj_dt))
         d_end = (proj_end_date - base_date).days
         days_proj = np.arange(0, d_end - d_last + 1, 1)
         y_proj_growth = superexp_trajectory(days_proj, _se_user_dt, superexp_halflife, superexp_dt_floor)
-        y_proj_log2 = _se_fitted_pos + y_proj_growth
-        dates_proj = [current['date'] + timedelta(days=int(d)) for d in days_proj]
-        hover_proj = [f"{dt.strftime('%b %d, %Y')}<br>Trend: {fmt_hrs(2**y / 60, hours_only=hours_only)}" for dt, y in zip(dates_proj, y_proj_log2)]
-        y_proj_conv = _yconv(y_proj_log2)
-        y_proj_conv = y_proj_conv.tolist() if hasattr(y_proj_conv, 'tolist') else list(y_proj_conv)
-        fig.add_trace(go.Scatter(
-            x=dates_proj, y=y_proj_conv,
-            mode='lines', line=dict(color='#2980b9', width=2.5),
-            name=f'Projection (DT={_se_user_dt:.0f}d, CI {superexp_dt_ci_lo}\u2013{superexp_dt_ci_hi}d)',
-            hovertext=hover_proj, hoverinfo='text',
-        ))
+        dates_proj, y_proj, hover_proj = _curve(current['date'], days_proj,
+                                                _se_fitted_pos + y_proj_growth)
+        _fc_add_trend(fig, dates_proj, y_proj, hover_proj,
+                      f'Projection (DT={_se_user_dt:.0f}d, CI {superexp_dt_ci_lo}\u2013{superexp_dt_ci_hi}d)',
+                      'proj')
 
     # --- Milestone hlines ---
     if show_milestones:
@@ -562,31 +474,14 @@ def render_metr():
             (40, "1 work-week (40h)", '#666666'),
             (176, "1 work-month (176h)", '#c0392b'),
         ]:
-            lv = _yconv(np.log2(hrs * 60))
-            fig.add_trace(go.Scatter(
-                x=[x_lo, x_hi], y=[lv, lv],
-                mode='lines', line=dict(color=color, width=1.2, dash='dot'),
-                hoverinfo='skip', showlegend=False,
-            ))
-            fig.add_annotation(
-                x=1.0, xref='paper', y=lv, text=f"  {label}",
-                showarrow=False, xanchor='left', yanchor='middle',
-                font=dict(size=10, color=color))
+            _add_level_line(fig, _yconv(np.log2(hrs * 60)), label, color, x_lo, x_hi)
 
     _add_today_vline(fig)
 
     # --- Backtesting ---
-    is_backtesting = proj_as_of_idx < len(datasets.frontier_all()) - 1
-    backtest_results = []
-    _bt_lookup = {}
-    if is_backtesting:
-        _bt_future = datasets.frontier_all()[proj_as_of_idx + 1:]
-        backtest_results = _backtest_stats(
-            _bt_future, all_trajectories, current['date'], proj_end_date,
-            lambda m: np.log2(m[_val_key]),
-            lambda m: pretty(m['name']),
-        )
-        _bt_lookup = {r['name']: r for r in backtest_results}
+    is_backtesting, backtest_results, _bt_lookup = _fc_backtest(
+        datasets.frontier_all(), proj_as_of_idx, all_trajectories, current['date'],
+        proj_end_date, lambda m: np.log2(m[_val_key]), lambda m: pretty(m['name']))
 
     # Axis ranges, set before the points so their names can be placed in pixels.
     # The default end year opens a few months past today, and the y-axis fits the 50%
@@ -622,12 +517,7 @@ def render_metr():
         if _th11_only:
             hover += "<br>Older suite only (tasks to 30 h): not in the trend"
         # Named on hover only: a grey point sits among the frontier's own names.
-        fig.add_trace(go.Scatter(
-            x=[m['date']], y=[lv], mode='markers',
-            marker=dict(color='#aaaaaa', size=6, symbol='circle-open',
-                        line=dict(color='#bbbbbb', width=1)),
-            hovertext=hover, hoverinfo='text', showlegend=False,
-        ))
+        _fc_add_also_ran(fig, m['date'], lv, hover)
 
     # --- Data points: distinguish used vs future ---
     _fr_textpos = _clear_label_positions(
@@ -646,64 +536,18 @@ def render_metr():
         # run 60x above its point.
         _bar_lo, _bar_hi = _metr_pos_ci(m, _val_key)
 
-        if is_used:
-            # Normal styling for models used in fitting
-            color = '#e74c3c' if is_selected else '#4F8DFD'
-            sym = 'star' if is_selected else 'circle'
-            sz = 14 if is_selected else 10
+        _fc_add_frontier_point(fig, m['date'], lv, pretty(m['name']), hover,
+                               _fr_textpos[idx_m], show_labels, used=is_used,
+                               selected=is_selected, bt=_bt_lookup.get(pretty(m['name'])))
+        if _bar_hi > _bar_lo:
             fig.add_trace(go.Scatter(
-                x=[m['date']], y=[lv],
-                mode='markers' + ('+text' if show_labels else ''),
-                marker=dict(color=color, size=sz, symbol=sym,
-                            line=dict(color='white', width=1)),
-                text=[pretty(m['name'])] if show_labels else None,
-                textposition=_fr_textpos[idx_m],
-                textfont=dict(size=9, color='#c0392b' if is_selected else '#1a1a2e'),
-                hovertext=hover, hoverinfo='text', showlegend=False,
+                x=[m['date'], m['date']],
+                y=[_yconv(np.log2(_bar_lo)), _yconv(np.log2(_bar_hi))],
+                mode='lines',
+                line=dict(color='#4F8DFD', width=4) if is_used else dict(color='#999999', width=3),
+                opacity=0.2 if is_used else 0.25,
+                hoverinfo='skip', showlegend=False,
             ))
-            if _bar_hi > _bar_lo:
-                fig.add_trace(go.Scatter(
-                    x=[m['date'], m['date']],
-                    y=[_yconv(np.log2(_bar_lo)), _yconv(np.log2(_bar_hi))],
-                    mode='lines', line=dict(color='#4F8DFD', width=4), opacity=0.2,
-                    hoverinfo='skip', showlegend=False,
-                ))
-        else:
-            _bt_name = pretty(m['name'])
-            if is_backtesting and _bt_name in _bt_lookup:
-                r = _bt_lookup[_bt_name]
-                _btc = _bt_color_for(r)
-                _bt_label = f"{_bt_name} (p{r['percentile']:.0f})"
-                fig.add_trace(go.Scatter(
-                    x=[m['date']], y=[lv],
-                    mode='markers+text',
-                    marker=dict(color=_btc, size=12, symbol='diamond',
-                                line=dict(color='white', width=1)),
-                    text=[_bt_label],
-                    textposition=_fr_textpos[idx_m],
-                    textfont=dict(size=9, color=_btc),
-                    hovertext=hover + f"<br>Percentile: {r['percentile']:.0f}%",
-                    hoverinfo='text', showlegend=False,
-                ))
-            else:
-                # Grey markers for future models (not used in fitting)
-                fig.add_trace(go.Scatter(
-                    x=[m['date']], y=[lv],
-                    mode='markers' + ('+text' if show_labels else ''),
-                    marker=dict(color='#aaaaaa', size=10, symbol='circle-open',
-                                line=dict(color='#777777', width=2)),
-                    text=[pretty(m['name'])] if show_labels else None,
-                    textposition=_fr_textpos[idx_m],
-                    textfont=dict(size=9, color='#999999'),
-                    hovertext=hover, hoverinfo='text', showlegend=False,
-                ))
-            if _bar_hi > _bar_lo:
-                fig.add_trace(go.Scatter(
-                    x=[m['date'], m['date']],
-                    y=[_yconv(np.log2(_bar_lo)), _yconv(np.log2(_bar_hi))],
-                    mode='lines', line=dict(color='#999999', width=3), opacity=0.25,
-                    hoverinfo='skip', showlegend=False,
-                ))
 
     # --- Backtest overlay ---
     if is_backtesting and backtest_results:
@@ -713,44 +557,11 @@ def render_metr():
     if use_log_scale:
         tick_vals = list(range(int(np.floor(y_min)), int(np.ceil(y_max)) + 1))
         tick_text = [log2min_to_label(v, hours_only=hours_only) for v in tick_vals]
-        yaxis_cfg = dict(
-            title=f"{_reliability_label} Horizon Length (log scale)",
-            tickvals=tick_vals, ticktext=tick_text,
-            range=[y_min, y_max],
-            gridcolor='rgba(0,0,0,0.1)',
-            zeroline=False,
-            tickfont=dict(color='#1a1a2e'),
-            title_font=dict(color='#1a1a2e'),
-        )
+        yaxis_cfg = _fc_yaxis(f"{_reliability_label} Horizon Length (log scale)",
+                              [y_min, y_max], tickvals=tick_vals, ticktext=tick_text)
     else:
-        yaxis_cfg = dict(
-            title=f"{_reliability_label} Horizon Length (hours)",
-            range=[y_min, y_max],
-            gridcolor='rgba(0,0,0,0.1)',
-            zeroline=False,
-            tickfont=dict(color='#1a1a2e'),
-            title_font=dict(color='#1a1a2e'),
-        )
-
-    fig.update_layout(
-        height=650,
-        margin=dict(l=50, r=140, t=50, b=40),
-        font=dict(color='#1a1a2e'),
-        xaxis=dict(
-            title="Model release date",
-            range=[_x_lo, _x_hi],
-            gridcolor='rgba(0,0,0,0.1)',
-            tickfont=dict(color='#1a1a2e'),
-            zeroline=False,
-        ),
-        yaxis=yaxis_cfg,
-        hovermode='x unified',
-        legend=dict(yanchor='top', y=0.99, xanchor='left', x=0.01,
-                    bgcolor='rgba(255,255,255,0.95)',
-                    font=dict(color='#1a1a2e')),
-        plot_bgcolor='white',
-        paper_bgcolor='white',
-    )
+        yaxis_cfg = _fc_yaxis(f"{_reliability_label} Horizon Length (hours)", [y_min, y_max])
+    _fc_layout(fig, [_x_lo, _x_hi], yaxis_cfg, title="Model release date")
 
     # ── Render chart + metrics ──────────────────────────────────────────────
     _tab_intro("METR Horizon",
@@ -776,104 +587,39 @@ def render_metr():
     # ── Projections ───────────────────────────────────────────────────────────
 
     start_hrs_samples = 2**proj_start / 60
-    p10_dt, p90_dt = np.percentile(proj_dt, [10, 90])
     current_label = pretty(current['name'])
+    eoy_targets = _fc_card_targets()
 
-    eoy_targets = [
-        ("Projected today", _today()),
-    ] + _card_targets()
-
-    def _proj_hrs_at(elapsed_days, start_hrs, dt_arr, superexp=False, hl=None, floor=None):
-        if superexp and hl is not None:
-            if floor is not None and floor > 0:
-                t_cap = np.where(dt_arr > floor, hl * np.log2(dt_arr / floor), 0.0)
-                se_phase = np.minimum(elapsed_days, t_cap)
-                doublings_se = (hl / (dt_arr * np.log(2))) * (2**(se_phase / hl) - 1)
-                doublings_lin = np.maximum(elapsed_days - t_cap, 0) / floor
-                doublings = doublings_se + doublings_lin
-            else:
-                doublings = (hl / (dt_arr * np.log(2))) * (2**(elapsed_days / hl) - 1)
-        else:
-            doublings = elapsed_days / dt_arr
+    def _proj_hrs_at(elapsed_days):
+        """Each draw's horizon (hours) `elapsed_days` after the current model."""
+        doublings = _fc_growth(elapsed_days, proj_dt, is_superexp, superexp_halflife,
+                               superexp_dt_floor if is_superexp else None)
         # The frontier is a running max: no reading falls below the measured
         # record, though the trend anchor may draw below it.
-        return np.maximum(start_hrs * (2 ** doublings), current_hrs)
+        return np.maximum(start_hrs_samples * (2 ** doublings), current_hrs)
+
+    def _show_card(label, display_h, p10_h, p90_h, measured, _date):
+        _beyond = display_h > _METR_CARD_CAP_HRS
+        st.metric(label=label, value=_metr_card_hrs(display_h, hours_only),
+                  help=(_METR_BEYOND_HELP + " " if _beyond else "") + _METR_WORK_TIME_HELP)
+        st.caption("measured" if measured else
+                   f"80% CI: {_metr_card_hrs(p10_h, hours_only)} \u2013 "
+                   f"{_metr_card_hrs(p90_h, hours_only)}")
 
     # All columns use the projection model for coherent "all things considered" forecasts
-    all_targets = [
-        (f"{current_label} ({current['date'].strftime('%b %Y')})", current['date']),
-    ] + eoy_targets
-    n_all_cols = len(all_targets)
-    cols = cards.columns([1.2] + [1] * (n_all_cols - 1))
-    for col, (label, target_date) in zip(cols, all_targets):
-        elapsed = (target_date - current['date']).days
-        proj_hrs = _proj_hrs_at(elapsed, start_hrs_samples, proj_dt, is_superexp, superexp_halflife, superexp_dt_floor if is_superexp else None)
-        p10_h, p50_h, p90_h = np.percentile(proj_hrs, [10, 50, 90])
-        display_h = current_hrs if elapsed == 0 else p50_h
-        with col:
-            _beyond = display_h > _METR_CARD_CAP_HRS
-            st.metric(label=label, value=_metr_card_hrs(display_h, hours_only),
-                      help=(_METR_BEYOND_HELP + " " if _beyond else "") + _METR_WORK_TIME_HELP)
-            st.caption("measured" if elapsed == 0 else
-                       f"80% CI: {_metr_card_hrs(p10_h, hours_only)} \u2013 "
-                       f"{_metr_card_hrs(p90_h, hours_only)}")
+    _fc_cards(cards, current, current_label, eoy_targets, _proj_hrs_at, current_hrs, _show_card)
 
-    # Milestone tables in expander
     milestone_thresholds = [
         (40, "1 work-week (40h)"),
         (176, "1 work-month (176h)"),
         (2000, "1 work-year (2000h)"),
     ]
-
-    with st.expander("Milestone details"):
-        tcol1, tcol2 = st.columns(2)
-
-        with tcol1:
-            st.markdown("**Probabilities**")
-            rows = []
-            for hrs_threshold, ms_label in milestone_thresholds:
-                row = {"Milestone": ms_label}
-                for eoy_label, target_date in eoy_targets:
-                    elapsed = (target_date - current['date']).days
-                    proj_hrs = _proj_hrs_at(elapsed, start_hrs_samples, proj_dt, is_superexp, superexp_halflife, superexp_dt_floor if is_superexp else None)
-                    prob = np.mean(proj_hrs >= hrs_threshold) * 100
-                    row[eoy_label] = f"{prob:.0f}%"
-                rows.append(row)
-            st.table(rows)
-
-        with tcol2:
-            st.markdown("**Estimated arrival**")
-            arrival_rows = []
-            for hrs_threshold, ms_label in milestone_thresholds:
-                doublings_needed = np.log2(hrs_threshold / start_hrs_samples)
-                if is_superexp and superexp_halflife is not None:
-                    # Doublings during superexp phase (before DT hits floor)
-                    dt_floor = superexp_dt_floor
-                    t_cap = np.where(proj_dt > dt_floor, superexp_halflife * np.log2(proj_dt / dt_floor), 0.0)
-                    d_at_cap = (superexp_halflife / (proj_dt * np.log(2))) * (2**(t_cap / superexp_halflife) - 1)
-                    # If needed doublings fit in superexp phase
-                    arg = 1 + doublings_needed * proj_dt * np.log(2) / superexp_halflife
-                    arg = np.maximum(arg, 1e-10)
-                    days_se_only = superexp_halflife * np.log2(arg)
-                    # If they don't, use cap + linear remainder
-                    leftover = np.maximum(doublings_needed - d_at_cap, 0)
-                    days_with_floor = t_cap + leftover * dt_floor
-                    days_to = np.where(doublings_needed <= d_at_cap, days_se_only, days_with_floor)
-                else:
-                    days_to = doublings_needed * proj_dt
-                days_to = np.maximum(days_to, 0)
-                if hrs_threshold <= current_hrs:
-                    days_to = np.zeros_like(days_to)   # already measured
-                p10_d, p50_d, p90_d = np.percentile(days_to, [10, 50, 90])
-                med_date = current['date'] + timedelta(days=p50_d)
-                early_date = current['date'] + timedelta(days=p10_d)
-                late_date = current['date'] + timedelta(days=p90_d)
-                arrival_rows.append({
-                    "Milestone": ms_label,
-                    "Median": med_date.strftime('%b %Y'),
-                    "80% CI": f"{early_date.strftime('%b %Y')} \u2013 {late_date.strftime('%b %Y')}",
-                })
-            st.table(arrival_rows)
+    _fc_milestone_tables(
+        _fc_prob_rows(milestone_thresholds, eoy_targets, current['date'], _proj_hrs_at),
+        [_fc_arrival_row(ms_label, _fc_days_to(
+            np.log2(hrs_threshold / start_hrs_samples), proj_dt, is_superexp,
+            superexp_halflife, superexp_dt_floor), current['date'], hrs_threshold <= current_hrs)
+         for hrs_threshold, ms_label in milestone_thresholds])
 
     _fn_caption(
         "Time units are human work-time: 1d = 8h, 1w = 40h, 1mo = 176h, "

@@ -13,12 +13,19 @@ from tracker.fmt import _pc_span, fmt_hrs
 from tracker.stats import _lognormal_from_ci, _split_from_ci, fit_line, superexp_trajectory
 from tracker.captions import _fn_caption, _newest, _tab_intro
 from tracker.widgets import (
-    _card_targets, _default_view_end, _end_year_options, _proj_end, _reset_on_as_of_change,
+    _default_view_end, _end_year_options, _proj_end, _reset_on_as_of_change,
     _ss_number_input,
 )
 from tracker.today_forward import _add_today_vline, _tf
-from tracker.backtest import _add_backtest_traces, _backtest_stats, _backtest_summary, _bt_color_for
-from tracker.projection import _add_fan_bands, _breakpoint_positions, _last_piecewise_segment, _piecewise_segments, _superexp_fit
+from tracker.backtest import _add_backtest_traces, _backtest_summary
+from tracker.projection import (
+    _add_fan_bands, _breakpoint_positions, _fc_add_also_ran, _fc_add_frontier_point,
+    _fc_breakpoint_selects, _fc_last_segment_slope,
+    _fc_add_level_trace, _fc_add_segment_fits, _fc_add_trend, _fc_arrival_row, _fc_backtest,
+    _fc_card_targets, _fc_cards, _fc_days_to, _fc_growth, _fc_layout, _fc_line_curve,
+    _fc_line_through, _fc_milestone_tables, _fc_prob_rows, _fc_proj_grid, _fc_trajectories,
+    _fc_yaxis, _last_piecewise_segment, _piecewise_segments, _superexp_fit,
+)
 from tracker.models.eci import (
     _eci_default_break_idx, _ECI_DEFAULT_BREAKS, _eci_edge_label_groups, _eci_entity_data,
     _ECI_ENTITY_FOR_SLUG, _ECI_ENTITY_OPTIONS, _eci_entity_short, _ECI_ENTITY_SLUG,
@@ -120,31 +127,18 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
                     # Plain Linear: force 1 segment, clear stale session state
                     eci_piecewise_n_segments = 1
                     st.session_state.pop(f"{p}_piecewise_n_seg", None)
-                if eci_piecewise_n_segments >= 2:
-                    _eci_bp1_idx = max(1, _eci_default_break_idx(
-                        tab_frontier_all[:eci_proj_as_of_idx + 1], named_break))
-                    eci_bp1_name = st.selectbox(
-                        "Breakpoint", _eci_bp_names[1:],
-                        index=max(0, _eci_bp1_idx - 1), key=f"{p}_bp1_select")
-                    eci_piecewise_breakpoints.append(eci_bp1_name)
-                if eci_piecewise_n_segments >= 3:
-                    _eci_bp1_pos = _eci_bp_names.index(eci_bp1_name)
-                    _eci_remaining = _eci_bp_names[_eci_bp1_pos + 1:]
-                    eci_bp2_name = st.selectbox(
-                        "Breakpoint 2", _eci_remaining[:-1],
-                        index=len(_eci_remaining[:-1]) // 2, key=f"{p}_bp2_select")
-                    eci_piecewise_breakpoints.append(eci_bp2_name)
+                eci_piecewise_breakpoints = _fc_breakpoint_selects(
+                    _eci_bp_names, eci_piecewise_n_segments,
+                    lambda: max(1, _eci_default_break_idx(
+                        tab_frontier_all[:eci_proj_as_of_idx + 1], named_break)),
+                    f"{p}_bp1_select", f"{p}_bp2_select")
 
                 # Compute PPY defaults from the actual last segment
                 if eci_piecewise_n_segments >= 2 and eci_piecewise_breakpoints:
-                    _eci_last_bp_idx = _eci_bp_names.index(eci_piecewise_breakpoints[-1]) if eci_piecewise_breakpoints[-1] in _eci_bp_names else 0
-                    _eci_pw_seg_days = _eci_pre_days[_eci_last_bp_idx:]
-                    _eci_pw_seg_scores = _eci_pre_scores[_eci_last_bp_idx:]
-                    if len(_eci_pw_seg_days) >= 2:
-                        _eci_pw_seg_params = fit_line(_eci_pw_seg_days, _eci_pw_seg_scores)
-                        _eci_pw_seg_ppy = round(_eci_pw_seg_params[1] * 365.25, 1) if _eci_pw_seg_params[1] > 0 else _eci_pre_ppy
-                    else:
-                        _eci_pw_seg_ppy = _eci_pre_ppy
+                    _slope = _fc_last_segment_slope(_eci_bp_names, eci_piecewise_breakpoints,
+                                                    _eci_pre_days, _eci_pre_scores)
+                    _eci_pw_seg_ppy = (round(_slope * 365.25, 1) if _slope is not None and _slope > 0
+                                       else _eci_pre_ppy)
                     _eci_default_ppy_lo = round(_eci_pw_seg_ppy / 2, 1)
                     _eci_default_ppy_hi = round(_eci_pw_seg_ppy * 2, 1)
                 elif (_eci_gains := _eci_yearly_gain_range(_eci_pre_fr)) is not None:
@@ -353,15 +347,10 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
 
     # ── Build trajectories ────────────────────────────────────────────────
     proj_end_date = _proj_end(_eci_end_year, eci_current['date'])
-    proj_n_days = (proj_end_date - eci_current['date']).days + 1
-    proj_days_arr = np.arange(0, proj_n_days, 1)
-    proj_dates = [eci_current['date'] + timedelta(days=int(d)) for d in proj_days_arr]
-
-    if eci_is_superexp:
-        all_trajectories = eci_proj_start[:, None] + superexp_trajectory(
-            proj_days_arr, eci_proj_dpp, eci_superexp_halflife, eci_superexp_dpp_floor)
-    else:
-        all_trajectories = eci_proj_start[:, None] + proj_days_arr[None, :] / eci_proj_dpp[:, None]
+    proj_days_arr, proj_dates = _fc_proj_grid(proj_end_date, eci_current['date'])
+    all_trajectories = _fc_trajectories(eci_proj_start, eci_proj_dpp, proj_days_arr,
+                                        eci_is_superexp, eci_superexp_halflife,
+                                        eci_superexp_dpp_floor)
 
     pct5 = np.percentile(all_trajectories, 5, axis=0)
     pct10 = np.percentile(all_trajectories, 10, axis=0)
@@ -406,121 +395,55 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
         return out
 
     # --- Trend lines ---
-    def _eci_trend_hover(params, d_start, d_end, base_dt):
-        """Build hover texts for an OLS trend line on ECI scores."""
-        days_range = np.arange(d_start, d_end + 1, 1)
-        dates = [base_dt + timedelta(days=int(d)) for d in days_range]
-        y_scores = params[0] + params[1] * days_range
-        texts = []
-        for d, y in zip(dates, y_scores):
-            texts.append(f"{d.strftime('%b %d, %Y')}<br>Trend: {y:.1f}{_eci_line_hover(y, d)}")
+    def _eci_curve(base_dt, days, y_scores):
+        """A trend line's (dates, scores, hovers) by day."""
+        dates = [base_dt + timedelta(days=int(d)) for d in days]
+        texts = [f"{d.strftime('%b %d, %Y')}<br>Trend: {y:.1f}{_eci_line_hover(y, d)}"
+                 for d, y in zip(dates, y_scores)]
         return dates, y_scores.tolist(), texts
 
     if eci_proj_basis in ("Linear", "Piecewise linear"):
-        _seg_colors = ['#e74c3c', '#f39c12', '#27ae60']
-        if eci_piecewise_n_segments >= 2:
-            _eci_bp_names_used = [m['display_name'] for m in eci_frontier_used]
-            _eci_break_idxs = _breakpoint_positions(_eci_bp_names_used, eci_piecewise_breakpoints)
-            _eci_segments = _piecewise_segments(_eci_break_idxs, n_used)
-            for si, seg_idx in enumerate(_eci_segments):
-                if len(seg_idx) < 2:
-                    continue
-                seg_params = fit_line(days_used[seg_idx], scores_used[seg_idx])
-                seg_dpp = 1.0 / seg_params[1] if seg_params[1] > 0 else float('inf')
-                is_last = (si == len(_eci_segments) - 1)
-                if is_last:
-                    # Historical portion: OLS through data points
-                    d0 = int(days_used[seg_idx[0]])
-                    d_last = int(days_used[seg_idx[-1]])
-                    dates_seg, y_seg, hover_seg = _eci_trend_hover(seg_params, d0, d_last, base_date)
-                    fig.add_trace(go.Scatter(
-                        x=dates_seg, y=y_seg,
-                        mode='lines', line=dict(color='#2c3e50', width=2.5),
-                        name=f'Segment {si+1} ({365.25/seg_dpp:.1f} pts/yr)',
-                        hovertext=hover_seg, hoverinfo='text',
-                    ))
-                    # Projected portion: user DPP slope from last data point
-                    _user_dpp_center = _eci_center_dpp
-                    _user_ppy_center = 365.25 / _user_dpp_center
-                    _user_slope = 1.0 / _user_dpp_center
-                    _ols_val_at_last = seg_params[0] + seg_params[1] * d_last
-                    _proj_intercept = _ols_val_at_last - _user_slope * d_last
-                    _proj_params = np.array([_proj_intercept, _user_slope])
-                    d1 = (proj_end_date - base_date).days
-                    dates_proj, y_proj, hover_proj = _eci_trend_hover(_proj_params, d_last, d1, base_date)
-                    fig.add_trace(go.Scatter(
-                        x=dates_proj, y=y_proj,
-                        mode='lines', line=dict(color='#2980b9', width=2.5),
-                        name=f'Projection ({_user_ppy_center:.1f} pts/yr, CI {eci_custom_ppy_lo}\u2013{eci_custom_ppy_hi})',
-                        hovertext=hover_proj, hoverinfo='text',
-                    ))
-                else:
-                    d0 = int(days_used[seg_idx[0]])
-                    d1 = int(days_used[seg_idx[-1]])
-                    dates_seg, y_seg, hover_seg = _eci_trend_hover(seg_params, d0, d1, base_date)
-                    fig.add_trace(go.Scatter(
-                        x=dates_seg, y=y_seg,
-                        mode='lines', line=dict(color=_seg_colors[si % len(_seg_colors)], width=2, dash='dash'),
-                        name=f'Segment {si+1} ({365.25/seg_dpp:.1f} pts/yr)',
-                        hovertext=hover_seg, hoverinfo='text',
-                    ))
-        else:
-            eci_ols_params = fit_line(days_used, scores_used)
-            eci_ols_dpp = 1.0 / eci_ols_params[1] if eci_ols_params[1] > 0 else float('inf')
-            # Historical portion: OLS through data points
-            d0 = int(days_used[0])
-            d_last = int(days_used[-1])
-            dates_seg, y_seg, hover_seg = _eci_trend_hover(eci_ols_params, d0, d_last, base_date)
-            fig.add_trace(go.Scatter(
-                x=dates_seg, y=y_seg,
-                mode='lines', line=dict(color='#2c3e50', width=2.5),
-                name=f'OLS trend ({365.25/eci_ols_dpp:.1f} pts/yr)',
-                hovertext=hover_seg, hoverinfo='text',
-            ))
+        _eci_pw = eci_piecewise_n_segments >= 2
+        _eci_segments = (_piecewise_segments(_breakpoint_positions(
+            [m['display_name'] for m in eci_frontier_used], eci_piecewise_breakpoints), n_used)
+            if _eci_pw else [slice(None)])
+        _last = _fc_add_segment_fits(
+            fig, _eci_segments, days_used,
+            lambda idx: fit_line(days_used[idx], scores_used[idx]),
+            lambda params: f"{365.25 / (1.0 / params[1] if params[1] > 0 else float('inf')):.1f} pts/yr",
+            _eci_curve, base_date, _eci_pw)
+        if _last is not None:
             # Projected portion: user DPP slope from last data point
+            _seg_params, d_last = _last
             _user_dpp_center = _eci_center_dpp
             _user_ppy_center = 365.25 / _user_dpp_center
-            _user_slope = 1.0 / _user_dpp_center
-            _ols_val_at_last = eci_ols_params[0] + eci_ols_params[1] * d_last
-            _proj_intercept = _ols_val_at_last - _user_slope * d_last
-            _proj_params = np.array([_proj_intercept, _user_slope])
-            d1 = (proj_end_date - base_date).days
-            dates_proj, y_proj, hover_proj = _eci_trend_hover(_proj_params, d_last, d1, base_date)
-            fig.add_trace(go.Scatter(
-                x=dates_proj, y=y_proj,
-                mode='lines', line=dict(color='#2980b9', width=2.5),
-                name=f'Projection ({_user_ppy_center:.1f} pts/yr, CI {eci_custom_ppy_lo}\u2013{eci_custom_ppy_hi})',
-                hovertext=hover_proj, hoverinfo='text',
-            ))
+            dates_proj, y_proj, hover_proj = _fc_line_curve(
+                _eci_curve, base_date,
+                _fc_line_through(_seg_params, d_last, 1.0 / _user_dpp_center),
+                d_last, (proj_end_date - base_date).days)
+            _fc_add_trend(fig, dates_proj, y_proj, hover_proj,
+                          f'Projection ({_user_ppy_center:.1f} pts/yr, CI {eci_custom_ppy_lo}\u2013{eci_custom_ppy_hi})',
+                          'proj')
     elif eci_proj_basis == "Superexponential":
         # Historical portion: fit curve through data
         d_start = int(days_used[0])
         d_last = int(days_used[-1])
         days_hist = np.arange(d_start, d_last + 1, 1)
-        y_hist = _eci_se_A + _eci_se_K * 2 ** (days_hist / eci_superexp_halflife)
-        dates_hist = [base_date + timedelta(days=int(d)) for d in days_hist]
-        hover_hist = [f"{dt.strftime('%b %d, %Y')}<br>Trend: {y:.1f}{_eci_line_hover(y, dt)}" for dt, y in zip(dates_hist, y_hist)]
-        fig.add_trace(go.Scatter(
-            x=dates_hist, y=y_hist.tolist(),
-            mode='lines', line=dict(color='#2c3e50', width=2.5),
-            name=f'Superexp fit ({365.25/eci_superexp_dpp_fitted:.1f} pts/yr, HL={eci_superexp_halflife}d)',
-            hovertext=hover_hist, hoverinfo='text',
-        ))
+        dates_hist, y_hist, hover_hist = _eci_curve(
+            base_date, days_hist, _eci_se_A + _eci_se_K * 2 ** (days_hist / eci_superexp_halflife))
+        _fc_add_trend(fig, dates_hist, y_hist, hover_hist,
+                      f'Superexp fit ({365.25/eci_superexp_dpp_fitted:.1f} pts/yr, HL={eci_superexp_halflife}d)')
         # Projected portion: use same formula as trajectories with center DPP
         _eci_user_dpp = np.sqrt(eci_superexp_dpp_ci_lo * eci_superexp_dpp_ci_hi)
         d_end = (proj_end_date - base_date).days
         days_proj = np.arange(0, d_end - d_last + 1, 1)
         y_proj_growth = superexp_trajectory(days_proj, _eci_user_dpp, eci_superexp_halflife, eci_superexp_dpp_floor)
-        y_proj = _eci_se_fitted_score + y_proj_growth
-        dates_proj = [eci_current['date'] + timedelta(days=int(d)) for d in days_proj]
-        hover_proj = [f"{dt.strftime('%b %d, %Y')}<br>Trend: {y:.1f}{_eci_line_hover(y, dt)}" for dt, y in zip(dates_proj, y_proj)]
-        fig.add_trace(go.Scatter(
-            x=dates_proj, y=y_proj.tolist(),
-            mode='lines', line=dict(color='#2980b9', width=2.5),
-            name=(f'Projection ({_eci_user_dpp:.0f} days per point, CI '
-                  f'{eci_superexp_dpp_ci_lo:.0f}\u2013{eci_superexp_dpp_ci_hi:.0f})'),
-            hovertext=hover_proj, hoverinfo='text',
-        ))
+        dates_proj, y_proj, hover_proj = _eci_curve(eci_current['date'], days_proj,
+                                                    _eci_se_fitted_score + y_proj_growth)
+        _fc_add_trend(fig, dates_proj, y_proj, hover_proj,
+                      (f'Projection ({_eci_user_dpp:.0f} days per point, CI '
+                       f'{eci_superexp_dpp_ci_lo:.0f}\u2013{eci_superexp_dpp_ci_hi:.0f})'),
+                      'proj')
 
     # --- Milestone hlines ---
     _edge_labels = []      # (score, text, color) at the right edge, drawn with the layout
@@ -536,11 +459,7 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
 
         def _add_us_dot(marker, color, textpos='top center'):
             """Draw a labeled dot at a US model, with a dotted line emanating right."""
-            fig.add_trace(go.Scatter(
-                x=[marker['date'], x_hi], y=[marker['score'], marker['score']],
-                mode='lines', line=dict(color=color, width=1.2, dash='dot'),
-                hoverinfo='skip', showlegend=False,
-            ))
+            _fc_add_level_trace(fig, marker['score'], color, marker['date'], x_hi)
             fig.add_trace(go.Scatter(
                 x=[marker['date']], y=[marker['score']],
                 mode='markers' + ('' if marker['name'] in _fr_named else '+text'),
@@ -560,11 +479,7 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
             _is_us_best = (us_best_marker is not None
                            and abs(score_val - us_best_marker['score']) < 1e-6)
             if not _is_us_best:
-                fig.add_trace(go.Scatter(
-                    x=[x_lo, x_hi], y=[score_val, score_val],
-                    mode='lines', line=dict(color=color, width=1.2, dash='dot'),
-                    hoverinfo='skip', showlegend=False,
-                ))
+                _fc_add_level_trace(fig, score_val, color, x_lo, x_hi)
             _edge_labels.append((score_val, label, color))
             if _is_us_best:
                 # on the side the subject's latest name is not
@@ -657,17 +572,9 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
     _add_today_vline(fig)
 
     # --- Backtesting ---
-    eci_is_backtesting = eci_proj_as_of_idx < len(tab_frontier_all) - 1
-    eci_backtest_results = []
-    _eci_bt_lookup = {}
-    if eci_is_backtesting:
-        _eci_bt_future = tab_frontier_all[eci_proj_as_of_idx + 1:]
-        eci_backtest_results = _backtest_stats(
-            _eci_bt_future, all_trajectories, eci_current['date'], proj_end_date,
-            lambda m: m['eci_score'],
-            lambda m: m['display_name'],
-        )
-        _eci_bt_lookup = {r['name']: r for r in eci_backtest_results}
+    eci_is_backtesting, eci_backtest_results, _eci_bt_lookup = _fc_backtest(
+        tab_frontier_all, eci_proj_as_of_idx, all_trajectories, eci_current['date'],
+        proj_end_date, lambda m: m['eci_score'], lambda m: m['display_name'])
 
     # --- Data points ---
     # Non-frontier models: only show those within 10 pts of frontier max to reduce clutter
@@ -680,13 +587,7 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
         hover += _eci_gap_hover(m['eci_score'], m['date'])
         if eci_metr_proj:
             hover += _eci_metr_hover(m['eci_score'])
-        fig.add_trace(go.Scatter(
-            x=[m['date']], y=[m['eci_score']],
-            mode='markers',
-            marker=dict(color='#aaaaaa', size=6, symbol='circle-open',
-                        line=dict(color='#bbbbbb', width=1)),
-            hovertext=hover, hoverinfo='text', showlegend=False,
-        ))
+        _fc_add_also_ran(fig, m['date'], m['eci_score'], hover)
 
     # Then plot frontier models (the rest are named on hover only)
     for idx_m, m in enumerate(tab_frontier_all):
@@ -699,50 +600,14 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
         if m.get('internal'):
             hover += "<br>Internal model: ECI projected from METR's AECI"
 
-        if is_used:
-            # Anthropic's internal models (the *Anthropic internal models* toggle)
-            # are orange diamonds, METR's colour for them.
-            color = '#e74c3c' if is_selected else '#e67e22' if m.get('internal') else '#4F8DFD'
-            sym = 'star' if is_selected else 'diamond' if m.get('internal') else 'circle'
-            sz = 14 if is_selected else 10
-            fig.add_trace(go.Scatter(
-                x=[m['date']], y=[m['eci_score']],
-                mode='markers' + ('+text' if eci_show_labels else ''),
-                marker=dict(color=color, size=sz, symbol=sym,
-                            line=dict(color='white', width=1)),
-                text=[m['display_name']] if eci_show_labels else None,
-                textposition=_fr_textpos[idx_m],
-                textfont=dict(size=9, color='#c0392b' if is_selected else '#1a1a2e'),
-                hovertext=hover, hoverinfo='text', showlegend=False,
-            ))
-        else:
-            _eci_bt_name = m['display_name']
-            if eci_is_backtesting and _eci_bt_name in _eci_bt_lookup:
-                r = _eci_bt_lookup[_eci_bt_name]
-                _btc = _bt_color_for(r)
-                _bt_label = f"{_eci_bt_name} (p{r['percentile']:.0f})"
-                fig.add_trace(go.Scatter(
-                    x=[m['date']], y=[m['eci_score']],
-                    mode='markers+text',
-                    marker=dict(color=_btc, size=12, symbol='diamond',
-                                line=dict(color='white', width=1)),
-                    text=[_bt_label],
-                    textposition=_fr_textpos[idx_m],
-                    textfont=dict(size=9, color=_btc),
-                    hovertext=hover + f"<br>Percentile: {r['percentile']:.0f}%",
-                    hoverinfo='text', showlegend=False,
-                ))
-            else:
-                fig.add_trace(go.Scatter(
-                    x=[m['date']], y=[m['eci_score']],
-                    mode='markers' + ('+text' if eci_show_labels else ''),
-                    marker=dict(color='#aaaaaa', size=10, symbol='circle-open',
-                                line=dict(color='#777777', width=2)),
-                    text=[m['display_name']] if eci_show_labels else None,
-                    textposition=_fr_textpos[idx_m],
-                    textfont=dict(size=9, color='#999999'),
-                    hovertext=hover, hoverinfo='text', showlegend=False,
-                ))
+        # Anthropic's internal models (the *Anthropic internal models* toggle)
+        # are orange diamonds, METR's colour for them.
+        _fc_add_frontier_point(
+            fig, m['date'], m['eci_score'], m['display_name'], hover, _fr_textpos[idx_m],
+            eci_show_labels, used=is_used, selected=is_selected,
+            bt=_eci_bt_lookup.get(m['display_name']),
+            color='#e67e22' if m.get('internal') else '#4F8DFD',
+            symbol='diamond' if m.get('internal') else 'circle')
 
     # --- Backtest overlay ---
     if eci_is_backtesting and eci_backtest_results:
@@ -764,33 +629,8 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
         fig.add_annotation(x=1.0, xref='paper', y=_y, text=_text, showarrow=False,
                            xanchor='left', yanchor='middle', align='left',
                            font=dict(size=10))
-    yaxis_cfg = dict(
-        title="ECI Score",
-        range=[y_min, y_max],
-        gridcolor='rgba(0,0,0,0.1)',
-        zeroline=False,
-        tickfont=dict(color='#1a1a2e'),
-        title_font=dict(color='#1a1a2e'),
-    )
-
-    fig.update_layout(
-        height=650,
-        margin=dict(l=50, r=140, t=50, b=40),
-        font=dict(color='#1a1a2e'),
-        xaxis=dict(
-            range=[tab_all[0]['date'] - timedelta(days=30), _x_hi],
-            gridcolor='rgba(0,0,0,0.1)',
-            tickfont=dict(color='#1a1a2e'),
-            zeroline=False,
-        ),
-        yaxis=yaxis_cfg,
-        hovermode='x unified',
-        legend=dict(yanchor='top', y=0.99, xanchor='left', x=0.01,
-                    bgcolor='rgba(255,255,255,0.95)',
-                    font=dict(color='#1a1a2e')),
-        plot_bgcolor='white',
-        paper_bgcolor='white',
-    )
+    _fc_layout(fig, [tab_all[0]['date'] - timedelta(days=30), _x_hi],
+               _fc_yaxis("ECI Score", [y_min, y_max]))
 
     # ── Render chart + metrics ──────────────────────────────────────────────
     cards = st.container()   # the cards are computed after the chart, shown above it
@@ -802,34 +642,15 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
 
     eci_start_samples = eci_proj_start
     eci_current_label = eci_current['display_name']
+    eoy_targets = _fc_card_targets()
 
-    eoy_targets = [
-        ("Projected today", _today()),
-    ] + _card_targets()
-
-    def _proj_score_at(elapsed_days, start_scores, dpp_arr, superexp=False, hl=None, floor=None):
-        """Project ECI score forward by elapsed_days."""
-        if superexp and hl is not None:
-            if floor is not None and floor > 0:
-                t_cap = np.where(dpp_arr > floor, hl * np.log2(dpp_arr / floor), 0.0)
-                se_phase = np.minimum(elapsed_days, t_cap)
-                pts_se = (hl / (dpp_arr * np.log(2))) * (2**(se_phase / hl) - 1)
-                pts_lin = np.maximum(elapsed_days - t_cap, 0) / floor
-                pts = pts_se + pts_lin
-            else:
-                pts = (hl / (dpp_arr * np.log(2))) * (2**(elapsed_days / hl) - 1)
-        else:
-            pts = elapsed_days / dpp_arr
+    def _proj_score_at(elapsed_days):
+        """Each draw's ECI score `elapsed_days` after the current model."""
+        pts = _fc_growth(elapsed_days, eci_proj_dpp, eci_is_superexp, eci_superexp_halflife,
+                         eci_superexp_dpp_floor if eci_is_superexp else None)
         # The frontier is a running max: no reading falls below the measured
         # record, though the trend anchor may draw below it.
-        return np.maximum(start_scores + pts, eci_current_score)
-
-    # All columns use the projection model for coherent forecasts
-    all_targets = [
-        (f"{eci_current_label} ({eci_current['date'].strftime('%b %Y')})", eci_current['date']),
-    ] + eoy_targets
-    n_all_cols = len(all_targets)
-    cols = cards.columns([1.2] + [1] * (n_all_cols - 1))
+        return np.maximum(eci_start_samples + pts, eci_current_score)
 
     def _metr_median_str(eci_score):
         _, p50_lo, p50_hi = _eci_to_metr_p50_min(eci_score)
@@ -839,33 +660,29 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
     # months China lags the US trend at that score rather than the raw ECI.
     _gap_trend = _eci_gap_fn
 
-    for col, (label, target_date) in zip(cols, all_targets):
-        elapsed = (target_date - eci_current['date']).days
-        proj_scores = _proj_score_at(
-            elapsed, eci_start_samples, eci_proj_dpp,
-            eci_is_superexp, eci_superexp_halflife,
-            eci_superexp_dpp_floor if eci_is_superexp else None)
-        p10_s, p50_s, p90_s = np.percentile(proj_scores, [10, 50, 90])
-        display_s = eci_current_score if elapsed == 0 else p50_s
-        with col:
-            if _gap_trend is not None:
-                # Lower China score => further behind, so p10 gives the larger gap.
-                g50 = _gap_trend(display_s, target_date)
-                g_lo = _gap_trend(p90_s, target_date)
-                g_hi = _gap_trend(p10_s, target_date)
-                st.metric(label=label, value=_pc_span(g50))
-                st.caption("measured" if elapsed == 0
-                           else f"80% CI: {_pc_span(g_lo)} \u2013 {_pc_span(g_hi)}")
-            else:
-                st.metric(label=label, value=f"{display_s:.1f}")
-                st.caption("measured" if elapsed == 0
-                           else f"80% CI: {p10_s:.1f} \u2013 {p90_s:.1f}")
-            if eci_metr_proj:
-                st.markdown(
-                    f"<div style='font-size:0.72em; color:#888; margin-top:-0.4em;'>"
-                    f"{_metr_median_str(display_s)}</div>",
-                    unsafe_allow_html=True,
-                )
+    def _show_card(label, display_s, p10_s, p90_s, measured, target_date):
+        if _gap_trend is not None:
+            # Lower China score => further behind, so p10 gives the larger gap.
+            g50 = _gap_trend(display_s, target_date)
+            g_lo = _gap_trend(p90_s, target_date)
+            g_hi = _gap_trend(p10_s, target_date)
+            st.metric(label=label, value=_pc_span(g50))
+            st.caption("measured" if measured
+                       else f"80% CI: {_pc_span(g_lo)} \u2013 {_pc_span(g_hi)}")
+        else:
+            st.metric(label=label, value=f"{display_s:.1f}")
+            st.caption("measured" if measured
+                       else f"80% CI: {p10_s:.1f} \u2013 {p90_s:.1f}")
+        if eci_metr_proj:
+            st.markdown(
+                f"<div style='font-size:0.72em; color:#888; margin-top:-0.4em;'>"
+                f"{_metr_median_str(display_s)}</div>",
+                unsafe_allow_html=True,
+            )
+
+    # All columns use the projection model for coherent forecasts
+    _fc_cards(cards, eci_current, eci_current_label, eoy_targets, _proj_score_at,
+              eci_current_score, _show_card)
 
     # Milestone tables (extra_table_milestones appear only here, not as chart hlines)
     eci_milestone_thresholds = [(s, l) for s, l, _c in milestone_list]
@@ -875,59 +692,14 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
             key=lambda x: x[0])
 
     if eci_milestone_thresholds:
-        with st.expander("Milestone details"):
-            tcol1, tcol2 = st.columns(2)
-
-            with tcol1:
-                st.markdown("**Probabilities**")
-                rows = []
-                for score_threshold, ms_label in eci_milestone_thresholds:
-                    row = {"Milestone": ms_label}
-                    for eoy_label, target_date in eoy_targets:
-                        elapsed = (target_date - eci_current['date']).days
-                        proj_scores = _proj_score_at(
-                            elapsed, eci_start_samples, eci_proj_dpp,
-                            eci_is_superexp, eci_superexp_halflife,
-                            eci_superexp_dpp_floor if eci_is_superexp else None)
-                        prob = np.mean(proj_scores >= score_threshold) * 100
-                        row[eoy_label] = f"{prob:.0f}%"
-                    rows.append(row)
-                st.table(rows)
-
-            with tcol2:
-                st.markdown("**Estimated arrival**")
-                arrival_rows = []
-                for score_threshold, ms_label in eci_milestone_thresholds:
-                    pts_needed = score_threshold - eci_start_samples
-                    if eci_is_superexp and eci_superexp_halflife is not None:
-                        dpp_floor = eci_superexp_dpp_floor
-                        t_cap = np.where(eci_proj_dpp > dpp_floor,
-                                         eci_superexp_halflife * np.log2(eci_proj_dpp / dpp_floor), 0.0)
-                        pts_at_cap = (eci_superexp_halflife / (eci_proj_dpp * np.log(2))) * (2**(t_cap / eci_superexp_halflife) - 1)
-                        # If needed points fit in superexp phase
-                        arg = 1 + pts_needed * eci_proj_dpp * np.log(2) / eci_superexp_halflife
-                        arg = np.maximum(arg, 1e-10)
-                        days_se_only = eci_superexp_halflife * np.log2(arg)
-                        # If not, use cap + linear remainder
-                        leftover = np.maximum(pts_needed - pts_at_cap, 0)
-                        days_with_floor = t_cap + leftover * dpp_floor
-                        days_to = np.where(pts_needed <= pts_at_cap, days_se_only, days_with_floor)
-                    else:
-                        days_to = pts_needed * eci_proj_dpp
-                    # Filter out negative/zero days (already past milestone)
-                    days_to = np.maximum(days_to, 0)
-                    if score_threshold <= eci_current_score:
-                        days_to = np.zeros_like(days_to)   # already measured
-                    p10_d, p50_d, p90_d = np.percentile(days_to, [10, 50, 90])
-                    med_date = eci_current['date'] + timedelta(days=max(p50_d, 0))
-                    early_date = eci_current['date'] + timedelta(days=max(p10_d, 0))
-                    late_date = eci_current['date'] + timedelta(days=max(p90_d, 0))
-                    arrival_rows.append({
-                        "Milestone": ms_label,
-                        "Median": med_date.strftime('%b %Y'),
-                        "80% CI": f"{early_date.strftime('%b %Y')} \u2013 {late_date.strftime('%b %Y')}",
-                    })
-                st.table(arrival_rows)
+        _fc_milestone_tables(
+            _fc_prob_rows(eci_milestone_thresholds, eoy_targets, eci_current['date'],
+                          _proj_score_at),
+            [_fc_arrival_row(ms_label, _fc_days_to(
+                score_threshold - eci_start_samples, eci_proj_dpp, eci_is_superexp,
+                eci_superexp_halflife, eci_superexp_dpp_floor),
+                eci_current['date'], score_threshold <= eci_current_score)
+             for score_threshold, ms_label in eci_milestone_thresholds])
 
     _fn_caption(
         "ECI = Epoch Capabilities Index. +Pts/Yr = ECI points gained per year. "

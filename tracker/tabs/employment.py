@@ -19,7 +19,10 @@ from tracker.widgets import (
     _ss_number_input,
 )
 from tracker.today_forward import _add_today_vline
-from tracker.projection import _add_fan_bands, _init_tab_state
+from tracker.projection import (
+    _add_fan_bands, _fc_add_edge_label, _fc_add_level_trace, _fc_layout, _fc_milestone_tables,
+    _fc_prob_rows, _fc_proj_grid, _fc_yaxis, _init_tab_state,
+)
 from tracker.tabs.rli_projection import (
     _rli_logit_trajectories, _rli_projection_controls, _rli_projection_draws,
 )
@@ -186,9 +189,7 @@ def render_employment():
     # ── Build RLI trajectories ───────────────────────────────────────────
     emp_current = emp_frontier_used[-1]
     proj_end_date = _proj_end(_emp_end_year, emp_current['date'])
-    proj_n_days = (proj_end_date - emp_current['date']).days + 1
-    proj_days_arr = np.arange(0, proj_n_days, 1)
-    proj_dates = [emp_current['date'] + timedelta(days=int(d)) for d in proj_days_arr]
+    proj_days_arr, proj_dates = _fc_proj_grid(proj_end_date, emp_current['date'])
 
     n_samples = len(emp_proj_dt)
     all_logit_traj = _rli_logit_trajectories(cfg, draws, proj_days_arr)
@@ -360,15 +361,8 @@ def render_employment():
         _ms_max = max(_chart_hi95[-1], 1) + 1
         for ms_val, ms_label, ms_color in _jobs_ms:
             if ms_val <= _ms_max:
-                fig.add_trace(go.Scatter(
-                    x=[proj_dates[0], proj_dates[-1]], y=[ms_val, ms_val],
-                    mode='lines', line=dict(color=ms_color, width=1, dash='dot'),
-                    hoverinfo='skip', showlegend=False,
-                ))
-                fig.add_annotation(
-                    x=1.0, xref='paper', y=ms_val, text=f"  {ms_label}",
-                    showarrow=False, xanchor='left', yanchor='middle',
-                    font=dict(size=10, color=ms_color))
+                _fc_add_level_trace(fig, ms_val, ms_color, proj_dates[0], proj_dates[-1], width=1)
+                _fc_add_edge_label(fig, ms_val, ms_label, ms_color)
     else:
         for unemp_val, label, color in [
             (5,  "5%",  '#888888'),
@@ -378,15 +372,8 @@ def render_employment():
             (25, "25%", '#2c3e50'),
         ]:
             if unemp_val <= max(_chart_hi95[-1], 10):
-                fig.add_trace(go.Scatter(
-                    x=[proj_dates[0], proj_dates[-1]], y=[unemp_val, unemp_val],
-                    mode='lines', line=dict(color=color, width=1, dash='dot'),
-                    hoverinfo='skip', showlegend=False,
-                ))
-                fig.add_annotation(
-                    x=1.0, xref='paper', y=unemp_val, text=f"  {label}",
-                    showarrow=False, xanchor='left', yanchor='middle',
-                    font=dict(size=10, color=color))
+                _fc_add_level_trace(fig, unemp_val, color, proj_dates[0], proj_dates[-1], width=1)
+                _fc_add_edge_label(fig, unemp_val, label, color)
 
     _add_today_vline(fig)
 
@@ -399,33 +386,8 @@ def render_employment():
         _y_title = "Adjusted Unemployment Rate (%)"
         _y_suffix = '%'
 
-    fig.update_layout(
-        height=650,
-        margin=dict(l=50, r=140, t=50, b=40),
-        font=dict(color='#1a1a2e'),
-        xaxis=dict(
-            range=[proj_dates[0] - timedelta(days=10),
-                   proj_end_date + timedelta(days=30)],
-            gridcolor='rgba(0,0,0,0.1)',
-            tickfont=dict(color='#1a1a2e'),
-            zeroline=False,
-        ),
-        yaxis=dict(
-            title=_y_title,
-            range=[0, y_max],
-            gridcolor='rgba(0,0,0,0.1)',
-            zeroline=False,
-            ticksuffix=_y_suffix,
-            tickfont=dict(color='#1a1a2e'),
-            title_font=dict(color='#1a1a2e'),
-        ),
-        hovermode='x unified',
-        legend=dict(yanchor='top', y=0.99, xanchor='left', x=0.01,
-                    bgcolor='rgba(255,255,255,0.95)',
-                    font=dict(color='#1a1a2e')),
-        plot_bgcolor='white',
-        paper_bgcolor='white',
-    )
+    _fc_layout(fig, [proj_dates[0] - timedelta(days=10), proj_end_date + timedelta(days=30)],
+               _fc_yaxis(_y_title, [0, y_max], ticksuffix=_y_suffix))
 
     st.plotly_chart(fig, width="stretch")
     st.warning("Warning: incomplete, not final.")
@@ -564,31 +526,11 @@ def render_employment():
         _ms_data = adjusted_unemp_pct
         _ms_unit = "%"
 
-    with st.expander("Milestone details"):
-        tcol1, tcol2 = st.columns(2)
-        with tcol1:
-            st.markdown("**Probabilities**")
-            rows = []
-            for threshold, ms_label in _emp_milestones:
-                row = {"Milestone": ms_label}
-                for eoy_label, target_date in valid_targets:
-                    _, _, _t_idx = _emp_at_date(target_date)
-                    if _is_jobs_mode:
-                        _ms_samples = jobs_above_baseline[:, _t_idx]
-                    else:
-                        _ms_samples, _, _ = _emp_at_date(target_date)
-                    prob = np.mean(_ms_samples >= threshold) * 100
-                    row[eoy_label] = f"{prob:.0f}%"
-                rows.append(row)
-            st.table(rows)
-
-        with tcol2:
-            st.markdown("**Estimated arrival**")
-            arrival_rows = []
-            for threshold, ms_label in _emp_milestones:
-                arrival_rows.append(_arrival_row(_ms_data, threshold,
-                                                 emp_current['date'], ms_label))
-            st.table(arrival_rows)
+    _fc_milestone_tables(
+        _fc_prob_rows(_emp_milestones, valid_targets, emp_current['date'],
+                      lambda elapsed: _ms_data[:, min(max(elapsed, 0), len(proj_days_arr) - 1)]),
+        [_arrival_row(_ms_data, threshold, emp_current['date'], ms_label)
+         for threshold, ms_label in _emp_milestones])
 
     _fn_caption(
         "A simple economic displacement model \u2014 what it assumes, and what "

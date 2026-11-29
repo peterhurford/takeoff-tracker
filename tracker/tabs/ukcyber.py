@@ -17,8 +17,11 @@ from tracker.stats import (
 from tracker.captions import _fn_caption, _newest, _tab_intro
 from tracker.widgets import _default_end_year, _end_year_options, _ss_number_input
 from tracker.today_forward import _add_today_vline
-from tracker.backtest import _add_backtest_traces, _backtest_stats, _backtest_summary, _bt_color_for
-from tracker.projection import _init_tab_state, _sample_ci, _superexp_fit
+from tracker.backtest import _add_backtest_traces, _backtest_summary
+from tracker.projection import (
+    _add_fan_bands, _fc_add_also_ran, _fc_add_frontier_point, _fc_add_trend, _fc_backtest,
+    _init_tab_state, _sample_ci, _superexp_fit,
+)
 from tracker.data.ukcyber import (
     _UKC_CONFOUND_PLAIN, _UKC_DAYS_PER_MONTH, _UKC_PROVENANCE, _UKC_TARGET, _ukc_tlo_mtime,
     _UKC_TLO_STEPS, load_ukcyber_tlo, ukc_lag_rows, ukc_open_only_on_tlo, ukc_target_eta,
@@ -320,17 +323,8 @@ def render_ukcyber():
 
     fig = go.Figure()
 
-    for lo, hi, color, label in [
-        (pct[5], pct[95], 'rgba(52,152,219,0.10)', '90% CI'),
-        (pct[10], pct[90], 'rgba(52,152,219,0.18)', '80% CI'),
-        (pct[25], pct[75], 'rgba(52,152,219,0.28)', '50% CI'),
-    ]:
-        fig.add_trace(go.Scatter(
-            x=proj_dates + proj_dates[::-1],
-            y=list(hi) + list(lo[::-1]),
-            fill='toself', fillcolor=color, line=dict(width=0),
-            name=label, hoverinfo='skip', showlegend=True,
-        ))
+    _add_fan_bands(fig, proj_dates, [(pct[5], pct[95]), (pct[10], pct[90]), (pct[25], pct[75])],
+                   "52,152,219")
 
     # Historical OLS through the fitted segment, then the projected slope.
     if not ukc_is_superexp:
@@ -339,24 +333,16 @@ def render_ukcyber():
         _hy = _inv_logit(seg_params[0] + seg_params[1] * _hd) * 100
         _seg_dt_disp = np.log(2) / seg_params[1] if seg_params[1] > 0 else float('inf')
         _hdates = [base_date + timedelta(days=int(d)) for d in _hd]
-        fig.add_trace(go.Scatter(
-            x=_hdates, y=_hy.tolist(),
-            mode='lines', line=dict(color='#2c3e50', width=2.5),
-            name=f'Fitted trend (2× odds:{_seg_dt_disp:.0f}d)',
-            hovertext=[f"{d.strftime('%b %d, %Y')}<br>Fitted trend: {y:.1f}%"
+        _fc_add_trend(fig, _hdates, _hy.tolist(),
+                      [f"{d.strftime('%b %d, %Y')}<br>Fitted trend: {y:.1f}%"
                        f"<br>Odds 2×: {_seg_dt_disp:.0f}d"
                        for d, y in zip(_hdates, _hy)],
-            hoverinfo='text',
-        ))
+                      f'Fitted trend (2× odds:{_seg_dt_disp:.0f}d)')
 
-    fig.add_trace(go.Scatter(
-        x=proj_dates, y=pct[50].tolist(),
-        mode='lines', line=dict(color='#2980b9', width=2.5),
-        name='Projection (median)',
-        hovertext=[f"{d.strftime('%b %d, %Y')}<br>Median: {v:.1f}%"
+    _fc_add_trend(fig, proj_dates, pct[50].tolist(),
+                  [f"{d.strftime('%b %d, %Y')}<br>Median: {v:.1f}%"
                    for d, v in zip(proj_dates, pct[50])],
-        hoverinfo='text',
-    ))
+                  'Projection (median)', 'proj')
 
     today = _add_today_vline(fig)
 
@@ -368,73 +354,26 @@ def render_ukcyber():
                        font=dict(size=10, color='#e74c3c'))
 
     # Backtesting against later frontier models.
-    is_backtesting = ukc_as_of_idx < len(datasets.ukc_frontier_all()) - 1
-    backtest_results = []
-    _bt_lookup = {}
-    if is_backtesting:
-        backtest_results = _backtest_stats(
-            datasets.ukc_frontier_all()[ukc_as_of_idx + 1:], all_trajectories,
-            current['date'], proj_end_date,
-            lambda m: m['cyber_score'], lambda m: m['name'])
-        _bt_lookup = {r['name']: r for r in backtest_results}
+    is_backtesting, backtest_results, _bt_lookup = _fc_backtest(
+        datasets.ukc_frontier_all(), ukc_as_of_idx, all_trajectories, current['date'],
+        proj_end_date, lambda m: m['cyber_score'], lambda m: m['name'])
 
     # Closed models that never set the frontier.
     for m in datasets.ukc_all():
         if m['is_frontier'] or m['weights'] != 'closed':
             continue
-        fig.add_trace(go.Scatter(
-            x=[m['date']], y=[m['cyber_score']],
-            mode='markers' + ('+text' if ukc_show_labels else ''),
-            marker=dict(color='#aaaaaa', size=7, symbol='circle-open',
-                        line=dict(color='#bbbbbb', width=1)),
-            text=[m['name']] if ukc_show_labels else None,
-            textposition='top right', textfont=dict(size=8, color='#bbbbbb'),
-            hovertext=f"{m['name']}<br>{m['date'].strftime('%b %d, %Y')}<br>"
-                      f"Success: {m['cyber_score']:.1f}%<br>{m['organization']} · closed",
-            hoverinfo='text', showlegend=False,
-        ))
+        _fc_add_also_ran(fig, m['date'], m['cyber_score'],
+                         f"{m['name']}<br>{m['date'].strftime('%b %d, %Y')}<br>"
+                         f"Success: {m['cyber_score']:.1f}%<br>{m['organization']} · closed",
+                         size=7, name=m['name'], show_labels=ukc_show_labels)
 
     # The closed frontier itself.
     for idx_m, m in enumerate(datasets.ukc_frontier_all()):
         hover = (f"{m['name']}<br>{m['date'].strftime('%b %d, %Y')}<br>"
                  f"Success: {m['cyber_score']:.1f}%<br>{m['organization']} · closed")
-        if idx_m <= ukc_as_of_idx:
-            is_sel = idx_m == ukc_as_of_idx
-            fig.add_trace(go.Scatter(
-                x=[m['date']], y=[m['cyber_score']],
-                mode='markers' + ('+text' if ukc_show_labels else ''),
-                marker=dict(color='#e74c3c' if is_sel else '#4F8DFD',
-                            size=14 if is_sel else 10,
-                            symbol='star' if is_sel else 'circle',
-                            line=dict(color='white', width=1)),
-                text=[m['name']] if ukc_show_labels else None,
-                textposition='top right',
-                textfont=dict(size=9, color='#c0392b' if is_sel else '#1a1a2e'),
-                hovertext=hover, hoverinfo='text', showlegend=False,
-            ))
-        elif m['name'] in _bt_lookup:
-            r = _bt_lookup[m['name']]
-            _c = _bt_color_for(r)
-            fig.add_trace(go.Scatter(
-                x=[m['date']], y=[m['cyber_score']],
-                mode='markers+text',
-                marker=dict(color=_c, size=12, symbol='diamond',
-                            line=dict(color='white', width=1)),
-                text=[f"{m['name']} (p{r['percentile']:.0f})"],
-                textposition='top right', textfont=dict(size=9, color=_c),
-                hovertext=hover + f"<br>Percentile: {r['percentile']:.0f}%",
-                hoverinfo='text', showlegend=False,
-            ))
-        else:
-            fig.add_trace(go.Scatter(
-                x=[m['date']], y=[m['cyber_score']],
-                mode='markers' + ('+text' if ukc_show_labels else ''),
-                marker=dict(color='#aaaaaa', size=10, symbol='circle-open',
-                            line=dict(color='#777777', width=2)),
-                text=[m['name']] if ukc_show_labels else None,
-                textposition='top right', textfont=dict(size=9, color='#999999'),
-                hovertext=hover, hoverinfo='text', showlegend=False,
-            ))
+        _fc_add_frontier_point(fig, m['date'], m['cyber_score'], m['name'], hover, 'top right',
+                               ukc_show_labels, used=idx_m <= ukc_as_of_idx,
+                               selected=idx_m == ukc_as_of_idx, bt=_bt_lookup.get(m['name']))
 
     # Open-weight models, plus the horizontal lag connector back to the frontier.
     if ukc_show_open:
