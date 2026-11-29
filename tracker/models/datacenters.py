@@ -664,6 +664,18 @@ def _dc_color(company, idx):
     return _DC_COLORS.get(company, _DC_PALETTE[idx % len(_DC_PALETTE)])
 
 
+def _dc_rgba(color, alpha):
+    """A '#rrggbb' colour as a CSS rgba() string at opacity `alpha`."""
+    return f"rgba({int(color[1:3], 16)},{int(color[3:5], 16)},{int(color[5:7], 16)},{alpha})"
+
+
+def _dc_legend_topleft():
+    """A boxed legend in a chart's top-left corner."""
+    return dict(font=dict(size=11, color='#222'), x=0.01, y=0.99,
+                bgcolor='rgba(255,255,255,0.75)', bordercolor='#DDD',
+                borderwidth=1)
+
+
 def _dc_site_country(dc):
     """A site's country: Epoch's column, else the curated fallback, else ''."""
     return dc.get('country') or _DC_COUNTRY_FALLBACK.get(dc['name'], '')

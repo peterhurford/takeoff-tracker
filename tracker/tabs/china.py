@@ -17,7 +17,7 @@ from tracker.models.eci_metr import _eci_to_metr_p50_min, _eci_to_metr_p80_min
 from tracker.models.datacenters import (
     _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO, _dc_add_projection_band, _DC_CTY_CN_ACCESS,
     _DC_CTY_CN_DOMESTIC, _DC_CTY_US, _dc_layout, _dc_milestone_dates, _DC_REGION_COLORS,
-    _dc_through, _PC_HORIZON,
+    _dc_through, _PC_HORIZON, _dc_rgba, _dc_legend_topleft,
 )
 from tracker.models.china_sources import (
     _CHIP_LIFE_YEARS, _CN_SOURCES, _CN_SRC_BASIS, _CN_SRC_IN_CHINA, _cn_src_mtime,
@@ -41,6 +41,13 @@ from tracker.models.china import (
 from tracker.models.pacing import _PC_RUN_OPTIONS
 from tracker.models.takeoff_runs import _cn_tk_run, _tk_run_seeded
 from tracker.tabs.china_takeoff import _cc_render_takeoff
+
+
+def _cc_metr_band(pct, j):
+    """METR p50 and p80 horizons at column `j` of the ECI percentiles, each as
+    (median, 10th, 90th) strings."""
+    return tuple(tuple(fmt_hrs(conv(pct[q][j])[0] / 60) for q in (50, 10, 90))
+                 for conv in (_eci_to_metr_p50_min, _eci_to_metr_p80_min))
 
 
 def _cc_eci_forecast(cc_rows, frontier, today, obs_slope, g_recent, g_planned,
@@ -118,7 +125,6 @@ def _cc_eci_forecast(cc_rows, frontier, today, obs_slope, g_recent, g_planned,
     pct = _pctiles(traj, (5, 10, 25, 50, 75, 90, 95))
 
     base = '#6A3D9A'
-    r, g, b = int(base[1:3], 16), int(base[3:5], 16), int(base[5:7], 16)
     fig = go.Figure()
     _dc_add_projection_band(fig, today, horizon, label=_CC_PROJECTED)
 
@@ -141,9 +147,9 @@ def _cc_eci_forecast(cc_rows, frontier, today, obs_slope, g_recent, g_planned,
         name='Compute component', hoverinfo='skip', showlegend=True))
 
     bands = [
-        (pct[5], pct[95], f'rgba({r},{g},{b},0.08)', '90% CI'),
-        (pct[10], pct[90], f'rgba({r},{g},{b},0.16)', '80% CI'),
-        (pct[25], pct[75], f'rgba({r},{g},{b},0.26)', '50% CI'),
+        (pct[5], pct[95], _dc_rgba(base, 0.08), '90% CI'),
+        (pct[10], pct[90], _dc_rgba(base, 0.16), '80% CI'),
+        (pct[25], pct[75], _dc_rgba(base, 0.26), '50% CI'),
     ]
     for lo, hi, color, label in bands:
         fig.add_trace(go.Scatter(
@@ -175,9 +181,7 @@ def _cc_eci_forecast(cc_rows, frontier, today, obs_slope, g_recent, g_planned,
     fig.update_layout(
         height=460, plot_bgcolor='white', paper_bgcolor='white',
         margin=dict(l=55, r=20, t=20, b=40), font=dict(color='#222222'),
-        legend=dict(font=dict(size=11, color='#222'), x=0.01, y=0.99,
-                    bgcolor='rgba(255,255,255,0.75)', bordercolor='#DDD',
-                    borderwidth=1),
+        legend=_dc_legend_topleft(),
         xaxis=dict(gridcolor='rgba(0,0,0,0.12)', range=[datetime(2024, 1, 1),
                    horizon], tickfont=dict(color='#222'),
                    title_font=dict(color='#222')),
@@ -205,18 +209,13 @@ def _cc_eci_forecast(cc_rows, frontier, today, obs_slope, g_recent, g_planned,
         j = min(range(len(x_dates)), key=lambda i: abs((x_dates[i] - target).days))
         col.metric(f"End {yr}", f"ECI {pct[50][j]:.0f}",
                    f"{pct[10][j]:.0f}–{pct[90][j]:.0f} (80%)")
-        p50_c = _eci_to_metr_p50_min(pct[50][j])[0]
-        p50_lo = _eci_to_metr_p50_min(pct[10][j])[0]
-        p50_hi = _eci_to_metr_p50_min(pct[90][j])[0]
-        p80_c = _eci_to_metr_p80_min(pct[50][j])[0]
-        p80_lo = _eci_to_metr_p80_min(pct[10][j])[0]
-        p80_hi = _eci_to_metr_p80_min(pct[90][j])[0]
+        (p50_c, p50_lo, p50_hi), (p80_c, p80_lo, p80_hi) = _cc_metr_band(pct, j)
         col.markdown(
             f"<div style='font-size:0.72em; color:#888; margin-top:-0.4em;'>"
-            f"METR p50 ≈ {fmt_hrs(p50_c / 60)}<br>"
-            f"({fmt_hrs(p50_lo / 60)}–{fmt_hrs(p50_hi / 60)}, 80%)<br>"
-            f"METR p80 ≈ {fmt_hrs(p80_c / 60)}<br>"
-            f"({fmt_hrs(p80_lo / 60)}–{fmt_hrs(p80_hi / 60)}, 80%)</div>",
+            f"METR p50 ≈ {p50_c}<br>"
+            f"({p50_lo}–{p50_hi}, 80%)<br>"
+            f"METR p80 ≈ {p80_c}<br>"
+            f"({p80_lo}–{p80_hi}, 80%)</div>",
             unsafe_allow_html=True)
 
     # Quarter-by-quarter table.
@@ -227,12 +226,7 @@ def _cc_eci_forecast(cc_rows, frontier, today, obs_slope, g_recent, g_planned,
             if i == 0:
                 continue
             q = (d.month - 1) // 3 + 1
-            p50_c = fmt_hrs(_eci_to_metr_p50_min(pct[50][i])[0] / 60)
-            p50_lo = fmt_hrs(_eci_to_metr_p50_min(pct[10][i])[0] / 60)
-            p50_hi = fmt_hrs(_eci_to_metr_p50_min(pct[90][i])[0] / 60)
-            p80_c = fmt_hrs(_eci_to_metr_p80_min(pct[50][i])[0] / 60)
-            p80_lo = fmt_hrs(_eci_to_metr_p80_min(pct[10][i])[0] / 60)
-            p80_hi = fmt_hrs(_eci_to_metr_p80_min(pct[90][i])[0] / 60)
+            (p50_c, p50_lo, p50_hi), (p80_c, p80_lo, p80_hi) = _cc_metr_band(pct, i)
             tmd.append(
                 f"| {d.year} Q{q} | "
                 f"**{pct[50][i]:.0f}** ({pct[10][i]:.0f}–{pct[90][i]:.0f}) | "
@@ -453,9 +447,7 @@ def _cc_vs_compute_chart(today, horizon, *, us_cf, cn_cf, us_cap_hist, us_cap_lf
     figc.update_layout(
         height=420, plot_bgcolor='white', paper_bgcolor='white',
         margin=dict(l=70, r=20, t=20, b=40), font=dict(color='#222222'),
-        legend=dict(font=dict(size=11, color='#222'), x=0.01, y=0.99,
-                    bgcolor='rgba(255,255,255,0.75)', bordercolor='#DDD',
-                    borderwidth=1),
+        legend=_dc_legend_topleft(),
         xaxis=dict(gridcolor='rgba(0,0,0,0.12)',
                    range=[datetime(2023, 1, 1), horizon],
                    tickfont=dict(color='#222'), title_font=dict(color='#222')),
@@ -953,9 +945,6 @@ def _render_cc_duv_ceiling(today):
     def _x(y):
         return datetime(y, 7, 1)
 
-    def _rgba(c, a):
-        return f"rgba({int(c[1:3], 16)},{int(c[3:5], 16)},{int(c[5:7], 16)},{a})"
-
     us_c, cn_c = (_DC_REGION_COLORS["US domestic"],
                   _DC_REGION_COLORS["China domestic"])
     series = (("US and allies", us, us_c, 'solid', None),
@@ -967,8 +956,8 @@ def _render_cc_duv_ceiling(today):
         xs = [_x(y) for y, *_ in rows]
         fig.add_trace(go.Scatter(
             x=xs + xs[::-1], y=[r[3] for r in rows] + [r[1] for r in rows][::-1],
-            fill='toself', fillcolor=_rgba(color, 0.10 if dash == 'dash'
-                                           else 0.14),
+            fill='toself', fillcolor=_dc_rgba(color, 0.10 if dash == 'dash'
+                                              else 0.14),
             line=dict(width=0), hoverinfo='skip', showlegend=False,
             legendgroup=name, mode='lines'))
         if imp is None:

@@ -14,19 +14,19 @@ from tracker.captions import _fn_caption, _fn_line, _tab_intro
 from tracker.data.eci import _eci_mtime, load_eci_compute, load_eci_frontier
 from tracker.data.datacenters import _DAYS_2MO, _DAYS_6MO, _DC_UTILIZATION
 from tracker.models.datacenters import (
-    _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO, _dc_add_projection_band, _dc_axis_ticks,
-    _dc_co_label, _dc_color, _dc_company_networked_series, _dc_company_peak_h100,
-    _dc_company_series, _dc_cty_band, _DC_CTY_CN_ACCESS_PACE, _DC_CTY_CN_DOMESTIC,
-    _DC_CTY_COLORS, _dc_cty_lag_months, _dc_cty_month_grid, _DC_CTY_OTHER_COLORS,
-    _DC_CTY_PACE_OPTIONS, _DC_CTY_PACE_SOURCE, _DC_CTY_PLAN_HORIZON_DAYS, _dc_cty_projection,
-    _DC_CTY_SIGMA_G_FLOOR, _DC_CTY_SINCE_YEARS, _dc_cty_slip_sigma, _DC_CTY_US, _DC_DEFAULTS,
-    _DC_END_YEARS, _dc_envelope, _DC_EXCLUDE_COMPANIES, _DC_EXCLUDE_MIN_H100, _dc_fmt_value,
-    _dc_hidden_companies, _dc_layout, _DC_LEAD, _dc_meta_mtime, _DC_METRIC_HELP, _DC_METRICS,
-    _dc_milestone_dates, _DC_NETWORK_CLUSTERS, _DC_NETWORK_OPTIONS, _dc_network_site_clusters,
-    _DC_PARTY_OPTIONS, _DC_POOL_HELP, _DC_REGION_COLORS, _dc_release_lag, _DC_RESET_KEYS,
-    _dc_series_for_metric, _dc_site_country, _dc_split_at, _DC_START_YEARS, _dc_through,
-    _DC_TIMING_OPTIONS, _dc_timing_shift, _dc_unattributed_companies, _dc_visible_vals,
-    _dc_with_party, _dc_yrange,
+    _dc_rgba, _dc_legend_topleft, _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO,
+    _dc_add_projection_band, _dc_axis_ticks, _dc_co_label, _dc_color,
+    _dc_company_networked_series, _dc_company_peak_h100, _dc_company_series, _dc_cty_band,
+    _DC_CTY_CN_ACCESS_PACE, _DC_CTY_CN_DOMESTIC, _DC_CTY_COLORS, _dc_cty_lag_months,
+    _dc_cty_month_grid, _DC_CTY_OTHER_COLORS, _DC_CTY_PACE_OPTIONS, _DC_CTY_PACE_SOURCE,
+    _DC_CTY_PLAN_HORIZON_DAYS, _dc_cty_projection, _DC_CTY_SIGMA_G_FLOOR, _DC_CTY_SINCE_YEARS,
+    _dc_cty_slip_sigma, _DC_CTY_US, _DC_DEFAULTS, _DC_END_YEARS, _dc_envelope,
+    _DC_EXCLUDE_COMPANIES, _DC_EXCLUDE_MIN_H100, _dc_fmt_value, _dc_hidden_companies,
+    _dc_layout, _DC_LEAD, _dc_meta_mtime, _DC_METRIC_HELP, _DC_METRICS, _dc_milestone_dates,
+    _DC_NETWORK_CLUSTERS, _DC_NETWORK_OPTIONS, _dc_network_site_clusters, _DC_PARTY_OPTIONS,
+    _DC_POOL_HELP, _DC_REGION_COLORS, _dc_release_lag, _DC_RESET_KEYS, _dc_series_for_metric,
+    _dc_site_country, _dc_split_at, _DC_START_YEARS, _dc_through, _DC_TIMING_OPTIONS,
+    _dc_timing_shift, _dc_unattributed_companies, _dc_visible_vals, _dc_with_party, _dc_yrange,
 )
 from tracker.models.china_sources import (
     _CHIP_LIFE_YEARS, _duv_mtime, _DUV_SOURCE_URL, _WC_SOURCE_SMUGGLING, load_duv_production,
@@ -57,7 +57,7 @@ def _dc_fan_bands(fig, grid, traj, color, name, legendgroup):
     cols = np.where(np.isnan(traj).all(axis=0), np.nan, 0)
     p10, p25, p75, p90 = (np.nanpercentile(traj, q, axis=0) for q in (10, 25, 75, 90))
     for lo, hi, alpha in ((p10, p90, 0.12), (p25, p75, 0.22)):
-        rgba = f"rgba({int(color[1:3], 16)},{int(color[3:5], 16)},{int(color[5:7], 16)},{alpha})"
+        rgba = _dc_rgba(color, alpha)
         xs = [d for d, c in zip(grid, cols) if not np.isnan(c)]
         lo_v = [v for v, c in zip(lo, cols) if not np.isnan(c)]
         hi_v = [v for v, c in zip(hi, cols) if not np.isnan(c)]
@@ -66,6 +66,52 @@ def _dc_fan_bands(fig, grid, traj, color, name, legendgroup):
             fillcolor=rgba, line=dict(width=0), mode='lines',
             hoverinfo='skip', showlegend=False, legendgroup=legendgroup,
             name=name))
+
+
+def _dc_step_lines(fig, steps, today, end_x, color, width, **kw):
+    """Add a step series as a solid actual line and a dashed planned one past
+    today; `kw` goes to both, and the planned line stays out of the legend."""
+    (a_x, a_y), (p_x, p_y) = _dc_split_at(steps, today, end_x)
+    fig.add_trace(go.Scatter(
+        x=a_x, y=a_y, mode='lines',
+        line=dict(color=color, width=width, shape='hv'), hoverinfo='skip', **kw))
+    if p_x is not None:
+        fig.add_trace(go.Scatter(
+            x=p_x, y=p_y, mode='lines',
+            line=dict(color=color, width=width, shape='hv', dash='dash'),
+            hoverinfo='skip', **{**kw, 'showlegend': False}))
+
+
+def _dc_change_points(steps):
+    """The steps whose value differs from the one before (the first always)."""
+    return [x for j, x in enumerate(steps) if j == 0 or x[1] != steps[j - 1][1]]
+
+
+def _dc_leader_events(steps):
+    """(new, scale): the steps where a new site takes the lead, and those where
+    the same leading site scales up to a new value."""
+    new_dots, scale_dots = [], []
+    prev_name, prev_val = None, None
+    for s in steps:
+        if s[2] != prev_name:
+            new_dots.append(s)
+        elif prev_val is not None and s[1] != prev_val:
+            scale_dots.append(s)
+        prev_name, prev_val = s[2], s[1]
+    return new_dots, scale_dots
+
+
+def _dc_cty_dots(fig, c, steps, color, size, *, today, kind, shift_for, run_days):
+    """Add a country line's hoverable dots, one per capacity change."""
+    dots = _dc_change_points(steps)
+    fig.add_trace(go.Scatter(
+        x=[x[0] for x in dots], y=[x[1] for x in dots], mode='markers',
+        marker=dict(size=size, color=color), name=c, legendgroup=c,
+        showlegend=False, hoverinfo='text',
+        hovertext=[f"{c}{' (planned)' if x[0] > today else ''}<br>"
+                   f"{_dc_fmt_value(x[1], kind)} — {x[2]}<br>"
+                   f"{_dc_milestone_dates(x[0], shift_for(c), run_days, _dc_release_lag(country=c))}"
+                   for x in dots]))
 
 
 def _dc_render_country_panel(series, country_of, cluster_of, *, dcs, today, cap_date,
@@ -120,25 +166,10 @@ def _dc_cty_chart(proj, *, today, cap_date, x_start, include_future, show_cones,
     for i, c in enumerate(others):
         color = _DC_CTY_OTHER_COLORS[i % len(_DC_CTY_OTHER_COLORS)]
         s = steps_by[c]
-        (a_x, a_y), (p_x, p_y) = _dc_split_at(s, today, cap_date)
-        fig.add_trace(go.Scatter(
-            x=a_x, y=a_y, mode='lines', name=c, legendgroup=c,
-            line=dict(color=color, width=1.2, shape='hv'), opacity=0.7,
-            hoverinfo='skip'))
-        if p_x is not None:
-            fig.add_trace(go.Scatter(
-                x=p_x, y=p_y, mode='lines', name=c, legendgroup=c,
-                line=dict(color=color, width=1.2, shape='hv', dash='dash'),
-                opacity=0.7, showlegend=False, hoverinfo='skip'))
-        dots = [x for j, x in enumerate(s) if j == 0 or x[1] != s[j - 1][1]]
-        fig.add_trace(go.Scatter(
-            x=[x[0] for x in dots], y=[x[1] for x in dots], mode='markers',
-            marker=dict(size=4, color=color), name=c, legendgroup=c,
-            showlegend=False, hoverinfo='text',
-            hovertext=[f"{c}{' (planned)' if x[0] > today else ''}<br>"
-                       f"{_dc_fmt_value(x[1], kind)} — {x[2]}<br>"
-                       f"{_dc_milestone_dates(x[0], shift_for(c), run_days, _dc_release_lag(country=c))}"
-                       for x in dots]))
+        _dc_step_lines(fig, s, today, cap_date, color, 1.2, name=c,
+                       legendgroup=c, opacity=0.7)
+        _dc_cty_dots(fig, c, s, color, 4, today=today, kind=kind,
+                     shift_for=shift_for, run_days=run_days)
     for c in cone_for:
         color = _DC_CTY_COLORS.get(c, "#D62728")
         s = steps_by[c]
@@ -166,24 +197,9 @@ def _dc_cty_chart(proj, *, today, cap_date, x_start, include_future, show_cones,
                            f"<br>{grid[j]:%b %Y}" for j in proj_cols]))
         # The dashed plan runs to its own last catalogued step, never to t0,
         # or the polyline doubles back where the catalogue passes the anchor.
-        (a_x, a_y), (p_x, p_y) = _dc_split_at(s, today, s[-1][0])
-        fig.add_trace(go.Scatter(
-            x=a_x, y=a_y, mode='lines', name=c, legendgroup=c,
-            line=dict(color=color, width=3, shape='hv'), hoverinfo='skip'))
-        if p_x is not None:
-            fig.add_trace(go.Scatter(
-                x=p_x, y=p_y, mode='lines', name=c, legendgroup=c,
-                line=dict(color=color, width=3, shape='hv', dash='dash'),
-                showlegend=False, hoverinfo='skip'))
-        dots = [x for j, x in enumerate(s) if j == 0 or x[1] != s[j - 1][1]]
-        fig.add_trace(go.Scatter(
-            x=[x[0] for x in dots], y=[x[1] for x in dots], mode='markers',
-            marker=dict(size=6, color=color), name=c, legendgroup=c,
-            showlegend=False, hoverinfo='text',
-            hovertext=[f"{c}{' (planned)' if x[0] > today else ''}<br>"
-                       f"{_dc_fmt_value(x[1], kind)} — {x[2]}<br>"
-                       f"{_dc_milestone_dates(x[0], shift_for(c), run_days, _dc_release_lag(country=c))}"
-                       for x in dots]))
+        _dc_step_lines(fig, s, today, s[-1][0], color, 3, name=c, legendgroup=c)
+        _dc_cty_dots(fig, c, s, color, 6, today=today, kind=kind,
+                     shift_for=shift_for, run_days=run_days)
     vals = [v for s in steps_by.values() for v in _dc_visible_vals(s, x_start)]
     for c in cone_for:
         if not np.isnan(traj[c]).all():
@@ -473,29 +489,11 @@ def _dc_render_largest_site(series, *, today, cap_date, x_start, x_end,
     if include_future:
         _dc_add_projection_band(fig1, today, x_end)
     # The frontier envelope as a step line: solid for actual, dashed past today.
-    (a_x, a_y), (p_x, p_y) = _dc_split_at(env, today, end_x)
-    fig1.add_trace(go.Scatter(
-        x=a_x, y=a_y, mode='lines',
-        line=dict(color='#1F77B4', width=3, shape='hv'),
-        hoverinfo='skip', showlegend=False,
-    ))
-    if p_x is not None:
-        fig1.add_trace(go.Scatter(
-            x=p_x, y=p_y, mode='lines',
-            line=dict(color='#1F77B4', width=3, shape='hv', dash='dash'),
-            hoverinfo='skip', showlegend=False,
-        ))
+    _dc_step_lines(fig1, env, today, end_x, '#1F77B4', 3, showlegend=False)
     # Mark frontier events: labelled dots where the leading site *changes* (filled
     # for actual, hollow for projected), plus smaller hollow dots where the same
     # leader *scales up* to a new capacity. Both carry hovers.
-    new_dots, scale_dots = [], []
-    prev_name, prev_val = None, None
-    for d, v, name, co in env:
-        if name != prev_name:
-            new_dots.append((d, v, name, co))
-        elif prev_val is not None and v != prev_val:
-            scale_dots.append((d, v, name, co))
-        prev_name, prev_val = name, v
+    new_dots, scale_dots = _dc_leader_events(env)
 
     def _marker_trace(pts, projected):
         if not pts:
@@ -631,30 +629,11 @@ def _dc_render_company_lines(comp, *, today, end_x, x_start, x_end,
         # The legend shows the marked label; grouping stays on the raw name.
         co_label = _dc_co_label(co, unattributed)
         steps = comp[co]
-        (a_x, a_y), (p_x, p_y) = _dc_split_at(steps, today, end_x)
-        # Solid actual / dashed projected lines (hover handled by the dots).
-        fig2.add_trace(go.Scatter(
-            x=a_x, y=a_y, mode='lines',
-            line=dict(color=color, width=2.5, shape='hv'),
-            name=co_label, legendgroup=co, hoverinfo='skip',
-        ))
-        if p_x is not None:
-            fig2.add_trace(go.Scatter(
-                x=p_x, y=p_y, mode='lines',
-                line=dict(color=color, width=2.5, shape='hv', dash='dash'),
-                name=co_label, legendgroup=co, showlegend=False,
-                hoverinfo='skip',
-            ))
-        # Filled dots where a *new* data center becomes the company's largest;
-        # hollow dots where the same leading site scales up to a new capacity.
-        new_dots, scale_dots = [], []
-        prev_name, prev_val = None, None
-        for s in steps:
-            if s[2] != prev_name:
-                new_dots.append(s)
-            elif prev_val is not None and s[1] != prev_val:
-                scale_dots.append(s)
-            prev_name, prev_val = s[2], s[1]
+        # Hover is on the dots: filled where a *new* site becomes the
+        # company's largest, hollow where the leading site scales up.
+        _dc_step_lines(fig2, steps, today, end_x, color, 2.5, name=co_label,
+                       legendgroup=co)
+        new_dots, scale_dots = _dc_leader_events(steps)
 
         def _dot_trace(pts, hollow, label):
             if not pts:
@@ -719,23 +698,11 @@ def _dc_render_networked(series, cluster_of, *, basis, party, today, end_x,
         color = _dc_color(co, i)
         co_label = _dc_co_label(co, unattributed)
         steps = pooled[co]
-        (a_x, a_y), (p_x, p_y) = _dc_split_at(steps, today, end_x)
-        fig_pool.add_trace(go.Scatter(
-            x=a_x, y=a_y, mode='lines',
-            line=dict(color=color, width=2.5, shape='hv'),
-            name=co_label, legendgroup=co, hoverinfo='skip',
-        ))
-        if p_x is not None:
-            fig_pool.add_trace(go.Scatter(
-                x=p_x, y=p_y, mode='lines',
-                line=dict(color=color, width=2.5, shape='hv', dash='dash'),
-                name=co_label, legendgroup=co, showlegend=False,
-                hoverinfo='skip',
-            ))
+        _dc_step_lines(fig_pool, steps, today, end_x, color, 2.5,
+                       name=co_label, legendgroup=co)
         # One dot per capacity change; the hover names the cluster and the sites
         # in it, so it is clear which buildings the line is adding together.
-        dots = [s for j, s in enumerate(steps)
-                if j == 0 or s[1] != steps[j - 1][1]]
+        dots = _dc_change_points(steps)
         fig_pool.add_trace(go.Scatter(
             x=[s[0] for s in dots], y=[s[1] for s in dots], mode='markers',
             marker=dict(size=6, color=color, line=dict(color=color, width=1.5)),
@@ -1261,8 +1228,7 @@ def _render_world_shares(today, horizon):
         fig2.add_trace(go.Scatter(
             x=dates, y=central[lab], name=lab, mode='lines',
             stackgroup='one', line=dict(width=0.5, color=color),
-            fillcolor=f"rgba({int(color[1:3], 16)},{int(color[3:5], 16)},"
-                      f"{int(color[5:7], 16)},0.75)",
+            fillcolor=_dc_rgba(color, 0.75),
             customdata=band,
             hovertemplate="%{y:.1f}% (80% CI %{customdata})"
                           "<extra>" + lab + "</extra>"))
@@ -1440,9 +1406,7 @@ def _dc_eci_iso_eci(cc_rows, eff):
     figx.update_layout(
         height=440, plot_bgcolor='white', paper_bgcolor='white',
         margin=dict(l=70, r=20, t=10, b=40), font=dict(color='#222222'),
-        legend=dict(font=dict(size=11, color='#222'), x=0.01, y=0.99,
-                    bgcolor='rgba(255,255,255,0.75)', bordercolor='#DDD',
-                    borderwidth=1),
+        legend=_dc_legend_topleft(),
         xaxis=dict(gridcolor='rgba(0,0,0,0.12)', tickfont=dict(color='#222'),
                    title_font=dict(color='#222')),
         yaxis=dict(gridcolor='rgba(0,0,0,0.12)'))
@@ -1521,9 +1485,7 @@ def _dc_eci_iso_compute(cc_rows, eff, isoc):
     figc.update_layout(
         height=420, plot_bgcolor='white', paper_bgcolor='white',
         margin=dict(l=55, r=20, t=10, b=40), font=dict(color='#222222'),
-        legend=dict(font=dict(size=11, color='#222'), x=0.01, y=0.99,
-                    bgcolor='rgba(255,255,255,0.75)', bordercolor='#DDD',
-                    borderwidth=1),
+        legend=_dc_legend_topleft(),
         xaxis=dict(gridcolor='rgba(0,0,0,0.12)', tickfont=dict(color='#222'),
                    title_font=dict(color='#222')),
         yaxis=dict(title_text="ECI score", gridcolor='rgba(0,0,0,0.12)',
