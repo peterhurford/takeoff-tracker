@@ -293,7 +293,7 @@ def _cn_tk_start_rows(cn, eci, today):
 
     Returns `(rows, notes)`: each row's *How* is one clause, and `notes` holds
     `(row label, full derivation)` pairs for a footnote under the table."""
-    cal, cfg = cn["cal"], cn["inputs"]["settings"]
+    cal = cn["cal"]
     us_rel = eci["frontier"][-1]
     trained = eci.get("trained") or []
     last_tr = trained[-1] if trained else None

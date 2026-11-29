@@ -85,7 +85,7 @@ def _tk_start_draws(eci_today, n, seed, today=None):
     blended anchor (`_cc_frontier_anchor`, uniform over its spread, as China's
     start) plus the US ship lag of climb. `from_internal` marks the draws the
     first sets. Its own generator from `seed`."""
-    today = today or datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = today or _today()
     rng = np.random.default_rng(int(seed) + 11)
     last = _tk_trained_frontier()[-1]
     sd = next((p['sd'] for p in _metr_on_eci() if p['model'] == last['name']), 0.0)

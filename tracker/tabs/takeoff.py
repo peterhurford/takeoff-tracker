@@ -1683,7 +1683,7 @@ def _render_takeoff(loading):
         _tk_cn_sidebar(number)
 
     with top.container(key="tk_headline"):
-        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        today = _today()
         end_date = datetime(_TK_SIM_END_YEAR, 12, 31)
         horizon = (end_date - today).total_seconds() / (365.25 * 86400)
         view_end = datetime(int(st.session_state["tk_end_year"]), 12, 31)

@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from tracker import datasets
+from tracker.dates import _today
 from tracker.config import PROJ_DISCLAIMER
 from tracker.fmt import _fmt_jobs
 from tracker.stats import (
@@ -431,7 +432,7 @@ def render_employment():
 
     # ── Projections row ──────────────────────────────────────────────────
     eoy_targets = [
-        ("Today", datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)),
+        ("Today", _today()),
     ] + _card_targets(junes=(0,))
 
     def _emp_at_date(target_date):
@@ -522,7 +523,7 @@ def render_employment():
                 {"Step": f"6. Remote displacement rate (1 − {_ref_headcount*100:.1f}%)", "Value": f"{_ref_remote_disp*100:.1f}%"},
                 {"Step": f"7. Remote/digital jobs ({_ref_lf:.0f}M × {remote_share*100:.0f}% remote share)", "Value": f"{_fmt_jobs(_ref_remote_jobs)}"},
                 {"Step": f"8. Remote jobs displaced ({_fmt_jobs(_ref_remote_jobs)} × {_ref_remote_disp*100:.1f}%)", "Value": f"{_fmt_jobs(_ref_displaced_remote)} ({_ref_displaced_remote*1e6:.0f})"},
-                {"Step": f"9. Overall jobs displaced (= remote displaced)", "Value": f"{_fmt_jobs(_ref_overall_jobs)} ({_ref_overall_jobs*1e6:.0f})"},
+                {"Step": "9. Overall jobs displaced (= remote displaced)", "Value": f"{_fmt_jobs(_ref_overall_jobs)} ({_ref_overall_jobs*1e6:.0f})"},
                 {"Step": f"10. Jevons/reallocation recovery ({_fmt_jobs(_ref_overall_jobs)} × {emp_jevons:.0f}%)", "Value": f"−{_fmt_jobs(_ref_jevons_recovery)}"},
                 {"Step": f"11. Net jobs lost above baseline ({_fmt_jobs(_ref_overall_jobs)} − {_fmt_jobs(_ref_jevons_recovery)})", "Value": f"{_fmt_jobs(_ref_net_jobs_lost)} ({_ref_net_jobs_lost*1e6:.0f})"},
             ]

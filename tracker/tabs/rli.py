@@ -1,12 +1,13 @@
 """The Remote Labor Index tab (`render_rli`)."""
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
 from tracker import datasets
+from tracker.dates import _today
 from tracker.config import PROJ_DISCLAIMER
 from tracker.stats import (
     _inv_logit, _logit, fit_line,
@@ -410,7 +411,7 @@ def render_rli():
     rli_current_label = rli_current['name']
 
     eoy_targets = [
-        ("Projected today", datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)),
+        ("Projected today", _today()),
     ] + _card_targets()
 
     def _proj_rli_at(elapsed_days, start_logit, logit_slopes, superexp=False, hl=None, slope_floor_val=None):

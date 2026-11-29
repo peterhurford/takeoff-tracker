@@ -243,7 +243,7 @@ def _gap_hover(fig, top, bottom, v_label, h_label=None, names=None):
 
 def _add_today_vline(fig):
     """The dashed 'Today' divider every projection chart carries."""
-    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = _today()
     fig.add_vline(x=today, line=dict(color='gray', width=1, dash='dash'),
                   opacity=0.5)
     fig.add_annotation(
@@ -261,7 +261,7 @@ def _add_today_diamond(fig, trace_name, fmt, label="", log=False, color='#7f8c8d
                and t.x is not None and len(t.x) > 1), None)
     if tr is None:
         return None
-    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = _today()
 
     def secs(d):
         # Plain conversions: pandas.to_datetime segfaults under numpy 2.5.

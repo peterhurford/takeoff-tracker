@@ -1,12 +1,13 @@
 """The ECI tab (`render_eci`)."""
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
 from tracker import datasets
+from tracker.dates import _today
 from tracker.config import N_SAMPLES, PROJ_DISCLAIMER
 from tracker.fmt import _pc_span, fmt_hrs
 from tracker.stats import _lognormal_from_ci, _split_from_ci, fit_line, superexp_trajectory
@@ -581,7 +582,7 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
         # benchmark actually reached that level, and skipped when it lands on
         # a model already marked (best / current-best match).
         if overlay_frontier is not None and us_best_marker is not None:
-            _pt_today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+            _pt_today = _today()
             _pt_idx = (_pt_today - eci_current['date']).days
             if 0 <= _pt_idx < len(pct50):
                 _proj_today_score = float(pct50[_pt_idx])
@@ -803,7 +804,7 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
     eci_current_label = eci_current['display_name']
 
     eoy_targets = [
-        ("Projected today", datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)),
+        ("Projected today", _today()),
     ] + _card_targets()
 
     def _proj_score_at(elapsed_days, start_scores, dpp_arr, superexp=False, hl=None, floor=None):

@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from tracker import datasets
+from tracker.dates import _today
 from tracker.config import N_SAMPLES, PROJ_DISCLAIMER
 from tracker.fmt import _pc_span
 from tracker.stats import (
@@ -255,7 +256,7 @@ def render_ukcyber():
     # ── Time for open-weight models to reach the target ──────────────────
     st.subheader(f"Time for China to reach {_UKC_TARGET:.0f}%")
 
-    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = _today()
     eta =ukc_target_eta(datasets.ukc_all(), datasets.ukc_frontier_all(), _UKC_TARGET)
     if eta is None:
         st.info(f"The closed frontier has not yet reached {_UKC_TARGET:.0f}%, "

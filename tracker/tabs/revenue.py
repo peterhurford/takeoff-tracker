@@ -7,6 +7,7 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
+from tracker.dates import _today
 from tracker.config import N_SAMPLES, PROJ_DISCLAIMER
 from tracker.fmt import _pc_span
 from tracker.stats import _lognormal_from_ci, fit_line
@@ -964,7 +965,7 @@ def _render_rev_us_china(us_series):
 def _render_rev_us_china_ratio(us_series, cn_series, start, as_of):
     """US ÷ China over time, each side's top labs only, held flat and
     projected to today."""
-    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = _today()
     top_n = len(us_series)
     name, color = f"Top {top_n} vs top {top_n}", '#e07a5f'
     fig = go.Figure()

@@ -1,12 +1,13 @@
 """The METR Horizon tab (`render_metr`)."""
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
 from tracker import datasets
+from tracker.dates import _today
 from tracker.config import N_SAMPLES, PROJ_DISCLAIMER
 from tracker.fmt import fmt_hrs, log2min_to_label, pretty
 from tracker.stats import (
@@ -779,7 +780,7 @@ def render_metr():
     current_label = pretty(current['name'])
 
     eoy_targets = [
-        ("Projected today", datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)),
+        ("Projected today", _today()),
     ] + _card_targets()
 
     def _proj_hrs_at(elapsed_days, start_hrs, dt_arr, superexp=False, hl=None, floor=None):

@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from tracker import datasets
+from tracker.dates import _today
 from tracker.config import N_SAMPLES
 from tracker.fmt import _pc_span
 from tracker.stats import (
@@ -354,7 +355,7 @@ def _render_rsi_automation(end_year):
         # When each rung reaches the milestone bar: the cards in the
         # Capabilities Milestones row below, read off the same cached draws.
         comps, *_ = _pc_rsi_components(
-            datetime.now().replace(hour=0, minute=0, second=0, microsecond=0),
+            _today(),
             st.session_state.get("rsi_timing", _RSI_DEFAULTS["rsi_timing"]),
             _pc_condition_setting(),
             st.session_state.get("rsi_notyet_ramp", _RSI_DEFAULTS["rsi_notyet_ramp"]))
@@ -1273,7 +1274,7 @@ def _render_rsi_metr():
          "acceleration put down to AI, with substantial uncertainty. Anthropic "
          "redacted most of the evidence METR found most informative."))
     eci = {m['version']: m for m in _eci_rows_by_version()}
-    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = _today()
     eci_today = float(st.session_state.get("tk_eci_today", _TK_ECI_TODAY))
     def _build():
         figure = go.Figure()
@@ -1665,7 +1666,7 @@ def _render_rsi_tasteval(end_year):
                 x=fdates, y=med.tolist(), mode='lines', name='Median projection',
                 line=dict(color='#2c3e50', dash='dash'),
                 hovertemplate='%{x|%b %d, %Y}<br>Median: %{y:.1f}×<extra></extra>'))
-            today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+            today = _today()
             y_top = max(y_top, 20 * a_val * 2 ** (max((today - anchor).days, 0) / fit_dt))
         _add_today_diamond(fig, 'Median projection', lambda v: f"{v:.1f}×",
                            label="trend", log=True)

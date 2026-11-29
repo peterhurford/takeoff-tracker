@@ -12,7 +12,7 @@ import takeoff_model as takeoff
 
 from tracker import datasets
 from tracker.config import N_SAMPLES
-from tracker.dates import _pc_add_months
+from tracker.dates import _pc_add_months, _today
 from tracker.fmt import _log_op, _pc_span, pretty
 from tracker.stats import _pctiles
 from tracker.captions import _fn_caption, _fn_line, _heading_anchor, _newest, _tab_intro
@@ -438,7 +438,7 @@ def _pc_rsi_dist_fig(days, origin, early, med, late, horizon=None,
             marker=dict(symbol='circle', size=10, color='#2c3e50',
                         line=dict(color='white', width=1)),
             hovertemplate=f"Median: {med:%b %d, %Y}<extra></extra>"))
-    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = _today()
     if dates[0] <= today <= dates[-1]:
         v = float(np.interp((today - origin).days, grid, cdf))
         fig.add_trace(go.Scatter(
@@ -1821,11 +1821,10 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
     # so the pause date and bar carry the pace uncertainty.
     plan_end = today + timedelta(days=_DC_CTY_PLAN_HORIZON_DAYS)
     chk_pace = _cc_country_pace_check(today)
-    us_fit, pooled = None, False
+    us_fit = None
     if us_steps:
         us_fit = _dc_cty_fit(us_steps, since=_DC_DEFAULTS["dc_cty_since"],
                              t_end=plan_end)
-        pooled = us_fit is not None
     if us_fit is None:
         us_fit = chk_pace.get(_DC_CTY_US)
     n_s = N_SAMPLES
@@ -2536,7 +2535,7 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
                      "US software only": "US software reaching China"}.get(
                          sec_on, "distillation and US software reaching "
                                  "China")
-        _asm_dist += (f" Defenses tighten from "
+        _asm_dist += (" Defenses tighten from "
                       + ("today" if d_sec <= today else f"{d_sec:%b %Y}")
                       + f": a six-month sprint removes {sec_sprint}% of "
                       f"{_sec_what}, then what is left halves every "
@@ -2804,7 +2803,7 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
             + (f"{v90:%b %Y}" if v90 else f"after {_yr_end}") + "<br>"
             f"{share_x:.0%} of samples by the end of {_yr_end}<br>"
             f"At ECI ~{cross50:.0f}, "
-            + (f"the paused US frontier" if _paused else
+            + ("the paused US frontier" if _paused else
                "where the paced US stands by then" if pace_wins else
                f"where the {pace:.0%}-paced US stands by then")
             + f"<br>~{_pc_span(s50, 0)} after the "

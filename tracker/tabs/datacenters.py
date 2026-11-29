@@ -327,7 +327,6 @@ def _dc_render_country_panel(series, country_of, cluster_of, *, dcs, today, cap_
                 _num_band(lg, lambda x: f"{x:.0f}")),
         })
     if rows:
-        last = rows[-1]
         j = grid.index(datetime(horizon, 12, 1)) if datetime(horizon, 12, 1) in grid else None
         if j is not None and not np.isnan(cn[:, j]).all():
             lag_med = float(np.nanmedian(lag[:, j]))
