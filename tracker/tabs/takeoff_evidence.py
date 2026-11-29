@@ -60,6 +60,11 @@ from tracker.models.pacing import (
 from tracker.tabs.pacing import _pc_render_rsi_blend
 
 
+# Every evidence chart's axis styling.
+_RSI_AXIS = dict(gridcolor='rgba(0,0,0,0.1)', zeroline=False, tickfont=dict(color='#1a1a2e'),
+                 title_font=dict(color='#1a1a2e'))
+
+
 @contextmanager
 def _evidence_section(title, key):
     """An evidence section as a heading over one collapsed line: the heading
@@ -70,6 +75,29 @@ def _evidence_section(title, key):
     with st.expander(_rsi_evidence_summary(key) + " · *chart and details*",
                      key=f"ev_{key}"):
         yield
+
+
+def _rsi_fan_bands(fig, dates, pct):
+    """A fan's 90%, 80% and 50% bands, `pct` its percentiles by `dates`."""
+    for lo, hi, color, label in [(5, 95, 'rgba(52,152,219,0.10)', '90% CI'),
+                                 (10, 90, 'rgba(52,152,219,0.18)', '80% CI'),
+                                 (25, 75, 'rgba(52,152,219,0.28)', '50% CI')]:
+        fig.add_trace(go.Scatter(
+            x=dates + dates[::-1],
+            y=list(pct[hi]) + list(pct[lo][::-1]),
+            fill='toself', fillcolor=color, line=dict(width=0),
+            name=label, hoverinfo='skip', showlegend=True))
+
+
+def _rsi_median_line(fig, dates, med, fmt):
+    """A fan's dashed median, hovered as `fmt` (a format string for one value)."""
+    fig.add_trace(go.Scatter(
+        x=dates, y=med.tolist(), mode='lines',
+        line=dict(color='#2c3e50', width=2.5, dash='dash'),
+        name='Median projection',
+        hovertext=[f"{d.strftime('%b %d, %Y')}<br>Median: {fmt.format(y)}"
+                   for d, y in zip(dates, med)],
+        hoverinfo='text'))
 
 
 def render_rsi(end_year):
@@ -198,14 +226,7 @@ def _render_rsi_cobench(rsi_end_year, current, fit, _fit_dt, dt_ci, pos_ci):
 
     def _build():
         fig = go.Figure()
-        for lo, hi, color, label in [(5, 95, 'rgba(52,152,219,0.10)', '90% CI'),
-                                     (10, 90, 'rgba(52,152,219,0.18)', '80% CI'),
-                                     (25, 75, 'rgba(52,152,219,0.28)', '50% CI')]:
-            fig.add_trace(go.Scatter(
-                x=proj_dates + proj_dates[::-1],
-                y=list(pct[hi]) + list(pct[lo][::-1]),
-                fill='toself', fillcolor=color, line=dict(width=0),
-                name=label, hoverinfo='skip', showlegend=True))
+        _rsi_fan_bands(fig, proj_dates, pct)
 
         # Fitted trend through the recorded frontier, then the median projection.
         _hist_days = np.arange(0, (current['date'] - _base).days + 1, dtype=float)
@@ -218,13 +239,7 @@ def _render_rsi_cobench(rsi_end_year, current, fit, _fit_dt, dt_ci, pos_ci):
             hovertext=[f"{d.strftime('%b %d, %Y')}<br>Trend: {y:.1f}%"
                        for d, y in zip(_hist_dates, _hist_y)],
             hoverinfo='text'))
-        fig.add_trace(go.Scatter(
-            x=proj_dates, y=pct[50].tolist(), mode='lines',
-            line=dict(color='#2c3e50', width=2.5, dash='dash'),
-            name='Median projection',
-            hovertext=[f"{d.strftime('%b %d, %Y')}<br>Median: {y:.1f}%"
-                       for d, y in zip(proj_dates, pct[50])],
-            hoverinfo='text'))
+        _rsi_median_line(fig, proj_dates, pct[50], "{:.1f}%")
 
         for m in datasets.rsi_all():
             _is_fr = m['is_frontier']
@@ -257,12 +272,9 @@ def _render_rsi_cobench(rsi_end_year, current, fit, _fit_dt, dt_ci, pos_ci):
             font=dict(color='#1a1a2e'),
             xaxis=dict(title="Release date",
                        range=[datasets.rsi_all()[0]['date'] - timedelta(days=25), proj_end_date],
-                       gridcolor='rgba(0,0,0,0.1)',
-                       tickfont=dict(color='#1a1a2e'), zeroline=False,
-                       title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             yaxis=dict(title="CoBench score (%)", range=[0, 100],
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False, ticksuffix='%',
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       ticksuffix='%', **_RSI_AXIS),
             hovermode='closest',
             legend=dict(yanchor='bottom', y=0.02, xanchor='right', x=0.98,
                         bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),
@@ -573,12 +585,10 @@ def _render_rsi_auto_chart(rows, fitted_rows, fit, cur, lag, lag_days, end_year)
             font=dict(color='#1a1a2e'),
             xaxis=dict(title="Month rated",
                        range=[rows[0]['date'] - timedelta(days=20), max(x_end, rows[-1]['date'])],
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             yaxis=dict(title="Share of model R&D tasks at this level or above",
                        range=[-3, 100], tick0=0, dtick=20, ticksuffix='%',
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             hovermode='closest',
             # Above the plot: nine keys inside it would sit on top of the AL5 fan
             # whichever corner they took, the chart being full left to right.
@@ -669,14 +679,7 @@ def _render_rsi_survey(end_year):
             pct = {q: v + 1 for q, v in _fan_pctiles(
                 start_log, proj_slope, pdays, (5, 10, 25, 50, 75, 90, 95)).items()}
 
-            for lo, hi, color, label in [(5, 95, 'rgba(52,152,219,0.10)', '90% CI'),
-                                         (10, 90, 'rgba(52,152,219,0.18)', '80% CI'),
-                                         (25, 75, 'rgba(52,152,219,0.28)', '50% CI')]:
-                fig.add_trace(go.Scatter(
-                    x=pdates + pdates[::-1],
-                    y=list(pct[hi]) + list(pct[lo][::-1]),
-                    fill='toself', fillcolor=color, line=dict(width=0),
-                    name=label, hoverinfo='skip', showlegend=True))
+            _rsi_fan_bands(fig, pdates, pct)
 
             hdays = np.arange(0, (cur['date'] - base).days + 1, dtype=float)
             hdates = [base + timedelta(days=int(d)) for d in hdays]
@@ -688,13 +691,7 @@ def _render_rsi_survey(end_year):
                 hovertext=[f"{d.strftime('%b %d, %Y')}<br>Trend: ~{y:.1f}×"
                            for d, y in zip(hdates, trend)],
                 hoverinfo='text'))
-            fig.add_trace(go.Scatter(
-                x=pdates, y=pct[50].tolist(), mode='lines',
-                line=dict(color='#2c3e50', width=2.5, dash='dash'),
-                name='Median projection',
-                hovertext=[f"{d.strftime('%b %d, %Y')}<br>Median: ~{y:.1f}×"
-                           for d, y in zip(pdates, pct[50])],
-                hoverinfo='text'))
+            _rsi_median_line(fig, pdates, pct[50], "~{:.1f}×")
             x_end = pdates[-1]
             y_top = min(float(pct[95][-1]), _PC_RSI_SURVEY_TARGET_X * _RSI_MULTIPLE_VIEW)
             y_top = max(y_top, _PC_RSI_SURVEY_TARGET_X * 1.3)
@@ -745,15 +742,13 @@ def _render_rsi_survey(end_year):
             font=dict(color='#1a1a2e'),
             xaxis=dict(title="Survey round",
                        range=[base - timedelta(days=30), max(x_end, rows[-1]['date'])],
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             yaxis=dict(title="Self-reported output vs. no AI assistance",
                        type='log', range=[np.log10(0.8), np.log10(y_top * 1.3)],
                        # Decades only, as on the merged-code chart: the default
                        # log axis labels every minor tick and buries them.
                        dtick=1, ticksuffix='x',
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             hovermode='closest',
             legend=dict(yanchor='top', y=0.99, xanchor='left', x=0.01,
                         bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),
@@ -819,14 +814,7 @@ def _render_rsi_code(end_year):
             pdates = [cur['date'] + timedelta(days=int(d)) for d in pdays]
             pct = _fan_pctiles(start_log, proj_slope, pdays, (5, 10, 25, 50, 75, 90, 95))
 
-            for lo, hi, color, label in [(5, 95, 'rgba(52,152,219,0.10)', '90% CI'),
-                                         (10, 90, 'rgba(52,152,219,0.18)', '80% CI'),
-                                         (25, 75, 'rgba(52,152,219,0.28)', '50% CI')]:
-                fig.add_trace(go.Scatter(
-                    x=pdates + pdates[::-1],
-                    y=list(pct[hi]) + list(pct[lo][::-1]),
-                    fill='toself', fillcolor=color, line=dict(width=0),
-                    name=label, hoverinfo='skip', showlegend=True))
+            _rsi_fan_bands(fig, pdates, pct)
 
             hdays = np.arange(0, (cur['date'] - base).days + 1, dtype=float)
             hdates = [base + timedelta(days=int(d)) for d in hdays]
@@ -838,13 +826,7 @@ def _render_rsi_code(end_year):
                 hovertext=[f"{d.strftime('%b %d, %Y')}<br>Trend: {y:.1f}×"
                            for d, y in zip(hdates, hy)],
                 hoverinfo='text'))
-            fig.add_trace(go.Scatter(
-                x=pdates, y=pct[50].tolist(), mode='lines',
-                line=dict(color='#2c3e50', width=2.5, dash='dash'),
-                name='Median projection',
-                hovertext=[f"{d.strftime('%b %d, %Y')}<br>Median: {y:.1f}×"
-                           for d, y in zip(pdates, pct[50])],
-                hoverinfo='text'))
+            _rsi_median_line(fig, pdates, pct[50], "{:.1f}×")
             x_end = pdates[-1]
             y_top = min(float(pct[95][-1]), _RSI_CODE_TARGET * _RSI_MULTIPLE_VIEW)
             y_top = max(y_top, _RSI_CODE_TARGET * 1.3)
@@ -913,16 +895,14 @@ def _render_rsi_code(end_year):
             font=dict(color='#1a1a2e'),
             xaxis=dict(title="Quarter",
                        range=[_RSI_CODE_CHART_FROM, max(x_end, cur['date'])],
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             yaxis=dict(title="Code per active contributor "
                              "(× own pre-2025 average)",
                        type='log', range=[np.log10(0.5), np.log10(y_top * 1.3)],
                        # Decades only: the default log axis labels every minor
                        # tick, and three decades of them bury the four that matter.
                        dtick=1, ticksuffix='x',
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             hovermode='closest',
             # Top left, above the target label: the series climbs left to right,
             # so the fan owns the bottom right corner too by the end.
@@ -1482,14 +1462,7 @@ def _render_rsi_direction(end_year):
             pct = _fan_pctiles(start_logit, proj_slope, pdays, (5, 10, 25, 50, 75, 90, 95),
                                logit=True)
 
-            for lo, hi, color, label in [(5, 95, 'rgba(52,152,219,0.10)', '90% CI'),
-                                         (10, 90, 'rgba(52,152,219,0.18)', '80% CI'),
-                                         (25, 75, 'rgba(52,152,219,0.28)', '50% CI')]:
-                fig.add_trace(go.Scatter(
-                    x=pdates + pdates[::-1],
-                    y=list(pct[hi]) + list(pct[lo][::-1]),
-                    fill='toself', fillcolor=color, line=dict(width=0),
-                    name=label, hoverinfo='skip', showlegend=True))
+            _rsi_fan_bands(fig, pdates, pct)
 
             hdays = np.arange(0, (cur['date'] - base).days + 1, dtype=float)
             hdates = [base + timedelta(days=int(d)) for d in hdays]
@@ -1501,13 +1474,7 @@ def _render_rsi_direction(end_year):
                 hovertext=[f"{d.strftime('%b %d, %Y')}<br>Trend: {y:.1f}%"
                            for d, y in zip(hdates, hy)],
                 hoverinfo='text'))
-            fig.add_trace(go.Scatter(
-                x=pdates, y=pct[50].tolist(), mode='lines',
-                line=dict(color='#2c3e50', width=2.5, dash='dash'),
-                name='Median projection',
-                hovertext=[f"{d.strftime('%b %d, %Y')}<br>Median: {y:.1f}%"
-                           for d, y in zip(pdates, pct[50])],
-                hoverinfo='text'))
+            _rsi_median_line(fig, pdates, pct[50], "{:.1f}%")
             x_end = pdates[-1]
         else:
             x_end = cur['date']
@@ -1541,12 +1508,10 @@ def _render_rsi_direction(end_year):
             font=dict(color='#1a1a2e'),
             xaxis=dict(title="Release date",
                        range=[rows[0]['date'] - timedelta(days=25), max(x_end, rows[-1]['date'])],
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             yaxis=dict(title="Sampled turns where the model's next step won (%)",
                        range=[0, 100], ticksuffix='%',
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             hovermode='closest',
             legend=dict(yanchor='bottom', y=0.02, xanchor='right', x=0.98,
                         bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),
@@ -1712,12 +1677,10 @@ def _render_tasteval_multiplier(rows, end_year):
             font=dict(color='#1a1a2e'),
             xaxis=dict(title="Release date",
                        range=[rows[0]['date'] - timedelta(days=45), x_end],
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             yaxis=dict(title="Compute multiplier vs. experts (×)", type='log',
                        range=[np.log10(0.004), np.log10(y_top)],
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             hovermode='closest',
             legend=dict(yanchor='bottom', y=0.02, xanchor='right', x=0.98,
                         bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),
@@ -1811,11 +1774,9 @@ def _render_tasteval_prediction(rows, end_year):
             font=dict(color='#1a1a2e'),
             xaxis=dict(title="Release date",
                        range=[first - timedelta(days=45), pred_end],
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             yaxis=dict(title="Prediction error (MASE)", range=[0.15, 0.65],
-                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                       **_RSI_AXIS),
             hovermode='closest',
             legend=dict(yanchor='top', y=0.98, xanchor='right', x=0.98,
                         bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),

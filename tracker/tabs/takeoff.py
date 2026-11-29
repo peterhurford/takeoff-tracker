@@ -183,6 +183,28 @@ def _tk_render_pace_vs_metr():
          "climb levelled, where METR averages everything since Oct 2025."))
 
 
+def _tk_add_markers(fig, markers, line_color="#b0b0b0", text_color="#888"):
+    """The milestones' median dates, `markers` as [(label, date)], as dotted
+    verticals labelled at the top, alternate labels a step lower."""
+    for i, (label, when) in enumerate(markers):
+        fig.add_vline(x=when, line_dash="dot", line_color=line_color, line_width=1)
+        fig.add_annotation(x=when, y=1.0 - 0.07 * (i % 2), yref="paper",
+                           text=label, showarrow=False, xanchor="left",
+                           font=dict(size=11, color=text_color))
+
+
+def _tk_rgba(color, alpha):
+    """A `#rrggbb` colour as an `rgba(...)` string at `alpha`."""
+    rgb = tuple(int(color[j:j + 2], 16) for j in (1, 3, 5))
+    return f"rgba({rgb[0]},{rgb[1]},{rgb[2]},{alpha})"
+
+
+def _tk_ci_captions(col, label, bound):
+    """The 80% and 90% CI captions under a card, `bound(p)` the text at quantile p."""
+    for level, lo, hi in ((80, 0.1, 0.9), (90, 0.05, 0.95)):
+        _tk_ci(col, level, label).caption(f"{level}% CI: {bound(lo)} \u2013 {bound(hi)}")
+
+
 def _tk_pace_fig(result, today, markers=(), history=None,
                  today_note="from today's ECI growth",
                  capability=False):
@@ -250,11 +272,7 @@ def _tk_pace_fig(result, today, markers=(), history=None,
         highs.append(history[1][:, 2])
     low = max(min(float(np.nanmin(v)) for v in lows), 0.1) / 1.3
     high = min(max(max(float(np.nanmax(v)) for v in highs), 10) * 1.3, view)
-    for i, (label, when) in enumerate(markers):
-        fig.add_vline(x=when, line_dash="dot", line_color="#b0b0b0", line_width=1)
-        fig.add_annotation(x=when, y=1.0 - 0.07 * (i % 2), yref="paper",
-                           text=label, showarrow=False, xanchor="left",
-                           font=dict(size=11, color="#888"))
+    _tk_add_markers(fig, markers)
     fig.update_layout(
         height=420, margin=dict(l=55, r=20, t=30, b=40),
         xaxis=dict(range=[history[0][0] if history is not None else x[0], x[-1]]),
@@ -456,11 +474,7 @@ def _tk_compute_fig(result, today, slow_date, hist=None, markers=()):
                        text=f"Growth keeps {result['params']['compute_slowdown']:g}% "
                             "of its rate", font=dict(size=11, color="#888"))
     fig.add_vline(x=today, line_color="#555", line_width=1.5)
-    for i, (label, when) in enumerate(markers):
-        fig.add_vline(x=when, line_dash="dot", line_color="#b0b0b0", line_width=1)
-        fig.add_annotation(x=when, y=1.0 - 0.07 * (i % 2), yref="paper",
-                           text=label, showarrow=False, xanchor="left",
-                           font=dict(size=11, color="#888"))
+    _tk_add_markers(fig, markers)
     fig.update_layout(
         height=340, margin=dict(l=55, r=20, t=30, b=40),
         xaxis=dict(range=[x[0], x[-1]]),
@@ -495,10 +509,7 @@ def _tk_compute_split_fig(result, today, markers=()):
                   for v, (lo, hi) in zip(stacked, q)],
             hovertemplate="%{x|%b %Y}<br>%{text}<extra>" + name + "</extra>"))
     fig.add_vline(x=today, line_color="#555", line_width=1.5)
-    for i, (label, when) in enumerate(markers):
-        fig.add_vline(x=when, line_dash="dot", line_color="#b0b0b0", line_width=1)
-        fig.add_annotation(x=when, y=1.0 - 0.07 * (i % 2), yref="paper", text=label,
-                           showarrow=False, xanchor="left", font=dict(size=11, color="#888"))
+    _tk_add_markers(fig, markers)
     fig.update_layout(height=340, margin=dict(l=55, r=20, t=30, b=40),
                       xaxis=dict(range=[x[0], x[-1]]),
                       yaxis=dict(type="log", title="× today's total compute"),
@@ -528,10 +539,7 @@ def _tk_split_fig(result, today, markers=()):
             line=dict(color=color, width=1), fillcolor=color,
             text=hover if hover else [f"{100 * v:.0f}%" for v in values],
             hovertemplate="%{x|%b %Y}<br>%{text}<extra>" + name + "</extra>"))
-    for i, (label, when) in enumerate(markers):
-        fig.add_vline(x=when, line_dash="dot", line_color="#555", line_width=1)
-        fig.add_annotation(x=when, y=1.0 - 0.07 * (i % 2), yref="paper", text=label,
-                           showarrow=False, xanchor="left", font=dict(size=11, color="#555"))
+    _tk_add_markers(fig, markers, line_color="#555", text_color="#555")
     fig.update_layout(height=300, margin=dict(l=55, r=20, t=20, b=40),
                       xaxis=dict(range=[x[0], x[-1]]),
                       yaxis=dict(range=[0, 100], ticksuffix="%", title="Share of compute"),
@@ -669,11 +677,7 @@ def _tk_eci_fig(result, today, eci, markers=(), futures=False):
         name="Today's trend continued", line=dict(color="#7f8c8d", width=1.5, dash="dash"),
         hovertemplate="%{x|%b %Y}<br>ECI %{y:.0f}<extra>Trend</extra>"))
     fig.add_vline(x=today, line_color="#555", line_width=1.5)
-    for i, (label, when) in enumerate(markers):
-        fig.add_vline(x=when, line_dash="dot", line_color="#b0b0b0", line_width=1)
-        fig.add_annotation(x=when, y=1.0 - 0.07 * (i % 2), yref="paper",
-                           text=label, showarrow=False, xanchor="left",
-                           font=dict(size=11, color="#888"))
+    _tk_add_markers(fig, markers)
     fig.add_hline(y=eci["ultra_level"], line_dash="dash", line_color=_TK_ULTRA_COLOR, line_width=1,
                   annotation_text=f"Ultraintelligence: ECI {eci['ultra_level']:g}",
                   annotation_position="top left", annotation_font_color=_TK_ULTRA_COLOR)
@@ -715,10 +719,7 @@ def _tk_eci_rate_fig(result, today, eci, markers=()):
         fig.add_annotation(xref="x domain", x=0.99, y=np.log10(y), text=name,
                            showarrow=False, xanchor="right", yanchor="bottom",
                            font=dict(color="#7f8c8d", size=11))
-    for i, (label, when) in enumerate(markers):
-        fig.add_vline(x=when, line_dash="dot", line_color="#b0b0b0", line_width=1)
-        fig.add_annotation(x=when, y=1.0 - 0.07 * (i % 2), yref="paper", text=label,
-                           showarrow=False, xanchor="left", font=dict(size=11, color="#888"))
+    _tk_add_markers(fig, markers)
     fig.add_vline(x=today, line_color="#555", line_width=1.5)
     fig.update_layout(
         height=360, margin=dict(l=55, r=20, t=30, b=40),
@@ -798,14 +799,13 @@ def _tk_workforce_fig(result, today, eci, markers=()):
             # The total is a dotted median over the two parts, without a band.
             total = name.startswith("Total")
             q = np.quantile(values, [.1, .5, .9], axis=0)
-            rgb = tuple(int(color[j:j + 2], 16) for j in (1, 3, 5))
             if not total:
                 fig.add_trace(go.Scatter(x=x, y=q[0], mode="lines", line=dict(width=0),
                                          hoverinfo="skip", showlegend=False,
                                          name=name + " 10%"), row=1, col=col)
                 fig.add_trace(go.Scatter(x=x, y=q[2], mode="lines", line=dict(width=0),
                                          fill="tonexty", hoverinfo="skip", showlegend=False,
-                                         fillcolor=f"rgba({rgb[0]},{rgb[1]},{rgb[2]},0.15)",
+                                         fillcolor=_tk_rgba(color, 0.15),
                                          name=name + " 90%"), row=1, col=col)
             fig.add_trace(go.Scatter(
                 x=x, y=q[1], mode="lines", name=name, legendgroup=legend,
@@ -841,13 +841,12 @@ def _tk_humans_fig(result, today, ladder=None, markers=()):
                   takeoff.WORKFLOW_STAGES, ("#2980b9", "#8e44ad", "#d68910")))]
     fig = go.Figure()
     for name, q, color in series:
-        rgb = tuple(int(color[j:j + 2], 16) for j in (1, 3, 5))
         fig.add_trace(go.Scatter(x=x, y=q[:, 0], mode="lines", line=dict(width=0),
                                  name=f"{name}: middle 80%",
                                  hoverinfo="skip", showlegend=False))
         fig.add_trace(go.Scatter(x=x, y=q[:, 2], mode="lines", line=dict(width=0),
                                  name=f"{name}: middle 80%", fill="tonexty",
-                                 fillcolor=f"rgba({rgb[0]},{rgb[1]},{rgb[2]},0.12)",
+                                 fillcolor=_tk_rgba(color, 0.12),
                                  hoverinfo="skip", showlegend=False))
         fig.add_trace(go.Scatter(
             x=x, y=q[:, 1], mode="lines", name=name, line=dict(color=color, width=2.5),
@@ -866,11 +865,7 @@ def _tk_humans_fig(result, today, ladder=None, markers=()):
             hovertemplate="%{x|%b %Y}<br>%{y:.0f}% of R&D hours still human"
                           "<extra>Automation index, all stages</extra>"))
         fig.add_vline(x=today, line_color="#555", line_width=1.5)
-    for i, (label, when) in enumerate(markers):
-        fig.add_vline(x=when, line_dash="dot", line_color="#b0b0b0", line_width=1)
-        fig.add_annotation(x=when, y=1.0 - 0.07 * (i % 2), yref="paper",
-                           text=label, showarrow=False, xanchor="left",
-                           font=dict(size=11, color="#888"))
+    _tk_add_markers(fig, markers)
     fig.update_layout(
         height=420, margin=dict(l=55, r=20, t=30, b=40),
         yaxis=dict(range=[0, 100], ticksuffix="%",
@@ -1708,10 +1703,7 @@ def _tk_date_card(col, label, samples, help, horizon, today, end_date):
     col.metric(label, _tk_date(takeoff.quantile(samples, 0.5, horizon), today),
                help=help + f" {100 * np.mean(samples <= horizon):.0f}% of scenarios "
                            f"by {end_date:%b %Y}.")
-    for level, lo, hi in ((80, 0.1, 0.9), (90, 0.05, 0.95)):
-        _tk_ci(col, level, label).caption(
-            f"{level}% CI: {_tk_date(takeoff.quantile(samples, lo, horizon), today)}"
-                    f" \u2013 {_tk_date(takeoff.quantile(samples, hi, horizon), today)}")
+    _tk_ci_captions(col, label, lambda p: _tk_date(takeoff.quantile(samples, p, horizon), today))
 
 
 def _tk_gap_card(col, label, earlier, later, help, horizon, end_date):
@@ -1730,10 +1722,7 @@ def _tk_gap_card(col, label, earlier, later, help, horizon, end_date):
                f"reaching the first by {end_date:%b %Y}; one not reaching the second "
                "by then counts as longer, so late starters read long, and one "
                "reaching the second first counts as 0.")
-    for level, lo, hi in ((80, 0.1, 0.9), (90, 0.05, 0.95)):
-        _tk_ci(col, level, label).caption(
-            f"{level}% CI: {_tk_span_bound(takeoff.quantile(g, lo), end_date)}"
-                    f" \u2013 {_tk_span_bound(takeoff.quantile(g, hi), end_date)}")
+    _tk_ci_captions(col, label, lambda p: _tk_span_bound(takeoff.quantile(g, p), end_date))
 
 
 def _tk_render_first_year_card(col, result, eci, eci_base, rsi, end_date):
@@ -1765,10 +1754,7 @@ def _tk_render_first_year_card(col, result, eci, eci_base, rsi, end_date):
                  "automation of AI R&D, not RSI. Among the "
                  f"{len(burst) / len(rsi):.0%} of scenarios reaching RSI by the end of "
                  f"{end_date.year - 1}; one whose research runs away counts as more.")
-        for level, lo, hi in ((80, 0.1, 0.9), (90, 0.05, 0.95)):
-            _tk_ci(col, level, "first year").caption(
-                f"{level}% CI: {_yrs(takeoff.quantile(burst, lo))}"
-                      f" – {_yrs(takeoff.quantile(burst, hi))}")
+        _tk_ci_captions(col, "first year", lambda p: _yrs(takeoff.quantile(burst, p)))
 
 
 def _tk_render_cards(result, eci, params, rsi, eci_base, horizon, today, end_date):
