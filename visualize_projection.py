@@ -11039,9 +11039,13 @@ def _rev_first_reach(dates, vals, target):
 
 
 def _rev_fit_and_project(dates, vals, n_recent, proj_end, n_samples=None,
-                          dt_lo_override=None, dt_hi_override=None):
-    """Fit exponential (OLS in log-space) to last n_recent points,
-    sample doubling-time fan chart, return (proj_dates, percentiles_dict, ols_dt, ols_dates, ols_vals)."""
+                          dt_lo_override=None, dt_hi_override=None, half_life=None):
+    """Fit exponential (OLS in log-space) to last n_recent points and project
+    from the last report: each sample's growth starts at a sampled doubling
+    time and, with `half_life` = (lo, hi) years (80% CI), halves every sampled
+    half-life, so log revenue approaches start + rate * tau (tau = half-life
+    / ln 2). None keeps growth constant. Returns (proj_dates,
+    percentiles_dict, ols_dt, dt_lo, dt_hi, ols_dates, ols_vals, trajectories)."""
     if n_samples is None:
         n_samples = N_SAMPLES
     log_vals = np.log2(np.array(vals))
@@ -11064,7 +11068,6 @@ def _rev_fit_and_project(dates, vals, n_recent, proj_end, n_samples=None,
 
     # Projection from last data point
     last_date = dates[-1]
-    last_log = params[0] + params[1] * days[-1]  # fitted value at last point
     proj_n_days = max((proj_end - last_date).days + 1, 2)
     proj_days_arr = np.arange(0, proj_n_days, 1)
     proj_dates_out = [last_date + timedelta(days=int(d)) for d in proj_days_arr]
@@ -11074,12 +11077,20 @@ def _rev_fit_and_project(dates, vals, n_recent, proj_end, n_samples=None,
     dt_hi = dt_hi_override if dt_hi_override is not None else ols_dt * 1.5
     sampled_dt = _lognormal_from_ci(dt_lo, dt_hi, n_samples)
 
-    # Position noise in log-space (±0.3 log2 units ≈ ±23% revenue)
+    # Position noise in log-space (±0.3 log2 units ≈ ±23% revenue), around the
+    # last report: a fit through decelerating points runs above it.
     pos_sigma = 0.3
-    start_log = np.random.normal(last_log, pos_sigma, n_samples)
+    start_log = np.random.normal(log_vals[-1], pos_sigma, n_samples)
 
-    # Build trajectories in log2-space, convert to linear
-    trajectories = 2.0 ** (start_log[:, None] + proj_days_arr[None, :] / sampled_dt[:, None])
+    # Doublings so far at each day: t / dt at constant growth, else growth
+    # decays as exp(-t / tau) and the doublings saturate at tau / dt.
+    t = proj_days_arr[None, :].astype(float)
+    if half_life is None:
+        doublings = t / sampled_dt[:, None]
+    else:
+        tau = _lognormal_from_ci(*half_life, n_samples)[:, None] * 365.25 / np.log(2)
+        doublings = tau / sampled_dt[:, None] * -np.expm1(-t / tau)
+    trajectories = 2.0 ** (start_log[:, None] + doublings)
 
     pcts = {}
     for p in [5, 10, 25, 50, 75, 90, 95]:
@@ -11111,7 +11122,27 @@ _REV_MILESTONES = [
 
 # Where each US line's sourcing changes class (see the comments in each table).
 _REV_OAI_TRACKER_FROM = datetime(2025, 12, 31)
+_REV_N_HELP = ("Points the starting growth is fit to. Default: the last year of reports "
+               "(and the one before), so the fan starts at today's pace, not the "
+               "faster early years'.")
 _REV_ANT_PRESS_POINT = datetime(2026, 7, 31)
+
+
+# Growth half-life, 80% CI in years: each projection's growth rate halves
+# this often (`_rev_fit_and_project`). From Nov 2026 the combined line's median
+# is $0.75T at end-2028 and $1.0T at end-2030 (the uncapped fit: $29T and
+# $4,000T), above both companies' own forecasts ($280B OpenAI 2030; $190-200B
+# Anthropic 2028), below bullish outside ones. A judgment: the reports so far
+# show no slowdown.
+_REV_HALF_LIFE = (0.4, 1.5)
+
+
+def _rev_year_n(dates):
+    """Points a fit needs to span the last year of reports: every report in
+    the 365 days to the last, plus the one before, so a sparse series still
+    fits at least three."""
+    within = sum(d >= dates[-1] - timedelta(days=365) for d in dates)
+    return max(3, min(len(dates), within + 1))
 
 
 def _rev_median_past(median):
@@ -11128,7 +11159,7 @@ def render_revenue():
     _tab_intro("Revenue",
                "**How fast is the leading AI labs' revenue growing?** Annualized "
                "revenue run-rate (ARR) for OpenAI and Anthropic; the fans extend each "
-               "lab's fitted growth.",
+               "lab's growth over the last year, slowing as it goes.",
                through=[("OpenAI", _newest(_parse_revenue(_OPENAI_REVENUE)[0])),
                         ("Anthropic", _newest(_parse_revenue(_ANTHROPIC_REVENUE)[0])),
                         ("Chinese labs", _newest(
@@ -11206,12 +11237,24 @@ def render_revenue():
                 key='rev_proj_as_of',
                 help="Backtest: project from an earlier date's vantage point.",
             )
+            rev_hl_lo = _ss_number_input(
+                st, "Growth half-life, 80% CI low (years)", "rev_hl_lo", _REV_HALF_LIFE[0],
+                min_value=0.1, max_value=50.0, step=0.1,
+                help="Every lab's growth rate halves this often, so each fan levels off "
+                     "instead of compounding at today's pace: a fan starting at D "
+                     "doublings a year levels off D × half-life ÷ ln 2 doublings up. "
+                     "The default is a judgment, set between the companies' own "
+                     "forecasts ($280B for OpenAI in 2030, $190-200B for Anthropic in "
+                     "2028) and bullish outside ones. 50 is close to no slowdown.")
+            rev_hl_hi = _ss_number_input(
+                st, "Growth half-life, 80% CI high (years)", "rev_hl_hi", _REV_HALF_LIFE[1],
+                min_value=0.1, max_value=50.0, step=0.1)
 
         with st.expander("OpenAI projection"):
             if oai_can_project:
-                # Default to fitting all available points (maximum); user can reduce.
                 oai_n_recent = st.slider("Fit to last N points", 3, len(oai_vals_fit),
-                                          value=len(oai_vals_fit), key="oai_n_recent")
+                                          value=_rev_year_n(oai_dates_fit), key="oai_n_recent",
+                                          help=_REV_N_HELP)
                 # Pre-compute OLS DT for defaults
                 _oai_log = np.log2(np.array(oai_vals_fit))
                 _oai_days = np.array([(d - oai_dates_fit[0]).days for d in oai_dates_fit], dtype=float)
@@ -11228,9 +11271,9 @@ def render_revenue():
 
         with st.expander("Anthropic projection"):
             if ant_can_project:
-                # Default to fitting all available points (maximum); user can reduce.
                 ant_n_recent = st.slider("Fit to last N points", 3, len(ant_vals_fit),
-                                          value=len(ant_vals_fit), key="ant_n_recent")
+                                          value=_rev_year_n(ant_dates_fit), key="ant_n_recent",
+                                          help=_REV_N_HELP)
                 _ant_log = np.log2(np.array(ant_vals_fit))
                 _ant_days = np.array([(d - ant_dates_fit[0]).days for d in ant_dates_fit], dtype=float)
                 _ant_p = fit_line(_ant_days[-ant_n_recent:], _ant_log[-ant_n_recent:])
@@ -11250,7 +11293,8 @@ def render_revenue():
             with st.expander("Combined projection"):
                 if comb_can_project:
                     comb_n_recent = st.slider("Fit to last N points", 3, len(comb_vals_fit),
-                                              value=len(comb_vals_fit), key="comb_n_recent")
+                                              value=_rev_year_n(comb_dates_fit),
+                                              key="comb_n_recent", help=_REV_N_HELP)
                     _comb_log = np.log2(np.array(comb_vals_fit))
                     _comb_days = np.array([(d - comb_dates_fit[0]).days for d in comb_dates_fit],
                                           dtype=float)
@@ -11267,6 +11311,9 @@ def render_revenue():
 
     _rev_cis = ([(oai_dt_lo, oai_dt_hi)] if oai_can_project else []) + \
                ([(ant_dt_lo, ant_dt_hi)] if ant_can_project else []) + [(comb_dt_lo, comb_dt_hi)]
+    if rev_hl_lo > rev_hl_hi:
+        st.error("Growth half-life low must be ≤ high.")
+        st.stop()
     for _ci_lo, _ci_hi in _rev_cis:
         if _ci_lo is not None and _ci_hi is not None and _ci_lo > _ci_hi:
             st.error("DT CI low must be ≤ DT CI high.")
@@ -11295,18 +11342,21 @@ def render_revenue():
     if oai_can_project:
         oai_proj_dates, oai_pcts, oai_dt, oai_dt_lo_eff, oai_dt_hi_eff, oai_ols_dates, oai_ols_vals, oai_traj = \
             _rev_fit_and_project(oai_dates_fit, oai_vals_fit, oai_n_recent, proj_end,
-                                  dt_lo_override=oai_dt_lo, dt_hi_override=oai_dt_hi)
+                                  dt_lo_override=oai_dt_lo, dt_hi_override=oai_dt_hi,
+                                  half_life=(rev_hl_lo, rev_hl_hi))
 
     if ant_can_project:
         ant_proj_dates, ant_pcts, ant_dt, ant_dt_lo_eff, ant_dt_hi_eff, ant_ols_dates, ant_ols_vals, ant_traj = \
             _rev_fit_and_project(ant_dates_fit, ant_vals_fit, ant_n_recent, proj_end,
-                                  dt_lo_override=ant_dt_lo, dt_hi_override=ant_dt_hi)
+                                  dt_lo_override=ant_dt_lo, dt_hi_override=ant_dt_hi,
+                                  half_life=(rev_hl_lo, rev_hl_hi))
 
     if show_combined and comb_can_project:
         comb_proj_dates, comb_pcts, comb_dt, comb_dt_lo_eff, comb_dt_hi_eff, \
             comb_ols_dates, comb_ols_vals, comb_traj = \
             _rev_fit_and_project(comb_dates_fit, comb_vals_fit, comb_n_recent, proj_end,
-                                  dt_lo_override=comb_dt_lo, dt_hi_override=comb_dt_hi)
+                                  dt_lo_override=comb_dt_lo, dt_hi_override=comb_dt_hi,
+                                  half_life=(rev_hl_lo, rev_hl_hi))
 
     # Backtest stats
     oai_bt_results = []
@@ -19167,7 +19217,7 @@ _REV_DEFAULTS = {
 _REV_TRACKED_KEYS = list(_REV_DEFAULTS.keys()) + [
     "rev_proj_as_of", "oai_n_recent", "ant_n_recent", "comb_n_recent",
     "oai_dt_lo", "oai_dt_hi", "ant_dt_lo", "ant_dt_hi",
-    "comb_dt_lo", "comb_dt_hi",
+    "comb_dt_lo", "comb_dt_hi", "rev_hl_lo", "rev_hl_hi",
 ]
 
 # Internal cache keys: never round-trip through URL

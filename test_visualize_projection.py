@@ -7100,6 +7100,43 @@ class TestAnchorSlug:
             assert vp._anchor_slug(raw) == "", raw
 
 
+class TestRevenueGrowthSlows:
+    """`_rev_fit_and_project(half_life=...)`: the fan starts at the last
+    report and its growth halves every sampled half-life."""
+
+    _DATES = [datetime(2025, 1, 1) + timedelta(days=91 * i) for i in range(6)]
+    _VALS = [2.0 ** i for i in range(6)]          # one doubling a quarter
+
+    def _median_at(self, half_life, years):
+        np.random.seed(0)
+        end = self._DATES[-1] + timedelta(days=round(365.25 * years))
+        out = vp._rev_fit_and_project(self._DATES, self._VALS, 6, end, n_samples=4000,
+                                      dt_lo_override=91, dt_hi_override=91.0001,
+                                      half_life=half_life)
+        return out, np.median(np.log2(out[7][:, -1]))
+
+    def test_constant_half_life_levels_off_at_rate_times_tau(self):
+        """Doublings a year D = 365.25 / 91; with a fixed one-year half-life
+        the median gains D * tau * (1 - exp(-t / tau)) doublings."""
+        d, tau = 365.25 / 91, 1 / np.log(2)
+        for years in (1, 3, 10):
+            _, med = self._median_at((1.0, 1.0001), years)
+            expect = 5 + d * tau * -np.expm1(-years / tau)
+            assert med == pytest.approx(expect, abs=0.05)
+
+    def test_starts_at_the_last_report_and_no_half_life_is_constant(self):
+        out, med = self._median_at(None, 1)
+        assert np.median(out[7][:, 0]) == pytest.approx(self._VALS[-1], rel=0.05)
+        assert med == pytest.approx(5 + 365.25 / 91, abs=0.05)
+
+    def test_default_window_spans_the_last_year(self):
+        dates = [datetime(2026, 1, 1) + timedelta(days=30 * i) for i in range(20)]
+        n = vp._rev_year_n(dates)
+        assert dates[-1] - dates[-n] > timedelta(days=365)
+        assert dates[-1] - dates[-n + 1] <= timedelta(days=365)
+        assert vp._rev_year_n(dates[:4]) == 4      # a short series fits all it has
+
+
 class TestRevenueCombined:
     """The optional OpenAI + Anthropic sum line."""
 

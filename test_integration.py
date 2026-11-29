@@ -1485,7 +1485,8 @@ def _rev_trace_names(at):
 
 
 class TestRevenueDefaults:
-    """Revenue "Fit to last N points" sliders default to the maximum."""
+    """Revenue "Fit to last N points" sliders default to the last year of
+    reports (`_rev_year_n`)."""
 
     def _rev_app(self):
         at = _fresh_app()
@@ -1493,19 +1494,15 @@ class TestRevenueDefaults:
         _switch_tab(at, "Revenue")
         return at
 
-    def test_fit_to_last_n_defaults_to_max(self):
+    def test_fit_to_last_n_defaults_to_the_last_year(self):
         import visualize_projection as vp
         at = self._rev_app()
-        _, oai_vals = vp._parse_revenue(vp._OPENAI_REVENUE)
-        _, ant_vals = vp._parse_revenue(vp._ANTHROPIC_REVENUE)
-        oai = at.slider(key="oai_n_recent")
-        ant = at.slider(key="ant_n_recent")
-        # Default "project as of" is the latest date, so the fit window spans
-        # every available data point.
-        assert oai.value == len(oai_vals), \
-            f"OpenAI fit-N should default to max ({len(oai_vals)}), got {oai.value}"
-        assert ant.value == len(ant_vals), \
-            f"Anthropic fit-N should default to max ({len(ant_vals)}), got {ant.value}"
+        oai_dates, _ = vp._parse_revenue(vp._OPENAI_REVENUE)
+        ant_dates, _ = vp._parse_revenue(vp._ANTHROPIC_REVENUE)
+        assert at.slider(key="oai_n_recent").value == vp._rev_year_n(oai_dates)
+        assert at.slider(key="ant_n_recent").value == vp._rev_year_n(ant_dates)
+        assert at.number_input(key="rev_hl_lo").value == vp._REV_HALF_LIFE[0]
+        assert at.number_input(key="rev_hl_hi").value == vp._REV_HALF_LIFE[1]
 
     def test_combined_line_is_off_until_toggled(self):
         """Off by default; on, it adds a fitted sum series with its own
@@ -1521,9 +1518,9 @@ class TestRevenueDefaults:
         names = _rev_trace_names(at)
         assert any((n or "").startswith(vp._REV_COMBINED_NAME + " trend") for n in names)
         assert "OpenAI" in names and "Anthropic" in names
-        _, cv = vp._rev_combined_series(*vp._parse_revenue(vp._OPENAI_REVENUE),
+        cd, _ = vp._rev_combined_series(*vp._parse_revenue(vp._OPENAI_REVENUE),
                                         *vp._parse_revenue(vp._ANTHROPIC_REVENUE))
-        assert at.slider(key="comb_n_recent").value == len(cv)
+        assert at.slider(key="comb_n_recent").value == vp._rev_year_n(cd)
 
     @pytest.mark.parametrize("as_of", ["Dec 2025", None])
     def test_milestones_floor_at_each_series_record_by_as_of(self, as_of):
