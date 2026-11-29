@@ -68,7 +68,7 @@ from tracker.models.pacing import (
     _pc_china_compute, _pc_china_rates, _pc_compute_info, _pc_crossing_stats, _pc_diff_flow,
     _pc_milestone_years, _pc_pause_clocks, _pc_plan_levers, _pc_run_length_paths,
     _pc_supply_cuts, _pc_theft_terms, _pc_us_climb, _PcUsPath, _pc_race_records,
-    _pc_series_on_clock, _pc_series_shift, _pc_why_rates,
+    _pc_series_on_clock, _pc_series_shift, _pc_why_rates, _pc_yrs_after,
 )
 from tracker.models.takeoff_china import _cn_tk_calibration, _cn_tk_leak, _cn_tk_rows
 from tracker.models.takeoff_runs import _tk_hist_compute, _tk_run_seeded
@@ -613,19 +613,18 @@ def _pc_render_compute_ratios(ci):
           log_op=True)
     short = {series[0][0]: "China, largest run it can use",
              series[1][0]: "China, domestic clusters only"}
-    for name, color, cur, base in series[::-1]:
-        lv = [_path(*cur, t) for t in ts]
-        _line(fig1, short[name], color,
-              [10 ** v if v is not None else None for v in lv],
+
+    def _cn_run_line(name, color, args, dash='solid'):
+        lv = [_path(*args, t) for t in ts]
+        _line(fig1, name, color,
+              [10 ** v if v is not None else None for v in lv], dash=dash,
               ratio=[10 ** (_us(t) - v) if v is not None else None
                      for t, v in zip(ts, lv)], log_op=True)
+    for name, color, cur, base in series[::-1]:
+        _cn_run_line(short[name], color, cur)
     if levers:
         name, color, _cur, base = series[0]
-        lv = [_path(*base, t) for t in ts]
-        _line(fig1, short[name] + ", no compute levers", color,
-              [10 ** v if v is not None else None for v in lv], dash='dash',
-              ratio=[10 ** (_us(t) - v) if v is not None else None
-                     for t, v in zip(ts, lv)], log_op=True)
+        _cn_run_line(short[name] + ", no compute levers", color, base, dash='dash')
     _marks(fig1)
     _layout(fig1)
     _cc_logop_yaxis(fig1, "Largest run (log\u2081\u2080 OP)")
@@ -754,10 +753,8 @@ def _pc_render_time_bought(today, horizon, origin, draw=None):
         return
     st.markdown("##### Time bought")
     labels = [f"{d:%b %Y}" for d in opts]
-    if st.session_state.get("pc_tb_date") not in labels:
-        st.session_state.pop("pc_tb_date", None)   # a bookmarked month now past
-    if st.session_state.get("pc_tb_view") not in _PC_TB_VIEWS:
-        st.session_state.pop("pc_tb_view", None)
+    _pc_drop_stale(("pc_tb_date",), labels)   # a bookmarked month now past
+    _pc_drop_stale(("pc_tb_view",), _PC_TB_VIEWS)
     c1, c2 = st.columns([1, 2], vertical_alignment="bottom")
     dflt = _PC_DEFAULTS["pc_tb_date"]
     label = c1.selectbox(
@@ -972,10 +969,8 @@ def _pc_why_source_rows(after, rates, *, cols, span, split, cn_run_mo, us_run_mo
         else:
             label = _PC_CHANNEL_LABELS[k]
             if k == 'diffusion':
-                _cut = st.session_state.get("pc_leak_cut",
-                                            _PC_DEFAULTS["pc_leak_cut"])
-                _stolen = st.session_state.get(
-                    "pc_theft_share", _PC_DEFAULTS["pc_theft_share"])
+                _cut = _pc_setting("pc_leak_cut")
+                _stolen = _pc_setting("pc_theft_share")
                 _leak = f"cut {_cut}%" if _cut else "not cut"
                 label += (f" ({_stolen}% stolen, leak of the rest {_leak})"
                           if _stolen else f" (leak {_leak})")
@@ -1082,9 +1077,8 @@ def _pc_render_why_legend(rows, other, notes, *, withhold, dist_stop_t, remote_s
         why = []
         if "US software" in dry:
             why.append("US software, China has absorbed the US methods that "
-                       "leaked before the " + ("cut" if st.session_state.get(
-                           "pc_leak_cut", _PC_DEFAULTS["pc_leak_cut"])
-                           else "pause"))
+                       "leaked before the " + ("cut" if _pc_setting("pc_leak_cut")
+                                               else "pause"))
         if "Distillation" in dry:
             why.append("distillation, China has caught "
                        + ("the last model the US released before withholding "
@@ -1197,7 +1191,7 @@ def _pc_render_why(chan, grid0, traj0, target0, years, years_base, *,
         ("run out",
          ("Diffusion fades after the leak is cut, over the absorption time "
           "under *Advanced*. "
-          if st.session_state.get("pc_leak_cut", _PC_DEFAULTS["pc_leak_cut"])
+          if _pc_setting("pc_leak_cut")
           else "Diffusion shrinks as the gap it feeds on closes. ")
          + ("Distillation fades as China nears the best model it can learn "
             "from, which with models withheld sits below the bar."
@@ -1212,6 +1206,16 @@ def _pc_render_why(chan, grid0, traj0, target0, years, years_base, *,
     _pc_render_why_legend(rows, other, notes, withhold=withhold, dist_stop_t=dist_stop_t,
                           remote_stop_t=remote_stop_t, comp_dead=comp_dead,
                           anchor_d=anchor_d)
+
+
+def _pc_setting(key):
+    """A Pacing setting's session value, else its default."""
+    return st.session_state.get(key, _PC_DEFAULTS[key])
+
+
+def _pc_since(d, today):
+    """"today" for a date not after `today`, else its month."""
+    return "today" if d <= today else f"{d:%b %Y}"
 
 
 def _pc_drop_stale(keys, options):
@@ -1268,7 +1272,6 @@ def _pc_render_chip_levers(lv, today, end):
     smuggling, each help quoting its cut to China's domestic compute growth to `end`.
     Settings drawn below their help text (under *Advanced*) are read from session state, a
     rerun early."""
-    _ss = st.session_state
     lv.stop_remote = st.checkbox(
         "Cut Chinese remote access to compute abroad", key="pc_stop_remote",
         help="Chinese labs lose the Johor sites and rented "
@@ -1276,9 +1279,7 @@ def _pc_render_chip_levers(lv, today, end):
              "domestic cluster (a level setback the domestic buildout must "
              "first regrow), and grows at the domestic catalogued pace "
              "thereafter.")
-    _imp_cut = _duv_policy_cut(
-        today, end, growth=_ss.get(
-            "pc_duv_growth", _PC_DEFAULTS["pc_duv_growth"])) or 0.0
+    _imp_cut = _duv_policy_cut(today, end, growth=_pc_setting("pc_duv_growth")) or 0.0
     lv.duv_ban = st.checkbox(
         "Ban DUV immersion lithography exports to China from 2027",
         key="pc_duv_ban",
@@ -1292,9 +1293,8 @@ def _pc_render_chip_levers(lv, today, end):
              "China tab's lithography chart.")
     _svc_path = _duv_cut_path(
         (2028,), False,
-        _ss.get("pc_duv_decay", _PC_DEFAULTS["pc_duv_decay"]) / 100.0,
-        _ss.get("pc_duv_growth", _PC_DEFAULTS["pc_duv_growth"]),
-        _ss.get("pc_duv_wafer", _PC_DEFAULTS["pc_duv_wafer"]) / 100.0)
+        _pc_setting("pc_duv_decay") / 100.0, _pc_setting("pc_duv_growth"),
+        _pc_setting("pc_duv_wafer") / 100.0)
     lv.duv_service = st.checkbox(
         "Ban servicing of DUVi at China's advanced fabs from 2027",
         key="pc_duv_service",
@@ -1317,11 +1317,9 @@ def _pc_render_chip_levers(lv, today, end):
              "with or without levers, so it sizes what stopping legal "
              "sales removes; China's experiment compute follows it.")
     _grow = dict(legal_growth=lv.legal_growth / 100.0,
-                 smug_growth=_ss.get(
-                     "pc_smug_growth", _PC_DEFAULTS["pc_smug_growth"])
-                 / 100.0)
+                 smug_growth=_pc_setting("pc_smug_growth") / 100.0)
     _legal_cut = _cn_src_channel_cut(
-        _pc_when_date(_ss.get("pc_legal_when"), today),
+        _pc_when_date(st.session_state.get("pc_legal_when"), today),
         end, {"legal": 1.0}, **_grow)
     lv.stop_legal = st.checkbox(
         "Stop legal US chip sales to China", key="pc_stop_legal",
@@ -1334,7 +1332,7 @@ def _pc_render_chip_levers(lv, today, end):
              "levers. "
              "From today unless dated later under *Advanced*.")
     _hbm_g = _cn_src_channel_cut(
-        _pc_when_date(_ss.get("pc_hbm_when"), today),
+        _pc_when_date(st.session_state.get("pc_hbm_when"), today),
         end, {"domestic": _PC_HBM_CUT}, **_grow)
     lv.hbm_ctl = st.checkbox(
         "Control smuggled foreign HBM", key="pc_hbm",
@@ -1378,10 +1376,9 @@ def _pc_render_software_levers(lv):
     """The levers on US software and weights reaching China: theft, the open leak, defenses
     that tighten on a schedule, and weight theft. The leak's share of US software progress
     (`_pc_leak_share`) and the absorption time are read a rerun early."""
-    _ss = st.session_state
-    _absorb = float(_ss.get("pc_leak_absorb", _PC_DEFAULTS["pc_leak_absorb"]))
+    _absorb = float(_pc_setting("pc_leak_absorb"))
     st.markdown("**US software reaching China**")
-    _s0 = _ss.get("_pc_leak_share")
+    _s0 = st.session_state.get("_pc_leak_share")
     lv.theft_share = st.slider(
         "Share of US research stolen", 0, 100,
         value=_PC_DEFAULTS["pc_theft_share"], step=10, format="%d%%",
@@ -1415,9 +1412,9 @@ def _pc_render_software_levers(lv):
              "China (the leak and theft alike) improves "
              "on a schedule rather than in one cut: from today (or the "
              "date under *Advanced*) a six-month sprint removes "
-             f"{_ss.get('pc_sec_sprint', _PC_DEFAULTS['pc_sec_sprint'])}% "
+             f"{_pc_setting('pc_sec_sprint')}% "
              "of each channel, then what is left halves every "
-             f"{_ss.get('pc_sec_halve', _PC_DEFAULTS['pc_sec_halve']):g} "
+             f"{_pc_setting('pc_sec_halve'):g} "
              "yr. It stacks on the cuts above. The schedule is the same "
              "whatever the US does, so it flatters pacing if faster AI "
              "would speed up security work. Set under *Advanced*.")
@@ -1880,7 +1877,7 @@ def _pc_assumption_lines(today, lv, cuts, cc, teach50):
     """Each compute and distillation lever's state in words, for the breakdown's "these
     settings" hover: (compute line, distillation line, median setback window, median
     setback OOM). Each run draws its own setback; the words quote the median."""
-    _when_r = "today" if cuts.d_remote <= today else f"{cuts.d_remote:%b %Y}"
+    _when_r = _pc_since(cuts.d_remote, today)
     _dom_hi = cc.g_hi if cc.g_dom_hi is None else cc.g_dom_hi
     _dom_lo = cc.g_lo if cc.g_dom_hi is None else cc.g_dom_lo
     _slow = (f"; domestic buildout slowed {cuts.dom_slow_pct}%"
@@ -1922,7 +1919,7 @@ def _pc_assumption_lines(today, lv, cuts, cc, teach50):
                          lv.sec_on, "distillation and US software reaching "
                                     "China")
         asm_dist += (" Defenses tighten from "
-                     + ("today" if cuts.d_sec <= today else f"{cuts.d_sec:%b %Y}")
+                     + _pc_since(cuts.d_sec, today)
                      + f": a six-month sprint removes {lv.sec_sprint}% of "
                      f"{_sec_what}, then what is left halves every "
                      f"{lv.sec_halve:g} yr (checkbox).")
@@ -1934,6 +1931,9 @@ def _pc_eci_hover(off_cn):
     puts the dot off it."""
     return (lambda d, s, n: f"<b>{pretty(n)}</b> · ECI {s:.0f}"
             + (f"<br>released {d:%b %Y}" if off_cn.days else ""))
+
+
+_PC_US_PROJ_LINE = dict(color='#1450A3', width=2.5, dash='dash')
 
 
 def _pc_add_us_lines(fig, *, today, x_end, clk, us_fr, us_best, anchor_d, grid_yrs,
@@ -1969,9 +1969,8 @@ def _pc_add_us_lines(fig, *, today, x_end, clk, us_fr, us_best, anchor_d, grid_y
                + [lvl50])
         fig.add_trace(go.Scatter(
             x=_cx, y=_cy, mode='lines',
-            line=dict(color='#1450A3', width=2.5, dash='dash'),
-            name='US, projected', legendgroup='us_proj', showlegend=False,
-            hoverinfo='skip'))
+            line=_PC_US_PROJ_LINE, name='US, projected', legendgroup='us_proj',
+            showlegend=False, hoverinfo='skip'))
     _bk = [i for i, t in enumerate(grid_yrs)
            if date_of(t) >= today + clk.off_us and date_of(t) <= x_end]
     if tk and len(_bk) > 1:
@@ -1985,8 +1984,7 @@ def _pc_add_us_lines(fig, *, today, x_end, clk, us_fr, us_best, anchor_d, grid_y
     if paused:
         fig.add_trace(go.Scatter(
             x=[max(d_pause_v, t0_us), x_end], y=[lvl50, lvl50], mode='lines',
-            line=dict(color='#1450A3', width=2.5, dash='dash'),
-            name='US, projected', legendgroup='us_proj', hoverinfo='skip'))
+            line=_PC_US_PROJ_LINE, name='US, projected', legendgroup='us_proj', hoverinfo='skip'))
     else:
         _pk = [i for i, t in enumerate(grid_yrs)
                if t >= tp50 and d_pause_v + timedelta(
@@ -1996,8 +1994,7 @@ def _pc_add_us_lines(fig, *, today, x_end, clk, us_fr, us_best, anchor_d, grid_y
         _py = [float(np.median(us_tr_grid[:, i])) for i in _pk]
         fig.add_trace(go.Scatter(
             x=_px, y=_py, mode='lines',
-            line=dict(color='#1450A3', width=2.5, dash='dash'),
-            name='US, projected', legendgroup='us_proj', hoverinfo='skip'))
+            line=_PC_US_PROJ_LINE, name='US, projected', legendgroup='us_proj', hoverinfo='skip'))
 
 
 def _pc_add_us_free_line(fig, *, us, chg, lever, plan_rules, review, limit, cap, off_us,
@@ -2285,13 +2282,13 @@ def _pc_why_notes(*, today, lv, cuts, cc, anchor_d, cd_med, dl_med, theft_gap_oo
     if lv.stop_leak:
         _notes.append(
             f"The methods leak is cut {lv.leak_cut}% "
-            + ("today" if cuts.d_leak <= today else f"{cuts.d_leak:%b %Y}")
+            + _pc_since(cuts.d_leak, today)
             + f"; diffusion fades over ~{lv.leak_absorb:g} yr to "
             f"{1 - lv.leak_cut / 100:.0%} of its rate.")
     if lv.theft_soft:
         _notes.append(
             f"China steals {lv.theft_share}% of US software from "
-            + ("today" if cuts.d_theft <= today else f"{cuts.d_theft:%b %Y}")
+            + _pc_since(cuts.d_theft, today)
             + f": it closes that share of the gap compute does not explain "
             f"(today's runs differ ~{theft_gap_oom:.1f} OOM), trains on "
             f"{lv.theft_realloc:g}× the compute, and copies that share of US "
@@ -2302,13 +2299,13 @@ def _pc_why_notes(*, today, lv, cuts, cc, anchor_d, cd_med, dl_med, theft_gap_oo
     if lv.theft_weights:
         _notes.append(
             "China steals the best US model "
-            + ("today" if cuts.d_wt <= today else f"{cuts.d_wt:%b %Y}")
+            + _pc_since(cuts.d_wt, today)
             + (" and every one after." if lv.wt_mode == "Ongoing" else
                " and carries on from it."))
     if lv.stop_dist:
         _notes.append(
             "Distillation is cut "
-            + ("today" if cuts.d_dist <= today else f"{cuts.d_dist:%b %Y}")
+            + _pc_since(cuts.d_dist, today)
             + (", so its row counts only what it closed before then."
                if lv.dist_keep == 0 else
                f" to {lv.dist_keep:.0%} of its rate, so its row shrinks."))
@@ -2455,8 +2452,8 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
     cr.pace_lo, cr.pace_hi, _ = _cc_cn_pace_band(
         cn_fr, cr.ch['obs'] if cr.ch else cr.a_mid + cr.a_partial * g_mid)
     # Every sample pauses on the plan's date; the bar carries the pace spread, the date not.
-    t_today = max((today - anchor_d).days, 0) / 365.25
-    t_pause_s = np.full(n_s, max((pause_d - anchor_d).days, 0) / 365.25)
+    t_today = _pc_yrs_after(today, anchor_d)
+    t_pause_s = np.full(n_s, _pc_yrs_after(pause_d, anchor_d))
     t_pause_s = np.maximum(t_pause_s, t_today)
     pace_wins = [(max((a - anchor_d).days / 365.25, t_today),
                   max((b - anchor_d).days / 365.25, t_today), p)
@@ -2482,10 +2479,9 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
     teacher_s = us.trained_unpaced(us.clock(
         np.maximum(t_pause_s - run_days / 365.25, 0.0)[:, None] - us.ship))[:, 0]
     teach50 = float(np.median(teacher_s))
-    t_leak = (max((cuts.d_leak - anchor_d).days, 0) / 365.25 if lv.stop_leak
-              else np.inf)
+    t_leak = _pc_yrs_after(cuts.d_leak, anchor_d) if lv.stop_leak else np.inf
     leak_keep = 1.0 - lv.leak_cut / 100.0
-    t_sec = max((cuts.d_sec - anchor_d).days, 0) / 365.25
+    t_sec = _pc_yrs_after(cuts.d_sec, anchor_d)
 
     def sec(t):
         return _pc_sec_keep(t, t_sec, lv.sec_sprint / 100.0, lv.sec_halve)

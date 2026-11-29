@@ -15,7 +15,7 @@ from tracker.models.takeoff import _tk_cut_start, _tk_seed
 from tracker.models.pacing import (
     _pc_ai_rule, _pc_ban_rule, _pc_cap_rule, _pc_cn_on_grid, _pc_cross_years,
     _pc_cut_equivalent, _pc_cut_schedule, _PC_DEFAULTS, _pc_first_phase_mo, _pc_loading,
-    _pc_pace_plan, _pc_paced_clock, _pc_slow_args, _pc_tk_read,
+    _pc_pace_plan, _pc_paced_clock, _pc_slow_args, _pc_tk_read, _pc_yrs_after,
 )
 from tracker.models.takeoff_china import _CN_TK_COMPUTE_OPTIONS, _cn_tk_rows, _cn_tk_settings
 from tracker.models.takeoff_runs import _cn_tk_run, _tk_run_cut, _tk_run_cut_seeded, _tk_run_seeded
@@ -243,7 +243,7 @@ def _pc_china_paths(today, horizon, *, us, level_s, teacher_s, anchor_d, anchor_
               algo_hi=cr.a_hi, pace_lo=cr.pace_lo, pace_hi=cr.pace_hi,
               n=n_s, comp_dead=cc.comp_dead,
               comp_slow=cc.comp_slow,
-              t_dist_stop=(max((cuts.d_dist - anchor_d).days, 0) / 365.25
+              t_dist_stop=(_pc_yrs_after(cuts.d_dist, anchor_d)
                            if lv.stop_dist else None),
               dist_keep=lv.dist_keep if lv.stop_dist else 0.0,
               dist_teacher=teacher_s if lv.withhold else None,
@@ -274,7 +274,7 @@ def _pc_china_paths(today, horizon, *, us, level_s, teacher_s, anchor_d, anchor_
                        u + t_day, float(t_pause_s[0]) if pace_wins
                        else t_pause_s[:u.shape[0], None], pace, pace_wins) - t_day)),
             teacher_cap=teacher_s if lv.withhold else None,
-            dist=((max((cuts.d_dist - anchor_d).days, 0) / 365.25, lv.dist_keep)
+            dist=((_pc_yrs_after(cuts.d_dist, anchor_d), lv.dist_keep)
                   if lv.stop_dist else None),
             sec=sec, sec_dist=cuts.sec_dist, sec_leak=cuts.sec_leak,
             leak=leak, leak_absorb=lv.leak_absorb,

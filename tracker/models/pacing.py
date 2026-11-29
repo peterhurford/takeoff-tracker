@@ -2061,6 +2061,11 @@ _PC_SCALE_SENS = (
 # start (`_PcUsPath`), the usable share of each site abroad and the domestic pace
 # (`_pc_china_compute`), then the China sim.
 
+def _pc_yrs_after(d, anchor):
+    """Years from `anchor` to `d`, 0 for a date before it."""
+    return max((d - anchor).days, 0) / 365.25
+
+
 def _pc_pause_clocks(timing_label, run_days, pause_d):
     """The lockstep milestone offsets: each side's events move to the sidebar's *Date points
     at* together, so the US-China gap never depends on it. The pause is a run-finished
@@ -2313,7 +2318,7 @@ def _pc_theft_terms(cap_now, b_algo, a_partial, g_s, us_rate, lv, cuts, anchor_d
                    0.0, 1.0)
     if lv.theft_soft:
         x = lv.theft_share / 100.0
-        theft_soft = (max((cuts.d_theft - anchor_d).days, 0) / 365.25, x,
+        theft_soft = (_pc_yrs_after(cuts.d_theft, anchor_d), x,
                       a_partial * max(gap_oom, 0.0),
                       a_partial * float(np.log10(1.0 + x * (lv.theft_realloc
                                                             - 1.0))),
@@ -2321,7 +2326,7 @@ def _pc_theft_terms(cap_now, b_algo, a_partial, g_s, us_rate, lv, cuts, anchor_d
         if cuts.sec_leak:
             theft_soft = theft_soft + (sec,)
     if lv.theft_weights:
-        theft_wt = (max((cuts.d_wt - anchor_d).days, 0) / 365.25,
+        theft_wt = (_pc_yrs_after(cuts.d_wt, anchor_d),
                     lv.wt_mode == "Ongoing")
     return gap_oom, soft, theft_soft, theft_wt
 
@@ -2366,7 +2371,7 @@ def _pc_china_compute(today, anchor_d, lv, cuts, chk_pace, a_partial, n_s, t_tod
     comp_dead, comp_slow, dlvl_oom = None, None, 0.0
     g_dom_lo = g_dom_hi = None
     comp_shadow = None
-    t_cut_r = max((cuts.d_remote - anchor_d).days, 0) / 365.25
+    t_cut_r = _pc_yrs_after(cuts.d_remote, anchor_d)
     chk_dom = chk_pace.get(_DC_CTY_CN_DOMESTIC)
     if chk_dom is not None:
         ser = _dc_series_for_metric(datasets.dc_all(), 'train_flop')
