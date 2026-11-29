@@ -25512,6 +25512,10 @@ _TK_DEFAULTS.update({
     # shares of today's measured rates (theft as a share of US algorithmic progress).
     "tk_cn_compute": "Export-control band",
     "tk_cn_distill": 100.0, "tk_cn_leak": 100.0, "tk_cn_theft": 0.0,
+    # Share of a Chinese breakthrough's novel part (1 - `jump_corr`) the US
+    # gains, `tk_cn_jump_lag` months after China finds it (`_tk_inbound`):
+    # publication and replication, as DeepSeek-R1 (Jan 2025) spread, a judgment.
+    "tk_cn_jump_leak": 100.0, "tk_cn_jump_lag": 6.0,
 })
 _TK_DEFAULTS["tk_rsi_autopilot"] = bool(takeoff.DEFAULTS["rsi_autopilot"])
 _TK_DEFAULTS["tk_serial_speedup"] = bool(takeoff.DEFAULTS["serial_speedup"])
@@ -25525,6 +25529,11 @@ _TK_DEFAULTS.update({"tk_speed_slope": 0.44, "tk_copies_compute": 1.0, "tk_exp_s
 # RL needs compute, so the fast gains' scale-dependent share waits for it as trained gains do.
 _TK_DEFAULTS.update({"tk_fast_share": 60.0, "tk_internal_validation": 0.0,
                      "tk_fast_at_scale": 1.0})
+# Breakthroughs (`jump_share`): half of algorithmic progress as 10x+ jumps, a
+# reset chance and a judgment power that are judgments, not fits.
+_TK_DEFAULTS.update({"tk_jump_share": 50.0, "tk_jump_taste": 0.5, "tk_reset_chance": 60.0})
+# China's copied ideas count toward its own difficulty and ceiling (`copied_difficulty`).
+_TK_DEFAULTS["tk_copied_difficulty"] = 1.0
 # `takeoff.DEFAULTS` at the app's defaults, for fits that read "the defaults".
 _TK_MODEL_DEFAULTS = dict(takeoff.DEFAULTS, **{
     k[3:]: v for k, v in _TK_DEFAULTS.items() if k[3:] in takeoff.DEFAULTS})
@@ -27987,7 +27996,8 @@ def _tk_cut_onset(onset, base, cut_run, start):
 def _tk_simulate(params, onset_years, model_source_digest, experiment_starts, experiment_slopes,
                  baseline_yield=1.0, compute_rates=None, historical_compute_rate=None,
                  coding_capability=None, coding_weights=None, human_curve=None,
-                 capability_at=None, cut=None, cut_years=None, review=None, limit=None):
+                 capability_at=None, cut=None, cut_years=None, review=None, limit=None,
+                 inbound=None):
     """`takeoff.simulate` plus the tab's quantiles, holding per draw only what
     the tab reads per draw: cached results stay in memory, ~3.4 MB per (draws x
     months) array. With `capability_at` (years), only each draw's capability then
@@ -28006,7 +28016,8 @@ def _tk_simulate(params, onset_years, model_source_digest, experiment_starts, ex
                              coding_capability=coding_capability,
                              coding_weights=coding_weights, human_curve=human_curve,
                              compute_cut=_tk_cut_path(cut, cut_years or params["years"]),
-                             review=review, ai_limit=limit, train_hold=_tk_cut_hold(cut))
+                             review=review, ai_limit=limit, train_hold=_tk_cut_hold(cut),
+                             inbound=inbound)
     if capability_at is not None:
         wp = result["workflow_progress"]
         k = min(int(np.searchsorted(wp["years"], capability_at)), len(wp["years"]) - 1)
@@ -28354,7 +28365,31 @@ def _tk_run(today, progress=None):
                   eci_lead=eci_lead, eci_start_dev=eci_start_dev, eci_today=eci_today,
                   ultra=ultra, eci_base=eci_base, experiment_starts=experiment_starts,
                   pace_today=pace_today, pace_yield=pace_yield, software_pace=software_pace)
-    return dict(_tk_finish(inputs, onset_years), inputs=inputs, onset=onset_years)
+    run = dict(_tk_finish(inputs, onset_years), inputs=inputs, onset=onset_years)
+    # Breakthroughs leak back: China's takeoff on this run, then the US again
+    # with China's ideas arriving (`_tk_inbound`). One pass each way; every run
+    # built on these inputs (Pacing's levers) takes the same arrivals.
+    share = _cn_tk_settings()["jump_leak"]
+    if params["jump_share"] > 0 and share > 0:
+        cn = _cn_tk_run(today, run)
+        if cn is not None:
+            inputs["inbound"] = _tk_inbound(cn, len(onset_years), params, share,
+                                            _cn_tk_settings()["jump_lag"])
+            run = dict(_tk_finish(inputs, onset_years), inputs=inputs, onset=onset_years)
+    return run
+
+
+def _tk_inbound(cn, n, params, share, lag=0.5):
+    """China's breakthroughs as `takeoff.simulate`'s `inbound` for an `n`-draw
+    US run: each US scenario takes its China twin's (an unpaired one its
+    neighbour's below), `lag` years later, at `share` of the part
+    that is not the same idea as the US's own (1 - `jump_corr`)."""
+    times, sizes = cn["jumps"]
+    rows = np.asarray(cn["rows"])
+    twin = np.clip(np.searchsorted(rows, np.arange(n), side="right") - 1, 0, len(rows) - 1)
+    novel = share * (1 - float(params["jump_corr"]))
+    return (times[twin] + lag,
+            np.where(np.isfinite(times[twin]), sizes[twin] * novel, 0.0))
 
 
 def _tk_finish(inputs, onset_years, cut=None, years=None, review=None, limit=None,
@@ -28373,7 +28408,8 @@ def _tk_finish(inputs, onset_years, cut=None, years=None, review=None, limit=Non
     result = _tk_simulate(params, onset_years, _TK_SOURCE_DIGEST, *inputs["rest"], cut=cut,
                           cut_years=full if cut is not None and params["years"] < full else None,
                           review=review, limit=_tk_merge_limits(
-                              limit, None if cap is None else (cap[0], cap[1], lift)))
+                              limit, None if cap is None else (cap[0], cap[1], lift)),
+                          inbound=inputs.get("inbound"))
     # The ECI trend reflects the compute growth behind it: the data-center
     # series' own historical fit when its projection is in use.
     for key in ("hist_compute", "eci_rates", "eci_lead", "eci_start_dev", "eci_today"):
@@ -28609,14 +28645,16 @@ def _cn_tk_simulate(params, model_source_digest, software_scale, compute_rates, 
     return {"coding_at": r["coding_at"], "events": r["events"],
             "today_hours": r["outcomes"]["Today"],
             "workflow_progress": {k: wp[k] for k in ("years", "capability_log",
-                                                     "software_realized_log", "follow_eci")}}
+                                                     "software_realized_log", "follow_eci")},
+            "jump_times": r["jump_times"], "jump_sizes": r["jump_sizes"]}
 
 
 # The China settings' accepted ranges, shared by the sidebar inputs and
 # `_cn_tk_settings`: the Pacing tab reads them without drawing those inputs,
 # so a value off a shared URL must be checked here too.
 _CN_TK_RANGES = {"tk_cn_distill": (0.0, 300.0),
-                 "tk_cn_leak": (0.0, 300.0), "tk_cn_theft": (0.0, 100.0)}
+                 "tk_cn_leak": (0.0, 300.0), "tk_cn_theft": (0.0, 100.0),
+                 "tk_cn_jump_leak": (0.0, 100.0), "tk_cn_jump_lag": (0.0, 36.0)}
 
 
 def _cn_tk_settings():
@@ -28637,7 +28675,9 @@ def _cn_tk_settings():
             else _TK_DEFAULTS["tk_cn_compute"],
             "distill": float(ss("tk_cn_distill")) / 100,
             "leak": float(ss("tk_cn_leak")) / 100,
-            "theft": float(ss("tk_cn_theft")) / 100}
+            "theft": float(ss("tk_cn_theft")) / 100,
+            "jump_leak": float(ss("tk_cn_jump_leak")) / 100,
+            "jump_lag": float(ss("tk_cn_jump_lag")) / 12}
 
 
 def _tk_hist_compute(today):
@@ -28823,6 +28863,7 @@ def _cn_tk_run(today, run=None, pacing=None):
     ultra = eci["ultra_level"]
     return {"years": years, "paths": paths, "us_paths": us_paths,
             "us_trained": trained[:, :len(years)],
+            "jumps": (out["jump_times"], out["jump_sizes"]),
             "rows": keep, "cycle_months": 12 * _tk_cycle_years(params),
             "level": level, "slope": slope, "source": source, "sources": sources, "cal": cal,
             # Coding no later than the ultraintelligence threshold, as for the US.
@@ -29337,6 +29378,26 @@ def _tk_cn_sidebar(number):
                "US's algorithmic progress on the same window. Pacing uses the same share.")
         number("US software stolen (% of US algorithmic progress)", "cn_theft", *_CN_TK_RANGES["tk_cn_theft"], 5.0,
                "Copied as it happens, on top of the leak. Weight theft is not modeled.")
+        number("Breakthroughs shared with the US (correlation)", "jump_corr", 0.0, 1.0, 0.1,
+               "How alike China's breakthroughs are to its paired US scenario's. 1: the "
+               "same ideas in the same order, each found when China's own research has "
+               "done enough; 0: independent ideas. China's jump rate follows its own "
+               "research, like the US's. Unmeasured.")
+        number("Chinese breakthroughs reaching the US (%)", "cn_jump_leak",
+               *_CN_TK_RANGES["tk_cn_jump_leak"], 10.0,
+               "Share of each Chinese breakthrough's new part (1 minus the correlation "
+               "above) the US gains, the delay below after China finds it. The US runs "
+               "a second time with these arriving. 0 off.")
+        number("Delay before a Chinese breakthrough reaches the US (months)", "cn_jump_lag",
+               *_CN_TK_RANGES["tk_cn_jump_lag"], 1.0,
+               "Publication and replication: DeepSeek-R1's recipe (Jan 2025) was in US "
+               "reasoning models within about six months. A judgment.")
+        number("Copied ideas use up China's own (share)", "copied_difficulty", 0.0, 1.0, 0.1,
+               "Share of what China distills, leaks or steals from the US that counts "
+               "toward its own diminishing returns and software ceiling: copied ideas "
+               "come from the same pool its research would find. 1 counts them in full, "
+               "so copying cannot carry China past the ceiling its own research would "
+               "reach; 0 keeps copying a separate stock on top.")
 
 
 def render_takeoff():
@@ -29508,6 +29569,18 @@ def _render_takeoff(loading):
                    "gains at the pace AI-frozen research would make never wait. The labor"
                    "\u2013compute setting above is about discovering gains; this is about "
                    "when a discovered gain pays off.")
+            number("Algorithmic progress arriving as breakthroughs (%)", "jump_share",
+                   0.0, 95.0, 5.0,
+                   "This share of algorithmic progress comes as rare jumps of 10\u00d7 or "
+                   "more at random times, the rest smoothly, so expected progress is "
+                   "unchanged and jumps come faster as research speeds up. At 50% that is "
+                   "about one 10\u00d7+ jump every five years at 2012\u20132024's pace "
+                   "of algorithmic progress, the historical count (Transformer, "
+                   "instruction tuning, reasoning RL), and a 36% chance of one in 2027, "
+                   "when the model's progress runs about twice as fast. Gundlach et al. 2025 put two shifts, Transformers and "
+                   "Chinchilla scaling, at 88% of measured gains; Ho et al. 2024 put the "
+                   "Transformer near 20%. Sizes, resets and the judgment effect are under "
+                   "Advanced, *Breakthroughs*. 0 keeps progress smooth.")
             number("More AI researchers as algorithms improve (power)", "ai_copies",
                    0.0, 2.0, 0.1,
                    "Better algorithms let the same compute run more copies of the AI "
@@ -29798,6 +29871,50 @@ def _render_takeoff(loading):
                    "hold today's research pace with AI frozen, as the past trend has; "
                    "0 leaves compute as the only growing input.")
             
+            st.markdown("**Breakthroughs**")
+            number("Breakthrough size tail (Pareto exponent)", "jump_tail", 0.5, 5.0, 0.1,
+                   "Jump sizes above 10\u00d7 fall off as a power law with this exponent: "
+                   "at 1.2, 1 in 16 jumps is 100\u00d7 or more. Lower is a heavier tail. "
+                   "No study fits a size distribution; 1.2 fits about three 10\u00d7+ "
+                   "innovations and one near 100\u00d7 (the Transformer at 2023 compute) "
+                   "since 2012.")
+            number("Smallest breakthrough (OOM)", "jump_min_oom", 0.3, 2.0, 0.1,
+                   "Where jumps start, in orders of magnitude of algorithmic efficiency: "
+                   "1 is 10\u00d7, the size of the Transformer, RLHF and reasoning RL. "
+                   "Lower makes jumps smaller and more frequent for the same share of "
+                   "progress; must sit at least 0.5 under the largest.")
+            number("Largest breakthrough (OOM)", "jump_cap_oom", 1.5, 6.0, 0.5,
+                   "Cap on one jump's size, in orders of magnitude: 3 is 1,000\u00d7. "
+                   "Gundlach et al. put the Transformer at ~350\u00d7 extrapolated to "
+                   "2023 compute.")
+            number("Breakthroughs rise with AI research judgment (power)", "jump_taste",
+                   0.0, 3.0, 0.1,
+                   "The jump rate is multiplied by AI research judgment over today's to "
+                   "this power, on top of research speed: better judgment finds big ideas "
+                   "more than small ones. This adds expected progress. AI helped prove the "
+                   "Riemann hypothesis (Nov 2026), while the AI-found ML gains measured so "
+                   "far are small (AlphaEvolve's kernel ~1%). Unmeasured; 0 off.")
+            number("Breakthroughs that reset diminishing returns (%)", "reset_chance",
+                   0.0, 100.0, 5.0,
+                   "Chance a jump is a new paradigm: some orders of magnitude (the "
+                   "range below) of past progress stop counting toward ideas getting "
+                   "harder, and the software ceiling rises as much. Of the three 10\u00d7+ "
+                   "innovations since 2012, the Transformer and reasoning RL each opened "
+                   "a new scaling curve and RLHF did not: 2 of 3, on a sample of three. "
+                   "Laplace's rule on that count gives the 60% default; three cases make it a judgment. Forethought: leaving paradigm shifts out "
+                   "understates the tails both ways. Unmeasured.")
+            number("Smallest reset (OOM)", "reset_min_oom", 0.0, 6.0, 0.5,
+                   "A reset forgives a size drawn uniformly between this and the largest "
+                   "below.")
+            number("Largest reset (OOM)", "reset_max_oom", 0.0, 6.0, 0.5,
+                   "At most this much past progress forgiven, and ceiling raised, by one "
+                   "reset; must be at least the smallest.")
+            number("Most resets can raise the ceiling (OOM)", "reset_cap_oom", 0.0, 20.0, 0.5,
+                   "Total, per scenario, that resets can raise the software ceiling and "
+                   "forgive of past progress. Without it a runaway taking many jumps "
+                   "raises its ceiling without limit. 3 is about one more Transformer-"
+                   "and-scaling era on top of the drawn ceiling. Unmeasured.")
+
             st.markdown("**Compute and successor cycles**")
             
             

@@ -305,6 +305,71 @@ algorithmic efficiency nears it; no scenario then runs away without bound. It mo
 the share making 10 years of progress in RSI's first year from 31% to 20% and the
 ultraintelligence median from Oct to Nov 2028.
 
+## Breakthroughs
+
+`jump_share` of each step's software progress arrives as jumps of at least 10^`jump_min_oom` (10x) at random
+times instead of smoothly. That share of the step's progress becomes hazard, each unit
+1 / E[size] jumps, and a jump fires when the hazard passes its draw's next unit-exponential
+threshold; so expected progress is unchanged (the trend is fitted to a history that
+already holds its breakthroughs), and the jump rate follows research effort, AI help and
+difficulty like everything else. Sizes are Pareto above the smallest with exponent `jump_tail`
+(1.2), capped at 10^`jump_cap_oom` (1,000x). The app's 50% gives about 0.2 jumps a year at
+2012-2024's progress of ~0.5 OOM a year, the count of three 10x+ innovations (Transformer,
+instruction tuning, reasoning RL), between Ho et al. 2024 (Transformer ~20% of gains) and
+Gundlach et al. 2025 (two shifts 88%). The rate is also multiplied by AI research judgment
+over today's to `jump_taste` (app 0.5), which adds expected progress. With chance
+`reset_chance` (app 60%) a jump is a paradigm: `reset_min_oom`-`reset_max_oom` (1-3, uniform)
+OOM of past progress stop counting toward difficulty and the ceiling rises as much. Of the
+three 10x+ innovations, two (Transformer, reasoning RL) opened a new scaling curve; 60% is
+Laplace's rule on that count. A jump adds to software, so it pays off
+at scale like any other gain.
+
+At the app's defaults (seed 42, 1,000 scenarios), against breakthroughs off:
+
+| | RSI | ECI 250 | 2027 ECI gain (10th/50th/90th) | 2027 spark share |
+|---|---|---|---|---|
+| Off | Mar 2028 (Aug 2027-Aug 2029) | Oct 2028 (Feb 2028-Apr 2030) | 17 / 27 / 56 | 15% |
+| Jumps | Apr 2028 (Aug 2027-Oct 2029) | Oct 2028 (Feb 2028-May 2030) | 13 / 23 / 61 | 20% |
+| + resets | Apr 2028 (Aug 2027-Aug 2029) | Sep 2028 (Dec 2027-Mar 2030) | 13 / 23 / 81 | 25% |
+| + judgment | Apr 2028 (Aug 2027-Aug 2029) | Sep 2028 (Dec 2027-Feb 2030) | 13 / 23 / 86 | 27% |
+
+The table is at a 40% reset chance and uncapped resets. At the cap of 3 OOM, the reset
+chance moves the tail, not the medians (RSI Apr 2028 throughout):
+
+| Reset chance | ECI 250 | 2027 ECI gain, 90th | 2027 spark share |
+|---|---|---|---|
+| 0% | Oct 2028 | 61 | 21% |
+| 40% | Sep 2028 | 84 | 27% |
+| 60% (app) | Aug 2028 (Dec 2027-Dec 2029) | 92 | 29% |
+| 80% | Aug 2028 | 98 | 31% |
+
+A spark is a 3-month ECI gain of at least 32.4 starting in 2027. 36-38% of scenarios
+get a jump in 2027, since the model's progress then runs about twice history's. The median
+scenario has none and progresses at half the smooth rate, so medians barely move and the
+tails widen. Of the 2027 sparks, 4% flatten in the next six months (under half a year of
+today's ECI pace): resets renew returns, so a spark rarely fizzles on its own.
+
+China's takeoff gets its own breakthroughs at its own research's rate, drawn through a
+Gaussian copula on its paired US scenario's at `jump_corr` (0.3): at 1 the same ideas in
+the same order, each found when China's research has done enough. US jumps already reach
+China through the leak and theft channels, capped at the gap to the US trained frontier,
+which China's own jumps close. Ideas are not tracked one by one, so a shared idea can come
+both through China's own research and a leak; China's jumps replace its smooth research
+rather than adding to it, so that overlap is the smooth model's (over a year, own research
+0.66 vs 0.71 in natural logs, copied 11.8 vs 11.9 ECI, without and with jumps), and
+`jump_corr` only sets which scenarios are lucky together. Chinese jumps reach the US six months later at
+`tk_cn_jump_leak` (100%) of their unshared part, 1 - `jump_corr`, through a second US run.
+China gets a jump before its paired US scenario in 11% of scenarios. The leak back leaves the US medians where they were and
+pulls the late ends of its ranges in (RSI's 90th percentile Aug to Jul 2029, ECI 250's Feb
+2030 to Nov 2029). The leak back is one pass, adding a US and a China run to each Takeoff
+rerun (3.6 to 4.1 s cold). Resets raise a scenario's ceiling by at most `reset_cap_oom` (3) in all: uncapped, a runaway
+taking many jumps raised it without limit. With copied ideas counting toward China's
+difficulty and the cap, 22-23% of scenarios see China catch the US by 2031 with no pacing
+(10% without breakthroughs, 63% with copying a stock of its own; 23% at the 60% reset
+chance too), and China's
+ultraintelligence is Jun 2029 (Aug 2029 without breakthroughs). The cap leaves the US's
+dates where they were (RSI Apr 2028, ECI 250 Sep 2028, 2027 spark share 27%).
+
 The judgment elasticity is still calibrated once at the ρ setting, not per draw.
 
 FOOM here means much progress fast after RSI, measured as the first-year progress card
@@ -452,9 +517,12 @@ run; everything else is the same equation.
   `absorb` years. Optional per-month scales (`distill_scale`, `leak_scale` by the month an
   idea left, `theft_scale`), a one-off `theft_jump` and `weight_theft` let policy act on
   each channel over time (`FOLLOWER_OPTIONAL`). The stock counts toward capability, AI help, copies and
-  hours at once, but not into the research stock, so copied ideas neither raise its
-  difficulty nor wait on scale (its training scale did not make them). Each channel's
-  cumulative ECI is `follow_eci`.
+  hours at once, but not into the research stock, so copied ideas do not wait on scale
+  (its training scale did not make them). `copied_difficulty` (app 1) of it counts toward
+  the follower's own difficulty and ceiling, since copied ideas come from the pool its own
+  research draws on: at 0, China nearing its ceiling held its own research's full run plus
+  everything copied, and passed the US late in a runaway (49% of scenarios by 2031 without
+  breakthroughs; 10% at 1). Each channel's cumulative ECI is `follow_eci`.
 
 `compute_path` / `experiment_path` replace constant compute growth with log paths, for
 policy that bends a country's compute over time (the post-RSI boost then multiplies the

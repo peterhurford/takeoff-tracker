@@ -8161,10 +8161,11 @@ class TestChinaTakeoff:
 
     def test_settings_have_defaults_and_parse(self):
         keys = [k for k in vp._TK_DEFAULTS if k.startswith("tk_cn_")]
-        assert len(keys) == 4
+        assert len(keys) == 6
         cfg = vp._cn_tk_settings()
         assert cfg["compute"] in vp._CN_TK_COMPUTE_OPTIONS
-        assert cfg["distill"] == cfg["leak"] == 1.0 and cfg["theft"] == 0.0
+        assert cfg["distill"] == cfg["leak"] == cfg["jump_leak"] == 1.0 and cfg["theft"] == 0.0
+        assert cfg["jump_lag"] == 0.5
 
 
 class TestFracWords:
@@ -8340,3 +8341,17 @@ class TestFigMemo:
         for b in builders:
             defs["_build"] = b
             assert unkeyed("_build", set()) is None, f"line {b.lineno}: {unkeyed('_build', set())}"
+
+
+class TestTakeoffInbound:
+    def test_each_us_scenario_takes_its_china_twins_new_ideas_late(self):
+        """`_tk_inbound`: a paired US row takes its twin's jumps, an unpaired
+        row its neighbour's below, the lag later, at the share of the
+        part not shared with the US (1 - jump_corr)."""
+        times = np.array([[0.2, np.inf], [1.0, 2.0]])
+        sizes = np.array([[2.3, 4.6], [3.0, 2.5]])
+        cn = {"jumps": (times, sizes), "rows": np.array([0, 2])}
+        t, s = vp._tk_inbound(cn, 4, {"jump_corr": 0.3}, 0.5, lag=0.25)
+        np.testing.assert_allclose(t, times[[0, 0, 1, 1]] + 0.25)
+        np.testing.assert_allclose(s, [[2.3 * 0.35, 0], [2.3 * 0.35, 0],
+                                       [3.0 * 0.35, 2.5 * 0.35], [3.0 * 0.35, 2.5 * 0.35]])

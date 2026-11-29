@@ -3028,6 +3028,8 @@ class TestTakeoffTab:
         monkeypatch.setattr(tk, "simulate", capture)
         at = self._app()
         at.number_input(key="tk_transfer").set_value(0)
+        # Breakthroughs make the path lumpy around the smooth reference.
+        at.number_input(key="tk_jump_share").set_value(0)
         at.number_input(key="tk_rsi_compute_boost").set_value(1.0).run()
         _assert_no_error(at, "Takeoff / zero feedback")
         progress = captured[-1]["workflow_progress"]
@@ -3598,6 +3600,8 @@ class TestPacingTab:
         """At the defaults (no pacing) China does not catch up by *Project
         through*, yet the compute ratios and mix still draw, to that year."""
         at = _fresh_app()
+        # Without breakthroughs: with them China catches up by 2031 at the median.
+        at.session_state["tk_jump_share"] = 0.0
         at.run()
         _switch_tab(at, "Pacing")
         _assert_no_error(at, "Pacing / defaults")
@@ -3709,6 +3713,11 @@ class TestPacingTab:
         # The public ECI line's own rate, so the paced US is still caught
         # before 2032 and the leak has a crossing to move.
         at.session_state["tk_eci_today"] = round(vp_fit_ppy(), 2)
+        # Absorption timing is checked on a smooth US path with copying a stock
+        # of its own; with breakthroughs, or copied ideas using up China's own,
+        # the slow and fast crossings can tie.
+        at.session_state["tk_jump_share"] = 0.0
+        at.session_state["tk_copied_difficulty"] = 0.0
         _plan(at, pace=15)
 
         def surpass(at):
@@ -4872,6 +4881,8 @@ class TestPacingTab:
         10% keeps the US climbing, so China catches it later than a pause,
         on a bar that has moved up."""
         at = _fresh_app()
+        # Without breakthroughs: with them China catches up by 2031 at the median.
+        at.session_state["tk_jump_share"] = 0.0
         at.run()
         _switch_tab(at, "Pacing")
         assert at.checkbox(key="pc_withhold").value is False
