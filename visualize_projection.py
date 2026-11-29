@@ -25474,7 +25474,7 @@ _TK_DEFAULTS["tk_reallocate_compute"] = bool(takeoff.DEFAULTS["reallocate_comput
 _TK_DEFAULTS.update({"tk_speed_slope": 0.44, "tk_copies_compute": 1.0, "tk_exp_software": 0.5})
 # Breakthroughs (`jump_share`): half of algorithmic progress as 10x+ jumps, a
 # reset chance and a judgment power that are judgments, not fits.
-_TK_DEFAULTS.update({"tk_jump_share": 50.0, "tk_jump_taste": 0.5, "tk_reset_chance": 40.0})
+_TK_DEFAULTS.update({"tk_jump_share": 50.0, "tk_jump_taste": 0.5, "tk_reset_chance": 60.0})
 # China's copied ideas count toward its own difficulty and ceiling (`copied_difficulty`).
 _TK_DEFAULTS["tk_copied_difficulty"] = 1.0
 # `takeoff.DEFAULTS` at the app's defaults, for fits that read "the defaults".
@@ -29798,7 +29798,7 @@ def _render_takeoff(loading):
                    "harder, and the software ceiling rises as much. Of the three 10\u00d7+ "
                    "innovations since 2012, the Transformer and reasoning RL each opened "
                    "a new scaling curve and RLHF did not: 2 of 3, on a sample of three. "
-                   "The 40% default is a judgment, not fitted to that. Forethought: leaving paradigm shifts out "
+                   "Laplace's rule on that count gives the 60% default; three cases make it a judgment. Forethought: leaving paradigm shifts out "
                    "understates the tails both ways. Unmeasured.")
             number("Smallest reset (OOM)", "reset_min_oom", 0.0, 6.0, 0.5,
                    "A reset forgives a size drawn uniformly between this and the largest "

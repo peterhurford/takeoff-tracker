@@ -318,10 +318,10 @@ difficulty like everything else. Sizes are Pareto above the smallest with expone
 instruction tuning, reasoning RL), between Ho et al. 2024 (Transformer ~20% of gains) and
 Gundlach et al. 2025 (two shifts 88%). The rate is also multiplied by AI research judgment
 over today's to `jump_taste` (app 0.5), which adds expected progress. With chance
-`reset_chance` (app 40%) a jump is a paradigm: `reset_min_oom`-`reset_max_oom` (1-3, uniform)
-OOM of past progress stop counting toward difficulty and the ceiling rises as much. 40% is a
-judgment: of the three 10x+ innovations, two (Transformer, reasoning RL) opened a new scaling
-curve. A jump adds to software, so it pays off
+`reset_chance` (app 60%) a jump is a paradigm: `reset_min_oom`-`reset_max_oom` (1-3, uniform)
+OOM of past progress stop counting toward difficulty and the ceiling rises as much. Of the
+three 10x+ innovations, two (Transformer, reasoning RL) opened a new scaling curve; 60% is
+Laplace's rule on that count. A jump adds to software, so it pays off
 at scale like any other gain.
 
 At the app's defaults (seed 42, 1,000 scenarios), against breakthroughs off:
@@ -332,6 +332,16 @@ At the app's defaults (seed 42, 1,000 scenarios), against breakthroughs off:
 | Jumps | Apr 2028 (Aug 2027-Oct 2029) | Oct 2028 (Feb 2028-May 2030) | 13 / 23 / 61 | 20% |
 | + resets | Apr 2028 (Aug 2027-Aug 2029) | Sep 2028 (Dec 2027-Mar 2030) | 13 / 23 / 81 | 25% |
 | + judgment | Apr 2028 (Aug 2027-Aug 2029) | Sep 2028 (Dec 2027-Feb 2030) | 13 / 23 / 86 | 27% |
+
+The table is at a 40% reset chance and uncapped resets. At the cap of 3 OOM, the reset
+chance moves the tail, not the medians (RSI Apr 2028 throughout):
+
+| Reset chance | ECI 250 | 2027 ECI gain, 90th | 2027 spark share |
+|---|---|---|---|
+| 0% | Oct 2028 | 61 | 21% |
+| 40% | Sep 2028 | 84 | 27% |
+| 60% (app) | Aug 2028 (Dec 2027-Dec 2029) | 92 | 29% |
+| 80% | Aug 2028 | 98 | 31% |
 
 A spark is a 3-month ECI gain of at least 32.4 starting in 2027. 36-38% of scenarios
 get a jump in 2027, since the model's progress then runs about twice history's. The median
@@ -355,7 +365,8 @@ pulls the late ends of its ranges in (RSI's 90th percentile Aug to Jul 2029, ECI
 rerun (3.6 to 4.1 s cold). Resets raise a scenario's ceiling by at most `reset_cap_oom` (3) in all: uncapped, a runaway
 taking many jumps raised it without limit. With copied ideas counting toward China's
 difficulty and the cap, 22-23% of scenarios see China catch the US by 2031 with no pacing
-(10% without breakthroughs, 63% with copying a stock of its own), and China's
+(10% without breakthroughs, 63% with copying a stock of its own; 23% at the 60% reset
+chance too), and China's
 ultraintelligence is Jun 2029 (Aug 2029 without breakthroughs). The cap leaves the US's
 dates where they were (RSI Apr 2028, ECI 250 Sep 2028, 2027 spark share 27%).
 
