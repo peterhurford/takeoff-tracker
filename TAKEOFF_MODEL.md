@@ -367,7 +367,8 @@ taking many jumps raised it without limit. With copied ideas counting toward Chi
 difficulty and the cap, 22-23% of scenarios see China catch the US by 2031 with no pacing
 (10% without breakthroughs, 63% with copying a stock of its own; 23% at the 60% reset
 chance too), and China's
-ultraintelligence is Jun 2029 (Aug 2029 without breakthroughs). The cap leaves the US's
+ultraintelligence is Jun 2029 (Aug 2029 without breakthroughs). With master's monthly RL shipping held to scale (`fast_at_scale`), Pacing's card reads 16% (3% with
+breakthroughs off) and the US RSI Apr 2028, ECI 250 Sep 2028 (Mar and Nov 2028 off). The cap leaves the US's
 dates where they were (RSI Apr 2028, ECI 250 Sep 2028, 2027 spark share 27%).
 
 The judgment elasticity is still calibrated once at the ρ setting, not per draw.
