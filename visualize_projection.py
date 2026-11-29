@@ -25643,7 +25643,7 @@ _TK_DEFAULTS.update({"tk_fast_share": 60.0, "tk_internal_validation": 0.0,
                      "tk_fast_at_scale": 1.0})
 # Breakthroughs (`jump_share`): half of algorithmic progress as 10x+ jumps, a
 # reset chance and a judgment power that are judgments, not fits.
-_TK_DEFAULTS.update({"tk_jump_share": 50.0, "tk_jump_taste": 0.5, "tk_reset_chance": 60.0})
+_TK_DEFAULTS.update({"tk_jump_share": 25.0, "tk_jump_taste": 0.5, "tk_reset_chance": 60.0})
 # China's copied ideas count toward its own difficulty and ceiling (`copied_difficulty`).
 _TK_DEFAULTS["tk_copied_difficulty"] = 1.0
 # `takeoff.DEFAULTS` at the app's defaults, for fits that read "the defaults".
@@ -28425,6 +28425,11 @@ def _tk_run(today, progress=None):
     if software_pace is None:
         return {"error": f"Today's ECI growth ({eci_today:g} points a year) must exceed "
                          "what compute growth alone adds."}
+    # Breakthroughs come on top of today's pace: the window that sets it (the
+    # latest half year) holds no 10x jump, so what it measures is the smooth
+    # part, and `jump_share` of the expected progress is added as jumps
+    # (`test_breakthroughs_add_to_todays_measured_pace`).
+    software_pace = software_pace / (1 - params["jump_share"] / 100)
     params["software_months"] = params["software_months"] / software_pace
     # Today's research pace is that software pace, by definition; scenarios
     # keep the activity draws' spread around it.
@@ -29683,13 +29688,15 @@ def _render_takeoff(loading):
                    "when a discovered gain pays off.")
             number("Algorithmic progress arriving as breakthroughs (%)", "jump_share",
                    0.0, 95.0, 5.0,
-                   "This share of algorithmic progress comes as rare jumps of 10\u00d7 or "
-                   "more at random times, the rest smoothly, so expected progress is "
-                   "unchanged and jumps come faster as research speeds up. At 50% that is "
-                   "about one 10\u00d7+ jump every five years at 2012\u20132024's pace "
-                   "of algorithmic progress, the historical count (Transformer, "
-                   "instruction tuning, reasoning RL), and a 36% chance of one in 2027, "
-                   "when the model's progress runs about twice as fast. Gundlach et al. 2025 put two shifts, Transformers and "
+                   "This share of expected algorithmic progress comes as rare jumps of "
+                   "10\u00d7 or more at random times, on top of today's measured pace: the "
+                   "last half year that sets it holds no jump (a 10\u00d7 jump is about 32 "
+                   "ECI points; the largest four-month gain since 2024 is 11), so at 25% "
+                   "expected progress is 1.33\u00d7 today's. Jumps come faster as "
+                   "research speeds up. 50% would match the historical count, about one "
+                   "10\u00d7+ jump every five years at 2012\u20132024's pace (Transformer, "
+                   "instruction tuning, reasoning RL), but doubles expected progress "
+                   "over today's, and ECI shows no 32-point step since 2024. Gundlach et al. 2025 put two shifts, Transformers and "
                    "Chinchilla scaling, at 88% of measured gains; Ho et al. 2024 put the "
                    "Transformer near 20%. Sizes, resets and the judgment effect are under "
                    "Advanced, *Breakthroughs*. 0 keeps progress smooth.")

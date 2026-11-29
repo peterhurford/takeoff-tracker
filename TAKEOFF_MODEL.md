@@ -313,11 +313,18 @@ times instead of smoothly. That share of the step's progress becomes hazard, eac
 1 / E[size] jumps, and a jump fires when the hazard passes its draw's next unit-exponential
 threshold; so expected progress is unchanged (the trend is fitted to a history that
 already holds its breakthroughs), and the jump rate follows research effort, AI help and
-difficulty like everything else. Sizes are Pareto above the smallest with exponent `jump_tail`
-(1.2), capped at 10^`jump_cap_oom` (1,000x). The app's 50% gives about 0.2 jumps a year at
+difficulty like everything else. The app calibrates today's pace on the latest half year
+of the frontier (`tk_eci_today`), which holds no 10x jump (a 10x jump is ~32 ECI points; the
+largest four-month gain since 2024 is 11.3, o1's step 7.6; removing even a 32-point step at
+o1 leaves the pace at 23.4, since pre-2025 points get 0.03% of the kernel weight). So that
+pace is the smooth part, and the app adds jumps on top: pace / (1 - `jump_share`). Carving
+them out instead made a jump-free future 3 months late to RSI and the median a month late.
+Sizes are Pareto above the smallest with exponent `jump_tail`
+(1.2), capped at 10^`jump_cap_oom` (1,000x). 50% would give about 0.2 jumps a year at
 2012-2024's progress of ~0.5 OOM a year, the count of three 10x+ innovations (Transformer,
 instruction tuning, reasoning RL), between Ho et al. 2024 (Transformer ~20% of gains) and
-Gundlach et al. 2025 (two shifts 88%). The rate is also multiplied by AI research judgment
+Gundlach et al. 2025 (two shifts 88%), but on top of today's pace it doubles expected
+progress, and ECI shows no 32-point step since 2024; the app takes 25% (1.33x). The rate is also multiplied by AI research judgment
 over today's to `jump_taste` (app 0.5), which adds expected progress. With chance
 `reset_chance` (app 60%) a jump is a paradigm: `reset_min_oom`-`reset_max_oom` (1-3, uniform)
 OOM of past progress stop counting toward difficulty and the ceiling rises as much. Of the
