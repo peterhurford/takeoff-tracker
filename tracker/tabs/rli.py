@@ -7,20 +7,20 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from tracker import datasets
-from tracker.config import N_SAMPLES, PROJ_DISCLAIMER
+from tracker.config import PROJ_DISCLAIMER
 from tracker.stats import (
-    _inv_logit, _logit, _lognormal_from_ci, fit_line,
-    superexp_trajectory,
+    _inv_logit, _logit, fit_line,
 )
 from tracker.captions import _fn_caption, _newest, _tab_intro
 from tracker.widgets import (
-    _card_targets, _default_end_year, _end_year_options, _proj_end, _reset_on_as_of_change,
-    _ss_number_input,
+    _card_targets, _default_end_year, _end_year_options, _proj_end,
 )
 from tracker.today_forward import _add_today_vline, _tf
 from tracker.backtest import _add_backtest_traces, _backtest_stats, _backtest_summary, _bt_color_for
-from tracker.projection import _add_fan_bands, _breakpoint_positions, _init_tab_state, _last_piecewise_segment, _piecewise_segments, _sample_ci, _superexp_fit
-from tracker.data.rli import _rli_start_draws, _rli_start_interval
+from tracker.projection import _add_fan_bands, _breakpoint_positions, _init_tab_state, _piecewise_segments
+from tracker.tabs.rli_projection import (
+    _rli_logit_trajectories, _rli_projection_controls, _rli_projection_draws,
+)
 
 
 # Round RLI scores (%); the milestone lines are the next four above the record.
@@ -68,187 +68,14 @@ def render_rli():
     with st.sidebar:
         st.header("RLI Projection")
 
-        # Read "project as of" from session state
-        rli_proj_as_of_name = st.session_state.get('_rli_proj_as_of', datasets.rli_frontier_names()[-1])
-        if rli_proj_as_of_name not in datasets.rli_frontier_names():
-            rli_proj_as_of_name = datasets.rli_frontier_names()[-1]
-        rli_proj_as_of_idx = datasets.rli_frontier_names().index(rli_proj_as_of_name)
-        _reset_on_as_of_change("_rli_as_of_seen", rli_proj_as_of_name, [
-            f"rli_{k}" for k in ("custom_dt_lo", "custom_dt_hi", "custom_pos_lo",
-                                 "custom_pos_hi", "superexp_dt_ci_lo", "superexp_dt_ci_hi",
-                                 "superexp_pos_lo", "superexp_pos_hi", "bp1_select",
-                                 "bp2_select")])
-
-        # --- Projection basis ---
-        rli_basis_options = ["Linear (logit)", "Piecewise linear (logit)", "Superexponential (logit)"]
-        rli_proj_basis = st.radio("Projection basis", rli_basis_options, key="rli_proj_basis",
-                                  help="All projections use logit-space fitting to keep scores bounded 0–100%.")
-
-        rli_custom_dt_lo = rli_custom_dt_hi = None
-        rli_custom_pos_lo = rli_custom_pos_hi = None
-        rli_custom_dt_dist = "Lognormal"
-        rli_custom_pos_dist = "Normal"
-        rli_piecewise_n_segments = 1
-        rli_piecewise_breakpoints = []
-        _rli_is_linear = rli_proj_basis in ("Linear (logit)", "Piecewise linear (logit)")
-        if rli_proj_basis == "Piecewise linear (logit)":
-            rli_piecewise_n_segments = 2
-
-        # Pre-compute OLS DT for data-driven defaults
-        _rli_pre_fr = datasets.rli_frontier_all()[:rli_proj_as_of_idx + 1]
-        _rli_pre_base = datasets.rli_frontier_all()[0]['date']
-        _rli_pre_days = np.array([(m['date'] - _rli_pre_base).days for m in _rli_pre_fr], dtype=float)
-        _rli_pre_logit = _logit(np.array([m['rli_score'] / 100 for m in _rli_pre_fr]))
-        _rli_pre_params = fit_line(_rli_pre_days, _rli_pre_logit) if len(_rli_pre_fr) >= 2 else np.array([0, 0.007])
-        _rli_pre_dt = round(np.log(2) / _rli_pre_params[1]) if _rli_pre_params[1] > 0 else 100
-
-        if _rli_is_linear:
-            with st.expander("Advanced options"):
-                st.button("Reset to defaults", key="reset_rli_linear",
-                          on_click=lambda: st.session_state.update(_reset_rli=True))
-
-                # Segments & breakpoints only for Piecewise linear (logit)
-                _rli_bp_names = [m['name'] for m in datasets.rli_frontier_all()[:rli_proj_as_of_idx + 1]]
-                if rli_proj_basis == "Piecewise linear (logit)":
-                    _rli_seg_options = [1, 2, 3] if len(_rli_bp_names) >= 5 else [1, 2]
-                    if rli_piecewise_n_segments not in _rli_seg_options:
-                        rli_piecewise_n_segments = _rli_seg_options[-1]
-                    # Ensure session state defaults to 2 for Piecewise
-                    if st.session_state.get("rli_piecewise_n_seg", 1) < 2:
-                        st.session_state["rli_piecewise_n_seg"] = 2
-                    rli_piecewise_n_segments = st.radio(
-                        "Segments", _rli_seg_options,
-                        horizontal=True, key="rli_piecewise_n_seg")
-                else:
-                    # Plain Linear: force 1 segment, clear stale session state
-                    rli_piecewise_n_segments = 1
-                    st.session_state.pop("rli_piecewise_n_seg", None)
-                if rli_piecewise_n_segments >= 2:
-                    _rli_default_bp1 = _rli_bp_names[len(_rli_bp_names) // 2]
-                    _rli_bp1_idx = _rli_bp_names.index(_rli_default_bp1) if _rli_default_bp1 in _rli_bp_names else len(_rli_bp_names) // 2
-                    rli_bp1_name = st.selectbox(
-                        "Breakpoint", _rli_bp_names[1:],
-                        index=max(0, _rli_bp1_idx - 1), key="rli_bp1_select")
-                    rli_piecewise_breakpoints.append(rli_bp1_name)
-                if rli_piecewise_n_segments >= 3:
-                    _rli_bp1_pos = _rli_bp_names.index(rli_bp1_name)
-                    _rli_remaining = _rli_bp_names[_rli_bp1_pos + 1:]
-                    rli_bp2_name = st.selectbox(
-                        "Breakpoint 2", _rli_remaining[:-1],
-                        index=len(_rli_remaining[:-1]) // 2, key="rli_bp2_select")
-                    rli_piecewise_breakpoints.append(rli_bp2_name)
-
-                # Compute DT defaults from the actual last segment
-                if rli_piecewise_n_segments >= 2 and rli_piecewise_breakpoints:
-                    _rli_last_bp_idx = _rli_bp_names.index(rli_piecewise_breakpoints[-1]) if rli_piecewise_breakpoints[-1] in _rli_bp_names else 0
-                    _rli_pw_seg_days = _rli_pre_days[_rli_last_bp_idx:]
-                    _rli_pw_seg_logit = _rli_pre_logit[_rli_last_bp_idx:]
-                    if len(_rli_pw_seg_days) >= 2:
-                        _rli_pw_seg_params = fit_line(_rli_pw_seg_days, _rli_pw_seg_logit)
-                        _rli_pw_seg_dt = round(np.log(2) / _rli_pw_seg_params[1]) if _rli_pw_seg_params[1] > 0 else _rli_pre_dt
-                    else:
-                        _rli_pw_seg_dt = _rli_pre_dt
-                    _rli_default_dt_lo = float(round(max(5.0, _rli_pw_seg_dt / 2), 0))
-                    _rli_default_dt_hi = float(round(_rli_pw_seg_dt * 2, 0))
-                else:
-                    _rli_default_dt_lo = float(round(max(5.0, _rli_pre_dt / 2), 0))
-                    _rli_default_dt_hi = float(round(_rli_pre_dt * 2, 0))
-
-                # Auto-update DT CIs when segment config changes
-                _rli_seg_config = (rli_piecewise_n_segments, tuple(rli_piecewise_breakpoints))
-                if st.session_state.get("_rli_seg_config") != _rli_seg_config:
-                    st.session_state["_rli_seg_config"] = _rli_seg_config
-                    st.session_state.pop("rli_custom_dt_lo", None)
-                    st.session_state.pop("rli_custom_dt_hi", None)
-
-                # Doubling time CI (days for odds to double)
-                _rli_dt_lo_col, _rli_dt_hi_col = st.columns(2)
-                rli_custom_dt_lo = _ss_number_input(_rli_dt_lo_col,
-                    "Odds 2× time CI low (days)", "rli_custom_dt_lo", _rli_default_dt_lo,
-                    min_value=5.0, max_value=2000.0, step=5.0,
-                    help="Fast scenario: days for odds p/(1-p) to double.")
-                rli_custom_dt_hi = _ss_number_input(_rli_dt_hi_col,
-                    "Odds 2× time CI high (days)", "rli_custom_dt_hi", _rli_default_dt_hi,
-                    min_value=5.0, max_value=5000.0, step=5.0,
-                    help="Slow scenario: days for odds to double.")
-                if rli_custom_dt_lo > rli_custom_dt_hi:
-                    st.error("Odds 2× time CI low must be ≤ CI high.")
-                    st.stop()
-
-                # Position CI in percentage points: an 80% interval for where
-                # the frontier stands, which the projection centres on
-                # (`_rli_start_interval`: blended anchor plus release scatter).
-                _rli_def_lo, _rli_def_hi = _rli_start_interval(_rli_pre_fr, _rli_pre_params[1])
-                _rli_pos_lo_col, _rli_pos_hi_col = st.columns(2)
-                rli_custom_pos_lo = _ss_number_input(_rli_pos_lo_col,
-                    "Pos CI low (%)", "rli_custom_pos_lo",
-                    round(max(100 * _inv_logit(_rli_def_lo), 0.1), 2),
-                    min_value=0.01, step=0.1,
-                    help="Where the frontier stands at its newest record, 80% range. Default: "
-                         "the newest record averaged with the one before carried on the "
-                         "trend, widened by how far releases scatter around it.")
-                rli_custom_pos_hi = _ss_number_input(_rli_pos_hi_col,
-                    "Pos CI high (%)", "rli_custom_pos_hi",
-                    round(100 * _inv_logit(_rli_def_hi), 2), step=0.1)
-
-                rli_custom_dt_dist = st.radio(
-                    "Trend distribution", ["Normal", "Lognormal", "Log-log"],
-                    horizontal=True, key="rli_custom_dt_dist")
-                rli_custom_pos_dist = st.radio(
-                    "Position distribution", ["Normal", "Lognormal"],
-                    horizontal=True, key="rli_custom_pos_dist")
-
-        # --- Superexponential controls ---
-        rli_superexp_halflife = None
-        rli_superexp_dt_ci_lo = rli_superexp_dt_ci_hi = None
-        rli_superexp_pos_lo = rli_superexp_pos_hi = None
-        rli_superexp_dt_floor = 10
-        rli_is_superexp = False
-        if rli_proj_basis == "Superexponential (logit)":
-            rli_is_superexp = True
-            # Pre-compute superexp fit at default halflife for CI defaults
-            _rli_pre_se_halflife = 365
-            _rli_pre_se_A, _rli_pre_se_K, _rli_pre_se_z = _superexp_fit(_rli_pre_days, _rli_pre_logit, _rli_pre_se_halflife)
-            _rli_pre_se_d_last = _rli_pre_days[-1]
-            if _rli_pre_se_K > 0:
-                _rli_pre_se_logit_slope = _rli_pre_se_K * np.log(2) * 2 ** (_rli_pre_se_d_last / _rli_pre_se_halflife) / _rli_pre_se_halflife
-                _rli_pre_se_dt = round(np.log(2) / _rli_pre_se_logit_slope, 0)
-            else:
-                _rli_pre_se_dt = _rli_pre_dt
-            _rli_default_se_dt_lo = float(round(max(5.0, _rli_pre_se_dt / 2), 0))
-            _rli_default_se_dt_hi = float(round(_rli_pre_se_dt * 2, 0))
-
-            with st.expander("Advanced options"):
-                st.button("Reset to defaults", key="reset_rli_superexp",
-                          on_click=lambda: st.session_state.update(_reset_rli=True))
-                rli_superexp_halflife = _ss_number_input(st,
-                    "Rate half-life (days)", "rli_superexp_halflife", 365,
-                    min_value=30, max_value=5000, step=30,
-                    help="How quickly rate grows. Lower = faster.")
-                rli_superexp_dt_floor_input = _ss_number_input(st,
-                    "Min odds 2× time (days)", "rli_superexp_dt_floor", 15.0,
-                    min_value=1.0, max_value=500.0, step=1.0,
-                    help="Rate can't exceed this. Prevents runaway projections.")
-                rli_superexp_dt_floor = rli_superexp_dt_floor_input
-                _rli_se_ci1, _rli_se_ci2 = st.columns(2)
-                rli_superexp_dt_ci_lo = _ss_number_input(_rli_se_ci1,
-                    "Odds 2× CI low (days)", "rli_superexp_dt_ci_lo", _rli_default_se_dt_lo,
-                    min_value=5.0, max_value=2000.0, step=5.0)
-                rli_superexp_dt_ci_hi = _ss_number_input(_rli_se_ci2,
-                    "Odds 2× CI high (days)", "rli_superexp_dt_ci_hi", _rli_default_se_dt_hi,
-                    min_value=5.0, max_value=5000.0, step=5.0)
-                if rli_superexp_dt_ci_lo > rli_superexp_dt_ci_hi:
-                    st.error("Odds 2× CI low must be ≤ CI high.")
-                    st.stop()
-                _rli_cur = datasets.rli_frontier_all()[rli_proj_as_of_idx]
-                _rli_def_score = _rli_cur['rli_score']
-                _rli_se_pos1, _rli_se_pos2 = st.columns(2)
-                rli_superexp_pos_lo = _ss_number_input(_rli_se_pos1,
-                    "Pos CI low (%)", "rli_superexp_pos_lo", round(max(_rli_def_score - 1.0, 0.1), 2),
-                    min_value=0.01, step=0.1)
-                rli_superexp_pos_hi = _ss_number_input(_rli_se_pos2,
-                    "Pos CI high (%)", "rli_superexp_pos_hi", round(_rli_def_score + 1.0, 2),
-                    step=0.1)
+        cfg = _rli_projection_controls(
+            "rli", basis_help="All projections use logit-space fitting to keep scores bounded 0–100%.",
+            expander="Advanced options", start_label="Pos CI",
+            start_help="Where the frontier stands at its newest record, 80% range. Default: "
+                       "the newest record averaged with the one before carried on the "
+                       "trend, widened by how far releases scatter around it.",
+            se_start_label="Pos CI")
+        rli_proj_as_of_name, rli_proj_as_of_idx = cfg['as_of_name'], cfg['as_of_idx']
 
         st.markdown("---")
         rli_show_milestones = st.toggle("Milestones", key="rli_milestones")
@@ -268,68 +95,19 @@ def render_rli():
                 "Project through", _end_year_options(),
                 horizontal=True, key="rli_end_year")
 
-    # ── Build data arrays ────────────────────────────────────────────────────
-    rli_frontier_used = datasets.rli_frontier_all()[:rli_proj_as_of_idx + 1]
-
-    base_date = datasets.rli_frontier_all()[0]['date']
-    days_all_rli = np.array([(m['date'] - base_date).days for m in datasets.rli_frontier_all()], dtype=float)
-    scores_all_rli = np.array([m['rli_score'] for m in datasets.rli_frontier_all()])
-    logit_all_rli = _logit(scores_all_rli / 100)
-
-    _rli_fit_start = 0
-    _rli_fit_end = rli_proj_as_of_idx + 1
-    rli_frontier_used = datasets.rli_frontier_all()[_rli_fit_start:_rli_fit_end]
-    days_used = days_all_rli[_rli_fit_start:_rli_fit_end]
-    logit_used = logit_all_rli[_rli_fit_start:_rli_fit_end]
-    n_used = len(rli_frontier_used)
-
-    # Doubling time of odds: dt = ln(2) / logit_slope_per_day
-    # logit_slope = ln(2) / dt
-
-    if rli_proj_basis in ("Linear (logit)", "Piecewise linear (logit)"):
-        if rli_piecewise_n_segments >= 2:
-            _rli_bp_names_used = [m['name'] for m in rli_frontier_used]
-            _rli_seg_break_idxs = _breakpoint_positions(_rli_bp_names_used, rli_piecewise_breakpoints)
-            _rli_last_seg_range = _last_piecewise_segment(_rli_seg_break_idxs, n_used)
-            _rli_params = fit_line(days_used[_rli_last_seg_range], logit_used[_rli_last_seg_range])
-        else:
-            _rli_params = fit_line(days_used, logit_used)
-
-
-        n_rli = N_SAMPLES
-        rli_proj_dt = _sample_ci(rli_custom_dt_dist, rli_custom_dt_lo, rli_custom_dt_hi, n_rli)
-
-        # Convert doubling times to logit slopes: slope = ln(2) / dt
-        rli_proj_logit_slope = np.log(2) / rli_proj_dt
-
-        rli_proj_start_logit = _rli_start_draws(
-            rli_custom_pos_lo, rli_custom_pos_hi, rli_custom_pos_dist, n_rli)
-
-    elif rli_proj_basis == "Superexponential (logit)":
-        # In logit space: logit = A + K * 2^(d/halflife)
-        _rli_se_days = np.array([(m['date'] - base_date).days for m in rli_frontier_used], dtype=float)
-        _rli_se_logit = _logit(np.array([m['rli_score'] / 100 for m in rli_frontier_used]))
-        _rli_se_A, _rli_se_K, _rli_se_z = _superexp_fit(_rli_se_days, _rli_se_logit, rli_superexp_halflife)
-
-        _rli_se_current_day = (rli_frontier_used[-1]['date'] - base_date).days
-        _rli_se_fitted_logit = _rli_se_A + _rli_se_K * 2 ** (_rli_se_current_day / rli_superexp_halflife)
-
-        # Implied doubling time at current date
-        if _rli_se_K > 0:
-            _rli_se_logit_slope = _rli_se_K * np.log(2) * 2 ** (_rli_se_current_day / rli_superexp_halflife) / rli_superexp_halflife
-            rli_superexp_dt_fitted = np.log(2) / _rli_se_logit_slope
-        else:
-            rli_superexp_dt_fitted = float('inf')
-
-        n_rli = N_SAMPLES
-        rli_proj_dt = _lognormal_from_ci(rli_superexp_dt_ci_lo, rli_superexp_dt_ci_hi, n_rli)
-        rli_proj_logit_slope = np.log(2) / rli_proj_dt
-
-        # Position: normal noise in logit space
-        _rli_se_pos_logit_lo = _logit(rli_superexp_pos_lo / 100)
-        _rli_se_pos_logit_hi = _logit(rli_superexp_pos_hi / 100)
-        _rli_se_pos_sigma = (_rli_se_pos_logit_hi - _rli_se_pos_logit_lo) / (2 * 1.282)
-        rli_proj_start_logit = np.random.normal(_rli_se_fitted_logit, max(_rli_se_pos_sigma, 0), n_rli)
+    # ── The projection's draws ───────────────────────────────────────────
+    draws = _rli_projection_draws(cfg)
+    rli_frontier_used, base_date, n_used = draws['used'], draws['base_date'], draws['n_used']
+    days_used, logit_used = draws['days_used'], draws['logit_used']
+    rli_proj_basis, rli_is_superexp = cfg['basis'], cfg['superexp']
+    rli_piecewise_n_segments, rli_piecewise_breakpoints = cfg['n_segments'], cfg['breakpoints']
+    rli_custom_dt_lo, rli_custom_dt_hi = cfg['dt_lo'], cfg['dt_hi']
+    rli_superexp_halflife, rli_superexp_dt_floor = cfg['halflife'], cfg['dt_floor']
+    rli_superexp_dt_ci_lo, rli_superexp_dt_ci_hi = cfg['se_dt_lo'], cfg['se_dt_hi']
+    rli_proj_dt, rli_proj_logit_slope, rli_proj_start_logit = draws['dt'], draws['slope'], draws['start']
+    if rli_is_superexp:
+        _rli_se_A, _rli_se_K = draws['se_A'], draws['se_K']
+        rli_superexp_dt_fitted = draws['se_dt_fitted']
 
     # ── Current SOTA ──────────────────────────────────────────────────────
     rli_current = rli_frontier_used[-1]
@@ -341,11 +119,7 @@ def render_rli():
     proj_days_arr = np.arange(0, proj_n_days, 1)
     proj_dates = [rli_current['date'] + timedelta(days=int(d)) for d in proj_days_arr]
 
-    if rli_is_superexp:
-        all_logit_traj = rli_proj_start_logit[:, None] + np.log(2) * superexp_trajectory(
-            proj_days_arr, rli_proj_dt, rli_superexp_halflife, rli_superexp_dt_floor)
-    else:
-        all_logit_traj = rli_proj_start_logit[:, None] + proj_days_arr[None, :] * rli_proj_logit_slope[:, None]
+    all_logit_traj = _rli_logit_trajectories(cfg, draws, proj_days_arr)
 
     # Convert to percentage space, floored at the record as the cards are.
     all_trajectories = np.maximum(_inv_logit(all_logit_traj) * 100, rli_current_score)

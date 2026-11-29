@@ -7,11 +7,10 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from tracker import datasets
-from tracker.config import N_SAMPLES, PROJ_DISCLAIMER
+from tracker.config import PROJ_DISCLAIMER
 from tracker.fmt import _fmt_jobs
 from tracker.stats import (
-    _inv_logit, _logit, _lognormal_from_ci, fit_line,
-    superexp_trajectory,
+    _inv_logit,
 )
 from tracker.captions import _fn_caption, _newest, _tab_intro
 from tracker.widgets import (
@@ -19,8 +18,10 @@ from tracker.widgets import (
     _ss_number_input,
 )
 from tracker.today_forward import _add_today_vline
-from tracker.projection import _add_fan_bands, _breakpoint_positions, _init_tab_state, _last_piecewise_segment, _sample_ci, _superexp_fit
-from tracker.data.rli import _rli_start_draws, _rli_start_interval
+from tracker.projection import _add_fan_bands, _init_tab_state
+from tracker.tabs.rli_projection import (
+    _rli_logit_trajectories, _rli_projection_controls, _rli_projection_draws,
+)
 
 
 # The start is drawn around the fitted trend today; the two inputs set only
@@ -89,165 +90,12 @@ def render_employment():
     with st.sidebar:
         st.header("Employment Model")
 
-        emp_proj_as_of_name = st.session_state.get('_emp_proj_as_of', datasets.rli_frontier_names()[-1])
-        if emp_proj_as_of_name not in datasets.rli_frontier_names():
-            emp_proj_as_of_name = datasets.rli_frontier_names()[-1]
-        emp_proj_as_of_idx = datasets.rli_frontier_names().index(emp_proj_as_of_name)
-
-        # --- RLI Projection basis ---
-        st.subheader("RLI Projection")
-        emp_basis_options = ["Linear (logit)", "Piecewise linear (logit)", "Superexponential (logit)"]
-        emp_proj_basis = st.radio("Projection basis", emp_basis_options, key="emp_proj_basis",
-                                  help="Controls how the RLI score is projected forward.")
-
-        emp_custom_dt_lo = emp_custom_dt_hi = None
-        emp_custom_pos_lo = emp_custom_pos_hi = None
-        emp_custom_dt_dist = "Lognormal"
-        emp_custom_pos_dist = "Normal"
-        emp_piecewise_n_segments = 1
-        emp_piecewise_breakpoints = []
-        _emp_is_linear = emp_proj_basis in ("Linear (logit)", "Piecewise linear (logit)")
-        if emp_proj_basis == "Piecewise linear (logit)":
-            emp_piecewise_n_segments = 2
-
-        # Pre-compute OLS DT for defaults
-        _emp_pre_fr = datasets.rli_frontier_all()[:emp_proj_as_of_idx + 1]
-        _emp_pre_base = datasets.rli_frontier_all()[0]['date']
-        _emp_pre_days = np.array([(m['date'] - _emp_pre_base).days for m in _emp_pre_fr], dtype=float)
-        _emp_pre_logit = _logit(np.array([m['rli_score'] / 100 for m in _emp_pre_fr]))
-        _emp_pre_params = fit_line(_emp_pre_days, _emp_pre_logit) if len(_emp_pre_fr) >= 2 else np.array([0, 0.007])
-        _emp_pre_dt = round(np.log(2) / _emp_pre_params[1]) if _emp_pre_params[1] > 0 else 100
-
-        if _emp_is_linear:
-            with st.expander("RLI advanced options"):
-                st.button("Reset to defaults", key="reset_emp_linear",
-                          on_click=lambda: st.session_state.update(_reset_emp=True))
-
-                _emp_bp_names = [m['name'] for m in datasets.rli_frontier_all()[:emp_proj_as_of_idx + 1]]
-                if emp_proj_basis == "Piecewise linear (logit)":
-                    _emp_seg_options = [1, 2, 3] if len(_emp_bp_names) >= 5 else [1, 2]
-                    if st.session_state.get("emp_piecewise_n_seg", 1) < 2:
-                        st.session_state["emp_piecewise_n_seg"] = 2
-                    emp_piecewise_n_segments = st.radio(
-                        "Segments", _emp_seg_options,
-                        horizontal=True, key="emp_piecewise_n_seg")
-                else:
-                    emp_piecewise_n_segments = 1
-                    st.session_state.pop("emp_piecewise_n_seg", None)
-                if emp_piecewise_n_segments >= 2:
-                    _emp_default_bp1 = _emp_bp_names[len(_emp_bp_names) // 2]
-                    _emp_bp1_idx = _emp_bp_names.index(_emp_default_bp1) if _emp_default_bp1 in _emp_bp_names else len(_emp_bp_names) // 2
-                    emp_bp1_name = st.selectbox(
-                        "Breakpoint", _emp_bp_names[1:],
-                        index=max(0, _emp_bp1_idx - 1), key="emp_bp1_select")
-                    emp_piecewise_breakpoints.append(emp_bp1_name)
-                if emp_piecewise_n_segments >= 3:
-                    _emp_bp1_pos = _emp_bp_names.index(emp_bp1_name)
-                    _emp_remaining = _emp_bp_names[_emp_bp1_pos + 1:]
-                    emp_bp2_name = st.selectbox(
-                        "Breakpoint 2", _emp_remaining[:-1],
-                        index=len(_emp_remaining[:-1]) // 2, key="emp_bp2_select")
-                    emp_piecewise_breakpoints.append(emp_bp2_name)
-
-                # DT defaults from last segment
-                if emp_piecewise_n_segments >= 2 and emp_piecewise_breakpoints:
-                    _emp_last_bp_idx = _emp_bp_names.index(emp_piecewise_breakpoints[-1]) if emp_piecewise_breakpoints[-1] in _emp_bp_names else 0
-                    _emp_pw_seg_days = _emp_pre_days[_emp_last_bp_idx:]
-                    _emp_pw_seg_logit = _emp_pre_logit[_emp_last_bp_idx:]
-                    if len(_emp_pw_seg_days) >= 2:
-                        _emp_pw_seg_params = fit_line(_emp_pw_seg_days, _emp_pw_seg_logit)
-                        _emp_pw_seg_dt = round(np.log(2) / _emp_pw_seg_params[1]) if _emp_pw_seg_params[1] > 0 else _emp_pre_dt
-                    else:
-                        _emp_pw_seg_dt = _emp_pre_dt
-                    _emp_default_dt_lo = float(round(max(5.0, _emp_pw_seg_dt / 2), 0))
-                    _emp_default_dt_hi = float(round(_emp_pw_seg_dt * 2, 0))
-                else:
-                    _emp_default_dt_lo = float(round(max(5.0, _emp_pre_dt / 2), 0))
-                    _emp_default_dt_hi = float(round(_emp_pre_dt * 2, 0))
-
-                # Auto-update DT CIs when segment config changes
-                _emp_seg_config = (emp_piecewise_n_segments, tuple(emp_piecewise_breakpoints))
-                if st.session_state.get("_emp_seg_config") != _emp_seg_config:
-                    st.session_state["_emp_seg_config"] = _emp_seg_config
-                    st.session_state.pop("emp_custom_dt_lo", None)
-                    st.session_state.pop("emp_custom_dt_hi", None)
-
-                _emp_dt_lo_col, _emp_dt_hi_col = st.columns(2)
-                emp_custom_dt_lo = _ss_number_input(_emp_dt_lo_col,
-                    "Odds 2× time CI low (days)", "emp_custom_dt_lo", _emp_default_dt_lo,
-                    min_value=5.0, max_value=2000.0, step=5.0)
-                emp_custom_dt_hi = _ss_number_input(_emp_dt_hi_col,
-                    "Odds 2× time CI high (days)", "emp_custom_dt_hi", _emp_default_dt_hi,
-                    min_value=5.0, max_value=5000.0, step=5.0)
-                if emp_custom_dt_lo > emp_custom_dt_hi:
-                    st.error("Odds 2× time CI low must be ≤ CI high.")
-                    st.stop()
-
-                _emp_def_lo, _emp_def_hi = _rli_start_interval(_emp_pre_fr, _emp_pre_params[1])
-                _emp_pos_lo_col, _emp_pos_hi_col = st.columns(2)
-                emp_custom_pos_lo = _ss_number_input(_emp_pos_lo_col,
-                    "Start CI low (%)", "emp_custom_pos_lo",
-                    round(max(100 * _inv_logit(_emp_def_lo), 0.1), 2),
-                    min_value=0.01, max_value=99.9, step=0.1, help=_EMP_START_HELP)
-                emp_custom_pos_hi = _ss_number_input(_emp_pos_hi_col,
-                    "Start CI high (%)", "emp_custom_pos_hi",
-                    round(100 * _inv_logit(_emp_def_hi), 2),
-                    min_value=0.01, max_value=99.9, step=0.1, help=_EMP_START_HELP)
-
-                emp_custom_dt_dist = st.radio(
-                    "Trend distribution", ["Normal", "Lognormal", "Log-log"],
-                    horizontal=True, key="emp_custom_dt_dist")
-                emp_custom_pos_dist = st.radio(
-                    "Position distribution", ["Normal", "Lognormal"],
-                    horizontal=True, key="emp_custom_pos_dist")
-
-        # --- Superexponential controls ---
-        emp_superexp_halflife = None
-        emp_superexp_dt_ci_lo = emp_superexp_dt_ci_hi = None
-        emp_superexp_pos_lo = emp_superexp_pos_hi = None
-        emp_superexp_dt_floor = 10
-        emp_is_superexp = False
-        if emp_proj_basis == "Superexponential (logit)":
-            emp_is_superexp = True
-            _emp_pre_se_halflife = 365
-            _emp_pre_se_A, _emp_pre_se_K, _emp_pre_se_z = _superexp_fit(_emp_pre_days, _emp_pre_logit, _emp_pre_se_halflife)
-            _emp_pre_se_d_last = _emp_pre_days[-1]
-            if _emp_pre_se_K > 0:
-                _emp_pre_se_logit_slope = _emp_pre_se_K * np.log(2) * 2 ** (_emp_pre_se_d_last / _emp_pre_se_halflife) / _emp_pre_se_halflife
-                _emp_pre_se_dt = round(np.log(2) / _emp_pre_se_logit_slope, 0)
-            else:
-                _emp_pre_se_dt = _emp_pre_dt
-            _emp_default_se_dt_lo = float(round(max(5.0, _emp_pre_se_dt / 2), 0))
-            _emp_default_se_dt_hi = float(round(_emp_pre_se_dt * 2, 0))
-
-            with st.expander("RLI advanced options"):
-                st.button("Reset to defaults", key="reset_emp_superexp",
-                          on_click=lambda: st.session_state.update(_reset_emp=True))
-                emp_superexp_halflife = _ss_number_input(st,
-                    "Rate half-life (days)", "emp_superexp_halflife", 365,
-                    min_value=30, max_value=5000, step=30)
-                emp_superexp_dt_floor = _ss_number_input(st,
-                    "Min odds 2× time (days)", "emp_superexp_dt_floor", 15.0,
-                    min_value=1.0, max_value=500.0, step=1.0)
-                _emp_se_ci1, _emp_se_ci2 = st.columns(2)
-                emp_superexp_dt_ci_lo = _ss_number_input(_emp_se_ci1,
-                    "Odds 2× CI low (days)", "emp_superexp_dt_ci_lo", _emp_default_se_dt_lo,
-                    min_value=5.0, max_value=2000.0, step=5.0)
-                emp_superexp_dt_ci_hi = _ss_number_input(_emp_se_ci2,
-                    "Odds 2× CI high (days)", "emp_superexp_dt_ci_hi", _emp_default_se_dt_hi,
-                    min_value=5.0, max_value=5000.0, step=5.0)
-                if emp_superexp_dt_ci_lo > emp_superexp_dt_ci_hi:
-                    st.error("Odds 2× CI low must be ≤ CI high.")
-                    st.stop()
-                _emp_cur = datasets.rli_frontier_all()[emp_proj_as_of_idx]
-                _emp_def_score = _emp_cur['rli_score']
-                _emp_se_pos1, _emp_se_pos2 = st.columns(2)
-                emp_superexp_pos_lo = _ss_number_input(_emp_se_pos1,
-                    "Start spread low (%)", "emp_superexp_pos_lo", round(max(_emp_def_score - 1.0, 0.1), 2),
-                    min_value=0.01, max_value=99.9, step=0.1, help=_EMP_POS_HELP)
-                emp_superexp_pos_hi = _ss_number_input(_emp_se_pos2,
-                    "Start spread high (%)", "emp_superexp_pos_hi", round(_emp_def_score + 1.0, 2),
-                    min_value=0.01, max_value=99.9, step=0.1, help=_EMP_POS_HELP)
+        cfg = _rli_projection_controls(
+            "emp", basis_help="Controls how the RLI score is projected forward.",
+            expander="RLI advanced options", subheader="RLI Projection",
+            start_label="Start CI", start_help=_EMP_START_HELP,
+            se_start_label="Start spread", se_start_help=_EMP_POS_HELP)
+        emp_proj_as_of_name = cfg['as_of_name']
 
         # --- Economic model parameters ---
         st.markdown("---")
@@ -329,48 +177,10 @@ def render_employment():
                 "Project through", _end_year_options(),
                 horizontal=True, key="emp_end_year")
 
-    # ── Build RLI data arrays ────────────────────────────────────────────
-    emp_frontier_used = datasets.rli_frontier_all()[:emp_proj_as_of_idx + 1]
-    base_date = datasets.rli_frontier_all()[0]['date']
-    days_all = np.array([(m['date'] - base_date).days for m in datasets.rli_frontier_all()], dtype=float)
-    logit_all = _logit(np.array([m['rli_score'] / 100 for m in datasets.rli_frontier_all()]))
-
-    _emp_fit_end = emp_proj_as_of_idx + 1
-    days_used = days_all[:_emp_fit_end]
-    logit_used = logit_all[:_emp_fit_end]
-    n_used = len(emp_frontier_used)
-
-    n_emp = N_SAMPLES
-    if emp_proj_basis in ("Linear (logit)", "Piecewise linear (logit)"):
-        if emp_piecewise_n_segments >= 2:
-            _emp_bp_names_used = [m['name'] for m in emp_frontier_used]
-            _emp_seg_break_idxs = _breakpoint_positions(_emp_bp_names_used, emp_piecewise_breakpoints)
-            _emp_last_seg_range = _last_piecewise_segment(_emp_seg_break_idxs, n_used)
-            _emp_params = fit_line(days_used[_emp_last_seg_range], logit_used[_emp_last_seg_range])
-        else:
-            _emp_params = fit_line(days_used, logit_used)
-
-        emp_proj_dt = _sample_ci(emp_custom_dt_dist, emp_custom_dt_lo, emp_custom_dt_hi, n_emp)
-
-        emp_proj_logit_slope = np.log(2) / emp_proj_dt
-
-        emp_proj_start_logit = _rli_start_draws(
-            emp_custom_pos_lo, emp_custom_pos_hi, emp_custom_pos_dist, n_emp)
-
-    elif emp_proj_basis == "Superexponential (logit)":
-        _emp_se_days = np.array([(m['date'] - base_date).days for m in emp_frontier_used], dtype=float)
-        _emp_se_logit = _logit(np.array([m['rli_score'] / 100 for m in emp_frontier_used]))
-        _emp_se_A, _emp_se_K, _emp_se_z = _superexp_fit(_emp_se_days, _emp_se_logit, emp_superexp_halflife)
-        _emp_se_current_day = (emp_frontier_used[-1]['date'] - base_date).days
-        _emp_se_fitted_logit = _emp_se_A + _emp_se_K * 2 ** (_emp_se_current_day / emp_superexp_halflife)
-
-        emp_proj_dt = _lognormal_from_ci(emp_superexp_dt_ci_lo, emp_superexp_dt_ci_hi, n_emp)
-        emp_proj_logit_slope = np.log(2) / emp_proj_dt
-
-        _emp_se_pos_logit_lo = _logit(emp_superexp_pos_lo / 100)
-        _emp_se_pos_logit_hi = _logit(emp_superexp_pos_hi / 100)
-        _emp_se_pos_sigma = (_emp_se_pos_logit_hi - _emp_se_pos_logit_lo) / (2 * 1.282)
-        emp_proj_start_logit = np.random.normal(_emp_se_fitted_logit, max(_emp_se_pos_sigma, 0), n_emp)
+    # ── The RLI projection's draws ───────────────────────────────────────
+    draws = _rli_projection_draws(cfg)
+    emp_frontier_used = draws['used']
+    emp_proj_dt = draws['dt']
 
     # ── Build RLI trajectories ───────────────────────────────────────────
     emp_current = emp_frontier_used[-1]
@@ -380,11 +190,7 @@ def render_employment():
     proj_dates = [emp_current['date'] + timedelta(days=int(d)) for d in proj_days_arr]
 
     n_samples = len(emp_proj_dt)
-    if emp_is_superexp:
-        all_logit_traj = emp_proj_start_logit[:, None] + np.log(2) * superexp_trajectory(
-            proj_days_arr, emp_proj_dt, emp_superexp_halflife, emp_superexp_dt_floor)
-    else:
-        all_logit_traj = emp_proj_start_logit[:, None] + proj_days_arr[None, :] * emp_proj_logit_slope[:, None]
+    all_logit_traj = _rli_logit_trajectories(cfg, draws, proj_days_arr)
 
     # RLI scores as fraction (0-1) for each sample at each timestep
     rli_traj_frac = _inv_logit(all_logit_traj)
