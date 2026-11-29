@@ -9,7 +9,7 @@ import streamlit as st
 from tracker import datasets
 from tracker.config import N_SAMPLES, PROJ_DISCLAIMER
 from tracker.stats import (
-    _inv_logit, _log_lognormal_from_ci, _logit, _lognormal_from_ci, _normal_from_ci, fit_line,
+    _inv_logit, _logit, _lognormal_from_ci, fit_line,
     superexp_trajectory,
 )
 from tracker.captions import _fn_caption, _newest, _tab_intro
@@ -19,6 +19,7 @@ from tracker.widgets import (
 )
 from tracker.today_forward import _add_today_vline, _tf
 from tracker.backtest import _add_backtest_traces, _backtest_stats, _backtest_summary, _bt_color_for
+from tracker.projection import _add_fan_bands, _breakpoint_positions, _init_tab_state, _last_piecewise_segment, _piecewise_segments, _sample_ci, _superexp_fit
 from tracker.data.rli import _rli_start_draws, _rli_start_interval
 
 
@@ -61,15 +62,7 @@ _RLI_DEFAULTS = {
 
 
 def render_rli():
-    if st.session_state.pop("_reset_rli", False):
-        for k in _RLI_RESET_KEYS:
-            st.session_state.pop(k, None)
-        st.session_state.update(_RLI_DEFAULTS)
-        st.rerun()
-
-    for k, v in _RLI_DEFAULTS.items():
-        if k not in st.session_state:
-            st.session_state[k] = v
+    _init_tab_state("_reset_rli", _RLI_RESET_KEYS, _RLI_DEFAULTS)
 
     # ── RLI Sidebar controls ─────────────────────────────────────────────
     with st.sidebar:
@@ -215,9 +208,7 @@ def render_rli():
             rli_is_superexp = True
             # Pre-compute superexp fit at default halflife for CI defaults
             _rli_pre_se_halflife = 365
-            _rli_pre_se_z = 2 ** (_rli_pre_days / _rli_pre_se_halflife)
-            _rli_pre_se_X = np.column_stack([np.ones_like(_rli_pre_se_z), _rli_pre_se_z])
-            (_rli_pre_se_A, _rli_pre_se_K), *_ = np.linalg.lstsq(_rli_pre_se_X, _rli_pre_logit, rcond=None)
+            _rli_pre_se_A, _rli_pre_se_K, _rli_pre_se_z = _superexp_fit(_rli_pre_days, _rli_pre_logit, _rli_pre_se_halflife)
             _rli_pre_se_d_last = _rli_pre_days[-1]
             if _rli_pre_se_K > 0:
                 _rli_pre_se_logit_slope = _rli_pre_se_K * np.log(2) * 2 ** (_rli_pre_se_d_last / _rli_pre_se_halflife) / _rli_pre_se_halflife
@@ -298,24 +289,15 @@ def render_rli():
     if rli_proj_basis in ("Linear (logit)", "Piecewise linear (logit)"):
         if rli_piecewise_n_segments >= 2:
             _rli_bp_names_used = [m['name'] for m in rli_frontier_used]
-            _rli_seg_break_idxs = []
-            for bp_name in rli_piecewise_breakpoints:
-                if bp_name in _rli_bp_names_used:
-                    _rli_seg_break_idxs.append(_rli_bp_names_used.index(bp_name))
-            _rli_last_seg_start = _rli_seg_break_idxs[-1] if _rli_seg_break_idxs else 0
-            _rli_last_seg_range = list(range(_rli_last_seg_start, n_used))
+            _rli_seg_break_idxs = _breakpoint_positions(_rli_bp_names_used, rli_piecewise_breakpoints)
+            _rli_last_seg_range = _last_piecewise_segment(_rli_seg_break_idxs, n_used)
             _rli_params = fit_line(days_used[_rli_last_seg_range], logit_used[_rli_last_seg_range])
         else:
             _rli_params = fit_line(days_used, logit_used)
 
 
         n_rli = N_SAMPLES
-        if rli_custom_dt_dist == "Log-log":
-            rli_proj_dt = _log_lognormal_from_ci(rli_custom_dt_lo, rli_custom_dt_hi, n_rli)
-        elif rli_custom_dt_dist == "Lognormal":
-            rli_proj_dt = _lognormal_from_ci(rli_custom_dt_lo, rli_custom_dt_hi, n_rli)
-        else:
-            rli_proj_dt = _normal_from_ci(rli_custom_dt_lo, rli_custom_dt_hi, n_rli)
+        rli_proj_dt = _sample_ci(rli_custom_dt_dist, rli_custom_dt_lo, rli_custom_dt_hi, n_rli)
 
         # Convert doubling times to logit slopes: slope = ln(2) / dt
         rli_proj_logit_slope = np.log(2) / rli_proj_dt
@@ -327,9 +309,7 @@ def render_rli():
         # In logit space: logit = A + K * 2^(d/halflife)
         _rli_se_days = np.array([(m['date'] - base_date).days for m in rli_frontier_used], dtype=float)
         _rli_se_logit = _logit(np.array([m['rli_score'] / 100 for m in rli_frontier_used]))
-        _rli_se_z = 2 ** (_rli_se_days / rli_superexp_halflife)
-        _rli_se_X = np.column_stack([np.ones_like(_rli_se_z), _rli_se_z])
-        (_rli_se_A, _rli_se_K), *_ = np.linalg.lstsq(_rli_se_X, _rli_se_logit, rcond=None)
+        _rli_se_A, _rli_se_K, _rli_se_z = _superexp_fit(_rli_se_days, _rli_se_logit, rli_superexp_halflife)
 
         _rli_se_current_day = (rli_frontier_used[-1]['date'] - base_date).days
         _rli_se_fitted_logit = _rli_se_A + _rli_se_K * 2 ** (_rli_se_current_day / rli_superexp_halflife)
@@ -381,35 +361,15 @@ def render_rli():
     fig = go.Figure()
 
     # --- Fan bands ---
-    bands_spec = [
-        (pct5, pct95, 'rgba(52,152,219,0.10)', '90% CI'),
-        (pct10, pct90, 'rgba(52,152,219,0.18)', '80% CI'),
-        (pct25, pct75, 'rgba(52,152,219,0.28)', '50% CI'),
-    ]
-    for lo, hi, color, label in bands_spec:
-        x_poly = proj_dates + proj_dates[::-1]
-        y_poly = list(hi) + list(lo[::-1])
-        fig.add_trace(go.Scatter(
-            x=x_poly, y=y_poly,
-            fill='toself', fillcolor=color,
-            line=dict(width=0),
-            name=label, hoverinfo='skip', showlegend=True,
-        ))
+    _add_fan_bands(fig, proj_dates, [(pct5, pct95), (pct10, pct90), (pct25, pct75)], "52,152,219")
 
     # --- Trend line (in logit space, converted back) ---
     if rli_proj_basis in ("Linear (logit)", "Piecewise linear (logit)"):
         _seg_colors = ['#e74c3c', '#f39c12', '#27ae60']
         if rli_piecewise_n_segments >= 2:
             _rli_bp_names_used = [m['name'] for m in rli_frontier_used]
-            _rli_break_idxs = []
-            for bp_name in rli_piecewise_breakpoints:
-                if bp_name in _rli_bp_names_used:
-                    _rli_break_idxs.append(_rli_bp_names_used.index(bp_name))
-            _rli_seg_bounds = [0] + _rli_break_idxs + [n_used]
-            _rli_segments = []
-            for si in range(len(_rli_seg_bounds) - 1):
-                end = _rli_seg_bounds[si + 1] + 1 if si < len(_rli_seg_bounds) - 2 else _rli_seg_bounds[si + 1]
-                _rli_segments.append(list(range(_rli_seg_bounds[si], min(end, n_used))))
+            _rli_break_idxs = _breakpoint_positions(_rli_bp_names_used, rli_piecewise_breakpoints)
+            _rli_segments = _piecewise_segments(_rli_break_idxs, n_used)
             for si, seg_idx in enumerate(_rli_segments):
                 if len(seg_idx) < 2:
                     continue

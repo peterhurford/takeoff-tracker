@@ -17,6 +17,7 @@ from tracker.stats import (
 from tracker.captions import _fn_caption, _fn_line
 from tracker.widgets import _ss_number_input
 from tracker.today_forward import _add_today_diamond, _add_today_vline
+from tracker.projection import _init_tab_state
 from tracker.fig_memo import _fig_memo
 from tracker.data.eci import _eci_rows_by_version
 from tracker.data.rsi import (
@@ -73,15 +74,7 @@ def _evidence_section(title, key):
 def render_rsi(end_year):
     """The RSI evidence and projection: the first half of the Takeoff tab, its
     charts projected through `end_year` (capped at `_RSI_MAX_END_YEAR`)."""
-    if st.session_state.pop("_reset_rsi", False):
-        for k in _RSI_RESET_KEYS:
-            st.session_state.pop(k, None)
-        st.session_state.update(_RSI_DEFAULTS)
-        st.rerun()
-
-    for k, v in _RSI_DEFAULTS.items():
-        if k not in st.session_state:
-            st.session_state[k] = v
+    _init_tab_state("_reset_rsi", _RSI_RESET_KEYS, _RSI_DEFAULTS)
 
     _base, _intercept, _slope = _rsi_fit(datasets.rsi_frontier_all())
     _fit_dt = round(np.log(2) / _slope) if _slope > 0 else 200

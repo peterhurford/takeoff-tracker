@@ -10,8 +10,8 @@ from tracker import datasets
 from tracker.config import N_SAMPLES, PROJ_DISCLAIMER
 from tracker.fmt import fmt_hrs, log2min_to_label, pretty
 from tracker.stats import (
-    _fit_slope_p50_intercept_display, _log_lognormal_from_ci, _lognormal_from_ci,
-    _normal_from_ci, fit_line, superexp_trajectory,
+    _fit_slope_p50_intercept_display, _lognormal_from_ci,
+    fit_line, superexp_trajectory,
 )
 from tracker.captions import _fn_caption, _newest, _tab_intro
 from tracker.widgets import (
@@ -20,6 +20,7 @@ from tracker.widgets import (
 )
 from tracker.today_forward import _add_today_vline, _tf
 from tracker.backtest import _add_backtest_traces, _backtest_stats, _backtest_summary, _bt_color_for
+from tracker.projection import _add_fan_bands, _breakpoint_positions, _init_tab_state, _last_piecewise_segment, _piecewise_segments, _sample_ci, _superexp_fit
 from tracker.data.metr import _metr_pos_ci
 from tracker.models.eci import _clear_label_positions, _METR_PLOT_PX
 
@@ -80,16 +81,7 @@ def _metr_card_hrs(h, hours_only=False):
 
 
 def render_metr():
-    if st.session_state.pop("_reset_metr", False):
-        for k in _METR_RESET_KEYS:
-            st.session_state.pop(k, None)
-        st.session_state.update(_METR_DEFAULTS)
-        st.rerun()
-
-    # Initialize widget defaults on first run (no explicit index=/value= on widgets)
-    for k, v in _METR_DEFAULTS.items():
-        if k not in st.session_state:
-            st.session_state[k] = v
+    _init_tab_state("_reset_metr", _METR_RESET_KEYS, _METR_DEFAULTS)
 
     # ── METR Sidebar controls ─────────────────────────────────────────────
     with st.sidebar:
@@ -234,9 +226,7 @@ def render_metr():
             is_superexp = True
             # Pre-compute superexp fit at default halflife to get implied DT for CI defaults
             _pre_se_halflife = 365
-            _pre_se_z = 2 ** (_pre_days / _pre_se_halflife)
-            _pre_se_X = np.column_stack([np.ones_like(_pre_se_z), _pre_se_z])
-            (_pre_se_A, _pre_se_K), *_ = np.linalg.lstsq(_pre_se_X, _pre_vals, rcond=None)
+            _pre_se_A, _pre_se_K, _pre_se_z = _superexp_fit(_pre_days, _pre_vals, _pre_se_halflife)
             _pre_se_d_last = _pre_days[-1]
             if _pre_se_K > 0:
                 _pre_se_dt = _pre_se_halflife / (_pre_se_K * np.log(2) * 2 ** (_pre_se_d_last / _pre_se_halflife))
@@ -335,13 +325,9 @@ def render_metr():
         if piecewise_n_segments >= 2:
             # Build segment indices and fit OLS to last segment
             _bp_names_used = [pretty(m['name']) for m in frontier_used]
-            _seg_break_idxs = []
-            for bp_name in piecewise_breakpoints:
-                if bp_name in _bp_names_used:
-                    _seg_break_idxs.append(_bp_names_used.index(bp_name))
+            _seg_break_idxs = _breakpoint_positions(_bp_names_used, piecewise_breakpoints)
             # Last segment: from last breakpoint to end
-            _last_seg_start = _seg_break_idxs[-1] if _seg_break_idxs else 0
-            _last_seg_range = list(range(_last_seg_start, n_used))
+            _last_seg_range = _last_piecewise_segment(_seg_break_idxs, n_used)
             _cu_params = fit_line(days_used[_last_seg_range], log2_used[_last_seg_range])
         else:
             # Single OLS through all used frontier
@@ -362,12 +348,7 @@ def render_metr():
         _eff_dt_hi = custom_dt_hi
         n_custom = N_SAMPLES
         # Trend: sample doubling times from chosen distribution, centered on OLS slope
-        if custom_dt_dist == "Log-log":
-            proj_dt = _log_lognormal_from_ci(_eff_dt_lo, _eff_dt_hi, n_custom)
-        elif custom_dt_dist == "Lognormal":
-            proj_dt = _lognormal_from_ci(_eff_dt_lo, _eff_dt_hi, n_custom)
-        else:
-            proj_dt = _normal_from_ci(_eff_dt_lo, _eff_dt_hi, n_custom)
+        proj_dt = _sample_ci(custom_dt_dist, _eff_dt_lo, _eff_dt_hi, n_custom)
         # Position: noise centered on OLS-fitted position, spread from user CI
         if custom_pos_dist == "Log-log":
             _cu_fitted_min = _cu_fitted_hrs * 60
@@ -387,9 +368,7 @@ def render_metr():
         # Fit y = A + K * 2^(d/halflife) to get trend-consistent starting position
         _se_days = np.array([(m['date'] - datasets.frontier_all()[0]['date']).days for m in frontier_used], dtype=float)
         _se_log2 = np.array([np.log2(m['p50_min']) for m in frontier_used])
-        _se_z = 2 ** (_se_days / superexp_halflife)
-        _se_X = np.column_stack([np.ones_like(_se_z), _se_z])
-        (_se_A, _se_K), *_ = np.linalg.lstsq(_se_X, _se_log2, rcond=None)
+        _se_A, _se_K, _se_z = _superexp_fit(_se_days, _se_log2, superexp_halflife)
         # Re-fit intercept to display data (p50 or p80) with the same K from p50
         _se_log2_disp = np.array([np.log2(m[_val_key]) for m in frontier_used])
         _se_A_disp = np.mean(_se_log2_disp - _se_K * _se_z)  # best A given fixed K
@@ -446,20 +425,7 @@ def render_metr():
     fig = go.Figure()
 
     # --- Fan bands (toself polygons) ---
-    bands_spec = [
-        (pct5, pct95, 'rgba(52,152,219,0.10)', '90% CI'),
-        (pct10, pct90, 'rgba(52,152,219,0.18)', '80% CI'),
-        (pct25, pct75, 'rgba(52,152,219,0.28)', '50% CI'),
-    ]
-    for lo, hi, color, label in bands_spec:
-        x_poly = proj_dates + proj_dates[::-1]
-        y_poly = list(hi) + list(lo[::-1])
-        fig.add_trace(go.Scatter(
-            x=x_poly, y=y_poly,
-            fill='toself', fillcolor=color,
-            line=dict(width=0),
-            name=label, hoverinfo='skip', showlegend=True,
-        ))
+    _add_fan_bands(fig, proj_dates, [(pct5, pct95), (pct10, pct90), (pct25, pct75)], "52,152,219")
 
     # --- Trend lines (the central line of the chart) ---
     # Helper to build hover text for an OLS line over a date range
@@ -480,16 +446,9 @@ def render_metr():
         if piecewise_n_segments >= 2:
             # Build segment ranges from breakpoint names
             _bp_names_used = [pretty(m['name']) for m in frontier_used]
-            _break_idxs = []
-            for bp_name in piecewise_breakpoints:
-                if bp_name in _bp_names_used:
-                    _break_idxs.append(_bp_names_used.index(bp_name))
+            _break_idxs = _breakpoint_positions(_bp_names_used, piecewise_breakpoints)
             # Build segment index ranges (breakpoint included in both adjacent segments)
-            _seg_bounds = [0] + _break_idxs + [n_used]
-            _segments = []
-            for si in range(len(_seg_bounds) - 1):
-                end = _seg_bounds[si + 1] + 1 if si < len(_seg_bounds) - 2 else _seg_bounds[si + 1]
-                _segments.append(list(range(_seg_bounds[si], min(end, n_used))))
+            _segments = _piecewise_segments(_break_idxs, n_used)
             # Draw each segment
             for si, seg_idx in enumerate(_segments):
                 if len(seg_idx) < 2:

@@ -10,7 +10,7 @@ from tracker import datasets
 from tracker.config import N_SAMPLES, PROJ_DISCLAIMER
 from tracker.fmt import _fmt_jobs
 from tracker.stats import (
-    _inv_logit, _log_lognormal_from_ci, _logit, _lognormal_from_ci, _normal_from_ci, fit_line,
+    _inv_logit, _logit, _lognormal_from_ci, fit_line,
     superexp_trajectory,
 )
 from tracker.captions import _fn_caption, _newest, _tab_intro
@@ -19,6 +19,7 @@ from tracker.widgets import (
     _ss_number_input,
 )
 from tracker.today_forward import _add_today_vline
+from tracker.projection import _add_fan_bands, _breakpoint_positions, _init_tab_state, _last_piecewise_segment, _sample_ci, _superexp_fit
 from tracker.data.rli import _rli_start_draws, _rli_start_interval
 
 
@@ -82,15 +83,7 @@ _EMP_TODAY_HELP = ("Today's figure is the model's implied displacement from "
 
 
 def render_employment():
-    if st.session_state.pop("_reset_emp", False):
-        for k in _EMP_RESET_KEYS:
-            st.session_state.pop(k, None)
-        st.session_state.update(_EMP_DEFAULTS)
-        st.rerun()
-
-    for k, v in _EMP_DEFAULTS.items():
-        if k not in st.session_state:
-            st.session_state[k] = v
+    _init_tab_state("_reset_emp", _EMP_RESET_KEYS, _EMP_DEFAULTS)
 
     # ── Sidebar ──────────────────────────────────────────────────────────
     with st.sidebar:
@@ -217,9 +210,7 @@ def render_employment():
         if emp_proj_basis == "Superexponential (logit)":
             emp_is_superexp = True
             _emp_pre_se_halflife = 365
-            _emp_pre_se_z = 2 ** (_emp_pre_days / _emp_pre_se_halflife)
-            _emp_pre_se_X = np.column_stack([np.ones_like(_emp_pre_se_z), _emp_pre_se_z])
-            (_emp_pre_se_A, _emp_pre_se_K), *_ = np.linalg.lstsq(_emp_pre_se_X, _emp_pre_logit, rcond=None)
+            _emp_pre_se_A, _emp_pre_se_K, _emp_pre_se_z = _superexp_fit(_emp_pre_days, _emp_pre_logit, _emp_pre_se_halflife)
             _emp_pre_se_d_last = _emp_pre_days[-1]
             if _emp_pre_se_K > 0:
                 _emp_pre_se_logit_slope = _emp_pre_se_K * np.log(2) * 2 ** (_emp_pre_se_d_last / _emp_pre_se_halflife) / _emp_pre_se_halflife
@@ -353,22 +344,13 @@ def render_employment():
     if emp_proj_basis in ("Linear (logit)", "Piecewise linear (logit)"):
         if emp_piecewise_n_segments >= 2:
             _emp_bp_names_used = [m['name'] for m in emp_frontier_used]
-            _emp_seg_break_idxs = []
-            for bp_name in emp_piecewise_breakpoints:
-                if bp_name in _emp_bp_names_used:
-                    _emp_seg_break_idxs.append(_emp_bp_names_used.index(bp_name))
-            _emp_last_seg_start = _emp_seg_break_idxs[-1] if _emp_seg_break_idxs else 0
-            _emp_last_seg_range = list(range(_emp_last_seg_start, n_used))
+            _emp_seg_break_idxs = _breakpoint_positions(_emp_bp_names_used, emp_piecewise_breakpoints)
+            _emp_last_seg_range = _last_piecewise_segment(_emp_seg_break_idxs, n_used)
             _emp_params = fit_line(days_used[_emp_last_seg_range], logit_used[_emp_last_seg_range])
         else:
             _emp_params = fit_line(days_used, logit_used)
 
-        if emp_custom_dt_dist == "Log-log":
-            emp_proj_dt = _log_lognormal_from_ci(emp_custom_dt_lo, emp_custom_dt_hi, n_emp)
-        elif emp_custom_dt_dist == "Lognormal":
-            emp_proj_dt = _lognormal_from_ci(emp_custom_dt_lo, emp_custom_dt_hi, n_emp)
-        else:
-            emp_proj_dt = _normal_from_ci(emp_custom_dt_lo, emp_custom_dt_hi, n_emp)
+        emp_proj_dt = _sample_ci(emp_custom_dt_dist, emp_custom_dt_lo, emp_custom_dt_hi, n_emp)
 
         emp_proj_logit_slope = np.log(2) / emp_proj_dt
 
@@ -378,9 +360,7 @@ def render_employment():
     elif emp_proj_basis == "Superexponential (logit)":
         _emp_se_days = np.array([(m['date'] - base_date).days for m in emp_frontier_used], dtype=float)
         _emp_se_logit = _logit(np.array([m['rli_score'] / 100 for m in emp_frontier_used]))
-        _emp_se_z = 2 ** (_emp_se_days / emp_superexp_halflife)
-        _emp_se_X = np.column_stack([np.ones_like(_emp_se_z), _emp_se_z])
-        (_emp_se_A, _emp_se_K), *_ = np.linalg.lstsq(_emp_se_X, _emp_se_logit, rcond=None)
+        _emp_se_A, _emp_se_K, _emp_se_z = _superexp_fit(_emp_se_days, _emp_se_logit, emp_superexp_halflife)
         _emp_se_current_day = (emp_frontier_used[-1]['date'] - base_date).days
         _emp_se_fitted_logit = _emp_se_A + _emp_se_K * 2 ** (_emp_se_current_day / emp_superexp_halflife)
 
@@ -529,20 +509,7 @@ def render_employment():
         _chart_med = pct50
 
     # Fan bands
-    bands_spec = [
-        (_chart_lo5, _chart_hi95, 'rgba(231,76,60,0.10)', '90% CI'),
-        (_chart_lo10, _chart_hi90, 'rgba(231,76,60,0.18)', '80% CI'),
-        (_chart_lo25, _chart_hi75, 'rgba(231,76,60,0.28)', '50% CI'),
-    ]
-    for lo, hi, color, label in bands_spec:
-        x_poly = proj_dates + proj_dates[::-1]
-        y_poly = list(hi) + list(lo[::-1])
-        fig.add_trace(go.Scatter(
-            x=x_poly, y=y_poly,
-            fill='toself', fillcolor=color,
-            line=dict(width=0),
-            name=label, hoverinfo='skip', showlegend=True,
-        ))
+    _add_fan_bands(fig, proj_dates, [(_chart_lo5, _chart_hi95), (_chart_lo10, _chart_hi90), (_chart_lo25, _chart_hi75)], "231,76,60")
 
     # Median line
     if _is_jobs_mode:

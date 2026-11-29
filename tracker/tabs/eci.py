@@ -17,6 +17,7 @@ from tracker.widgets import (
 )
 from tracker.today_forward import _add_today_vline, _tf
 from tracker.backtest import _add_backtest_traces, _backtest_stats, _backtest_summary, _bt_color_for
+from tracker.projection import _add_fan_bands, _breakpoint_positions, _last_piecewise_segment, _piecewise_segments, _superexp_fit
 from tracker.models.eci import (
     _eci_default_break_idx, _ECI_DEFAULT_BREAKS, _eci_edge_label_groups, _eci_entity_data,
     _ECI_ENTITY_FOR_SLUG, _ECI_ENTITY_OPTIONS, _eci_entity_short, _ECI_ENTITY_SLUG,
@@ -203,9 +204,7 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
             eci_is_superexp = True
             # Pre-compute superexp fit at default halflife to get implied PPY for CI defaults
             _eci_pre_se_halflife = 365
-            _eci_pre_se_z = 2 ** (_eci_pre_days / _eci_pre_se_halflife)
-            _eci_pre_se_X = np.column_stack([np.ones_like(_eci_pre_se_z), _eci_pre_se_z])
-            (_eci_pre_se_A, _eci_pre_se_K), *_ = np.linalg.lstsq(_eci_pre_se_X, _eci_pre_scores, rcond=None)
+            _eci_pre_se_A, _eci_pre_se_K, _eci_pre_se_z = _superexp_fit(_eci_pre_days, _eci_pre_scores, _eci_pre_se_halflife)
             _eci_pre_se_d_last = _eci_pre_days[-1]
             if _eci_pre_se_K > 0:
                 _eci_pre_se_dpp = _eci_pre_se_halflife / (_eci_pre_se_K * np.log(2) * 2 ** (_eci_pre_se_d_last / _eci_pre_se_halflife))
@@ -287,12 +286,8 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
     if eci_proj_basis in ("Linear", "Piecewise linear"):
         if eci_piecewise_n_segments >= 2:
             _eci_bp_names_used = [m['display_name'] for m in eci_frontier_used]
-            _eci_seg_break_idxs = []
-            for bp_name in eci_piecewise_breakpoints:
-                if bp_name in _eci_bp_names_used:
-                    _eci_seg_break_idxs.append(_eci_bp_names_used.index(bp_name))
-            _eci_last_seg_start = _eci_seg_break_idxs[-1] if _eci_seg_break_idxs else 0
-            _eci_last_seg_range = list(range(_eci_last_seg_start, n_used))
+            _eci_seg_break_idxs = _breakpoint_positions(_eci_bp_names_used, eci_piecewise_breakpoints)
+            _eci_last_seg_range = _last_piecewise_segment(_eci_seg_break_idxs, n_used)
             _eci_params = fit_line(days_used[_eci_last_seg_range], scores_used[_eci_last_seg_range])
         else:
             _eci_params = fit_line(days_used, scores_used)
@@ -333,9 +328,7 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
         # Fit score = A + K * 2^(d/halflife)
         _eci_se_days = np.array([(m['date'] - base_date).days for m in eci_frontier_used], dtype=float)
         _eci_se_scores = np.array([m['eci_score'] for m in eci_frontier_used])
-        _eci_se_z = 2 ** (_eci_se_days / eci_superexp_halflife)
-        _eci_se_X = np.column_stack([np.ones_like(_eci_se_z), _eci_se_z])
-        (_eci_se_A, _eci_se_K), *_ = np.linalg.lstsq(_eci_se_X, _eci_se_scores, rcond=None)
+        _eci_se_A, _eci_se_K, _eci_se_z = _superexp_fit(_eci_se_days, _eci_se_scores, eci_superexp_halflife)
 
         _eci_se_current_day = (eci_frontier_used[-1]['date'] - base_date).days
         _eci_se_fitted_score = _eci_se_A + _eci_se_K * 2 ** (_eci_se_current_day / eci_superexp_halflife)
@@ -380,20 +373,7 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
     fig = go.Figure()
 
     # --- Fan bands ---
-    bands_spec = [
-        (pct5, pct95, 'rgba(52,152,219,0.10)', '90% CI'),
-        (pct10, pct90, 'rgba(52,152,219,0.18)', '80% CI'),
-        (pct25, pct75, 'rgba(52,152,219,0.28)', '50% CI'),
-    ]
-    for lo, hi, color, label in bands_spec:
-        x_poly = proj_dates + proj_dates[::-1]
-        y_poly = list(hi) + list(lo[::-1])
-        fig.add_trace(go.Scatter(
-            x=x_poly, y=y_poly,
-            fill='toself', fillcolor=color,
-            line=dict(width=0),
-            name=label, hoverinfo='skip', showlegend=True,
-        ))
+    _add_fan_bands(fig, proj_dates, [(pct5, pct95), (pct10, pct90), (pct25, pct75)], "52,152,219")
 
     # Comparison-trend gap helpers (months the primary entity lags the overlay
     # entity's trend at a given score). Only active when an overlay frontier is
@@ -439,15 +419,8 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
         _seg_colors = ['#e74c3c', '#f39c12', '#27ae60']
         if eci_piecewise_n_segments >= 2:
             _eci_bp_names_used = [m['display_name'] for m in eci_frontier_used]
-            _eci_break_idxs = []
-            for bp_name in eci_piecewise_breakpoints:
-                if bp_name in _eci_bp_names_used:
-                    _eci_break_idxs.append(_eci_bp_names_used.index(bp_name))
-            _eci_seg_bounds = [0] + _eci_break_idxs + [n_used]
-            _eci_segments = []
-            for si in range(len(_eci_seg_bounds) - 1):
-                end = _eci_seg_bounds[si + 1] + 1 if si < len(_eci_seg_bounds) - 2 else _eci_seg_bounds[si + 1]
-                _eci_segments.append(list(range(_eci_seg_bounds[si], min(end, n_used))))
+            _eci_break_idxs = _breakpoint_positions(_eci_bp_names_used, eci_piecewise_breakpoints)
+            _eci_segments = _piecewise_segments(_eci_break_idxs, n_used)
             for si, seg_idx in enumerate(_eci_segments):
                 if len(seg_idx) < 2:
                     continue

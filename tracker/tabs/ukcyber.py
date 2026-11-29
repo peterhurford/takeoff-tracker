@@ -10,13 +10,14 @@ from tracker import datasets
 from tracker.config import N_SAMPLES, PROJ_DISCLAIMER
 from tracker.fmt import _pc_span
 from tracker.stats import (
-    _inv_logit, _log_lognormal_from_ci, _logit, _lognormal_from_ci, _normal_from_ci, _pctiles,
+    _inv_logit, _logit, _lognormal_from_ci, _pctiles,
     fit_line, superexp_trajectory,
 )
 from tracker.captions import _fn_caption, _newest, _tab_intro
 from tracker.widgets import _default_end_year, _end_year_options, _ss_number_input
 from tracker.today_forward import _add_today_vline
 from tracker.backtest import _add_backtest_traces, _backtest_stats, _backtest_summary, _bt_color_for
+from tracker.projection import _init_tab_state, _sample_ci, _superexp_fit
 from tracker.data.ukcyber import (
     _UKC_CONFOUND_PLAIN, _UKC_DAYS_PER_MONTH, _UKC_PROVENANCE, _UKC_TARGET, _ukc_tlo_mtime,
     _UKC_TLO_STEPS, load_ukcyber_tlo, ukc_lag_rows, ukc_open_only_on_tlo, ukc_target_eta,
@@ -51,15 +52,7 @@ _UKC_OPEN_COLORS = {"China": "#8e44ad", "US": "#e67e22"}
 
 
 def render_ukcyber():
-    if st.session_state.pop("_reset_ukc", False):
-        for k in _UKC_RESET_KEYS:
-            st.session_state.pop(k, None)
-        st.session_state.update(_UKC_DEFAULTS)
-        st.rerun()
-
-    for k, v in _UKC_DEFAULTS.items():
-        if k not in st.session_state:
-            st.session_state[k] = v
+    _init_tab_state("_reset_ukc", _UKC_RESET_KEYS, _UKC_DEFAULTS)
 
     # ── Sidebar ──────────────────────────────────────────────────────────
     with st.sidebar:
@@ -210,9 +203,7 @@ def render_ukcyber():
     current_day = (current['date'] - base_date).days
 
     if ukc_is_superexp:
-        z = 2 ** (days_used / ukc_halflife)
-        X = np.column_stack([np.ones_like(z), z])
-        (se_A, se_K), *_ = np.linalg.lstsq(X, logit_used, rcond=None)
+        se_A, se_K, z = _superexp_fit(days_used, logit_used, ukc_halflife)
         fitted_logit = se_A + se_K * 2 ** (current_day / ukc_halflife)
         proj_dt = _lognormal_from_ci(ukc_se_dt_lo, ukc_se_dt_hi, n_samples)
     else:
@@ -222,12 +213,7 @@ def render_ukcyber():
             _fit_days, _fit_logit = days_used, logit_used
         seg_params = fit_line(_fit_days, _fit_logit)
         fitted_logit = seg_params[0] + seg_params[1] * current_day
-        if ukc_dt_dist == "Log-log":
-            proj_dt = _log_lognormal_from_ci(ukc_dt_lo, ukc_dt_hi, n_samples)
-        elif ukc_dt_dist == "Lognormal":
-            proj_dt = _lognormal_from_ci(ukc_dt_lo, ukc_dt_hi, n_samples)
-        else:
-            proj_dt = _normal_from_ci(ukc_dt_lo, ukc_dt_hi, n_samples)
+        proj_dt = _sample_ci(ukc_dt_dist, ukc_dt_lo, ukc_dt_hi, n_samples)
 
     proj_logit_slope = np.log(2) / proj_dt
 
