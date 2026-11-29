@@ -868,3 +868,16 @@ The RSI blend's *Capabilities Milestones* row dates the CoBench and next-step
 bars through `_pc_rsi_eta()` and `_pc_nextstep_eta()`, which reuse this tab's own
 fits and rate CIs rather than fitting their own. Guarded by `TestRsi`,
 `TestRsiDirection` and `TestRsiTab`.
+
+## Out-of-sample check: METR's doubling time
+
+METR never enters the model, so its horizons test it. Read Takeoff's ECI paths as METR p50
+horizons through `_ECI_METR_FIT` on the release clock (trained path plus the US ship lag), and
+the testable claim is the **doubling time**, not a crossing date: a date mostly tests the
+assumed lead of unreleased models, which sets where every scenario starts. As of Nov 29, 2026,
+at the defaults: METR's frontier p50 doubled every 2.7 months over 2026 (8 models; 22.4 ECI a
+year at 5.1 per doubling, against `tk_eci_today`'s 23.5), and Takeoff's median horizon doubles
+every 2.4 months over Feb–Jul 2027. If a log2-p50-on-release-date fit to METR's frontier from
+Jan 2027 holds at 2.7 months or slower through mid-2027, Takeoff runs fast. Matching the
+starting pace to the METR tab's slower trend since GPT-4o (16.5 a year) instead moves
+ultraintelligence from Sep 2028 to Feb 2029.
