@@ -177,9 +177,8 @@ def render_rsi(end_year):
                               "rsi_notyet_ramp",
                               _RSI_DEFAULTS["rsi_notyet_ramp"]),
                           end_year=rsi_end_year)
-    # METR's assessment and the pace it implies close the evidence, just above
-    # the takeoff model that reads that pace.
-    # Not folded: METR's assessment is read in full.
+    # METR's assessment closes the evidence, unfolded, just above the takeoff
+    # model that reads its pace.
     st.subheader("METR's acceleration assessment")
     _render_rsi_metr()
 
@@ -201,7 +200,6 @@ def _render_rsi_cobench(rsi_end_year, current, fit, _fit_dt, dt_ci, pos_ci):
                                      "problems, model-graded against the root "
                                      "cause found in practice."))
 
-    # ── Trajectories ─────────────────────────────────────────────────────
     if rsi_dt_lo > rsi_dt_hi:
         rsi_dt_lo, rsi_dt_hi = rsi_dt_hi, rsi_dt_lo
     if rsi_pos_lo > rsi_pos_hi:
@@ -473,9 +471,7 @@ def _render_rsi_auto_chart(rows, fitted_rows, fit, cur, lag, lag_days, end_year)
                         x=pdates + pdates[::-1],
                         y=list(pct[hi]) + list(pct[lo][::-1]),
                         fill='toself', fillcolor=color, line=dict(width=0),
-                        # One entry per fan, not three. Two fans at the app's usual
-                        # three-band legend would be six rows of key for two
-                        # objects, and the legend then covers the fans it labels.
+                        # One legend entry per fan, not per band.
                         name=f"{key.upper()}{'+' if key == 'al4' else ''} "
                              "50/80/90% CI",
                         hoverinfo='skip', showlegend=(i == 0)))
@@ -552,11 +548,9 @@ def _render_rsi_auto_chart(rows, fitted_rows, fit, cur, lag, lag_days, end_year)
                        f"90% measurement interval: {r['lo']:.1f}–{r['hi']:.1f}%"
                        for r in fitted_rows],
             hoverinfo='text'))
-        # AL5's own measurements: zero, every month. Drawn as a flat line rather
-        # than markers because AL4's own pre-March zeros occupy the same seven
-        # points — as markers the two series were indistinguishable rings sitting
-        # on each other. The axis is floored below zero so this is not swallowed
-        # by the axis line.
+        # AL5's own measurements, zero every month, as a line: AL4's pre-March
+        # zeros sit on the same points. The axis floor sits below zero so the
+        # axis line does not hide it.
         fig.add_trace(go.Scatter(
             x=[r['date'] for r in rows], y=[0.0] * len(rows),
             mode='lines',
@@ -878,9 +872,8 @@ def _render_rsi_code(end_year):
 
         fig.add_hline(y=_RSI_CODE_TARGET,
                       line=dict(color='#e74c3c', width=1.5, dash='dash'))
-        # The label is added by hand rather than through `annotation_text`: on a
-        # log axis plotly reads an annotation's y as the exponent, which parks
-        # `annotation_text` at 10^20 and off the chart.
+        # By hand, not `annotation_text`: on a log axis plotly reads an
+        # annotation's y as the exponent.
         fig.add_annotation(
             xref='x domain', x=0.01, y=np.log10(_RSI_CODE_TARGET),
             yanchor='bottom', xanchor='left', showarrow=False,
@@ -1304,11 +1297,8 @@ def _render_rsi_metr():
                 name=name, legendgroup=group or name, showlegend=show,
                 marker=dict(color=color, symbol=symbol, size=size,
                             line=dict(width=1.5, color=color)),
-                # Internal models: "(internal)" after the name, "~" on the date, since
-                # their dates are estimates.
-                # Anthropic's points sit at an internal date (estimated end of
-                # training), so every one reads "(internal)" and "~"; other labs'
-                # points are public releases.
+                # Anthropic's points sit at an estimated end of training, so they
+                # read "(internal)" and "~"; other labs' points are public releases.
                 hovertext=[(f"{r['model']} (internal)<br>Training ends ~{r['date']:%b %d, %Y}"
                             if r.get('produced') else f"{r['model']}<br>Released {r['date']:%b %d, %Y}")
                            + f"<br>{what} {y:.1f}{note}"
@@ -1359,10 +1349,8 @@ def _render_rsi_metr():
         # Where the Takeoff model's ECI projection starts: today's trained frontier.
         tk_now = _tk_trained_now(eci_today, today)
         aeci_now = fit['icpt'] + fit['post'] * (today - _METR_BREAK).days / 365.25
-        # One today marker: where the takeoff model's ECI starts. METR's AECI
-        # trend carried to today is labelled at the end of its dotted line.
-        # Today's estimates in the chart's own shapes: a circle on METR's AECI trend,
-        # a square where the takeoff model's ECI starts.
+        # Today's estimates in the chart's own shapes: a circle on METR's AECI
+        # trend, a square where the takeoff model's ECI starts.
         figure.add_trace(go.Scatter(
             x=[today], y=[aeci_now], mode='markers+text', showlegend=False,
             text=[f"today (est.)<br>AECI {aeci_now:.0f}"], textposition='top right',
@@ -1812,12 +1800,9 @@ def _render_tasteval_prediction(rows, end_year):
 
 def _pc_render_milestones(timing_label, today, condition=True, ramp_days=0.0,
                           end_year=None):
-    """Capabilities Milestones + the RSI blend. Rendered on the RSI tab.
-
-    Still named `_pc_*` with the ETA helpers it calls; it moved to the RSI tab
-    but the milestone machinery is unchanged. With `condition` (the sidebar's
-    "not crossed yet" checkbox, default on) the cards and the blend below are
-    conditioned on the present via `_pc_condition_on_today` — the cards read
+    """Capabilities Milestones and the automated coder blend under them. With
+    `condition` (the sidebar's "not crossed yet" checkbox, default on) both are
+    conditioned on the present via `_pc_condition_on_today`: the cards read
     the same conditioned draws the blend mixes, so they cannot disagree.
     """
     today = today.replace(hour=0, minute=0, second=0, microsecond=0)

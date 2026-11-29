@@ -45,23 +45,14 @@ _RSI_SYSCARD_URL = ("https://www-cdn.anthropic.com/0339e6a7c5c7b87f5c07798616dc3
                     "Claude%20Fable%205.1%20&%20Claude%20Mythos%205.1%20System%20Card.pdf#page=37")
 _RSI_SYSCARD_RESCALE = 50.3 / 45.6
 
-# The Opus 5.5 card (Sep 2026, §2.3.4.1) reruns CoBench again on 500 problems as
-# "CoBench 2.1" and carries no row here. It rescores only Opus 5 (59.6 -> 53.2) and
-# Mythos 5.1 (57.6 -> 53.4), so four of the models below have no 2.1 score and the
-# series cannot move onto that scale. Nor can Opus 5.5 (55.8) be carried onto this
-# one: the card calls all three "not statistically distinguishable" (paired p ~ 0.2,
-# and its run came 13 days later with unmeasured environment changes), and the two
-# scales disagree on their order — 2.1 puts Mythos 5.1 above Opus 5, this set puts
-# it below. A rescale chained through anchors that disagree by ~4% would manufacture
-# a 4-point climb out of a null result. Add a row only when a card supplies a score
-# on a set this series already uses. _RSI_SUBSTITUTION_BAR is unaffected: the card
-# expects the 85% bar "to carry over to CoBench 2.1". The Sonnet 5.5 card
-# (2026-09-28) and Haiku 5.5 (2026-10-07) cards report no CoBench at all; both defer to Opus 5.5's.
+# Add a row only when a card scores a set this series already uses. The Opus 5.5
+# card (§2.3.4.1) scores "CoBench 2.1", 500 problems, rescoring only Opus 5 (59.6 ->
+# 53.2) and Mythos 5.1 (57.6 -> 53.4): its scale orders those two the other way and
+# calls them and Opus 5.5 (55.8) "not statistically distinguishable", so no rescale
+# carries it here. It expects the 85% bar "to carry over to CoBench 2.1". The
+# Sonnet 5.5, Haiku 5.5 and Fable 5.2 & Mythos 5.2 cards report no CoBench.
 # Opus 5.5 card: https://www-cdn.anthropic.com/fc1b44717c85dc068bc6ba5024219938094694bd/Claude%20Opus%205.5%20System%20Card.pdf
-# The Fable 5.2 & Mythos 5.2 card (2026-11-09, §2.3.4.1) reports no CoBench: "we are updating the
-# evaluation to address issues we discovered in the previous version", so the next published score is
-# likely another scale break. Its AECI table is a new fit (Nov 6) it calls not comparable to earlier cards.
-# https://assets.claude.com/27d60918d218125e7504bc7354c4b4626ec56b11.pdf
+# Fable 5.2 & Mythos 5.2 card: https://assets.claude.com/27d60918d218125e7504bc7354c4b4626ec56b11.pdf
 _RSI_RAW = [
     {"name": "Claude Opus 4.6",       "date": "2026-02-05", "cobench": 15.6, "date_known": True},
     {"name": "Claude Mythos Preview", "date": "2026-04-07", "cobench": 54.8, "date_known": False},
@@ -492,8 +483,8 @@ _RSI_AUTO_VERSION = "v2026.07"     # the index version the figure names
 
 # The bar. The post names no threshold, so this one is the app's: Claude
 # leading all but a tenth of the work humans were doing. 90% and not a
-# majority because the fitted trend has already passed a majority — a bar
-# today's fit puts in the past dates nothing, as the low ECI card did.
+# majority because the fitted trend has already passed a majority, and a bar
+# today's fit puts in the past dates nothing.
 # Note what it still does not claim: AL4 has a human supervising, and AL5
 # (fully autonomous) is zero in every month measured.
 _RSI_AUTO_TARGET = 90.0

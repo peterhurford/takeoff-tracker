@@ -427,7 +427,7 @@ _TK_CODING_FIT_MAX = 10.0
 def _tk_survey_coding(rows, experiments, capability_growth, copies_yearly=1.0,
                       uplift=1.0, amdahl=None, transfer=None):
     """Coding-labor elasticity implied by the staff survey: the yearly growth
-    of its gain over no AI (`_rsi_survey_fit`, the RSI tab's fit), less the
+    of its gain over no AI (`_rsi_survey_fit`), less the
     part `copies_yearly` (more AI copies) already explains, against
     capability's: e1 = ln(growth) / ln(capability growth). The gain is
     transfer x (raw AI speedup - 1), so transfer cancels from its growth.
@@ -1624,7 +1624,7 @@ def _tk_eci_floor(now, ppy, years, pace_median, lag_years, compute_pts):
     """Today's trend continued, sped up as research speeds up: ECI grows at
     `compute_pts` plus the rest of `ppy` times the median research pace
     relative to today's, read `lag_years` earlier (a new model's training and
-    validation). The same for every scenario, as the fixed trend was."""
+    validation). The same for every scenario."""
     med = np.asarray(pace_median, dtype=float)
     if med.size != np.size(years) or not np.isfinite(med[0]) or med[0] <= 0:
         return now + ppy * years
@@ -2149,7 +2149,7 @@ _TK_SIM_END_YEAR = 2040
 
 # The simulator runs every `_TK_DRAW_STRIDE`th of the RSI projection's sorted
 # coding dates: half the draws, its run time about halved, and the inherited
-# CDF within one full-sample draw of the RSI tab's.
+# CDF within one full-sample draw of the projection's.
 _TK_DRAW_STRIDE = 2
 
 
@@ -2185,7 +2185,7 @@ def _tk_pair_onset(onset, ready, capability, corr, seed=0):
     later date goes with a later `ready` (the year research direction could be
     handed over), ties (never ready) broken by slower `capability`, at copula
     correlation `corr`. Only the pairing moves, so the dates' distribution is
-    exactly the RSI tab's."""
+    exactly the projection's."""
     n = len(onset)
     order = np.lexsort((-capability, ready))
     slow = takeoff.normal_scores(2 * (np.argsort(order) + 0.5) / n - 1)

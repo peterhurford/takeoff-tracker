@@ -172,12 +172,9 @@ def _tk_run(today, progress=None):
     # keep the activity draws' spread around it.
     pace_today = round(float(software_pace), 2)
     pace_yield = pace_today / float(np.median(np.exp(experiment_starts)))
-    # A model at ultraintelligence has automated coding whatever the RSI projection's
-    # date says, so RSI no longer waits on a late inherited date past it.
-    # The model starts at today's trained frontier (`_tk_trained_now`): the
-    # lead over the latest release that puts it there.
-    # Each scenario starts at its own draw (`_tk_start_draws`), carried as an
-    # offset from the median every display quotes.
+    # The model starts at today's trained frontier (`_tk_trained_now`), each
+    # scenario at its own draw (`_tk_start_draws`), carried as an offset from
+    # the median every display quotes.
     eci_lead = max((_tk_trained_now(eci_today, today)
                     - _eci_entity_data("US best")[1][-1]['eci_score']) / eci_today, 0.0)
     _, eci_now, eci_ppy, eci_base = _tk_eci_scale(params, hist_compute, eci_lead,
@@ -186,6 +183,8 @@ def _tk_run(today, progress=None):
     eci_start_dev = _starts - np.median(_starts)
     eci_rates = _tk_eci_rates(params, hist_compute, ppy=eci_today)
     ultra = _tk_ultra_eci()
+    # A model at ultraintelligence has automated coding whatever the projection's
+    # date says, so RSI never waits on a later inherited date.
     coding_level = ultra - (eci_now + eci_start_dev)   # per draw, in ECI points
     coding_weights = (eci_rates["compute"], eci_rates["software"])
     human_curve = _tk_human_curves(len(onset_years), params["seed"], today)

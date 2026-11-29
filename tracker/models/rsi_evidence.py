@@ -32,7 +32,7 @@ _RSI_DEFAULTS = {
     "rsi_notyet_ramp": 30.0,
     # Likelihood a crossing already made would still show no sign: the
     # reality check keeps that share of each pre-today draw (0 is the hard
-    # cut). 25% reads ~11% at today on the Nov 2026 forecasts.
+    # cut).
     "rsi_unseen_pct": 25.0,
     "rsi_atc_penalty": 0,
     "rsi_custom_dt_dist": "Lognormal",
