@@ -7135,6 +7135,22 @@ class TestRevenueGrowthSlows:
         assert dates[-1] - dates[-n] > timedelta(days=365)
         assert dates[-1] - dates[-n + 1] <= timedelta(days=365)
         assert vp._rev_year_n(dates[:4]) == 4      # a short series fits all it has
+        assert vp._rev_year_n(dates, dates[-5]) == 5
+
+    def test_anthropic_fits_from_after_it_passed_openai(self):
+        """Its catch-up growth (12x a year over the last year) is left out:
+        from the report after it passed OpenAI it fits near OpenAI's pace."""
+        oai = vp._parse_revenue(vp._OPENAI_REVENUE)
+        ant = vp._parse_revenue(vp._ANTHROPIC_REVENUE)
+        since = vp._rev_caught_up(*oai, *ant)
+        first = next(d for d, v in zip(*ant) if v > vp._rev_value_at(*oai, d))
+        assert since == min(d for d in ant[0] if d > first)
+        rates = {}
+        for name, (d, v), s in (("oai", oai, None), ("ant", ant, since)):
+            n = vp._rev_year_n(d, s)
+            days = np.array([(x - d[0]).days for x in d[-n:]], dtype=float)
+            rates[name] = np.exp(vp.fit_line(days, np.log(v[-n:]))[1] * 365.25)
+        assert abs(np.log(rates["ant"] / rates["oai"])) < np.log(1.5)
 
 
 class TestRevenueCombined:

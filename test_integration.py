@@ -1486,7 +1486,8 @@ def _rev_trace_names(at):
 
 class TestRevenueDefaults:
     """Revenue "Fit to last N points" sliders default to the last year of
-    reports (`_rev_year_n`)."""
+    reports, Anthropic's and the sum's from when it caught up with OpenAI
+    (`_rev_year_n`, `_rev_caught_up`)."""
 
     def _rev_app(self):
         at = _fresh_app()
@@ -1497,10 +1498,11 @@ class TestRevenueDefaults:
     def test_fit_to_last_n_defaults_to_the_last_year(self):
         import visualize_projection as vp
         at = self._rev_app()
-        oai_dates, _ = vp._parse_revenue(vp._OPENAI_REVENUE)
-        ant_dates, _ = vp._parse_revenue(vp._ANTHROPIC_REVENUE)
-        assert at.slider(key="oai_n_recent").value == vp._rev_year_n(oai_dates)
-        assert at.slider(key="ant_n_recent").value == vp._rev_year_n(ant_dates)
+        oai = vp._parse_revenue(vp._OPENAI_REVENUE)
+        ant = vp._parse_revenue(vp._ANTHROPIC_REVENUE)
+        since = vp._rev_caught_up(*oai, *ant)
+        assert at.slider(key="oai_n_recent").value == vp._rev_year_n(oai[0])
+        assert at.slider(key="ant_n_recent").value == vp._rev_year_n(ant[0], since)
         assert at.number_input(key="rev_hl_lo").value == vp._REV_HALF_LIFE[0]
         assert at.number_input(key="rev_hl_hi").value == vp._REV_HALF_LIFE[1]
 
@@ -1520,7 +1522,9 @@ class TestRevenueDefaults:
         assert "OpenAI" in names and "Anthropic" in names
         cd, _ = vp._rev_combined_series(*vp._parse_revenue(vp._OPENAI_REVENUE),
                                         *vp._parse_revenue(vp._ANTHROPIC_REVENUE))
-        assert at.slider(key="comb_n_recent").value == vp._rev_year_n(cd)
+        since = vp._rev_caught_up(*vp._parse_revenue(vp._OPENAI_REVENUE),
+                                  *vp._parse_revenue(vp._ANTHROPIC_REVENUE))
+        assert at.slider(key="comb_n_recent").value == vp._rev_year_n(cd, since)
 
     @pytest.mark.parametrize("as_of", ["Dec 2025", None])
     def test_milestones_floor_at_each_series_record_by_as_of(self, as_of):

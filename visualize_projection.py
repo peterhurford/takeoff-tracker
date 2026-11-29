@@ -11123,26 +11123,39 @@ _REV_MILESTONES = [
 # Where each US line's sourcing changes class (see the comments in each table).
 _REV_OAI_TRACKER_FROM = datetime(2025, 12, 31)
 _REV_N_HELP = ("Points the starting growth is fit to. Default: the last year of reports "
-               "(and the one before), so the fan starts at today's pace, not the "
-               "faster early years'.")
+               "(and the one before), so the fan starts at today's pace, not the faster "
+               "early years'. Anthropic's, and the combined line's, start at its first "
+               "report after it passed OpenAI (Apr 2026): its faster growth before was "
+               "catch-up, and since then it has grown at about OpenAI's pace.")
 _REV_ANT_PRESS_POINT = datetime(2026, 7, 31)
 
 
 # Growth half-life, 80% CI in years: each projection's growth rate halves
-# this often (`_rev_fit_and_project`). From Nov 2026 the combined line's median
-# is $0.75T at end-2028 and $1.0T at end-2030 (the uncapped fit: $29T and
-# $4,000T), above both companies' own forecasts ($280B OpenAI 2030; $190-200B
-# Anthropic 2028), below bullish outside ones. A judgment: the reports so far
-# show no slowdown.
+# this often (`_rev_fit_and_project`). From Nov 2026 the two labs' medians sum
+# to $0.39T at end-2028 and $0.46T at end-2030: Anthropic near its own 2028
+# forecast ($190-200B), OpenAI a third under its own 2030 one ($280B). A
+# judgment, with Anthropic's S-1 warning that run-rate growth will slow.
 _REV_HALF_LIFE = (0.4, 1.5)
 
 
-def _rev_year_n(dates):
+def _rev_year_n(dates, since=None):
     """Points a fit needs to span the last year of reports: every report in
-    the 365 days to the last, plus the one before, so a sparse series still
-    fits at least three."""
-    within = sum(d >= dates[-1] - timedelta(days=365) for d in dates)
-    return max(3, min(len(dates), within + 1))
+    the 365 days to the last, plus the one before; with `since`, only the
+    reports from then on. At least three, a short series fitting all it has."""
+    if since is None:
+        within = sum(d >= dates[-1] - timedelta(days=365) for d in dates) + 1
+    else:
+        within = sum(d >= since for d in dates)
+    return min(len(dates), max(3, within))
+
+
+def _rev_caught_up(lead_dates, lead_vals, dates, vals):
+    """The first report after a lab's first report above the leader's
+    interpolated run rate, or None if it never passed it: growth before that
+    was catch-up, so the lab's fit (and the combined line's) starts here."""
+    passed = [i for i, (d, v) in enumerate(zip(dates, vals))
+              if d > lead_dates[0] and v > _rev_value_at(lead_dates, lead_vals, d)]
+    return dates[passed[0] + 1] if passed and passed[0] + 1 < len(dates) else None
 
 
 def _rev_median_past(median):
@@ -11202,6 +11215,9 @@ def render_revenue():
     oai_can_project = len(oai_vals_fit) >= 3
     ant_can_project = len(ant_vals_fit) >= 3
     comb_can_project = len(comb_vals_fit) >= 3
+
+    # Anthropic's fit, and the sum's, start once it has caught up with OpenAI.
+    _rev_ant_since = _rev_caught_up(oai_dates_fit, oai_vals_fit, ant_dates_fit, ant_vals_fit)
 
     # Clamp slider session state values if they exceed filtered data length
     if st.session_state.get('oai_n_recent', 0) > len(oai_vals_fit):
@@ -11272,7 +11288,7 @@ def render_revenue():
         with st.expander("Anthropic projection"):
             if ant_can_project:
                 ant_n_recent = st.slider("Fit to last N points", 3, len(ant_vals_fit),
-                                          value=_rev_year_n(ant_dates_fit), key="ant_n_recent",
+                                          value=_rev_year_n(ant_dates_fit, _rev_ant_since), key="ant_n_recent",
                                           help=_REV_N_HELP)
                 _ant_log = np.log2(np.array(ant_vals_fit))
                 _ant_days = np.array([(d - ant_dates_fit[0]).days for d in ant_dates_fit], dtype=float)
@@ -11293,7 +11309,8 @@ def render_revenue():
             with st.expander("Combined projection"):
                 if comb_can_project:
                     comb_n_recent = st.slider("Fit to last N points", 3, len(comb_vals_fit),
-                                              value=_rev_year_n(comb_dates_fit),
+                                              value=_rev_year_n(comb_dates_fit,
+                                                                _rev_ant_since),
                                               key="comb_n_recent", help=_REV_N_HELP)
                     _comb_log = np.log2(np.array(comb_vals_fit))
                     _comb_days = np.array([(d - comb_dates_fit[0]).days for d in comb_dates_fit],

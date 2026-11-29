@@ -41,7 +41,8 @@ milestones shows no "Milestone details" expander (`TestEciExplains`). RLI's are 
 four of `_RLI_MILESTONE_LEVELS` above the record (`test_milestones_are_the_next_round_levels`).
 
 Revenue's fans start at each line's last report, at the growth fit over the last year of
-reports (`_rev_year_n`), and that growth halves every sampled half-life (`rev_hl_lo` /
+reports (`_rev_year_n`; Anthropic's and the combined line's from its first report after it
+passed OpenAI, `_rev_caught_up`, since its growth before was catch-up), and that growth halves every sampled half-life (`rev_hl_lo` /
 `rev_hl_hi`, 80% CI, `_REV_HALF_LIFE`), so each fan levels off instead of compounding
 (`TestRevenueGrowthSlows`).
 
