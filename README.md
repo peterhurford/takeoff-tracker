@@ -90,9 +90,11 @@ actual models by which CI band they landed in (`_backtest_stats()`).
 ## Repository layout
 
 ```
-visualize_projection.py   the whole app — loaders, engines, the render functions
+visualize_projection.py   the entry script: loads tracker/ and runs it
+tracker/                  the app: data/ (loaders, tables), models/ (computation), tabs/ (rendering), app.py (shell)
 test_visualize_projection.py   unit tests against a fake Streamlit module
 test_integration.py            integration tests through Streamlit's AppTest runtime
+test_live_process.py           visitors at once, and a data push, in one server process
 takeoff_model.py          the takeoff simulation
 frontier_thresholds.py    the Frontier Thresholds tab
 test_*.py                 the other test files (takeoff model, thresholds, ECI converter)
@@ -105,9 +107,10 @@ CLAUDE.md, docs/          the design record (CLAUDE.md indexes docs/) — read b
 There is no build system and no CI. Runtime deps are `streamlit`, `numpy`, `plotly`,
 `pyyaml`.
 
-The app is deliberately one file. It is large, but every tab shares the helpers at the top
-(`pretty()`, `fit_line()`, the samplers, `_ss_number_input()`, `_fn_caption()`), and
-splitting it has not been worth the import churn. Navigate by `grep`, not by scrolling.
+`tracker/` is layered: each module imports only from shared helpers, then `data/`, then
+`models/`, then `tabs/`, so a module's imports say what it depends on. CLAUDE.md
+(*Package layout*) lists the layers and the one rule the server imposes: modules stay
+loaded between runs, so what one run builds goes in `run_state`.
 
 ## Development
 
@@ -121,10 +124,10 @@ pytest test_visualize_projection.py::TestPretty::test_known_name -v
 
 Two environment variables shape a test run:
 
-- `_VP_TESTING=1` skips the render dispatch at the bottom of the file, so the module imports
-  without a Streamlit server. Handy for poking at a loader directly:
+- `_VP_TESTING=1` makes the entry script import the app without running it. A loader can
+  also be called straight from its module:
   ```bash
-  _VP_TESTING=1 python3 -c "import visualize_projection as v; print(len(v.load_eci_frontier()))"
+  python3 -c "from tracker.data.eci import load_eci_frontier as f; print(len(f()))"
   ```
 - `_VP_SAMPLES` sets the Monte Carlo trajectory count. `conftest.py` turns it down to 400 for
   tests; nothing asserted depends on the count.
@@ -133,10 +136,11 @@ Two environment variables shape a test run:
 
 `conftest.py` shares one bytecode cache across every
 `AppTest.run()` (patching **both** places Streamlit constructs a `ScriptCache` — patch one
-and the win vanishes), shrinks the Monte Carlo, and `pytest.ini` runs `-n auto`. An
-`AppTest` case costs about 0.1s, so prefer adding one to skipping coverage. What is
-expensive is defeating the shared cache: don't write a test that mutates
-`visualize_projection.py` on disk or builds its own runner out of `streamlit.testing`
+and the win vanishes), shrinks the Monte Carlo, and `pytest.ini` runs `-n auto`; the
+`tracker/` package stays imported between runs, as on the server. An `AppTest` case costs
+about 0.1s, so prefer adding one to skipping coverage. What is expensive is forcing a
+reload: don't write a test that edits the app's code or data on disk (except on a scratch
+copy, as `test_live_process.py` does) or builds its own runner out of `streamlit.testing`
 internals.
 
 ### Seeded runs

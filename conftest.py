@@ -11,7 +11,7 @@ Three things keep it down:
    fresh module every run, so per-run isolation is unchanged.
 2. Sampling the production count of fan-chart trajectories per render was most of what remained.
    ``_VP_SAMPLES`` turns that down for tests only — see ``N_SAMPLES`` in
-   visualize_projection.py for why nothing asserted on depends on it.
+   tracker/config.py for why nothing asserted on depends on it.
 3. The cases are independent, so they parallelize — pytest.ini runs them under
    pytest-xdist.
 """

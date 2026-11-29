@@ -20,9 +20,9 @@ Four downloadable feeds, three hardcoded tables, and hand-read, transcribed or d
 | `epoch_capabilities_index.csv` (ECI) | download two files + convert | `https://epoch.ai/data/eci_scores.csv` and `https://epoch.ai/data/all_ai_models.csv`, then `python3 convert_eci.py eci_scores.csv all_ai_models.csv epoch_capabilities_index.csv` (one row per model; it prints any stale `ALIASES`) |
 | `data_centers.csv` | download | `https://epoch.ai/data/data_centers/data_centers.csv` |
 | `data_center_timelines.csv` | download | `https://epoch.ai/data/data_centers/data_center_timelines.csv` |
-| `_RLI_RAW` (in `visualize_projection.py`) | hardcoded | Scale Labs RLI leaderboard `labs.scale.com/leaderboard/rli` / `remotelabor.ai` |
-| `_OPENAI_REVENUE` / `_ANTHROPIC_REVENUE` (in `visualize_projection.py`) | hardcoded | Press reports (The Information, Reuters, Bloomberg, CNBC, etc.) |
-| `_CN_REVENUE` (in `visualize_projection.py`): MiniMax, Zhipu, Alibaba, Moonshot, DeepSeek | hardcoded | Results calls and filings (HKEX for MiniMax 0100 / Zhipu 2513, Alibaba 6-K and earnings call) and press (The Information, Bloomberg, 36Kr, LatePost). See *Chinese labs* below |
+| `_RLI_RAW` (in `tracker/data/rli.py`) | hardcoded | Scale Labs RLI leaderboard `labs.scale.com/leaderboard/rli` / `remotelabor.ai` |
+| `_OPENAI_REVENUE` / `_ANTHROPIC_REVENUE` (in `tracker/data/revenue.py`) | hardcoded | Press reports (The Information, Reuters, Bloomberg, CNBC, etc.) |
+| `_CN_REVENUE` (in `tracker/data/revenue.py`): MiniMax, Zhipu, Alibaba, Moonshot, DeepSeek | hardcoded | Results calls and filings (HKEX for MiniMax 0100 / Zhipu 2513, Alibaba 6-K and earnings call) and press (The Information, Bloomberg, 36Kr, LatePost). See *Chinese labs* below |
 | RSI tables (`_RSI_RAW`, `_RSI_SURVEY`, `_RSI_DIR_RAW`, `_RSI_CODE_RAW`, `openai_experiment_velocity.csv`, `anthropic_rd_automation.csv`, `metr_aeci.csv`, `openai_perplexity.csv`) | hand-read figures | Sources in `docs/data-sources.md`. Check new Anthropic system cards for CoBench and survey rounds — but see *CoBench: check comparability first* below. A card's problem set differs from the Risk Report's, so a score goes in via a rescale, never raw |
 | `aisi_cyber_narrow.csv` (UK Cyber) | **digitized figure — verify, don't download** | AISI blog post, [open-weight cyber gap](https://www.aisi.gov.uk/blog/how-far-behind-the-frontier-are-leading-open-weight-models-on-cyber) |
 | `aisi_cyber_tlo.csv` (UK Cyber cross-check) | **digitized figure + quoted prose** | Same post's Figure 2, plus the [UK AISI/CAISI Kimi K3 assessment](https://www.aisi.gov.uk/blog/preliminary-assessment-of-kimi-k3s-cyber-capabilities) |
@@ -187,15 +187,15 @@ The NIST mirror serves figures at full resolution if you strip the `styles/<pres
      must be empty (see `docs/data-sources.md` *Timeline rows with no metadata row*).
    - Overwrite the file. Clean up the temp file.
 
-4. **Apply hardcoded tables (RLI, revenue, `_CN_REVENUE`).** Hand-edit new rows in `visualize_projection.py`. Keep each table's existing sort order and formatting/alignment. For revenue and any low-confidence / third-party-estimate figure that materially bends a projection, ASK the user before adding it rather than deciding unilaterally. When you exclude a figure for a reason (forecast, wrong unit, wrong source class), leave a short comment in the table saying so — otherwise the next run re-litigates it. A check that finds nothing new goes in the report, not in the code.
+4. **Apply hardcoded tables (RLI, revenue, `_CN_REVENUE`).** Hand-edit new rows in `tracker/data/rli.py` and `tracker/data/revenue.py`. Keep each table's existing sort order and formatting/alignment. For revenue and any low-confidence / third-party-estimate figure that materially bends a projection, ASK the user before adding it rather than deciding unilaterally. When you exclude a figure for a reason (forecast, wrong unit, wrong source class), leave a short comment in the table saying so — otherwise the next run re-litigates it. A check that finds nothing new goes in the report, not in the code.
 
 5. **Check UK Cyber (AISI).** Follow the verification recipe above. This is a *figure-unchanged* check, not a download — expect "already current" to be the normal outcome, and expect the newest AISI post to often carry no narrow-task data at all. Cheap to run; do it every time.
 
 6. **Verify.** After each change, sanity-check with the relevant loader:
    ```bash
-   _VP_TESTING=1 python3 -c "import visualize_projection as v; print(len(v.load_eci_frontier()))"
+   python3 -c "from tracker.data.eci import load_eci_frontier as f; print(len(f()))"
    ```
-   (use `load_frontier`, `load_data_centers`, `load_rli_data`, `load_ukcyber`, or `_cn_rev_rows()` for the Chinese labs, as appropriate). Then run `pytest -q`.
+   (or `tracker.data.metr.load_frontier`, `tracker.data.datacenters.load_data_centers`, `tracker.data.rli.load_rli_data`, `tracker.data.ukcyber.load_ukcyber`, or `tracker.tabs.revenue._cn_rev_rows()` for the Chinese labs, as appropriate). Then run `pytest -q`.
 
 7. **Refit ECI to METR.** After a METR or ECI refresh, run `python refit_eci_metr.py --write` (seconds): it refits `_ECI_METR_FIT`, the ECI-to-METR horizon conversion, and lists any METR model it could not match to an ECI score. Report the old and new fit. When METR has new 2027 frontier models, also check them against the doubling-time prediction in `docs/takeoff.md` (*Out-of-sample check*) and report it.
 8. **Rerun China's scale-dependence range.** After any change that reaches the Takeoff or Pacing defaults, run `cpu-slots --slots 3 -- python scale_sens.py --write` (~10 min): it measures China's crossing at the scale-dependent share's median and 80% edges and rewrites `_PC_SCALE_SENS_AT`, the Pacing card's help. Report the old and new line.

@@ -27,6 +27,7 @@ since sessions run in threads sharing numpy's one global generator
 pytest -v                                    # all tests
 pytest test_visualize_projection.py -v       # unit tests (fake Streamlit)
 pytest test_integration.py -v                # integration tests (AppTest)
+pytest test_live_process.py -v               # visitors at once, and a data push, in one process
 pytest test_visualize_projection.py::TestPacing::test_defaults_cover_reset_keys_and_url_tracking -v  # single test
 pytest -v -n0                                # serial — needed for --pdb / live output
 _VP_SAMPLES=2000 pytest -v                   # production sample count (see below)
@@ -40,8 +41,8 @@ Test deps: `pip install -r requirements-dev.txt` (adds `pytest-xdist`). Unit tes
 
 ## Project Structure
 
-- **`visualize_projection.py`** — single-file Streamlit app containing all logic
-- **`test_visualize_projection.py`** / **`test_integration.py`** — unit tests (fake Streamlit) and integration tests (AppTest)
+- **`visualize_projection.py`** — the entry script Streamlit runs; it loads the **`tracker/`** package (*Package layout* below)
+- **`test_visualize_projection.py`** / **`test_integration.py`** — unit tests (fake Streamlit) and integration tests (AppTest); **`test_live_process.py`** — the app in one long-lived process
 - **`benchmark_results_1_1.yaml`** — METR-Horizon-v1.1 data
 - **`epoch_capabilities_index.csv`** — Epoch ECI data, written by **`convert_eci.py`** from Epoch's `eci_scores.csv` + `all_ai_models.csv`
 - **`data_centers.csv`** / **`data_center_timelines.csv`** — Epoch Frontier Data Centers: one metadata row per site, many dated capacity rows per site
@@ -116,24 +117,37 @@ Keep this file an index: new design detail goes in the matching `docs/` file, no
 
 Metrics, sections and guarding tests per tab: `docs/tabs.md`.
 
-## Key Sections of visualize_projection.py
+## Package layout
 
-Roughly in file order: shared helpers (`pretty()`, `fit_line()`, distribution samplers,
-`_ss_number_input()`, `superexp_trajectory()`, `_logit()`/`_inv_logit()`); backtesting
-(`_backtest_*`); loaders (`load_frontier()`, `load_eci_frontier()` / `load_eci_compute()`,
-`load_rli_data()`, `load_data_centers()`, `load_ukcyber()`); data-center aggregation
-(`_dc_envelope()`, `_dc_company_series()`, `_dc_company_networked_series()`); UK Cyber lag
-(`_ukc_*`, `ukc_*`); compute-vs-capabilities (`_cc_*`); data init and tab selector; the
-`render_*()` functions (grep `^def render_`; Frontier Thresholds lives in `frontier_thresholds.py`);
-dispatch at end of file (skipped when `_VP_TESTING=1`).
+`tracker/` is layered; each module imports only from those above it in this list:
 
-## Projection Engine (repeated per tab)
+1. Shared helpers: `config` (`N_SAMPLES`, `data_path`), `run_state`, `dates`, `fmt`, `stats`,
+   `captions`, `widgets`, `today_forward`, `fig_memo`, `backtest`, `tab_names`, `url_state`
+2. `data/` — loaders and hardcoded tables (`_RLI_RAW` in `data/rli.py`, the revenue tables in
+   `data/revenue.py`, the RSI tables in `data/rsi.py`); `datasets` — this run's loaded data
+3. `models/` — computation, no rendering: ECI registry, data-center aggregation, China,
+   Takeoff's inputs and seeded runs (`takeoff_runs`), Pacing
+4. `projection.py` and `tabs/` — rendering, one module per tab (`tabs/shared.py`,
+   `tabs/rli_projection.py` for pieces several tabs draw)
+5. `tracked_settings` (every tab's defaults, for the URL) and `app.py` (shell and dispatch)
 
-Three bases: **Linear** (single OLS), **Piecewise linear** (multi-segment OLS, last segment extrapolated), **Superexponential** (doubling time decays via `superexp_trajectory()` with a floor). All sample `N_SAMPLES` (2,000) trajectories into Plotly fan charts with 50%/80%/90% CI bands.
+The one upward reference: `url_state._all_tracked` imports `tracked_settings` on first use.
+A module-level name is bound in every module that imports it, so a test patches it with
+`_patch_everywhere`, not on one module.
+
+**Modules stay loaded** between reruns and between visitors, unlike the script. What one
+run builds lives in `run_state` (`begin()` each run): its datasets, its loading pills,
+Takeoff's once-per-rerun memos. Values built at import from the data or the clock (tab
+defaults) are refreshed by the entry script, which reloads `tracker` when the code, a data
+file or the date changes (`test_live_process.py`).
+
+## Projection Engine
+
+Three bases: **Linear** (single OLS), **Piecewise linear** (multi-segment OLS, last segment extrapolated), **Superexponential** (doubling time decays via `superexp_trajectory()` with a floor). All sample `N_SAMPLES` (2,000) trajectories into Plotly fan charts with 50%/80%/90% CI bands. The pieces the forecast tabs share live in `tracker/projection.py`; RLI and Employment run one RLI projection (`tabs/rli_projection.py`).
 
 ## Session State and Reset
 
-Widget defaults live in per-tab `_<TAB>_DEFAULTS` (e.g. `_METR_DEFAULTS`); each tab's `_<TAB>_RESET_KEYS` lists its session state keys. The reset button pops all keys and calls `st.rerun()`. Custom number inputs use `_ss_number_input()` to persist via session state.
+Widget defaults live in per-tab `_<TAB>_DEFAULTS` (e.g. `_METR_DEFAULTS`); each tab's `_<TAB>_RESET_KEYS` lists its session state keys. The reset button sets the tab's reset flag, and `_init_tab_state` pops the keys and calls `st.rerun()`. Custom number inputs use `_ss_number_input()` to persist via session state.
 
 ## Backtesting
 
@@ -167,11 +181,11 @@ Widget defaults live in per-tab `_<TAB>_DEFAULTS` (e.g. `_METR_DEFAULTS`); each 
 Nearly all the suite's time is in the `AppTest` cases. Three things keep it down; the first
 two live in `conftest.py`.
 
-1. **One shared bytecode cache.** Streamlit builds a fresh `ScriptCache` on every
-   `AppTest.run()` — once in `AppTest._run()`, again in `LocalScriptRunner.__init__` — so
-   the app was re-read, AST-rewritten by `magic.add_magic` and recompiled twice per case. `conftest.py` patches **both** sites to one process-wide cache; patch only one and
-   the other keeps recompiling and the win disappears. Isolation is unaffected — the
-   bytecode is still exec'd into a fresh module each run.
+1. **One shared bytecode cache, and a package that stays imported.** Streamlit builds a
+   fresh `ScriptCache` twice per `AppTest.run()` (in `AppTest._run()` and
+   `LocalScriptRunner.__init__`); `conftest.py` patches **both** sites to one process-wide
+   cache. The entry script is still exec'd fresh each run, but `tracker/` stays imported, as
+   on the live server, so a run re-executes only the entry script.
 2. **A smaller Monte Carlo.** `N_SAMPLES` reads `_VP_SAMPLES`; `conftest.py` sets it to 400.
    Nothing asserted depends on the count — the CI defaults the tests check come from the
    deterministic OLS fits, and every rerun is seeded (*Random seed* above). `_VP_SAMPLES=2000 pytest` runs
@@ -185,6 +199,6 @@ each of those reruns; `_CN_TK_DRAWS` and Pacing's horizon-cut runs hold that cos
 (`docs/takeoff.md`, section 5).
 
 Adding an `AppTest` case is cheap (~0.1s per `.run()`), so prefer one to skipping coverage.
-What is *not* cheap is defeating the shared cache — a test that mutates
-`visualize_projection.py` on disk, or builds its own runner from `streamlit.testing`
-internals.
+What is *not* cheap is forcing a reload — a test that edits the app's code or data on disk
+(`test_live_process.py` does it on a scratch copy, in a child process), or builds its own
+runner from `streamlit.testing` internals.
