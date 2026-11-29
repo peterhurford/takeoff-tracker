@@ -148,6 +148,39 @@ sys.modules.pop("visualize_projection", None)
 os.environ.pop("_VP_TESTING", None)
 
 
+# The app no longer draws region totals or a single blended date; the tests below
+# still check the region buckets and the blend's mixing through these.
+def _dc_region_totals(series, country_of, grid):
+    """Region label → the metric summed over its sites at each grid date.
+
+    Every site's forward-filled value, added into the bucket its country falls
+    in; a region with nothing anywhere on the grid is dropped. Values stay in
+    the metric's own units, so the caller normalises. Only additive metrics
+    mean anything here — every _DC_METRICS key is one, the two "time to
+    train" ones because they store runs per window.
+    """
+    out = {}
+    for name, v in series.items():
+        vals = out.setdefault(vp._dc_region_of(country_of.get(name, '')),
+                              [0.0] * len(grid))
+        for i, d in enumerate(grid):
+            x = vp._dc_val_at(v['pts'], d)
+            if x:
+                vals[i] += x
+    order = [lab for lab, _ in vp._DC_REGIONS] + [vp._DC_REGION_OTHER]
+    return {lab: out[lab] for lab in order
+            if lab in out and any(x > 0 for x in out[lab])}
+
+
+def _pc_rsi_blend(components, weights, origin, n=None):
+    """(early, median, late) dates for the blend. See `_pc_rsi_blend_samples`."""
+    out = vp._pc_rsi_blend_samples(components, weights, origin, n)
+    if out is None:
+        return None
+    return tuple(origin + timedelta(days=float(d))
+                 for d in np.percentile(out, [10, 50, 90]))
+
+
 # ===========================================================================
 # pretty()
 # ===========================================================================
@@ -4846,7 +4879,7 @@ class TestDcRegionShare:
         refresh that grows it past that names a country worth a region."""
         series, country_of = self._series(), self._country_of()
         for d in (datetime.now(), datetime(2028, 12, 31)):
-            totals = vp._dc_region_totals(series, country_of, [d])
+            totals = _dc_region_totals(series, country_of, [d])
             whole = sum(v[0] for v in totals.values())
             assert whole > 0, d
             other = totals.get(vp._DC_REGION_OTHER, [0.0])[0]
@@ -4859,25 +4892,6 @@ class TestDcRegionShare:
         for _, members in vp._DC_REGIONS:
             assert not (members & seen)
             seen |= members
-
-    def test_regions_partition_the_catalogue(self):
-        """Every site's capacity is counted exactly once, so the region totals
-        add up to the catalogue's own total at every date."""
-        series, grid = self._series(), self._grid()
-        totals = vp._dc_region_totals(series, self._country_of(), grid)
-        for i, d in enumerate(grid):
-            whole = sum(x for x in (vp._dc_val_at(v['pts'], d)
-                                    for v in series.values()) if x)
-            assert abs(sum(v[i] for v in totals.values()) - whole) < 1e-6, d
-
-    def test_an_empty_region_is_left_off_the_chart(self):
-        grid = self._grid()
-        cty = dict(self._country_of())
-        totals = vp._dc_region_totals(self._series(), cty, grid)
-        assert "UAE" in totals
-        stripped = {n: ('' if c == "United Arab Emirates" else c)
-                    for n, c in cty.items()}
-        assert "UAE" not in vp._dc_region_totals(self._series(), stripped, grid)
 
 class TestNoDuplicateDefinitions:
     """One definition per name at module level.
@@ -6282,18 +6296,6 @@ class TestPacing:
             t, 9.0, 1.0, [(1.0, 3.0, 0.5), (2.0, 3.0, 0.0)])) == \
             [0.0, 1.0, 1.5, 1.5, 2.5]
 
-    def test_speedup_is_the_us_rate_at_that_eci_over_todays(self):
-        """China's multiplier at an ECI is the Takeoff path's growth when it
-        stood there, over today's trend: 1 on the trend, 3x once the path
-        climbs three times as fast, and never below 1."""
-        years = np.arange(0, 10, 1 / 12)
-        path = np.where(years < 5, 100 + 10 * years, 150 + 30 * (years - 5))
-        tk = {"years": years, "paths": np.vstack([path, 100 + 5 * years]),
-              "ppy": 10.0}
-        tab = vp._pc_speedup_table(tk, np.array([110.0, 200.0]))
-        assert tab[0] == pytest.approx([1.0, 3.0], abs=0.01)
-        assert tab[1] == pytest.approx([1.0, 1.0])      # floored at 1
-
     def test_speedup_multiplies_chinas_rate_and_is_its_own_channel(self):
         """A 2x speed-up on a fixed bar halves the time to cross, and the
         extra growth lands in the `speedup` channel so the channels still sum
@@ -6517,9 +6519,9 @@ class TestPacing:
         origin = datetime(2026, 8, 24)
         comps = [("early", "early", origin, np.full(4000, 100.0)),
                  ("late", "late", origin, np.full(4000, 900.0))]
-        _, med_early, _ = vp._pc_rsi_blend(
+        _, med_early, _ = _pc_rsi_blend(
             comps, {"early": 80, "late": 20}, origin, n=8000)
-        lo, med_late, hi = vp._pc_rsi_blend(
+        lo, med_late, hi = _pc_rsi_blend(
             comps, {"early": 20, "late": 80}, origin, n=8000)
         assert (med_early - origin).days == 100
         assert (med_late - origin).days == 900
@@ -6530,14 +6532,14 @@ class TestPacing:
         origin = datetime(2026, 8, 24)
         comps = [("a", "a", origin, np.full(2000, 100.0)),
                  ("b", "b", origin, np.full(2000, 300.0))]
-        scaled = vp._pc_rsi_blend(comps, {"a": 300, "b": 100}, origin, n=6000)
-        unscaled = vp._pc_rsi_blend(comps, {"a": 3, "b": 1}, origin, n=6000)
+        scaled = _pc_rsi_blend(comps, {"a": 300, "b": 100}, origin, n=6000)
+        unscaled = _pc_rsi_blend(comps, {"a": 3, "b": 1}, origin, n=6000)
         assert scaled == unscaled            # only the ratio matters
         # All-zero weights on unknown slugs give no blend rather than
         # dividing by zero; on the real slugs they fall back to the defaults.
-        assert vp._pc_rsi_blend(comps, {"a": 0, "b": 0}, origin, n=100) is None
+        assert _pc_rsi_blend(comps, {"a": 0, "b": 0}, origin, n=100) is None
         real = [(s, s, origin, np.full(500, 100.0)) for s in vp._PC_RSI_WEIGHTS]
-        assert vp._pc_rsi_blend(real, {s: 0 for s in vp._PC_RSI_WEIGHTS},
+        assert _pc_rsi_blend(real, {s: 0 for s in vp._PC_RSI_WEIGHTS},
                                 origin, n=500) is not None
 
     def test_condition_on_today_truncates_and_reweights(self):
@@ -7719,12 +7721,6 @@ class TestMetrAeci:
         # Before 2026 the two indexes agree within a few points.
         assert all(abs(o['offset']) < 3.5 for o in offsets
                    if o['date'] < datetime(2026, 1, 1) and o['model'] != 'Gemini 3 Flash Preview')
-
-    def test_readings_cover_public_and_aeci_lines(self):
-        labels = [r['label'] for r in vp._metr_readings()]
-        assert labels == ["Epoch ECI: US frontier", "Epoch ECI: Anthropic",
-                          "METR AECI: all developers",
-                          "METR AECI: Anthropic, on Epoch's scale", "METR AECI: Anthropic"]
 
     def test_epoch_scale_keeps_scored_models_and_projects_the_rest(self):
         eci = {m['version']: m['eci'] for m in vp._eci_rows_by_version()}

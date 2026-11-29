@@ -1350,8 +1350,10 @@ def load_eci_compute(mtime=None):
     return out
 
 
-# ── RLI data (hardcoded – small dataset from remotelabor.ai) ─────────────
+# ── RLI data (hardcoded: Scale's RLI leaderboard and the CAIS API) ──────
 
+# `date` is Epoch's catalogued release unless noted: the leaderboard's createdAt
+# is when the entry was added, which lags release.
 _RLI_RAW = [
     {"name": "Gemini 2.5 Pro", "date": "2025-03-25", "rli_score": 0.83},
     {"name": "Grok 4",         "date": "2025-07-01", "rli_score": 2.08},
@@ -1366,97 +1368,15 @@ _RLI_RAW = [
     {"name": "GPT-5.5",        "date": "2026-04-23", "rli_score": 6.25},
     {"name": "Opus 4.8",       "date": "2026-05-28", "rli_score": 8.33},
     {"name": "Fable 5",        "date": "2026-06-09", "rli_score": 15.83},
-    # Added 2026-08-29: Scale added Gemini 3.7 Flash on 2026-08-24 (the only row
-    # on the board flagged new since our last check). Score 5.00 from the
-    # leaderboard's embedded JSON payload; date is Google's announced release.
-    # Well below Fable 5, so it is not a frontier point.
-    {"name": "Gemini 3.7 Flash", "date": "2026-08-13", "rli_score": 5.00},
-    # Added 2026-09-18: two new frontier rows, both flagged isNew on Scale with
-    # createdAt 2026-09-17T23:10Z and both present in the CAIS API. Scores verified
-    # directly against dashboard.safe.ai/api/rli (20.83 / 17.92); dates are Epoch's
-    # catalogued release dates, since neither surface publishes one -- Scale's
-    # createdAt is the leaderboard-entry timestamp and lags release (Gemini 3.7
-    # Flash: released 08-13, createdAt 08-24).
+    {"name": "Gemini 3.7 Flash", "date": "2026-08-13", "rli_score": 5.00},  # dated to Google's announced release
     {"name": "Fable 5.1",       "date": "2026-09-01", "rli_score": 17.92},
     {"name": "GPT-6 Astra",     "date": "2026-09-03", "rli_score": 20.83},
-    # Added 2026-10-04 from Scale (createdAt 2026-10-01T01:17Z); the CAIS API agrees as of 2026-10-28.
-    # Date is Epoch's catalogued release. Below the frontier.
     {"name": "Gemini 3.8 Flash", "date": "2026-09-02", "rli_score": 5.83},
-    # Added 2026-10-07 from Scale (createdAt 2026-10-07T21:54Z); the CAIS API agrees as of 2026-10-28.
-    # Date is Epoch's catalogued release. New frontier point, above GPT-6 Astra.
     {"name": "Opus 5.5",        "date": "2026-09-22", "rli_score": 21.25},
-    # Added 2026-10-23: Scale only, as "Gemini Argon 4" (isNew, createdAt 2026-10-22T22:16Z); not yet in
-    # the CAIS API (rechecked 2026-10-28). Date is Epoch's catalogued release of Gemini 4 Argon, which Epoch
-    # moved from 09-30 (limited access) to 10-13 (API access) on 2026-11-17. Below the frontier.
     {"name": "Gemini 4 Argon",  "date": "2026-10-13", "rli_score": 17.08},
     {"name": "Fable 5.2",       "date": "2026-11-09", "rli_score": 41.25},
-    # Added 2026-11-11: Scale only, as "Deepseek V4.1 Flash" (isNew, createdAt 2026-11-11T18:24Z); not in
-    # the CAIS API. Date is Epoch's catalogued release; Scale does not say whether it ran that checkpoint
-    # or the later 1017 one (Epoch: 2026-10-17). Below the frontier either way.
-    {"name": "DeepSeek V4.1 Flash", "date": "2026-09-09", "rli_score": 9.58},
-    # Added 2026-11-23: Scale only, as score 20 (isNew, createdAt 2026-11-23T03:00Z); not in the CAIS API.
-    # Date is Epoch's catalogued release. Below the frontier.
+    {"name": "DeepSeek V4.1 Flash", "date": "2026-09-09", "rli_score": 9.58},  # Scale may have run the later 1017 checkpoint (Epoch: 2026-10-17)
     {"name": "Gemini 4 Carbon", "date": "2026-11-10", "rli_score": 20.00},
-    # Rechecked 2026-08-21 against labs.scale.com/leaderboard/rli and dashboard.safe.ai:
-    # no entry newer than Fable 5, no changed score on any model we carry, and the CAIS
-    # blog (2026-07-01) is still the latest RLI announcement. GPT-5.6 Sol, the Gemini 3.x
-    # line, Kimi K3, Grok 4.6, DeepSeek V4, Qwen 3.8, and Claude Opus 5 have no published
-    # RLI score anywhere -- the dashboard.safe.ai bundle already carries model-registry
-    # entries for several of them, so their absence is a missing score, not a missing model.
-    # remotelabor.ai no longer hosts a table at all; it now just points at dashboard.safe.ai.
-    # A "16.1%" for Fable 5 circulates via a third-party blog (Pebblous) citing "CAIS
-    # (2026)" with no link; contradicted by all three primary surfaces (Scale 15.80,
-    # CAIS blog 15.8, dashboard.safe.ai 15.83). Treated as an error, not a revision.
-    # Two standing discrepancies, deliberately left as-is:
-    #   * Fable 5 is 15.83 on both Scale and the CAIS dashboard (Scale showed 15.80/15.8
-    #     until 2026-10); 38/240 = 15.833%. A "16.1%" figure also circulates (secondary reporting
-    #     attributes it to CAIS and to scoring 218 of 240 jobs, 22 being unscorable);
-    #     that denominator is not stated on either canonical surface, so we keep the
-    #     dashboard's 15.83 -- remotelabor.ai designates the dashboard as canonical.
-    #   * Grok 4 has been dropped from the live leaderboard (it was in the Oct 2025
-    #     paper). Its 2.08 is not contradicted, just no longer reproducible upstream.
-    # Leaderboard rows below our floor and intentionally not carried: Manus 1.0 (2.50),
-    # ChatGPT agent (1.25), gpt-5.2 (default) 2.08 -- we carry the (medium) variant.
-    # Rechecked 2026-09-03: no new model and no changed score on any of the four surfaces.
-    # Scale's embedded JSON still tops out at Gemini 3.7 Flash (createdAt 2026-08-24); every
-    # other row's createdAt is 2026-03-05 or earlier. safe.ai/blog's newest post is still
-    # 2026-07-01. Cheapest canonical check found: dashboard.safe.ai/api/rli returns the CAIS
-    # rows as plain JSON (what remotelabor.ai itself fetches) -- no bundle parsing needed.
-    # Two standing cross-surface asymmetries, both already reconciled above: Gemini 3.7 Flash
-    # is on Scale but still not in the CAIS API; Grok 4 is in CAIS but not on Scale. Scale
-    # stores 2.502/2.501 for gpt-5.2 (medium)/Manus 1.5 -- rank tie-break jitter behind the
-    # rendered 2.50, not a score change.
-    # Rechecked 2026-09-10: no new model and no changed score on either surface -- Scale's JSON still
-    # tops out at Gemini 3.7 Flash (createdAt 2026-08-24), safe.ai/blog at 2026-07-01. Fable 5.1 /
-    # Mythos 5.1, GPT-6 Astra and Gemini 3.8 Flash have no RLI score anywhere.
-    # Rechecked 2026-09-18: the two rows above are the only change -- every other score matches the CAIS
-    # API exactly, and safe.ai/blog is still 2026-07-01. Mythos 5.1, Opus 5, Gemini 3.8 Flash, Grok 4.6,
-    # DeepSeek V4 Pro, Qwen 3.8 Max, GLM-5.3 and Kimi K3 still have no RLI score on either surface.
-    # Naming note, not a change: upstream renders Manus 1.6 as "Manus 1.6 Max"; score 2.92 unchanged.
-    # Neither surface alone is a complete roster: Grok 4 is in the CAIS API but absent from Scale, while
-    # Gemini 3.7 Flash is on Scale but absent from the API. Check both.
-    # Rechecked 2026-09-29: no new model and no changed score on either surface; Scale's newest createdAt
-    # is still the 2026-09-17 Fable 5.1 / GPT-6 Astra pair, and safe.ai/blog is still 2026-07-01.
-    # Rechecked 2026-10-04: Gemini 3.8 Flash above is the only change; Opus 5.5 and Sonnet 5.5 have no
-    # score on either surface.
-    # Rechecked 2026-10-18: no new model or changed score. The CAIS API now also carries Opus 5.5 (21.25)
-    # and Gemini 3.8 Flash (5.83), matching Scale; Sonnet 5.5, Haiku 5.5, Gemini 4 Argon, Mythos 5.1 and
-    # Opus 5 still have no score on either surface.
-    # Rechecked 2026-10-21: no new model or changed score; Scale's newest createdAt is still Opus 5.5 (10-07).
-    # Rechecked 2026-10-22: no new model or changed score on either surface.
-    # Rechecked 2026-10-23: Gemini 4 Argon above is the only change.
-    # Rechecked 2026-10-24: no new model or changed score; Gemini 4 Argon still absent from the CAIS API.
-    # Rechecked 2026-10-25: no new model or changed score. The CAIS API now carries Gemini 3.7 Flash (5.00),
-    # closing that asymmetry; Gemini 4 Argon is still Scale-only.
-    # Rechecked 2026-10-26 to 10-30: no new model or changed score; Scale's newest createdAt is still Gemini 4
-    # Argon, which is still absent from the CAIS API.
-    # Rechecked 2026-11-09: Fable 5.2 above (41.3 as displayed; Scale createdAt 11-09) is the only change.
-    # Rechecked 2026-11-13: Fable 5.2 is 41.25 (99/240) on Scale's JSON, the CAIS API and remotelabor.ai, so
-    # corrected from 41.30; no new model. The CAIS API now carries Fable 5.2; Argon and V4.1 Flash are Scale-only.
-    # Mythos 5.2, Sonnet 5.5, Haiku 5.5, Mythos 5.1 and Opus 5 have no score; Argon is still Scale-only.
-    # Rechecked 2026-11-25: no new model or changed score; Scale's newest createdAt is still Gemini 4 Carbon.
-    # Rechecked 2026-11-26: no new model or changed score on Scale or the CAIS API.
-    # Rechecked 2026-11-28: no new model or changed score on Scale or the CAIS API.
 ]
 
 
@@ -3688,28 +3608,6 @@ def _dc_region_of(country):
         if country in members:
             return label
     return _DC_REGION_OTHER
-
-
-def _dc_region_totals(series, country_of, grid):
-    """Region label → the metric summed over its sites at each grid date.
-
-    Every site's forward-filled value, added into the bucket its country falls
-    in; a region with nothing anywhere on the grid is dropped. Values stay in
-    the metric's own units, so the caller normalises. Only additive metrics
-    mean anything here — every _DC_METRICS key is one, the two "time to
-    train" ones because they store runs per window.
-    """
-    out = {}
-    for name, v in series.items():
-        vals = out.setdefault(_dc_region_of(country_of.get(name, '')),
-                              [0.0] * len(grid))
-        for i, d in enumerate(grid):
-            x = _dc_val_at(v['pts'], d)
-            if x:
-                vals[i] += x
-    order = [lab for lab, _ in _DC_REGIONS] + [_DC_REGION_OTHER]
-    return {lab: out[lab] for lab in order
-            if lab in out and any(x > 0 for x in out[lab])}
 
 
 
@@ -8936,8 +8834,6 @@ def _render_rsi_perplexity(end_year):
 _METR_ACCEL_SOURCE_URL = (
     "https://metr.org/blog/2026-11-05-anthropic-ai-rd-acceleration-assessment")
 _METR_BREAK = datetime(2025, 10, 7)      # METR's fitted slope change
-_METR_HEADLINE = (2.0, 1.3, 3.0)         # its judgment: ~2x, 1.3-3x unsurprising
-_METR_LINK_RANGE = (1.1, 2.9)            # its link-function robustness range
 _METR_WINDOW_FROM = datetime(2024, 2, 1)  # METR's charts open at Claude 3 Opus
 
 
@@ -9140,43 +9036,6 @@ def _metr_pace_series():
     fr = _tk_trained_frontier()
     return [m['date'] for m in fr], [m['eci_score'] for m in fr]
 
-
-def _metr_readings():
-    """How fast the frontier's ECI climbs since `_METR_BREAK`, by source: a list
-    of {'label', 'fit' (`_metr_hinge`), 'basis', 'note'} in points a year.
-    Public lines are Epoch's running records from `_METR_WINDOW_FROM`; AECI lines
-    are METR's frontier rows, internal models dated at first internal use."""
-    out = []
-    for label, entity, note in (
-            ("Epoch ECI: US frontier", "US best",
-             "Public models at release; running record across US labs."),
-            ("Epoch ECI: Anthropic", "Anthropic",
-             "Public Claude models at release.")):
-        fr = [m for m in _eci_entity_data(entity)[1] if m['date'] >= _METR_WINDOW_FROM]
-        fit = _metr_hinge([m['date'] for m in fr], [m['eci_score'] for m in fr])
-        if fit:
-            out.append({'label': label, 'fit': fit, 'basis': 'public', 'note': note})
-    rows = load_metr_aeci()
-    for label, chart, note in (
-            ("METR AECI: all developers", "all_developers",
-             "Other labs' public models plus Anthropic's, internal ones at first "
-             "internal use; METR prints 1.4×."),
-            ("METR AECI: Anthropic", "anthropic",
-             "Anthropic's frontier, internal models at first internal use; METR "
-             "prints 1.9× [95%: 1.5–2.8×].")):
-        pts = [r for r in rows if r['chart'] == chart and r['kind'] != 'not_frontier']
-        fit = _metr_hinge([r['date'] for r in pts], [r['aeci'] for r in pts])
-        if fit:
-            out.append({'label': label, 'fit': fit, 'basis': 'aeci', 'note': note})
-    on_eci = [r for r in _metr_on_eci(rows) if r['kind'] != 'not_frontier']
-    fit = _metr_hinge([r['date'] for r in on_eci], [r['eci'] for r in on_eci])
-    if fit:
-        out.insert(3, {'label': "METR AECI: Anthropic, on Epoch's scale", 'fit': fit,
-                       'basis': 'aeci',
-                       'note': "METR's Anthropic frontier with each model at its Epoch "
-                               "score, internal ones projected from AECI less Claude's "
-                               "growing AECI–ECI gap; dated at first internal use."})
-    return out
 
 
 def _render_rsi_metr():
@@ -10619,101 +10478,25 @@ _OPENAI_REVENUE = [
     ("2025-06-01", 10.0),
     ("2025-07-01", 12.0),
     ("2025-08-01", 13.0),
+    # From here on, one series: TickerTrends' alt-data estimates of the company-wide
+    # run rate, dated to the read date a post states, else to its publication. It runs
+    # well above press reports, so a press figure is never spliced in.
     ("2025-12-31", 21.4),
     ("2026-02-01", 25.0),
     ("2026-03-31", 26.0),
     ("2026-04-30", 28.0),
     ("2026-05-15", 30.0),
     ("2026-05-27", 33.0),
-    # TickerTrends' 2026-07-30 post ("OpenAI ARR Growth Accelerated Into July")
-    # prints its underlying read dates rather than a month label, so these four
-    # carry real as-of dates instead of a publication date. Same alt-data series
-    # as everything from 2025-12-31 down.
     ("2026-06-25", 37.3),
     ("2026-07-02", 38.5),
     ("2026-07-09", 40.3),
-    # TickerTrends alt-data estimate (published 2026-07-23), dated to publication
-    # since that post gives only "July 2026". Not a disclosure and uncorroborated by
-    # press -- mainstream reporting still cites ~$25B as of Feb 2026. Kept because
-    # the 21.4 and 33.0 points above are from the same TickerTrends series, so this
-    # continues one line rather than splicing two.
     ("2026-07-23", 41.3),
     ("2026-07-29", 42.6),
-    # TickerTrends' 2026-08-14 post ("OpenAI ARR Tracking Reached $44.3B as Bloomberg
-    # Reported $40B Run Rate") states "$44.3B as of Aug. 12, up from $42.6B on Jul. 29",
-    # so it chains explicitly off the row above and carries a real as-of date.
     ("2026-08-12", 44.3),
-    # Excluded: Bloomberg reported 2026-08-13 that OpenAI's run rate "topped $40B" as of
-    # 2026-07-31 (sourced to internal staff memos). A press report, not the TickerTrends
-    # alt-data series -- and it sits *below* the 42.6 tracked two days earlier, the same
-    # gross-vs-net gap that makes splicing the two source classes produce fake dips.
-    # Epoch's ai_companies_revenue_reports.csv carries that $40B as its newest OpenAI row;
-    # we deliberately keep the alt-data line instead of switching mid-series.
-    # Rechecked 2026-08-21: TickerTrends has published nothing with a company-wide OpenAI
-    # total since the 2026-08-14 post that produced the 44.3 above, so this series is
-    # current. Greg Brockman's internal note (July run rate grew >20% MoM) states no
-    # absolute figure and is not a datapoint. Also excluded from the 2026-08-18 TickerTrends
-    # post: Codex $8.83B tracked ARR (week ending 08-10) is product-level, not a company
-    # total. CFO Sarah Friar's 2026-08-14 closed-door investor meeting (CNBC) cited only
-    # Bloomberg's older, lower $40B; its news was the enterprise/consumer mix crossover.
-    # Rechecked 2026-08-29: TickerTrends has published no company-wide OpenAI total
-    # since the 2026-08-14 post behind the 44.3 above; its three posts since (08-21
-    # enterprise adoption, 08-26 Codex/Claude Code adoption, 08-26 GitHub commit
-    # mentions) carry adoption counts and no dollar figures. Epoch's
-    # ai_companies_revenue_reports.csv still tops out at Bloomberg's $40B / 2026-08-13.
-    # Excluded: OpenAI CFO Sarah Friar told employees on 2026-07-29 that July ARR
-    # "surpassed the company's entire second quarter" (CNBC). No dollar figure was
-    # given, and it mixes ARR against a quarterly total -- not a datapoint.
-    # Rechecked 2026-09-03: still nothing company-wide since the 2026-08-14 post behind the
-    # 44.3 above -- TickerTrends' six posts since (08-21 enterprise adoption, 08-26 Codex/Claude
-    # Code adoption, 08-26 GitHub commit mentions, 08-31 GTA VI, 08-31 ChatGPT-ads ARR, ~09-02
-    # Fable 5.1 launch tracking) carry no company total. Epoch's ai_companies_revenue_reports.csv
-    # still tops out at Bloomberg's $40B / 2026-07-31 as-of.
-    # NOTE for the next run: TickerTrends began a *weekly* ChatGPT Ads ARR series on 2026-08-31
-    # ("$1 billion in latest reported ARR"). That is product-level, like Codex ARR, and must not
-    # be read as a company total -- it will generate frequent "OpenAI ARR" headlines that do not
-    # belong in this table.
-    # Rechecked 2026-09-10: TickerTrends' three posts since (09-02 Fable 5.1 launch tracking, 09-07 product
-    # feature, 09-09 GitHub activity) carry no company total, and Epoch's revenue CSV still tops out at
-    # Bloomberg's $40B. Also excluded: OpenAI's own ChatGPT Ads $1B run rate (08-31) is product-level.
-    # Rechecked 2026-09-18 against the Substack archive API (blog.tickertrends.io/api/v1/archive), which is
-    # authoritative on dates: eleven posts since the 08-14 one behind the 44.3 above, none carrying a
-    # company-wide total. The two that quote dollars are both product-level and excluded -- Claude Code
-    # $15.1B / Codex $8.8B tracked ARR (08-18) and the weekly ChatGPT Ads series (~$1B, from 08-31).
-    # Epoch's ai_companies_revenue_reports.csv is unchanged in value at Bloomberg's $40B, but note it dates
-    # that row 2026-08-13 (publication) where we carry the 2026-07-31 as-of; same observation, not a new one.
-    # TickerTrends' 2026-09-29 post ("OpenAI and Anthropic ARR Tracking"): $50.44B, +13.4% MoM; the chart
-    # card reads "As of Sep 24, 2026" and "company-wide annualized revenue run-rate", so it continues this
-    # series. Dated 09-28, per TickerTrends' 10-08 post ("tracked $50.44B on September 28"), which
-    # supersedes the chart card's Sep 24.
     ("2026-09-28", 50.44),
-    # Excluded: Axios/FT (2026-09-29) report OpenAI's run rate "nearing"/"about" $70B, now Epoch's newest
-    # OpenAI row. A press report, not this series, and ~39% *above* the 50.44 tracked five days earlier --
-    # the reverse of the usual tracker-above-press gap, so splicing it would draw a fake jump.
-    # Rechecked 2026-10-04: TickerTrends' only post since (09-30, AI agent use) carries no company total.
-    # Rechecked 2026-10-07: TickerTrends' only post since (10-07, B2B Software Spend Panel) counts observed
-    # purchases, not ARR. Epoch's newest OpenAI row is still the $70B press report of 09-29.
-    # Rechecked 2026-10-08: the FT (10-08) reviewed an OpenAI investor presentation showing ARR "approaching
-    # $50bn" in September and "close to $30bn" in July, on OpenAI's own basis, which excludes cloud-partner
-    # sales that Anthropic's figures include. The $70B was investors' grossed-up ~$40B July base times OpenAI's
-    # ">70 per cent since July". Not added: the September figure confirms the 50.44 above, and the July one sits
-    # ~30% *below* this series' 42.6 at 07-29, so the tracker's Jul-Sep growth (+18%) disagrees with OpenAI's
-    # own (+70%) even though the endpoints agree. TickerTrends' 10-08 post restates the 50.44 and adds no point.
-    # Rechecked 2026-10-16: TickerTrends' two posts since (10-13 Meta spend tracker, 10-14 Anthropic Q3) carry
-    # no OpenAI total.
-    # Rechecked 2026-10-18: no TickerTrends post since. Epoch has replaced its $70B row with the FT's $50B
-    # (as of 09-30) and a $30B July row; press line only, so this series is unchanged.
-    # Rechecked daily 2026-10-21 to 11-02: no TickerTrends post since 10-14; Epoch's OpenAI rows unchanged.
-    # Rechecked 2026-11-09: TickerTrends' posts since (11-03 crawler volume, 11-03 and 11-06 Anthropic) carry
-    # no OpenAI total; press has only the same ~$50B for September and a ~$70B year-end target (forecast).
-    # Rechecked 2026-11-11: no TickerTrends post since 11-06.
-    # Rechecked 2026-11-13: no TickerTrends post since 11-06.
-    # Rechecked 2026-11-17: no TickerTrends post since 11-06; press has only The Information's Q3 revenue
-    # (~$10B, quarterly) and the ~$70B year-end target (forecast).
-    # Rechecked 2026-11-18: no TickerTrends post since 11-06.
-    # Rechecked 2026-11-25: TickerTrends' only post since (11-19, compute cost) carries no OpenAI ARR.
-    # Rechecked 2026-11-26: no TickerTrends post since 11-19.
-    # Rechecked 2026-11-28: no TickerTrends post since 11-19.
+    # Excluded: press run rates (Bloomberg's $40B as of 07-31; the FT's ~$50B for
+    # September and ~$30B for July, on OpenAI's own basis), the ~$70B year-end target
+    # (a forecast), and product-level ARR (Codex, ChatGPT Ads).
 ]
 
 _ANTHROPIC_REVENUE = [
@@ -10729,113 +10512,19 @@ _ANTHROPIC_REVENUE = [
     ("2026-02-01", 14.0),
     ("2026-03-01", 19.0),
     ("2026-04-01", 30.0),
-    # Anthropic's Series H post (announced 05-28) said the run rate "crossed
-    # $47 billion earlier this month", so the figure is dated to mid-May rather
-    # than to the announcement. The earlier 40.0 (05-15) and 45.0 (05-21) media
-    # reports were dropped: both are superseded by that company disclosure and
-    # would otherwise sit at or below it on the same or a later date.
+    # The Series H post (05-28): the run rate "crossed $47 billion earlier this month".
     ("2026-05-15", 47.0),
-    # SOURCE-CLASS EXCEPTION, added 2026-08-18 with explicit user sign-off: this is a
-    # *press report of a private investor update*, not a public company disclosure --
-    # the only non-disclosed point in this series. Bloomberg (2026-08-17) reported the
-    # run rate "surpasses $65 billion", sourced to people familiar with a regular
-    # investor update; CNBC ran it as "Anthropic tells investors annualized revenue run
-    # rate climbed to $65 billion in July". Dated 2026-07-31 (end of July), which is the
-    # as-of date, matching how Epoch's ai_companies_revenue_reports.csv carries the row --
-    # not the 08-17 publication date. anthropic.com/news has no August revenue post; the
-    # newest *public* company statement is still the Series H $47B above.
-    # Admitted because the figure is company-originated and is the right unit (annualized
-    # run rate), so it is a much smaller basis shift than a tracker estimate would be.
-    # Note it is still a steep bend -- 47 -> 65 in 2.5 months -- so treat any projection
-    # anchored on it with care.
+    # The series' one press-reported point, admitted with Peter's sign-off: Bloomberg
+    # (2026-08-17) on a private investor update, dated to its as-of, end of July.
     ("2026-07-31", 65.0),
-    # Every OTHER point in this series is company-disclosed, deliberately. Third-party tracker
-    # estimates exist for mid-2026 (YipitData $69B at 2026-07-10; TickerTrends $69.6B
-    # June / $74.1B July) but are not added: TickerTrends put April at $35.6B where
-    # Anthropic disclosed $30B, so appending one would bend the curve by a source-level
-    # shift rather than by measured growth. Anthropic's "exceed $50B by end of July"
-    # investor guidance is a forecast, not an achieved run rate, and is excluded too;
-    # so is the $10.9B Q2-2026 figure shown to investors -- a projection, and quarterly
-    # revenue rather than run rate. Rechecked 2026-08-18: still no *public*
-    # company disclosure since the Series H $47B -- the 65.0 above came via press. The
-    # TickerTrends line now reads $69.6B (June) / $74.1B (July), i.e. ~14% above the
-    # investor-reported 65.0, which is the same tracker-vs-disclosure gap seen in April
-    # and the reason that series is still excluded.
-    # Rechecked 2026-08-29: still nothing newer. EDGAR full-text search returns no
-    # Anthropic S-1 and no operating-company registrant (the 35 "anthropic" names are
-    # investor SPVs and feeder funds; the 2026-06-01 S-1 is still confidential), so the
-    # anticipated late-August public filing has not happened. anthropic.com/news has no
-    # revenue post, and Epoch's newest Anthropic row is the same 65.0 / 2026-07-31.
-    # Also excluded, and prominent in mid-August press: Q2-2026 revenue "over $11.5B"
-    # (Bloomberg 2026-08-14, CNBC/Fortune 2026-08-15). Quarterly revenue, not run rate,
-    # and sourced to people familiar rather than disclosed. Naively annualizing lands
-    # near the May 47.0 by coincidence; that is not a reason to enter it.
-    # Also excluded (2026-08-18 check): full-year 2026 guidance of $100-120B and 2028
-    # guidance of $190-200B are forecasts; ARK's 2026-08-18 "Anthropic + OpenAI revenue
-    # tops $115B" is a third-party combined aggregate, not a per-company run rate.
-    # Rechecked 2026-08-21: still nothing newer. anthropic.com/news has no revenue post
-    # (newest items are 08-14 text watermark, 08-07 Fable 5 safeguards, 08-04 Cuellar hire),
-    # and EDGAR still shows no Anthropic PBC registrant -- the 2026-06-01 S-1 remains a
-    # confidential submission, so no public prospectus figure exists. Epoch's
-    # ai_companies_revenue_reports.csv newest Anthropic row is the same 65.0 / 2026-07-31.
-    # All 08-17-onward coverage (CNBC, Axios, TechCrunch, Fortune) is derivative of the one
-    # Bloomberg scoop, not independent reads. TickerTrends' 2026-08-18 post gives Claude Code
-    # $15.12B tracked ARR and calls it "21.9% of Anthropic's total tracked ARR"; that implies
-    # ~$69B but TickerTrends never states the total, and it would be tracker-class anyway.
-    # Rechecked 2026-09-03: still nothing newer. anthropic.com/news has nine posts since 08-04
-    # (through the 09-01 Fable 5.1 / Mythos 5.1 launch) and none states a run rate -- the launch
-    # post is product/pricing only, unlike the April Google/Broadcom post that carried the $30B.
-    # EDGAR still has no Anthropic registrant at all (a company search for S-1 returns no
-    # matching companies; the 137 "anthropic" hits since 08-01 are third-party NPORT-P fund
-    # holdings), so the 2026-06-01 S-1 remains a confidential draft and no public prospectus
-    # figure exists. Epoch's newest Anthropic row is unchanged at 65.0 / 2026-07-31, sourced to
-    # the same Bloomberg story. All later coverage (Fortune, CNBC, TechCrunch, Axios) is
-    # derivative of that one scoop, not an independent read.
-    # Rechecked 2026-09-10: still nothing newer. anthropic.com/news' two 09-01 posts carry no run rate,
-    # EDGAR still has no Anthropic PBC registrant (press expects a public S-1 late Sep-Oct), and
-    # Epoch's newest Anthropic row is unchanged at 65.0 / 2026-07-31.
-    # Rechecked 2026-09-18: still nothing newer. Four anthropic.com/news posts since 09-01 (09-18 Accenture,
-    # 09-17 Life Sciences, 09-10 misuse report, 08-31) and none states a run rate; EDGAR still has no
-    # Anthropic PBC registrant, only third-party SPVs and fund filings that mention the company; Epoch's
-    # newest Anthropic row is unchanged. Excluded: the 2026-09-18 NYT-sourced IPO story, carried by
-    # Bloomberg and Axios as revenue "to top"/"expected to" exceed $100B in 2026 -- a forecast, and its only
-    # observation is the $9B-to-$65B history already here. An S-1, when it lands, will carry audited period
-    # revenue; under this series' rule that yields a point only if it states a run rate explicitly.
-    # Rechecked 2026-09-30: still nothing newer. anthropic.com/news since 09-18 (09-22 Opus 5.5, 09-22 Situation
-    # Report, 09-23 enzyme discovery, 09-28 Sonnet 5.5) states no run rate; EDGAR has no public S-1. Excluded:
-    # TickerTrends' $76.8B as of 2026-09-24 (tracker estimate).
-    # Rechecked 2026-10-04: still nothing newer. anthropic.com/news since 09-28 (Infosys, Barclays, Frontier
-    # Academy) states no run rate; EDGAR has no S-1 (Reuters' 09-28 story is on a confidential draft, and
-    # gives audited annual revenue only).
-    # Rechecked 2026-10-07: still nothing newer. anthropic.com/news since 10-04 (10-06 Cyber Verification
-    # Program) states no run rate; EDGAR full-text search finds no Anthropic S-1/F-1; Epoch's newest row is unchanged.
-    # Rechecked 2026-10-08: still nothing newer. Per the FT (10-08), this series counts sales through cloud partners
-    # (AWS, Google Cloud) and OpenAI's does not, so the two lines' levels are not like-for-like; no source states
-    # Anthropic's run rate net of them.
-    # Rechecked 2026-10-16: still no run rate. Excluded: Q3 2026 revenue of $16.8B (Q2 ~$11.6B), told to
-    # prospective investors at an investor day (Bloomberg/Reuters/CNBC, 10-14) -- quarterly revenue, and
-    # outlets' ~$67B is their own x4; the $110B "annualized revenue by year-end" in the same coverage is a
-    # forecast. EDGAR still has no public S-1.
-    # Rechecked 2026-10-18: still no run rate; anthropic.com/news since 10-16 (10-15 independent evaluators,
-    # 10-18 public benefit fund) states none. Excluded: SemiAnalysis's ~$74B Q3 run rate (via the FT), a
-    # third-party estimate.
-    # Rechecked daily 2026-10-21 to 10-25: no run rate on anthropic.com/news or EDGAR; Epoch's newest row
-    # unchanged. Excluded: Crunchbase News's ~$67B (10-22), Q3 revenue x4.
-    # S-1/A No. 2 (EDGAR CIK 0002130357, accession 0001628280-26-072484, filed 2026-11-10): "our Run-Rate
-    # Revenue was approximately $81 billion as of October 31, 2026, up $10 billion from September 30, 2026".
-    # Run-Rate Revenue = trailing 28-day consumption fees x13 + monthly subscription fees x12. The 09-30
-    # point is that sentence's 81 - 10 (added with user sign-off 2026-11-10). Excluded: H1 2026 revenue of
-    # $16.3B and Q3 revenue of $17.0B (period revenue); the FT's, WSJ's and TickerTrends' earlier ~$80-82B
-    # (press and alt-data), which this disclosure supersedes.
+    # S-1/A No. 2 (EDGAR CIK 0002130357, filed 2026-11-10): "Run-Rate Revenue was
+    # approximately $81 billion as of October 31, 2026, up $10 billion from September 30,
+    # 2026" (trailing 28-day consumption fees x13 + monthly subscription fees x12).
     ("2026-09-30", 71.0),
     ("2026-10-31", 81.0),
-    # Rechecked 2026-11-23: every filing since, through the final 424B4 (0001628280-26-074944, 11-19),
-    # restates the $81B / 10-31 and +$10B with no newer as-of date. Priced 11-18 at $83 (Nasdaq: ANT), trading
-    # from 11-19, so the next disclosure is the first 10-Q or an 8-K. Excluded: TickerTrends' $82.33B for 10-30
-    # (alt-data) and the $100-120B year-end figures in press (forecasts).
-    # Rechecked 2026-11-25: the IPO-closing 8-K (0001628280-26-075973, 11-25) and its exhibits state no run rate.
-    # Rechecked 2026-11-26: no EDGAR filing since that 8-K.
-    # Rechecked 2026-11-28: no EDGAR filing since that 8-K; anthropic.com/news states no run rate.
+    # Excluded: tracker estimates (TickerTrends, YipitData, SemiAnalysis), period revenue
+    # (quarterly or half-year, and press annualizations of it), and guidance or year-end
+    # targets. This series counts sales through cloud partners; OpenAI's does not (FT, 10-08).
 ]
 
 # Chinese labs: annualized run rate in $B, like the two series above, and only
@@ -21342,14 +21031,6 @@ def _pc_rsi_atc_samples(days, penalty):
     return np.sort(days)[indices]
 
 
-def _pc_rsi_blend(components, weights, origin, n=None):
-    """(early, median, late) dates for the blend. See `_pc_rsi_blend_samples`."""
-    out = _pc_rsi_blend_samples(components, weights, origin, n)
-    if out is None:
-        return None
-    return tuple(origin + timedelta(days=float(d))
-                 for d in np.percentile(out, [10, 50, 90]))
-
 
 def _pc_rsi_dist_fig(days, origin, early, med, late, horizon=None,
                      raw_days=None, model_days=None):
@@ -21987,25 +21668,6 @@ _PC_ECI_VIEW_PAST_ULTRA = 10
 # Chart marks for each side's milestones.
 _PC_MS_SYMBOL = {"automated coder": "star", "RSI": "hexagram"}
 
-# Months either side of a Takeoff path's month its ECI rate is read over.
-_PC_SPEEDUP_SMOOTH_MO = 3
-
-
-def _pc_speedup_table(tk, levels):
-    """Per Takeoff scenario, its ECI growth when its path first reaches each
-    of `levels`, over today's trend `ppy`, floored at 1: (draws, levels). The
-    speed-up AI gives research at that capability, which China gets on
-    reaching the same ECI. Read over ±`_PC_SPEEDUP_SMOOTH_MO` months, since
-    a path climbs in model-sized steps."""
-    paths, years = tk["paths"], tk["years"]
-    w = _PC_SPEEDUP_SMOOTH_MO
-    padded = np.pad(paths, ((0, 0), (w, w)), mode="edge")
-    rate = (padded[:, 2 * w:] - padded[:, :-2 * w]) / (2 * w * (years[1] - years[0]))
-    out = np.empty((len(paths), len(levels)))
-    for i, row in enumerate(paths):
-        k = np.minimum(np.searchsorted(row, levels), len(row) - 1)
-        out[i] = rate[i, k]
-    return np.maximum(out / tk["ppy"], 1.0)
 
 
 def _pc_tk_interp(tk, draw, u):
@@ -26077,12 +25739,6 @@ def _tk_ladder_curve(hours=None, years=40.0, lag_days=None, monotone=True):
     return t, np.minimum.accumulate(share, axis=-1) if monotone else share
 
 
-# Anthropic's August 2026 staff poll (1,334 respondents; the 1,093 the post also
-# cites is only its GDP-model subset): the median estimate of AI's share of the
-# work of building a frontier model, by date. The AL5 card's cross-check only,
-# never a model input: it is self-reported, and a share of work is not the
-# share of human hours the model runs on.
-_TK_STAFF_SURVEY_URL = "https://www.anthropic.com/research/ai-expectations-gap"
 _TK_STAFF_SURVEY_AI_SHARE = (("in August 2026", "2026-08-15", 51), ("end-2027", "2027-12-31", 80),
                              ("end-2030", "2030-12-31", 95))
 
@@ -26242,7 +25898,6 @@ def _tk_ladder_curves(hours, n, seed):
 _TK_DEFAULTS.update(_tk_human_calibration())
 
 
-_TK_COLORS = ["#8e44ad", "#2980b9", "#d68910", "#c0392b"]
 # Today's pace (METR's assessment): its own grey, not Compute's blue.
 _TK_PACE_COLOR = "#7f8c8d"
 
@@ -28649,7 +28304,6 @@ _CN_TK_EXP_SPREAD = 0.3
 _CN_TK_INNOVATION_FLOOR = 0.3
 # Years of each grid the section's source table reads.
 _CN_TK_TABLE_YEARS = (2027, 2028, 2030)
-_CN_TK_COLOR = "#D62728"
 # China's takeoff runs on at most this many of the US run's scenarios, every
 # k-th, each with its US twin's draws (`takeoff.simulate(draw_rows=...)`):
 # a run costs about as much as the US one per scenario, and the Pacing tab
@@ -28721,13 +28375,6 @@ def _cn_tk_levels(cal, n, seed, today, lag_days):
              + obs * ((today - d).days + lag_days) / 365.25)
     return level, np.full(n, obs), np.full(n, name)
 
-
-def _cn_tk_shift(paths, years, lead, back):
-    """Each row of `paths` `lead` years later (a released path from a trained
-    one), run back at `back` a year before the grid."""
-    u = years - lead
-    inside = np.array([np.interp(u, years, row) for row in paths])
-    return np.where(u[None, :] < 0, paths[:, :1] + back * u[None, :], inside)
 
 
 def _cn_tk_automated_scale(day, parallel):

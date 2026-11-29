@@ -104,7 +104,12 @@ The two revenue series follow different conventions on purpose, and mixing them 
 - **Anthropic is company-disclosed only.** Third-party trackers (TickerTrends, YipitData) run well above disclosures — TickerTrends put April 2026 at $35.6B where Anthropic itself disclosed $30B. Do not append a tracker estimate to this series without asking.
   **Check EDGAR every run** (Anthropic, PBC, CIK 0002130357): its filings (424B prospectus, then 10-Q / 8-K once listed) state Run-Rate Revenue as of a date, a company disclosure. Add each new as-of date; a stated change ("up $10 billion from September 30") yields a point at the earlier date too.
 - **OpenAI is TickerTrends-derived** from `2025-12-31` (21.4) onward, and runs far above the press line (~$25B as of Feb 2026 per The Information / Sacra / Epoch). Keep continuing that one series rather than splicing in a press figure.
+- TickerTrends' Substack archive API (`blog.tickertrends.io/api/v1/archive`) is authoritative on post dates. Its weekly ChatGPT Ads ARR series and Codex / Claude Code tracked ARR are product-level, never a company total.
 - Always classify a candidate figure before using it: company disclosure / press report / third-party alt-data estimate / **forecast**. Forecasts and guidance ("expected to exceed $50B by end of July") are never observations. Quarterly or annual revenue is the wrong unit — these tables are annualized run-rate only.
+
+### RLI: two surfaces
+
+Check both Scale's leaderboard JSON and the CAIS API (`dashboard.safe.ai/api/rli`, plain JSON); neither alone carries every model. Fable 5 is 15.83 (38/240) on both; a circulating "16.1%" is secondary reporting and stays out. Rows below the floor are not carried (Manus 1.0, ChatGPT agent, gpt-5.2 default; the medium variant is).
 
 #### Chinese labs (`_CN_REVENUE`)
 
@@ -182,7 +187,7 @@ The NIST mirror serves figures at full resolution if you strip the `styles/<pres
      must be empty (see `docs/data-sources.md` *Timeline rows with no metadata row*).
    - Overwrite the file. Clean up the temp file.
 
-4. **Apply hardcoded tables (RLI, revenue, `_CN_REVENUE`).** Hand-edit new rows in `visualize_projection.py`. Keep each table's existing sort order and formatting/alignment. For revenue and any low-confidence / third-party-estimate figure that materially bends a projection, ASK the user before adding it rather than deciding unilaterally. When you exclude a figure for a reason (forecast, wrong unit, wrong source class), leave a short comment in the table saying so — otherwise the next run re-litigates it.
+4. **Apply hardcoded tables (RLI, revenue, `_CN_REVENUE`).** Hand-edit new rows in `visualize_projection.py`. Keep each table's existing sort order and formatting/alignment. For revenue and any low-confidence / third-party-estimate figure that materially bends a projection, ASK the user before adding it rather than deciding unilaterally. When you exclude a figure for a reason (forecast, wrong unit, wrong source class), leave a short comment in the table saying so — otherwise the next run re-litigates it. A check that finds nothing new goes in the report, not in the code.
 
 5. **Check UK Cyber (AISI).** Follow the verification recipe above. This is a *figure-unchanged* check, not a download — expect "already current" to be the normal outcome, and expect the newest AISI post to often carry no narrow-task data at all. Cheap to run; do it every time.
 
