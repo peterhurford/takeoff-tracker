@@ -44,10 +44,8 @@ def _fn_anchor(text, notes, right=None):
     rather than nesting.
     """
     def _find(phrase):
-        """First whole-word occurrence, or -1.
-
-        Word-bounded on purpose: a bare `find` once wrapped "check" inside
-        "Cross-checked", splitting the word across a tag.
+        """First whole-word occurrence, or -1: a phrase never matches inside a
+        longer word, which the tag would split.
         """
         for m in re.finditer(re.escape(phrase), text):
             a, b = m.start(), m.end()

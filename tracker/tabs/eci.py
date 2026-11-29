@@ -144,7 +144,6 @@ def _eci_linear_controls(p, cfg, tab_frontier_all, pre, named_break):
         cfg['dpp_lo'] = 365.25 / cfg['ppy_hi']  # high PPY = low DPP (fast)
         cfg['dpp_hi'] = 365.25 / cfg['ppy_lo']  # low PPY = high DPP (slow)
 
-        # Position CI: fitted score +/- 2
         cfg['pos_lo'], cfg['pos_hi'] = _eci_pos_inputs(
             p, "custom", tab_frontier_all[eci_proj_as_of_idx]['eci_score'])
 
@@ -359,12 +358,8 @@ def _eci_gap_hovers(overlay_frontier, overlay_name, metr_proj):
     """(gap_fn, gap_hover, line_hover): months a score lags the overlay's trend
     (None without an overlay), the hover suffix naming that gap, and a trend
     point's suffix (the gap, then METR horizons when `metr_proj`)."""
-    # Comparison-trend gap helpers (months the primary entity lags the overlay
-    # entity's trend at a given score). Only active when an overlay frontier is
-    # supplied. `overlay_name` labels the compared-against entity in hovers.
     _eci_gap_fn = None
     if overlay_frontier is not None and len(overlay_frontier) >= 2:
-        # Same gap-in-time metric as the US-China section; share one definition.
         _us_fr_tuples = [(mm['date'], mm['eci_score'], '') for mm in overlay_frontier]
 
         def _eci_gap_fn(score, at_date):
@@ -531,9 +526,6 @@ def _eci_add_overlay(fig, cfg, used, overlay_frontier, overlay_label, overlay_br
     """The reference's trend over the subject's chart (split at its own default
     break on a piecewise fit); returns the date the last segment starts, which
     sets the months-behind rate, or None."""
-    # Piecewise: the last segment starts at the last breakpoint's date. The
-    # overlay is split at the reference's own default break, and its last
-    # segment sets the months-behind rate (returned as `_eci_seg_start`).
     _eci_seg_start = None
     _eci_piecewise = cfg['basis'] == "Piecewise linear" and cfg['n_segments'] >= 2
     if _eci_piecewise and overlay_frontier is None:
@@ -642,16 +634,13 @@ def _eci_cards_and_tables(cards, cfg, fit, current, gap_fn, milestone_list,
         _, p50_lo, p50_hi = _eci_to_metr_p50_min(eci_score)
         return f"METR p50 {fmt_hrs(p50_lo / 60)}–{fmt_hrs(p50_hi / 60)}"
 
-    # When an overlay (US) frontier is supplied, the metric cards show how many
-    # months China lags the US trend at that score rather than the raw ECI.
-    _gap_trend = gap_fn
-
     def _show_card(label, display_s, p10_s, p90_s, measured, target_date):
-        if _gap_trend is not None:
-            # Lower China score => further behind, so p10 gives the larger gap.
-            g50 = _gap_trend(display_s, target_date)
-            g_lo = _gap_trend(p90_s, target_date)
-            g_hi = _gap_trend(p10_s, target_date)
+        # With an overlay a card reads months behind its trend, not the score.
+        if gap_fn is not None:
+            # A lower score is further behind, so p10 gives the larger gap.
+            g50 = gap_fn(display_s, target_date)
+            g_lo = gap_fn(p90_s, target_date)
+            g_hi = gap_fn(p10_s, target_date)
             st.metric(label=label, value=_pc_span(g50))
             st.caption("measured" if measured
                        else f"80% CI: {_pc_span(g_lo)} – {_pc_span(g_hi)}")
@@ -797,12 +786,9 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
 
 
 def render_eci():
-    # Two dropdowns. The first is the benchmark/reference (default "US best");
-    # the second is the subject projected against it (default none). With no
-    # second entity, the benchmark itself is projected as a plain single view.
-    # So [US, blank] = US frontier; [US, China] = China projected vs the US
-    # trend (the old China view), reading naturally left-to-right.
-    # Deep-link via ?a= (benchmark) / ?b= (subject); omit at the defaults.
+    # *Entity* is the reference; *Compare to* the subject projected against it,
+    # or none to project the reference alone. Deep-linked as ?a= / ?b=, omitted
+    # at the defaults.
     _b_opts = [_ECI_NONE_LABEL] + _ECI_ENTITY_OPTIONS
     _url_a = _ECI_ENTITY_FOR_SLUG.get(st.query_params.get("a", "").lower())
     _url_b = _ECI_ENTITY_FOR_SLUG.get(st.query_params.get("b", "").lower())

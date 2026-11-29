@@ -49,9 +49,8 @@ _UKC_DEFAULTS = {
     "ukc_end_year": _default_end_year([m['date'] for m in datasets.ukc_frontier_all()]),
 }
 
-# Open-weight models are coloured by country so the confound stays visible.
-# Deliberately not blue: the closed frontier already owns #4F8DFD, and the
-# open-vs-closed contrast is the whole point of the tab.
+# Open-weight models are coloured by country so the confound stays visible, and
+# never blue: the closed frontier owns #4F8DFD.
 _UKC_OPEN_COLORS = {"China": "#8e44ad", "US": "#e67e22"}
 
 
@@ -497,15 +496,10 @@ def render_ukcyber():
 
 
 def _render_ukcyber_newest_open(narrow_lag_rows, tlo_all, tlo_lag_rows):
-    """Promote the newest open-weight model when only the cyber range has it.
-
-    Without this the chart below silently omits the most recent open-weight
-    release, and the only sign of it is a table at the bottom of the tab. Uses
-    the lag bracket rather than the interpolated point estimate: TLO's frontier
-    is sparse enough that the point estimate can sit anywhere inside a wide
-    bracket, and the bracket is also what is comparable to the narrow-task
-    figures elsewhere on the tab.
-    """
+    """Promote the newest open-weight model when only the cyber range has it,
+    which the chart below cannot show. Its lag is the bracket, not the
+    interpolated point: TLO's frontier is sparse enough for the point to sit
+    anywhere in a wide bracket, and the bracket compares with the narrow tasks."""
     r = ukc_open_only_on_tlo(narrow_lag_rows, tlo_lag_rows)
     if r is None:
         return
@@ -550,14 +544,9 @@ def _render_ukcyber_newest_open(narrow_lag_rows, tlo_all, tlo_lag_rows):
 
 
 def _render_ukcyber_tlo(narrow_lag_rows):
-    """AISI's other cyber measure, on the same models and the same lag method.
-
-    Kept as a cross-check section rather than a second projection: TLO has only
-    ten models and a much sparser frontier, so it is worth showing beside the
-    narrow-task lag but not worth fanning out into its own forecast. Together
-    the two reproduce AISI's "4 to 7 months" -- narrow tasks give the low end,
-    the range gives the high end.
-    """
+    """AISI's other cyber measure, on the same models and lag method: a
+    cross-check, not a projection, since ten models make a sparse frontier.
+    Narrow tasks give the low end of AISI's "4 to 7 months", the range the high end."""
     tlo_all, tlo_lag = ukc_tlo_lag_rows()
     tlo_frontier = [m for m in tlo_all if m['is_frontier']]
     if not tlo_lag:
@@ -642,11 +631,9 @@ def _render_ukcyber_tlo(narrow_lag_rows):
         })
     st.table(rows)
 
-    # Compared on lag_lo, the next-model-up convention AISI's own figure titles
-    # use. The interpolated point estimates are not comparable across the two
-    # datasets: DeepSeek-V4-Pro's narrow score falls in a 10-point frontier gap
-    # while its TLO score sits below every frontier model, so on point estimates
-    # the ordering flips for reasons about how each frontier is sampled.
+    # Compared on lag_lo, the next-model-up convention AISI's figure titles use:
+    # the interpolated estimates are not comparable across the two datasets,
+    # whose frontiers are sampled differently.
     _both = [(r, _narrow_by_name.get(r['name'])) for r in tlo_lag]
     _both = [(a, b) for a, b in _both
              if b and b['lag_lo'] is not None and a['lag_lo'] is not None]

@@ -18,9 +18,9 @@ def _eci_mtime():
 def _best_per_date(items, score, date=lambda m: m['date']):
     """One entry per date — the best-scoring — from a date-sorted sequence.
 
-    Same-day releases are one release event for frontier purposes: GPT-5.4 and
-    GPT-5.4 Pro shipped together and both cleared the running max, which put a
-    vertical pair in the fit whose membership depended on CSV row order.
+    Same-day releases are one release event for frontier purposes: two that both
+    clear the running max would put a vertical pair in the fit, its membership
+    set by CSV row order.
     """
     items = list(items)
     out = []

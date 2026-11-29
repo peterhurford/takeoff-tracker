@@ -351,7 +351,7 @@ def _metr_fit_and_draw(cfg):
         _cu_fitted_pos = _cu_intercept + _cu_params[1] * _cu_current_day  # log2(minutes)
         _cu_fitted_hrs = 2**_cu_fitted_pos / 60
         n_custom = N_SAMPLES
-        # Trend: sample doubling times from chosen distribution, centered on OLS slope
+        # Trend: doubling times drawn across the CI in the chosen distribution
         proj_dt = _sample_ci(cfg['dt_dist'], cfg['dt_lo'], cfg['dt_hi'], n_custom)
         # Position: noise centered on OLS-fitted position, spread from user CI
         if custom_pos_dist == "Log-log":

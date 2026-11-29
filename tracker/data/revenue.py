@@ -140,7 +140,7 @@ _CN_REVENUE = {
             ("2026-05-13", 8.0 / 6.8980, "company",
              "Q4 FY26 call: “ARR on the Bailian platform was already above RMB "
              "8 billion”. A floor, converted at 6.8980."),
-            # Dated to the call, 2026-08-20 per the 6-K (Ex. 99.1); was 08-27 until 2026-10-31.
+            # Dated to the call, 2026-08-20 per the 6-K (Ex. 99.1).
             ("2026-08-20", 16.0 / 6.7851, "company",
              "CFO Toby Xu, Q1 FY27 call: “ARR of our model and application "
              "services…surpassed RMB 16 billion”. A floor, converted at "
