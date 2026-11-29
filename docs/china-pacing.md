@@ -350,7 +350,7 @@ blend would shrink to the last unpassed one (`TestPcPassed`).
 
 Under the cards sits *Automated coder projection* (`_pc_render_rsi_blend()`):
 no single benchmark defines the threshold, so each milestone is treated as one
-candidate definition and `_PC_RSI_WEIGHTS` as the credence each gets: 10 for each of the nine
+candidate definition and `_PC_RSI_WEIGHTS` as the credence each gets: 10 for each of the ten
 research cards; AL5 is not in the projection at all. The result
 is `_pc_rsi_blend()`, the **mixture of their date distributions, not an average
 of their medians**, drawn as a CDF (`_pc_rsi_dist_fig()`) between the
