@@ -985,6 +985,73 @@ def _dc_cty_lag_months(follower, leader, grid):
     return out, unresolved
 
 
+def _dc_cty_projection(series, country_of, cluster_of, *, dcs, today, x_start,
+                       cap_date, pace_mode, since, horizon):
+    """The by-country panel's steps, fits, paces and sampled paths, or None
+    without a US line.
+
+    China is projected twice, the mainland alone (`_DC_CTY_CN_DOMESTIC`) and
+    China-accessible with the sites abroad; the US and both Chinese lines get
+    cones (`cone_for`), drawn per country in that order. Pooling follows the
+    sidebar's networking selector: a lone site when nothing pools, else the
+    largest networkable group per company.
+    """
+    mode = 'site' if cluster_of == {} else 'company'
+    cn_key = _DC_CTY_CN_ACCESS
+    groups = _dc_country_groups(series, country_of, 'abroad')
+    steps_by = {c: _dc_country_steps(series, names, mode, cluster_of)
+                for c, names in groups.items()}
+    dom = [n for n in series if country_of.get(n) == _DC_CTY_CN]
+    steps_by[_DC_CTY_CN_DOMESTIC] = _dc_country_steps(series, dom, mode,
+                                                      cluster_of)
+    steps_by = {c: s for c, s in steps_by.items()
+                if s and any(v and v > 0 for _, v, _ in s)}
+    if _DC_CTY_US not in steps_by:
+        return None
+    horizon_end = datetime(horizon, 12, 31)
+    # From the first recorded step, not the chart's start, so the lag's
+    # running max sees the whole record (`test_lag_ignores_the_chart_start`).
+    first_step = min(x[0] for s in steps_by.values() for x in s)
+    grid = _dc_cty_month_grid(min(x_start, first_step), max(cap_date, horizon_end))
+
+    plan_end = today + timedelta(days=_DC_CTY_PLAN_HORIZON_DAYS)
+    fits = {c: _dc_cty_fit(s, since=since, t_end=plan_end)
+            for c, s in steps_by.items()}
+    us_fit = fits[_DC_CTY_US]
+
+    def _anchor(c):
+        """The fit to anchor on: the country's own, or the US pace re-anchored
+        at the country's last recorded step when its own history is too short."""
+        if fits[c] is not None:
+            return fits[c]
+        s = steps_by[c]
+        if us_fit is None or not s:
+            return None
+        t0 = min(s[-1][0], plan_end)
+        v0 = _dc_val_at([(x[0], x[1]) for x in s], t0)
+        if not v0 or v0 <= 0:
+            return None
+        return dict(us_fit, t0=t0, v0=v0)
+
+    cone_for = [_DC_CTY_US] + [c for c in (cn_key, _DC_CTY_CN_DOMESTIC)
+                               if c in steps_by]
+    site_names = dict(groups)
+    site_names[_DC_CTY_CN_DOMESTIC] = dom
+    anchors, paces, borrowed, traj, quality = {}, {}, {}, {}, {}
+    for c in cone_for:
+        anchors[c] = fit = _anchor(c)
+        quality[c] = _dc_plan_quality(dcs, site_names.get(c, ()), today)
+        paces[c], src = _dc_cty_pace(c, fits[c], us_fit, pace_mode)
+        if src != 'own':
+            borrowed[c] = src
+        traj[c] = _dc_cty_trajectories(
+            steps_by[c], fit, grid, N_SAMPLES, pace=paces[c] if fit else None,
+            today=today, slip_sigma=_dc_cty_slip_sigma(quality[c]))
+    return dict(steps_by=steps_by, grid=grid, fits=fits, anchors=anchors,
+                paces=paces, borrowed=borrowed, traj=traj, quality=quality,
+                cone_for=cone_for, cn_key=cn_key, horizon_end=horizon_end)
+
+
 _DC_RESET_KEYS = ["dc_metric", "dc_log", "dc_future", "dc_timing", "dc_pool_n",
                   "dc_party", "dc_start_year", "dc_end_year", "dc_cty_cones", "dc_cty_pace",
                   "dc_cty_since"]

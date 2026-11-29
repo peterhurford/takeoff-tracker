@@ -339,6 +339,39 @@ def _cc_iso_compute(rows):
             'lo': float(min(slopes)), 'hi': float(max(slopes))}
 
 
+def _cc_phys_share(g_recent, g_algo):
+    """Physical compute's share of ECI growth at compute pace `g_recent` and algorithmic pace `g_algo` (OOM/yr)."""
+    return g_recent / (g_recent + g_algo) if (g_recent + g_algo) else 0.0
+
+
+def _cc_engine_shares(dec, eff, isoc, fits):
+    """The two-engine split of frontier ECI growth: the paces it reads and
+    physical compute's share at the low, central and high algorithmic rate.
+
+    Algorithmic efficiency is bracketed by the two exchange-rate views, which
+    disagree by ~2x (regression dilution): low = iso-ECI (`eff`), high =
+    iso-compute (`isoc`) converted to OOM/yr at the neutral (geometric-mean)
+    exchange rate; the central rate is their geometric mean.
+    """
+    eci_per_oom = eff['eci_per_oom']
+    g_frontier = dec['frontier_compute_oom']          # frontier-model physical OOM/yr
+    obs_slope = dec['eci_frontier_slope']             # observed frontier ECI pts/yr
+    g_recent = fits[-2]['slope_oom'] if len(fits) >= 2 else g_frontier   # capacity now
+    g_planned = fits[-1]['slope_oom'] if len(fits) >= 1 else g_recent    # capacity planned
+    g_algo_lo = eff['g_central']                      # iso-ECI family, OOM/yr
+    xr_neutral = (dec['a_partial'] * eci_per_oom) ** 0.5 if dec['a_partial'] > 0 else eci_per_oom
+    g_algo_hi = (isoc['eci_per_yr'] / xr_neutral) if (isoc and xr_neutral > 0) else g_algo_lo
+    if g_algo_hi < g_algo_lo:
+        g_algo_lo, g_algo_hi = g_algo_hi, g_algo_lo
+    g_algo_mid = (g_algo_lo * g_algo_hi) ** 0.5
+    return dict(
+        eci_per_oom=eci_per_oom, g_frontier=g_frontier, obs_slope=obs_slope,
+        g_recent=g_recent, g_planned=g_planned, xr_neutral=xr_neutral,
+        share_hi=_cc_phys_share(g_recent, g_algo_lo),     # compute-favorable
+        share_mid=_cc_phys_share(g_recent, g_algo_mid),
+        share_lo=_cc_phys_share(g_recent, g_algo_hi))     # algo-favorable
+
+
 def _cc_iso_compute_rate(rows, country, halfwidth=0.4):
     """Empirical algorithmic rate for one country: ECI/yr at a *fixed* compute
     budget.
@@ -839,6 +872,34 @@ def _cc_pooled_decomp(rows):
     return float(beta[0]), float(beta[1])
 
 
+def _cc_vs_eci_slopes(cc_rows, us_fr, cn_fr, g_us, g_cn):
+    """(US, China) mid ECI/yr for the China tab's US-vs-China trend: each
+    country's a_partial·g + b_algo at its compute band `(g_lo, g_hi)`,
+    scaled by `_cc_rate_calibration` to its own observed slope.
+
+    The frontier-grade refit supplies (a_partial, b_algo): the all-model
+    fit's b_time is inflated by distillation among followers, which the
+    frontier cannot use; the pooled fit is the fallback when the refit is
+    too thin.
+    """
+    g_us_lo, g_us_hi = g_us
+    g_cn_lo, g_cn_hi = g_cn
+    a_partial, b_algo = _cc_pooled_decomp(cc_rows)
+    fgm = _cc_frontier_grade_algo(
+        cc_rows, load_eci_frontier(mtime=_eci_mtime(), full_window=True))
+    if fgm:
+        a_partial, b_algo = fgm['a_partial'], fgm['b_time']
+    k_us = _cc_rate_calibration(
+        us_fr, b_algo + a_partial * 0.5 * (g_us_lo + g_us_hi))
+    k_cn = _cc_rate_calibration(
+        cn_fr, b_algo + a_partial * 0.5 * (g_cn_lo + g_cn_hi))
+    us_eci_slo = k_us * (b_algo + a_partial * g_us_lo)
+    us_eci_shi = k_us * (b_algo + a_partial * g_us_hi)
+    cn_eci_slo = k_cn * (b_algo + a_partial * g_cn_lo)
+    cn_eci_shi = k_cn * (b_algo + a_partial * g_cn_hi)
+    return 0.5 * (us_eci_slo + us_eci_shi), 0.5 * (cn_eci_slo + cn_eci_shi)
+
+
 # The breakdown's sources, in stack order: (key, label, colour). Compute's
 # four take `_CN_SOURCES`' channel colours; copying is magentas, China's own
 # research green, the early trend floor grey.
@@ -1107,28 +1168,17 @@ def _cc_cn_crossing_sim(anchor_eci, target, *, us_anchor, us_rate, a_partial,
     (n, len(grid)) capability paths.
     """
     n = n or N_SAMPLES
-
-    def _tri(lo, mid, hi, pad):
-        lo, hi = min(lo, hi), max(lo, hi)
-        if hi - lo < 1e-6:
-            lo, hi = lo - pad, hi + pad
-        return np.random.triangular(lo, min(max(mid, lo), hi), hi, n)
-
-    algo = _tri(algo_lo, algo_mid, algo_hi, 0.05)
-    g = _tri(g_lo, 0.5 * (g_lo + g_hi), g_hi, 0.01)
-    pace = np.maximum(_tri(pace_lo, 1.0, pace_hi, 0.05), 0.0)
-    nodist = np.minimum(
-        _tri(inno_lo, 0.5 * (inno_lo + inno_hi), inno_hi, 0.05), algo)
-    if pure_lo is None:
-        pure = nodist
-    else:
-        pure = np.minimum(
-            _tri(pure_lo, 0.5 * (pure_lo + pure_hi), pure_hi, 0.05), nodist)
-    dist = algo - nodist
-    diffu = nodist - pure
-    tp = None if t_pause is None else np.asarray(t_pause)
-    comp = a_partial * g
-    gap0 = max(us_anchor - anchor_eci, 1e-6)
+    algo, g, pace, nodist, pure = _cc_cn_engine_draws(
+        n, algo_lo, algo_mid, algo_hi, g_lo, g_hi, pace_lo, pace_hi,
+        inno_lo, inno_hi, pure_lo, pure_hi)
+    rates = dict(
+        pace=pace, comp=a_partial * g, pure=pure, diffu=nodist - pure,
+        dist=algo - nodist, gap0=max(us_anchor - anchor_eci, 1e-6),
+        tp=None if t_pause is None else np.asarray(t_pause),
+        diff_keep=diff_keep, diff_absorb_yrs=diff_absorb_yrs,
+        diff_flow=diff_flow, t_dist_stop=t_dist_stop, dist_keep=dist_keep,
+        dist_sched=dist_sched, comp_slow=comp_slow, comp_cut=comp_cut,
+        comp_dead=comp_dead)
     dt = 1.0 / 12.0
     steps = int(round(horizon_yrs / dt))
     grid = np.arange(steps + 1) * dt
@@ -1137,13 +1187,12 @@ def _cc_cn_crossing_sim(anchor_eci, target, *, us_anchor, us_rate, a_partial,
     us_tr = us_rel = None
     if us_path is not None:
         us_tr, us_rel = us_path(grid)
-    thefts = theft_soft is not None or theft_weights is not None
     if channels is not None:
         for _k in (_CC_CHANNELS + (('compute_domestic',) if shadow else ())
                    + (('speedup',) if speedup is not None else ())
                    + (('theft',) if theft_weights is not None else ())):
             channels[_k] = np.zeros((n, steps + 1))
-    soft_done = wt_done = False
+    theft = dict(soft_done=False, wt_done=False)
     years = np.full(n, np.nan)
     us_rate = np.asarray(us_rate)      # scalar or per-sample array
     offset = (np.random.normal(0.0, level_sd, n) if level_sd > 0
@@ -1166,51 +1215,10 @@ def _cc_cn_crossing_sim(anchor_eci, target, *, us_anchor, us_rate, a_partial,
         t_level = (us_level if dist_teacher is None
                    else np.minimum(us_level, dist_teacher))
         gap = np.maximum(t_level - e, 0.0)
-        d_avail = (1.0 if tp is None else
-                   diff_keep + (1.0 - diff_keep) * np.clip(
-                       1.0 - (grid[i - 1] - tp) / max(diff_absorb_yrs, 1e-9),
-                       0.0, 1.0))
-        if diff_flow is not None:
-            d_avail = d_avail * diff_flow(grid[i - 1])
-        d_on = (1.0 if (t_dist_stop is None or grid[i - 1] < t_dist_stop)
-                else dist_keep)
-        if dist_sched is not None:
-            d_on = d_on * dist_sched(grid[i - 1])
-        comp_t = (comp if comp_slow is None or grid[i - 1] < comp_slow[0]
-                  else comp_slow[1])
-        cut_t = comp_cut(grid[i - 1]) if comp_cut is not None else 0.0
-        comp_t = np.maximum(comp_t - cut_t, 0.0)
-        c_on = (1.0 if comp_dead is None else
-                np.where((comp_dead[0] <= grid[i - 1])
-                         & (grid[i - 1] < np.asarray(comp_dead[1])), 0.0, 1.0))
-        parts = (pace * comp_t * c_on, pace * pure, pace * diffu * d_avail,
-                 pace * dist * d_on * np.minimum(1.0, gap / gap0))
-        jump = steal = soft_jump = 0.0
-        if thefts:
-            us_now = us_tr[:, i - 1] if us_tr is not None else us_level
-        if theft_soft is not None and grid[i - 1] >= theft_soft[0]:
-            ts_k = (theft_soft[5](grid[i - 1]) if len(theft_soft) > 5
-                    else 1.0)
-            ts_x = theft_soft[1] * ts_k
-            if not soft_done:
-                soft_jump = ts_x * np.maximum(
-                    us_now - e - theft_soft[2], 0.0) + ts_k * theft_soft[3]
-                jump = jump + soft_jump
-                soft_done = True
-            if us_tr is not None:
-                us_d = (us_tr[:, i] - us_tr[:, i - 1]) / dt
-            else:
-                us_d = us_rate * (1.0 if us_pause_level is None
-                                  else (us_level < us_pause_level))
-            # Each stolen compartment moves at the faster of copying the US
-            # and China's own research, so theft adds x of the excess.
-            own = parts[1] + parts[2] + parts[3]
-            steal = ts_x * np.maximum(np.asarray(theft_soft[4])
-                                      * np.maximum(us_d, 0.0) - own, 0.0)
-        if theft_weights is not None and grid[i - 1] >= theft_weights[0] \
-                and (theft_weights[1] or not wt_done):
-            jump = jump + np.maximum(us_now - (e + jump), 0.0)
-            wt_done = True
+        parts, comp_t, cut_t = _cc_cn_rate_parts(grid[i - 1], gap, **rates)
+        jump, steal, soft_jump = _cc_cn_theft_step(
+            theft, i, grid, dt, e, parts, us_level, us_tr, us_rate,
+            us_pause_level, theft_soft, theft_weights)
         rate = parts[0] + parts[1] + parts[2] + parts[3] + steal
         if channels is not None:
             for _k, _p in zip(_CC_CHANNELS, parts):
@@ -1244,29 +1252,117 @@ def _cc_cn_crossing_sim(anchor_eci, target, *, us_anchor, us_rate, a_partial,
         traj[:, i] = e + offset * min(grid[i] / level_ramp_yrs, 1.0)
         if channels is not None and has_level:
             channels['level'][:, i] = traj[:, i] - e + start
-        if us_tr is not None:
-            hit = np.isnan(years) & (traj[:, i] >= us_tr[:, i])
-            if np.any(hit):
-                # Interpolate where the gap to the moving bar closes.
-                d0 = us_tr[hit, i - 1] - traj[hit, i - 1]
-                d1 = us_tr[hit, i] - traj[hit, i]
-                frac = np.clip(d0 / np.maximum(d0 - d1, 1e-12), 0.0, 1.0)
-                years[hit] = grid[i - 1] + frac * dt
-            continue
-        hit = np.isnan(years) & (traj[:, i] >= target)
-        if np.any(hit):
-            # Interpolate the crossing inside the step: snapping to grid[i]
-            # quantizes every crossing to the monthly grid, which swallows
-            # sub-month differences between nearby scenarios.
-            prev = traj[hit, i - 1]
-            tgt = target[hit] if np.ndim(target) else target
-            frac = np.clip((tgt - prev)
-                           / np.maximum(traj[hit, i] - prev, 1e-12),
-                           0.0, 1.0)
-            years[hit] = grid[i - 1] + frac * dt
+        _cc_cn_mark_crossings(years, traj, i, grid, dt, target, us_tr)
     if release_gap_days and release_gap_days > 0:
         years = years + np.random.exponential(release_gap_days / 365.25, n)
     return years, grid, traj
+
+
+def _cc_cn_engine_draws(n, algo_lo, algo_mid, algo_hi, g_lo, g_hi, pace_lo,
+                        pace_hi, inno_lo, inno_hi, pure_lo, pure_hi):
+    """(algo, g, pace, nodist, pure): the crossing sim's per-sample rate
+    draws, triangular, in that draw order."""
+    def _tri(lo, mid, hi, pad):
+        lo, hi = min(lo, hi), max(lo, hi)
+        if hi - lo < 1e-6:
+            lo, hi = lo - pad, hi + pad
+        return np.random.triangular(lo, min(max(mid, lo), hi), hi, n)
+
+    algo = _tri(algo_lo, algo_mid, algo_hi, 0.05)
+    g = _tri(g_lo, 0.5 * (g_lo + g_hi), g_hi, 0.01)
+    pace = np.maximum(_tri(pace_lo, 1.0, pace_hi, 0.05), 0.0)
+    nodist = np.minimum(
+        _tri(inno_lo, 0.5 * (inno_lo + inno_hi), inno_hi, 0.05), algo)
+    if pure_lo is None:
+        pure = nodist
+    else:
+        pure = np.minimum(
+            _tri(pure_lo, 0.5 * (pure_lo + pure_hi), pure_hi, 0.05), nodist)
+    return algo, g, pace, nodist, pure
+
+
+def _cc_cn_rate_parts(t, gap, *, pace, comp, pure, diffu, dist, gap0, tp,
+                      diff_keep, diff_absorb_yrs, diff_flow, t_dist_stop,
+                      dist_keep, dist_sched, comp_slow, comp_cut, comp_dead):
+    """(parts, comp_t, cut_t) at year `t`: the four channel rates
+    (`_CC_CHANNELS` order) given the distillation `gap`, and the compute
+    term and chip-lever cut they used."""
+    d_avail = (1.0 if tp is None else
+               diff_keep + (1.0 - diff_keep) * np.clip(
+                   1.0 - (t - tp) / max(diff_absorb_yrs, 1e-9),
+                   0.0, 1.0))
+    if diff_flow is not None:
+        d_avail = d_avail * diff_flow(t)
+    d_on = (1.0 if (t_dist_stop is None or t < t_dist_stop)
+            else dist_keep)
+    if dist_sched is not None:
+        d_on = d_on * dist_sched(t)
+    comp_t = (comp if comp_slow is None or t < comp_slow[0]
+              else comp_slow[1])
+    cut_t = comp_cut(t) if comp_cut is not None else 0.0
+    comp_t = np.maximum(comp_t - cut_t, 0.0)
+    c_on = (1.0 if comp_dead is None else
+            np.where((comp_dead[0] <= t)
+                     & (t < np.asarray(comp_dead[1])), 0.0, 1.0))
+    parts = (pace * comp_t * c_on, pace * pure, pace * diffu * d_avail,
+             pace * dist * d_on * np.minimum(1.0, gap / gap0))
+    return parts, comp_t, cut_t
+
+
+def _cc_cn_theft_step(state, i, grid, dt, e, parts, us_level, us_tr, us_rate,
+                      us_pause_level, theft_soft, theft_weights):
+    """(jump, steal, soft_jump) for step `i` of the crossing sim: the
+    one-off level lifts from stolen software or weights and the stolen
+    software's extra rate. `state` holds the soft_done / wt_done flags."""
+    jump = steal = soft_jump = 0.0
+    if theft_soft is not None or theft_weights is not None:
+        us_now = us_tr[:, i - 1] if us_tr is not None else us_level
+    if theft_soft is not None and grid[i - 1] >= theft_soft[0]:
+        ts_k = (theft_soft[5](grid[i - 1]) if len(theft_soft) > 5
+                else 1.0)
+        ts_x = theft_soft[1] * ts_k
+        if not state['soft_done']:
+            soft_jump = ts_x * np.maximum(
+                us_now - e - theft_soft[2], 0.0) + ts_k * theft_soft[3]
+            jump = jump + soft_jump
+            state['soft_done'] = True
+        if us_tr is not None:
+            us_d = (us_tr[:, i] - us_tr[:, i - 1]) / dt
+        else:
+            us_d = us_rate * (1.0 if us_pause_level is None
+                              else (us_level < us_pause_level))
+        # Each stolen compartment moves at the faster of copying the US
+        # and China's own research, so theft adds x of the excess.
+        own = parts[1] + parts[2] + parts[3]
+        steal = ts_x * np.maximum(np.asarray(theft_soft[4])
+                                  * np.maximum(us_d, 0.0) - own, 0.0)
+    if theft_weights is not None and grid[i - 1] >= theft_weights[0] \
+            and (theft_weights[1] or not state['wt_done']):
+        jump = jump + np.maximum(us_now - (e + jump), 0.0)
+        state['wt_done'] = True
+    return jump, steal, soft_jump
+
+
+def _cc_cn_mark_crossings(years, traj, i, grid, dt, target, us_tr):
+    """Fill `years` in place for samples first clearing the bar at step `i`:
+    the moving US `us_tr` when given, else `target`, interpolated inside the
+    step so crossings are not quantized to the monthly grid."""
+    if us_tr is not None:
+        hit = np.isnan(years) & (traj[:, i] >= us_tr[:, i])
+        if np.any(hit):
+            d0 = us_tr[hit, i - 1] - traj[hit, i - 1]
+            d1 = us_tr[hit, i] - traj[hit, i]
+            frac = np.clip(d0 / np.maximum(d0 - d1, 1e-12), 0.0, 1.0)
+            years[hit] = grid[i - 1] + frac * dt
+        return
+    hit = np.isnan(years) & (traj[:, i] >= target)
+    if np.any(hit):
+        prev = traj[hit, i - 1]
+        tgt = target[hit] if np.ndim(target) else target
+        frac = np.clip((tgt - prev)
+                       / np.maximum(traj[hit, i] - prev, 1e-12),
+                       0.0, 1.0)
+        years[hit] = grid[i - 1] + frac * dt
 
 
 def _cc_release_gap_days(fr, since=None):
