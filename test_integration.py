@@ -15,10 +15,36 @@ import base64
 import json
 import re
 from itertools import combinations
-from visualize_projection import (_pc_add_months, _pc_pause_default_mo, _PC_PAUSE_MO_MAX,
-                                   _pc_span, _ECI_COMPANIES, _ECI_FRONTIER_LABEL,
-                                   load_eci_frontier,
-                                   _SLUG_FOR_TAB, N_SAMPLES)
+from tracker.config import N_SAMPLES
+from tracker.dates import _pc_add_months
+from tracker.fmt import _pc_span
+from tracker.tab_names import _SLUG_FOR_TAB
+from tracker.data.eci import load_eci_frontier
+from tracker.models.eci import _ECI_COMPANIES, _ECI_FRONTIER_LABEL
+from tracker.models.pacing import _PC_PAUSE_MO_MAX, _pc_pause_default_mo
+from tracker import captions
+from tracker import datasets
+from tracker import dates as tr_dates
+from tracker import fmt
+from tracker import tab_names
+from tracker import widgets
+from tracker.data import datacenters as d_datacenters
+from tracker.data import eci as d_eci
+from tracker.data import revenue as d_revenue
+from tracker.data import rsi as d_rsi
+from tracker.data import ukcyber as d_ukcyber
+from tracker.models import china as m_china
+from tracker.models import china_sources as m_china_sources
+from tracker.models import datacenters as m_datacenters
+from tracker.models import eci as m_eci
+from tracker.models import pacing as m_pacing
+from tracker.models import rsi_evidence as m_rsi_evidence
+from tracker.models import takeoff as m_takeoff
+from tracker.models import takeoff_china as m_takeoff_china
+from tracker.models import world_compute as m_world_compute
+from tracker.tabs import metr as t_metr
+from tracker.tabs import revenue as t_revenue
+from tracker.tabs import rli as t_rli
 from streamlit.testing.v1 import AppTest
 
 SCRIPT = "visualize_projection.py"
@@ -58,17 +84,15 @@ def vp_fit_ppy():
     """The public US-best ECI line's fitted points a year, Takeoff's rate
     before `tk_eci_today` set it."""
     import takeoff_model
-    import visualize_projection as vp
-    return vp._tk_eci_scale(takeoff_model.DEFAULTS)[2]
+    return m_takeoff._tk_eci_scale(takeoff_model.DEFAULTS)[2]
 
 
 def vp_pace_today():
     """Today's research pace, by the model's definition, at the default
     `tk_eci_today`, as `_tk_run` rounds it."""
     import takeoff_model
-    import visualize_projection as vp
-    return round(vp._tk_eci_today_pace(takeoff_model.DEFAULTS, vp._tk_hist_compute_rate(),
-                                       vp._TK_ECI_TODAY), 2)
+    return round(m_takeoff._tk_eci_today_pace(takeoff_model.DEFAULTS, m_takeoff._tk_hist_compute_rate(),
+                                       m_takeoff._TK_ECI_TODAY), 2)
 
 
 def _rsi_cdf_index(at):
@@ -111,19 +135,18 @@ def _plan(at, run=True, **fields):
     else over a phase at no pacing from `_pc_pause_default_mo()` with no
     end (as a preset adds it), its kind the one whose setting `fields`
     names. Runs unless `run` is False."""
-    import visualize_projection as vp
     ss = at.session_state
     kind = next((k for k, fs in (("pace", ("pace",)), ("cut", ("cut",)),
-                                 ("realloc", vp._PC_USES), ("ban", ("ban",)))
+                                 ("realloc", m_pacing._PC_USES), ("ban", ("ban",)))
                  if any(f in fields for f in fs)), None)
     if kind:
         fields["kind"] = kind
     if "pc_win_n" in ss and ss["pc_win_n"]:
-        ph = {f: ss[f"pc_win1_{f}"] for f in vp._PC_PHASE_FIELDS}
+        ph = {f: ss[f"pc_win1_{f}"] for f in m_pacing._PC_PHASE_FIELDS}
     else:
-        ph = dict(kind="pace", pace=100, cut=2, start=vp._pc_pause_default_mo(),
-                  end=vp._PC_PAUSE_MO_MAX, ban=1, ai=0, capeci=185, lift=0,
-                  **{u: 100 for u in vp._PC_USES})
+        ph = dict(kind="pace", pace=100, cut=2, start=m_pacing._pc_pause_default_mo(),
+                  end=m_pacing._PC_PAUSE_MO_MAX, ban=1, ai=0, capeci=185, lift=0,
+                  **{u: 100 for u in m_pacing._PC_USES})
     ph.update(fields)
     ss["pc_win_n"] = 1
     for f, v in ph.items():
@@ -209,35 +232,32 @@ class TestMetrPostGpt4o:
         return at
 
     def test_as_of_options_start_at_gpt4o(self):
-        import visualize_projection as vp
         at = self._app()
         at.toggle(key="post_gpt4o").set_value(True).run()
         _assert_no_error(at, "METR / GPT-4o+ only")
         opts = at.selectbox(key="_proj_as_of").options
-        assert opts[0] == vp.frontier_names[vp.gpt4o_idx]
+        assert opts[0] == datasets.frontier_names()[datasets.gpt4o_idx()]
 
     def test_an_earlier_as_of_then_gpt4o_only_renders(self):
-        import visualize_projection as vp
         at = self._app()
         at.toggle(key="post_gpt4o").set_value(False).run()
-        at.selectbox(key="_proj_as_of").set_value(vp.frontier_names[1]).run()
+        at.selectbox(key="_proj_as_of").set_value(datasets.frontier_names()[1]).run()
         at.toggle(key="post_gpt4o").set_value(True).run()
         _assert_no_error(at, "METR / early as-of, GPT-4o+ only")
-        assert at.selectbox(key="_proj_as_of").value == vp.frontier_names[-1]
+        assert at.selectbox(key="_proj_as_of").value == datasets.frontier_names()[-1]
 
     def test_default_view_ends_eight_months_past_today(self):
         """The default end year's chart stops `_VIEW_MONTHS_AHEAD` months out
         with the y-axis under the 90% band's top; another *Project through*
         year shows it whole."""
         import json
-        import visualize_projection as vp
 
         def layout(at):
             return json.loads(at.get("plotly_chart")[0].proto.spec)["layout"]
         at = self._app()
-        year = vp._METR_DEFAULTS["metr_end_year"]
+        year = t_metr._METR_DEFAULTS["metr_end_year"]
         lay = layout(at)
-        cut = vp._default_view_end(year, year, datetime(year, 12, 31), datetime(2000, 1, 1))
+        cut = widgets._default_view_end(year, year, datetime(year, 12, 31), datetime(2000, 1, 1))
         assert cut.day == 1 and 210 < (cut - datetime.now()).days < 250
         assert lay["xaxis"]["range"][1].startswith(cut.strftime("%Y-%m-%d"))
         spec = json.loads(at.get("plotly_chart")[0].proto.spec)
@@ -323,7 +343,6 @@ class TestTabTopOrder:
     @pytest.mark.parametrize("tab", [t for t in _SLUG_FOR_TAB
                                      if t not in ("Takeoff", "Pacing")])
     def test_title_lead_cards_chart_then_notes(self, tab):
-        import visualize_projection as vp
         at = _fresh_app()
         at.query_params["tab"] = _SLUG_FOR_TAB[tab]
         at.run()
@@ -331,7 +350,7 @@ class TestTabTopOrder:
         els = list(_in_order(at.main))
         types = [e.type for e in els]
         h = types.index("header")
-        assert els[h].value == vp._TAB_LABEL.get(tab, tab)
+        assert els[h].value == tab_names._TAB_LABEL.get(tab, tab)
         lead = els[h + 2]
         assert lead.type == "markdown" and lead.value.startswith("**")
         assert "?" in lead.value.split("**")[1]
@@ -369,7 +388,6 @@ class TestTabTopOrder:
         """Every tab's title carries a *Data through* line computed from its
         loaded data; with several sources it is the oldest of their newest
         dates, each source's own date in its footnote."""
-        import visualize_projection as vp
         at = _fresh_app()
         at.query_params["tab"] = _SLUG_FOR_TAB[tab]
         at.run()
@@ -379,12 +397,12 @@ class TestTabTopOrder:
         line = els[h + 1]
         assert line.type == "caption" and line.value.startswith("Data through ")
         if tab == "ECI":
-            assert line.value == "Data through " + vp._fmt_day(
-                vp._newest(m["date"] for m in vp.eci_all))
+            assert line.value == "Data through " + tr_dates._fmt_day(
+                captions._newest(m["date"] for m in datasets.eci_all()))
         if tab == "Revenue":
-            newest = [vp._newest(vp._parse_revenue(t)[0])
-                      for t in (vp._OPENAI_REVENUE, vp._ANTHROPIC_REVENUE)]
-            assert vp._fmt_day(min(newest)) in line.value
+            newest = [captions._newest(d_revenue._parse_revenue(t)[0])
+                      for t in (d_revenue._OPENAI_REVENUE, d_revenue._ANTHROPIC_REVENUE)]
+            assert tr_dates._fmt_day(min(newest)) in line.value
             assert all(f"{n}, " in line.value for n in ("OpenAI", "Anthropic", "Chinese labs"))
 
 
@@ -394,13 +412,12 @@ class TestConsistentFormats:
     as "<1 d"."""
 
     def test_the_formatters(self):
-        import visualize_projection as vp
-        assert vp._pc_span(15.5) == "15.5 mo"
-        assert vp._pc_span(30) == "2.5 yr"
-        assert vp._pc_span(23.96, 0) == "2.0 yr"
-        end = vp.datetime(2030, 1, 1)
-        assert vp._tk_span_bound(0.0, end) == "<1 d"
-        assert vp._tk_span_bound(0.0, end) != vp._tk_span(0.0, end)
+        assert fmt._pc_span(15.5) == "15.5 mo"
+        assert fmt._pc_span(30) == "2.5 yr"
+        assert fmt._pc_span(23.96, 0) == "2.0 yr"
+        end = datetime(2030, 1, 1)
+        assert m_takeoff._tk_span_bound(0.0, end) == "<1 d"
+        assert m_takeoff._tk_span_bound(0.0, end) != m_takeoff._tk_span(0.0, end)
 
     @pytest.mark.parametrize("tab", list(_SLUG_FOR_TAB))
     def test_no_long_months_and_no_x_multipliers(self, tab):
@@ -466,7 +483,6 @@ class TestEciTab:
     def test_internal_models_toggle_adds_anthropic_internal_frontier(self):
         """On by default: Anthropic's internal models (METR's AECI projected
         onto ECI) join US best's frontier, and only while the ECI tab renders."""
-        import visualize_projection as vp
         at = _fresh_app()
         at.run()
         _switch_tab(at, "ECI")
@@ -478,8 +494,8 @@ class TestEciTab:
         _assert_no_error(at, "ECI / internal off")
         assert "Model 4 (internal)" not in names()
         assert at.query_params.get("eci_internal") in ("0", ["0"])
-        assert not at.session_state[vp._ECI_INTERNAL_ON]
-        assert all(not m.get('internal') for m in vp._eci_entity_models("US best"))
+        assert not at.session_state[m_eci._ECI_INTERNAL_ON]
+        assert all(not m.get('internal') for m in m_eci._eci_entity_models("US best"))
 
     def test_metr_toggle_puts_horizons_on_the_trend_hover(self):
         """*ECI→METR projections* adds METR p50/p80 to the trend and
@@ -508,7 +524,6 @@ class TestEciTab:
         assert not [h for h in at.get("subheader") if "months behind" in h.body]
 
     def test_a_new_entity_takes_its_own_rate_ci(self):
-        import visualize_projection as vp
         at = _fresh_app()
         at.run()
         _switch_tab(at, "ECI")
@@ -517,7 +532,7 @@ class TestEciTab:
         _assert_no_error(at, "ECI / China best")
         got = (at.number_input(key="eci_custom_ppy_lo").value,
                at.number_input(key="eci_custom_ppy_hi").value)
-        assert got == vp._eci_yearly_gain_range(vp._eci_entity_data("China best")[1])
+        assert got == m_eci._eci_yearly_gain_range(m_eci._eci_entity_data("China best")[1])
 
     def test_entity_is_always_the_one_ahead(self):
         # Picking a leader under Compare to, or deep-linking one as ?b=, swaps
@@ -775,9 +790,8 @@ class TestDefaultValues:
         ppy_hi = at.number_input(key="eci_custom_ppy_hi").value
         assert ppy_lo > 0 and ppy_hi > ppy_lo
         # The record's slowest and fastest year, not half to twice the fit.
-        import visualize_projection as vp
-        assert (ppy_lo, ppy_hi) == vp._eci_yearly_gain_range(
-            [m for m in vp._eci_entity_models("US best", internal=True, trained=True)
+        assert (ppy_lo, ppy_hi) == m_eci._eci_yearly_gain_range(
+            [m for m in m_eci._eci_entity_models("US best", internal=True, trained=True)
              if m['is_frontier']])
         assert at.toggle(key="eci_milestones").value is True
         assert at.toggle(key="eci_labels").value is True
@@ -962,12 +976,11 @@ class TestRliMilestones:
         """The start draws below the newest record (`_rli_start_interval`), but
         the frontier is a running max: a milestone the record already passed
         reads 100% at every date and arrives at the record's date."""
-        import visualize_projection as vp
         at = _fresh_app()
         at.query_params["tab"] = "rli"
         at.run()
         _assert_no_error(at, "RLI tab")
-        record = vp.rli_frontier_all[-1]
+        record = datasets.rli_frontier_all()[-1]
         tables = [t.value for t in at.table]
         probs = next(pd_ for pd_ in tables if "Milestone" in pd_.columns
                      and "Median" not in pd_.columns)
@@ -980,15 +993,14 @@ class TestRliMilestones:
 
     def test_milestones_are_the_next_round_levels(self):
         """The milestone lines lie ahead of the record, at most four of them."""
-        import visualize_projection as vp
         at = _fresh_app()
         at.query_params["tab"] = "rli"
         at.run()
         _assert_no_error(at, "RLI tab")
-        record = vp.rli_frontier_all[-1]['rli_score']
+        record = datasets.rli_frontier_all()[-1]['rli_score']
         probs = next(t.value for t in at.table if "Median" not in t.value.columns)
         pcts = [float(m.split()[1].rstrip("%")) for m in probs["Milestone"]]
-        ahead = [v for v in vp._RLI_MILESTONE_LEVELS if v > record]
+        ahead = [v for v in t_rli._RLI_MILESTONE_LEVELS if v > record]
         assert pcts == ahead[:4] and min(pcts) > record
 
 
@@ -1031,7 +1043,6 @@ class TestRliProjectionLine:
     def test_line_runs_inside_the_fan(self, basis):
         """The blue line is the fan's median, so it starts at the record (the
         fan's floor) and stays inside the 50% band, rather than at the OLS fit."""
-        import visualize_projection as vp
         at = _fresh_app()
         at.query_params["tab"] = "rli"
         if basis:
@@ -1043,7 +1054,7 @@ class TestRliProjectionLine:
         band = next(t for t in traces if t.get("name") == "50% CI")
         n = len(line["y"])
         hi, lo = band["y"][:n], band["y"][n:][::-1]
-        assert line["y"][0] == pytest.approx(vp.rli_frontier_all[-1]["rli_score"])
+        assert line["y"][0] == pytest.approx(datasets.rli_frontier_all()[-1]["rli_score"])
         for i in range(0, n, max(n // 20, 1)):
             assert lo[i] - 1e-9 <= line["y"][i] <= hi[i] + 1e-9, i
 
@@ -1077,7 +1088,6 @@ class TestMetrExplains:
     def test_title_lead_axis_and_card_help(self):
         """The tab opens on its label and a lead; the x axis is named; every
         card says what a work-day is; the knobs say what they set."""
-        import visualize_projection as vp
         at = _fresh_app()
         at.query_params["tab"] = "metr"
         at.run()
@@ -1090,20 +1100,18 @@ class TestMetrExplains:
         assert all("1 week = 40 h" in m.help for m in at.metric)
         for key in ("post_gpt4o", "p80"):
             assert at.toggle(key=key).help
-        names = {m["name"] for m in vp.metr_all}
-        assert not [n for n in names if n not in vp._NAMES]
+        names = {m["name"] for m in datasets.metr_all()}
+        assert not [n for n in names if n not in fmt._NAMES]
 
     def test_cards_cap_past_the_benchmarks_scale(self):
-        import visualize_projection as vp
-        assert vp._metr_card_hrs(150 * 2000) == ">100 work-years"
-        assert vp._metr_card_hrs(17.4) == "17h24m"
+        assert t_metr._metr_card_hrs(150 * 2000) == ">100 work-years"
+        assert t_metr._metr_card_hrs(17.4) == "17h24m"
 
 
 class TestEciExplains:
     def test_title_lead_and_milestones_ahead_of_the_record(self):
         """The tab opens on its label and a lead; the US-best milestones are
         the next round scores above the record, none already passed."""
-        import visualize_projection as vp
         at = _fresh_app()
         at.query_params["tab"] = "eci"
         at.run()
@@ -1114,7 +1122,7 @@ class TestEciExplains:
         record = float(at.metric[0].value)
         probs = next(t.value for t in at.table if "Median" not in t.value.columns)
         scores = [float(ms.split()[-1]) for ms in probs["Milestone"]]
-        step = vp._ECI_MILESTONE_STEP
+        step = m_eci._ECI_MILESTONE_STEP
         assert scores[0] > record >= scores[0] - step
         assert len(scores) == 4 and all(b - a == step for a, b in zip(scores, scores[1:]))
 
@@ -1122,13 +1130,12 @@ class TestEciExplains:
         """As METR's: x stops `_VIEW_MONTHS_AHEAD` months out, and the y-axis
         sits under the 90% band's top."""
         import json
-        import visualize_projection as vp
         at = _fresh_app()
         at.query_params["tab"] = "eci"
         at.run()
         spec = json.loads(at.get("plotly_chart")[0].proto.spec)
-        year = vp._eci_tab_defaults("eci")["eci_end_year"]
-        cut = vp._default_view_end(year, year, datetime(year, 12, 31), datetime(2000, 1, 1))
+        year = m_eci._eci_tab_defaults("eci")["eci_end_year"]
+        cut = widgets._default_view_end(year, year, datetime(year, 12, 31), datetime(2000, 1, 1))
         assert spec["layout"]["xaxis"]["range"][1].startswith(cut.strftime("%Y-%m-%d"))
         fan_top = max(max(tr["y"]) for tr in spec["data"] if tr.get("fill"))
         assert spec["layout"]["yaxis"]["range"][1] < fan_top
@@ -1184,7 +1191,6 @@ class TestMeasuredCard:
         is always the leader and US-best milestones start above the record,
         so the views offer none today: every row is either ahead of the
         projected side's record or reads as reached."""
-        import visualize_projection as vp
         for params, subject in (({}, "US best"), ({"a": "us", "b": "china"}, "China best")):
             at = _fresh_app()
             at.query_params["tab"] = "eci"
@@ -1192,7 +1198,7 @@ class TestMeasuredCard:
                 at.query_params[k] = v
             at.run()
             _assert_no_error(at, "eci")
-            record = max(m['eci_score'] for m in vp._eci_entity_data(subject)[1])
+            record = max(m['eci_score'] for m in m_eci._eci_entity_data(subject)[1])
             tables = [t.value for t in at.table]
             probs = next(t for t in tables
                          if "Milestone" in t.columns and "Median" not in t.columns)
@@ -1496,42 +1502,39 @@ class TestRevenueDefaults:
         return at
 
     def test_fit_to_last_n_defaults_to_the_last_year(self):
-        import visualize_projection as vp
         at = self._rev_app()
-        oai = vp._parse_revenue(vp._OPENAI_REVENUE)
-        ant = vp._parse_revenue(vp._ANTHROPIC_REVENUE)
-        since = vp._rev_caught_up(*oai, *ant)
-        assert at.slider(key="oai_n_recent").value == vp._rev_year_n(oai[0])
-        assert at.slider(key="ant_n_recent").value == vp._rev_year_n(ant[0], since)
-        assert at.number_input(key="rev_hl_lo").value == vp._REV_HALF_LIFE[0]
-        assert at.number_input(key="rev_hl_hi").value == vp._REV_HALF_LIFE[1]
+        oai = d_revenue._parse_revenue(d_revenue._OPENAI_REVENUE)
+        ant = d_revenue._parse_revenue(d_revenue._ANTHROPIC_REVENUE)
+        since = t_revenue._rev_caught_up(*oai, *ant)
+        assert at.slider(key="oai_n_recent").value == t_revenue._rev_year_n(oai[0])
+        assert at.slider(key="ant_n_recent").value == t_revenue._rev_year_n(ant[0], since)
+        assert at.number_input(key="rev_hl_lo").value == t_revenue._REV_HALF_LIFE[0]
+        assert at.number_input(key="rev_hl_hi").value == t_revenue._REV_HALF_LIFE[1]
 
     def test_combined_line_is_off_until_toggled(self):
         """Off by default; on, it adds a fitted sum series with its own
         controls and leaves the two company series in place."""
-        import visualize_projection as vp
         at = self._rev_app()
         assert at.toggle(key="rev_combined").value is False
         names = _rev_trace_names(at)
-        assert not any(vp._REV_COMBINED_NAME in n for n in names)
+        assert not any(t_revenue._REV_COMBINED_NAME in n for n in names)
 
         at.toggle(key="rev_combined").set_value(True).run()
         _assert_no_error(at, "Revenue / combined line")
         names = _rev_trace_names(at)
-        assert any((n or "").startswith(vp._REV_COMBINED_NAME + " trend") for n in names)
+        assert any((n or "").startswith(t_revenue._REV_COMBINED_NAME + " trend") for n in names)
         assert "OpenAI" in names and "Anthropic" in names
-        cd, _ = vp._rev_combined_series(*vp._parse_revenue(vp._OPENAI_REVENUE),
-                                        *vp._parse_revenue(vp._ANTHROPIC_REVENUE))
-        since = vp._rev_caught_up(*vp._parse_revenue(vp._OPENAI_REVENUE),
-                                  *vp._parse_revenue(vp._ANTHROPIC_REVENUE))
-        assert at.slider(key="comb_n_recent").value == vp._rev_year_n(cd, since)
+        cd, _ = t_revenue._rev_combined_series(*d_revenue._parse_revenue(d_revenue._OPENAI_REVENUE),
+                                        *d_revenue._parse_revenue(d_revenue._ANTHROPIC_REVENUE))
+        since = t_revenue._rev_caught_up(*d_revenue._parse_revenue(d_revenue._OPENAI_REVENUE),
+                                  *d_revenue._parse_revenue(d_revenue._ANTHROPIC_REVENUE))
+        assert at.slider(key="comb_n_recent").value == t_revenue._rev_year_n(cd, since)
 
     @pytest.mark.parametrize("as_of", ["Dec 2025", None])
     def test_milestones_floor_at_each_series_record_by_as_of(self, as_of):
         """Each company's milestone table starts at the first milestone above
         its own record by *Project as of*, so a backtest still predicts the
         ones reached later and one company's lead never hides the other's."""
-        import visualize_projection as vp
         at = self._rev_app()
         if as_of:
             sb = at.selectbox(key="rev_proj_as_of")
@@ -1539,23 +1542,22 @@ class TestRevenueDefaults:
             _assert_no_error(at, "Revenue / backtest")
         tables = [el.value for el in at.table if "Milestone" in el.value.columns]
         cut = datetime.strptime(as_of, "%b %Y") if as_of else None
-        for raw, tbl in zip([vp._OPENAI_REVENUE, vp._ANTHROPIC_REVENUE], tables):
-            dates, vals = vp._parse_revenue(raw)
+        for raw, tbl in zip([d_revenue._OPENAI_REVENUE, d_revenue._ANTHROPIC_REVENUE], tables):
+            dates, vals = d_revenue._parse_revenue(raw)
             rec = max(v for d, v in zip(dates, vals)
                       if cut is None or (d.year, d.month) <= (cut.year, cut.month))
-            first = next(lbl for v, lbl in vp._REV_MILESTONES if v > rec)
+            first = next(lbl for v, lbl in t_revenue._REV_MILESTONES if v > rec)
             assert tbl["Milestone"].iloc[0] == first
 
 
     def test_chinese_labs_chart_renders_every_lab(self):
         import json
-        import visualize_projection as vp
         at = self._rev_app()
         charts = at.get("plotly_chart")
         assert len(charts) == 4
         names = {t.get("name") for t in json.loads(charts[1].proto.spec)["data"]}
-        assert set(vp._CN_REVENUE) <= names
-        assert len(at.dataframe[-1].value) == len(vp._CN_REVENUE)
+        assert set(d_revenue._CN_REVENUE) <= names
+        assert len(at.dataframe[-1].value) == len(d_revenue._CN_REVENUE)
 
     def test_us_vs_china_closes_the_tab(self):
         import json
@@ -1639,9 +1641,8 @@ class TestComputeVsCapabilities:
     def test_us_capacity_end_is_dated_by_its_own_point(self):
         """The capacity hover's "~X by YYYY" names the last catalogued
         buildout point's year inside the window, not the horizon year."""
-        import visualize_projection as vp
         at = self._cc_app()
-        dcs = vp.load_data_centers()
+        dcs = d_datacenters.load_data_centers()
         for yr in (2029, 2031):
             at.radio(key="cc_end_year").set_value(yr).run()
             _assert_no_error(at, f"China / through {yr}")
@@ -1649,7 +1650,7 @@ class TestComputeVsCapabilities:
             val, by = re.search(r"megaclusters \(Stargate, Hyperion…\) to "
                                 r"~([\d.]+) by (\d{4})", text).groups()
             horizon = datetime(yr, 12, 31)
-            last = [p for p in vp._cc_trainflop_frontier(dcs, horizon, with_names=True)
+            last = [p for p in m_china._cc_trainflop_frontier(dcs, horizon, with_names=True)
                     if p[0] <= horizon][-1]
             assert int(by) == last[0].year
             assert val == f"{np.log10(last[1]):.1f}"
@@ -1748,10 +1749,9 @@ class TestCcExplains:
         return at
 
     def test_lead_and_glossary(self):
-        import visualize_projection as vp
         at = self._app()
         assert at.header[0].value == "China"
-        assert vp._CC_LEAD in [m.value for m in at.markdown]
+        assert m_china._CC_LEAD in [m.value for m in at.markdown]
         caps = " ".join(str(c.value) for c in at.caption)
         for term in ("H100-equivalents", "Capabilities Index",
                      "a factor of 10", "+1 is ten times more compute"):
@@ -1801,7 +1801,6 @@ class TestCcExplains:
         assert "(80%)" in end.proto.delta and "Takeoff tab" in end.proto.help
 
     def test_prose_reads_the_live_fits(self):
-        import visualize_projection as vp
         at = self._app()
         text = " ".join(str(m.value) for m in at.markdown)
         caps = " ".join(str(c.value) for c in at.caption)
@@ -1869,7 +1868,6 @@ class TestCcComputeSourcesTab:
     def test_company_views_switch_the_bars(self):
         """*Compute by company* opens on the sourced view and each view
         draws its own China rows (`TestCcCompanies`)."""
-        import visualize_projection as vp
         at = _fresh_app()
         at.query_params["tab"] = "china"
         at.run()
@@ -1878,14 +1876,14 @@ class TestCcComputeSourcesTab:
         def names():
             spec = json.loads(at.get("plotly_chart")[0].proto.spec)
             return {y for d in spec["data"] for y in (d.get("y") or [])}
-        assert vp._CC_CN_UNNAMED in names()
+        assert m_china._CC_CN_UNNAMED in names()
         at.radio(key="cc_co_view").set_value("Best guess by company").run()
         _assert_no_error(at, "China / estimate")
-        assert "DeepSeek" in names() and vp._CC_CN_UNNAMED not in names()
+        assert "DeepSeek" in names() and m_china._CC_CN_UNNAMED not in names()
         at.radio(key="cc_co_view").set_value("China as one country").run()
         _assert_no_error(at, "China / US only")
-        assert vp._CC_CN_ALL in names()
-        assert any(vp._CC_SITE_HEAD in str(m.value) for m in at.markdown)
+        assert m_china._CC_CN_ALL in names()
+        assert any(m_china._CC_SITE_HEAD in str(m.value) for m in at.markdown)
 
     @staticmethod
     def _labels_sit_on_their_bars(at, axis):
@@ -1909,7 +1907,6 @@ class TestCcComputeSourcesTab:
         """Each by-source chart's legend shows every channel plain and two
         grey keys for the bases; the data bars, which carry the per-year
         fade and hatch, stay out of it."""
-        import visualize_projection as vp
         at = _fresh_app()
         at.query_params["tab"] = "china"
         at.run()
@@ -1918,7 +1915,7 @@ class TestCcComputeSourcesTab:
         charts = [c for c in charts if (c["layout"].get("yaxis", {}).get(
             "title", {}).get("text") == "Share of H100e")]
         assert len(charts) == 2
-        labels = [lab for _k, lab, _c in vp._CN_SOURCES]
+        labels = [lab for _k, lab, _c in m_china_sources._CN_SOURCES]
         for c in charts:
             shown = [d for d in c["data"] if d.get("showlegend") is not False]
             assert [d["name"] for d in shown] == labels + [
@@ -1932,7 +1929,7 @@ class TestCcComputeSourcesTab:
             assert shown[-2]["marker"]["opacity"] < 1
             data = [d for d in c["data"] if d.get("showlegend") is False]
             assert {d["legendgroup"] for d in data} == {
-                k for k, _l, _c in vp._CN_SOURCES}
+                k for k, _l, _c in m_china_sources._CN_SOURCES}
 
 
 class TestRsiTab:
@@ -2032,19 +2029,17 @@ class TestRsiTab:
         assert len(obs["x"]) == len(obs["error_y"]["array"])
         assert any(s.get("y0") == s.get("y1") == 90 for s in fig["layout"]["shapes"])
         # The rungs below AL4 ride the same chart as measured context.
-        import visualize_projection as vp
         names = {t.get("name") for t in fig["data"]}
-        assert vp._RSI_AUTO_LABELS["al2"] in names
-        assert vp._RSI_AUTO_LABELS["al3"] in names
+        assert d_rsi._RSI_AUTO_LABELS["al2"] in names
+        assert d_rsi._RSI_AUTO_LABELS["al3"] in names
 
     def test_al5_rides_the_one_automation_chart(self):
         """AL5 has no section of its own: its fan, its flat-zero measurements
         and AL4's all share the single R&D automation chart, under one bar."""
         import json
-        import visualize_projection as vp
         at = self._rsi_app()
         assert "Full autonomy (AL5)" not in [str(h.value) for h in at.subheader]
-        label = f"AL5: {vp._RSI_AL5_TARGET:.0f}% of R&D fully autonomous"
+        label = f"AL5: {d_rsi._RSI_AL5_TARGET:.0f}% of R&D fully autonomous"
         assert label in [str(m.label) for m in at.metric]
         t = next(x.value for x in at.table if "Milestone" in x.value.columns)
         # A card on the tab, but outside the RSI projection.
@@ -2062,7 +2057,7 @@ class TestRsiTab:
         assert set(zeros["y"]) == {0.0}
         # One bar, shared: two crossings of the same level, not two thresholds.
         bars = [s for s in fig["layout"]["shapes"]
-                if s.get("y0") == s.get("y1") == vp._RSI_AL5_TARGET]
+                if s.get("y0") == s.get("y1") == d_rsi._RSI_AL5_TARGET]
         assert len(bars) == 1
 
     def test_tasteval_section_charts_without_dating(self):
@@ -2071,7 +2066,6 @@ class TestRsiTab:
         prediction curve against its card's bar, and no row in the
         automated-coder projection."""
         import json
-        import visualize_projection as vp
         at = self._rsi_app()
         subs = [str(h.value) for h in at.subheader]
         assert subs.index("Research direction") + 1 == subs.index(
@@ -2087,12 +2081,12 @@ class TestRsiTab:
                    for t in mult["data"] if t.get("mode") == "markers+text")
         pred = next(f for f in figures if any(
             t.get("name") == "The fit" for t in f["data"]))
-        bar = vp._TASTEVAL_PREDICT_BASELINE - vp._TASTEVAL_PREDICT_TARGET / 100 * (
-            vp._TASTEVAL_PREDICT_BASELINE - vp._TASTEVAL_PREDICT_FLOOR)
+        bar = d_rsi._TASTEVAL_PREDICT_BASELINE - d_rsi._TASTEVAL_PREDICT_TARGET / 100 * (
+            d_rsi._TASTEVAL_PREDICT_BASELINE - d_rsi._TASTEVAL_PREDICT_FLOOR)
         assert any(abs(s.get("y0", 0) - bar) < 1e-9 for s in pred["layout"]["shapes"])
         held = next(t for t in pred["data"]
                     if t.get("name") == "Scored after the paper")
-        assert len(held["y"]) == len(vp._TASTEVAL_PREDICT_HELDOUT)
+        assert len(held["y"]) == len(d_rsi._TASTEVAL_PREDICT_HELDOUT)
         t = next(x.value for x in at.table if "Milestone" in x.value.columns)
         assert not t["Milestone"].str.contains("TasteVal").any()
 
@@ -2189,8 +2183,7 @@ class TestRsiTab:
         assert _al5_end(at) == "2030"
         at.number_input(key="tk_end_year").set_value(2035).run()
         _assert_no_error(at, "Takeoff / project through 2035")
-        import visualize_projection as vp
-        assert _al5_end(at) == str(vp._RSI_MAX_END_YEAR)
+        assert _al5_end(at) == str(m_rsi_evidence._RSI_MAX_END_YEAR)
 
 
 class TestTakeoffTab:
@@ -2216,7 +2209,8 @@ class TestTakeoffTab:
     def test_jump_bar_targets_every_heading(self):
         """Every jump-bar link names a heading the tab draws, under the id
         Streamlit gives it."""
-        from visualize_projection import _TK_JUMP_ROWS, _heading_anchor
+        from tracker.captions import _heading_anchor
+        from tracker.models.takeoff import _TK_JUMP_ROWS
         at = self._app()
         heads = {h.value for h in at.header} | {h.value for h in at.subheader}
         targets = [head for _, links in _TK_JUMP_ROWS for head, _ in links]
@@ -2320,13 +2314,12 @@ class TestTakeoffTab:
         traces = {d.get("name"): d for d in eci["data"]}
         for name in ("Projected ECI", "Projected ECI: 10th percentile"):
             assert np.all(np.diff(_ys(traces[name])) >= -1e-9), name   # no step down
-        import visualize_projection as vp
         # Monthly grid: today plus the floor's months.
-        floored = slice(0, int(round(vp._TK_ECI_FLOOR_YEARS * 12)) + 1)
+        floored = slice(0, int(round(m_takeoff._TK_ECI_FLOOR_YEARS * 12)) + 1)
         # The floor holds per scenario from its own start (`_tk_start_draws`),
         # and the trend is drawn from the median start: so the 10th percentile
         # clears it less the start spread's own 10th percentile.
-        starts = vp._tk_start_draws(vp._TK_ECI_TODAY, 20_000, 0)[0]
+        starts = m_takeoff._tk_start_draws(m_takeoff._TK_ECI_TODAY, 20_000, 0)[0]
         low = float(np.quantile(starts, 0.1) - np.median(starts))
         assert np.all(_ys(traces["Projected ECI: 10th percentile"])[floored]
                       >= _ys(traces["Today's trend continued"])[floored] + low - 0.3)
@@ -2478,9 +2471,8 @@ class TestTakeoffTab:
         at.button(key="tk_fit_verification").click().run()
         assert at.number_input(key="tk_human_verification").value == 25.0
         # One halving over the evidence window: faster than the index's default.
-        import visualize_projection as vp
         assert (at.number_input(key="tk_half_verification").value
-                < vp._TK_DEFAULTS["tk_half_verification"])
+                < m_takeoff._TK_DEFAULTS["tk_half_verification"])
         _assert_no_error(at, "Takeoff / matched intervention hours")
         fresh = _fresh_app()
         fresh.query_params.update(dict(at.query_params))
@@ -2493,7 +2485,6 @@ class TestTakeoffTab:
         the current value, the US and China runs both get it, and it survives a
         shared URL and goes back on reset."""
         import takeoff_model as tk
-        import visualize_projection as vp
         seen = []
         original = tk.simulate
 
@@ -2505,10 +2496,10 @@ class TestTakeoffTab:
         at = self._app()
         box = at.number_input(key="tk_human_uplift")
         assert box.value == 0.75 and box.min == 0.0 and box.max == 1.0
-        lo, hi = vp._tk_uplift_band(0.75)
+        lo, hi = m_takeoff._tk_uplift_band(0.75)
         assert (round(lo, 2), round(hi, 2)) == (0.35, 0.94)
         assert "between 0.35 and 0.94" in box.help
-        assert "human_uplift_spread" in vp._TK_NOT_WIDGETS
+        assert "human_uplift_spread" in m_takeoff._TK_NOT_WIDGETS
         assert not [n for n in at.number_input if n.key == "tk_human_uplift_spread"]
         seen.clear()
         box.set_value(0.8).run()
@@ -2528,9 +2519,8 @@ class TestTakeoffTab:
         """Moving the uplift re-fits the coding elasticity, which a link then
         leaves out; a fresh session from that link shows the same fit; a
         hand-set slope stays through an uplift change and goes into the link."""
-        import visualize_projection as vp
-        d = vp._TK_DEFAULTS
-        fit = lambda u: vp._tk_coding_fit(u, d["tk_cal_capability"], d["tk_cal_compute"],
+        d = m_takeoff._TK_DEFAULTS
+        fit = lambda u: m_takeoff._tk_coding_fit(u, d["tk_cal_capability"], d["tk_cal_compute"],
                                           d["tk_software_months"])
         at = self._app()
         assert at.number_input(key="tk_coding_slope").value == fit(0.75) == d["tk_coding_slope"]
@@ -2600,8 +2590,7 @@ class TestTakeoffTab:
         card_months = 12 * (card.year - date.today().year) + card.month - date.today().month
         said = re.search(r"a 50% chance within (\d+) months", odds)
         assert said and abs(int(said.group(1)) - card_months) <= 1
-        import visualize_projection as vp
-        assert vp._TK_ODDS_CAVEAT in [c.value for c in at.caption]
+        assert m_takeoff._TK_ODDS_CAVEAT in [c.value for c in at.caption]
         at.number_input(key="tk_human_floor").set_value(6.0).run()
         _assert_no_error(at, "Takeoff / persistent human bottleneck")
         assert next(m.value for m in at.metric if m.label == rsi_label) == "Beyond horizon"
@@ -2619,18 +2608,17 @@ class TestTakeoffTab:
     def test_human_share_table_reads_the_priors_as_they_stand(self):
         """Section 2's table is the index's mix times the per-level hours, with
         no speed-up input; each stage's last cell is its starting share."""
-        import visualize_projection as vp
         at = self._app()
         assert not [n for n in at.number_input if n.key == "tk_human_accel"]
         table = next(df.value for df in at.dataframe
                      if "All stages, weighted" in df.value.columns)
-        share = vp._tk_ladder_human_share(vp._tk_ladder_start_row())
+        share = m_takeoff._tk_ladder_human_share(m_takeoff._tk_ladder_start_row())
         assert table["All stages, weighted"].iloc[-1] == f"{100 * share:.1f}%"
         direction = at.number_input(key="tk_human_direction").value
         assert table.iloc[-1, 2] == f"{direction:.1f}%"
         activities = next(df.value for df in at.dataframe
                           if "Share of people's time today" in df.value.columns)
-        assert list(activities["Activity"]) == [a[0] for a in vp._TK_ACTIVITIES]
+        assert list(activities["Activity"]) == [a[0] for a in m_takeoff._TK_ACTIVITIES]
         assert any("however fast AI is" in str(c.value) for c in at.caption)
         assert activities["OpenAI: agents finish unaided"].iloc[3].startswith("Build: ")
 
@@ -2779,9 +2767,8 @@ class TestTakeoffTab:
             text = [c.value for c in at.caption if c.value.startswith("80% CI")][4]
             return text
         wide = ci80()
-        import visualize_projection as vp
         for key in tk.POINT_ESTIMATE:
-            if key not in vp._TK_NOT_WIDGETS:       # the RSI bar's spread is no widget
+            if key not in m_takeoff._TK_NOT_WIDGETS:       # the RSI bar's spread is no widget
                 at.number_input(key="tk_" + key).set_value(0)
         at.run()
         _assert_no_error(at, "Takeoff / point estimates")
@@ -2846,25 +2833,23 @@ class TestTakeoffTab:
     def test_ultra_minimum_sits_a_year_past_the_trained_frontier(self):
         """The threshold's lowest setting is a multiple of 5 above today's
         trained frontier plus a year of today's climb."""
-        import visualize_projection as vp
         at = _fresh_app()
         at.query_params["tab"] = "takeoff"
         at.run()
         _assert_no_error(at, "Takeoff / ultra minimum")
         lowest = at.number_input(key="tk_ultra_eci").min
-        floor = vp._tk_trained_now(vp._TK_ECI_TODAY) + vp._TK_ECI_TODAY
-        assert lowest % 5 == 0 and floor < lowest <= max(floor + 5, vp._TK_ULTRA_RANGE[0])
+        floor = m_takeoff._tk_trained_now(m_takeoff._TK_ECI_TODAY) + m_takeoff._TK_ECI_TODAY
+        assert lowest % 5 == 0 and floor < lowest <= max(floor + 5, m_takeoff._TK_ULTRA_RANGE[0])
         assert f"{lowest:g}" in at.number_input(key="tk_ultra_eci").proto.help
 
     def test_pace_help_quotes_the_live_base(self):
         """Today's-growth help quotes the 2024-25 compute/algorithm split the
         model computes, not typed numbers."""
-        import visualize_projection as vp
         import takeoff_model
         at = _fresh_app()
         at.query_params["tab"] = "takeoff"
         at.run()
-        r = vp._tk_eci_rates(dict(takeoff_model.DEFAULTS), vp._tk_hist_compute_rate())
+        r = m_takeoff._tk_eci_rates(dict(takeoff_model.DEFAULTS), m_takeoff._tk_hist_compute_rate())
         text = at.number_input(key="tk_eci_today").proto.help
         assert f"{r['ppy']:.2f}" in text and f"{r['algo_ppy']:.2f}" in text
 
@@ -2962,8 +2947,7 @@ class TestTakeoffTab:
     def test_pace_over_time_is_quarterly_measured_then_projected(self):
         """One point a quarter end, Q1 2024 to Q4 2030: measured through the
         last quarter end before today, projected after, joined there."""
-        import visualize_projection as vp
-        qs = vp._cn_tk_quarters()
+        qs = m_takeoff_china._cn_tk_quarters()
         assert (qs[0], qs[-1], len(qs)) == (datetime(2024, 3, 31), datetime(2030, 12, 31), 28)
         at = self._app()
         import base64
@@ -3085,13 +3069,12 @@ class TestUkCyberTab:
         """Inside the ETA window the card says when the window opened and
         whether an open-weight model has reached the target, not a span
         starting at zero months."""
-        import visualize_projection as vp
         at = self._ukc_app()
         caps = [str(c.value) for c in at.caption]
         assert not any(c.startswith("0.0") and "months from today" in c for c in caps), caps
         opened = [c for c in caps if c.startswith("Window opened ")]
         if opened:
-            assert f"at {vp._UKC_TARGET:.0f}%" in opened[0]
+            assert f"at {d_ukcyber._UKC_TARGET:.0f}%" in opened[0]
 
     @pytest.mark.parametrize("key,kind,value", [
         ("ukc_proj_basis", "radio", "Piecewise linear (logit)"),
@@ -3196,10 +3179,9 @@ class TestDataCentersByCountry:
     def test_lead_and_glossary(self):
         """The tab opens with its question, and the metric and networking
         selectors define their terms."""
-        import visualize_projection as vp
         at = self._dc_app()
         assert "Data Centers" in [h.value for h in at.header]
-        assert vp._DC_LEAD in [m.value for m in at.markdown]
+        assert m_datacenters._DC_LEAD in [m.value for m in at.markdown]
         assert "H100-equivalents" in at.selectbox(key="dc_metric").proto.help
         assert "train one model together" in at.selectbox(key="dc_pool_n").proto.help
 
@@ -3361,15 +3343,14 @@ class TestDataCentersRegionShare:
     def test_the_headline_is_the_split_the_chart_prints_today(self):
         """Headline, bars and the projection's Today edge read one central
         split; the sampled draws give only the ranges."""
-        import visualize_projection as vp
         at = self._app()
         [line] = [str(m.value) for m in at.markdown
                   if "of the world's AI compute is in the US" in str(m.value)]
         us_guess, cn_guess = (int(x) for x in
                               re.findall(r"\*\*(\d+)% \(", line))
-        cen = vp._wc_central_shares(datetime.now(), [0.0])
-        assert us_guess == round(float(cen[vp._WC_LABELS[0]][0]))
-        assert cn_guess == round(float(cen[vp._WC_LABELS[1]][0]))
+        cen = m_world_compute._wc_central_shares(datetime.now(), [0.0])
+        assert us_guess == round(float(cen[m_world_compute._WC_LABELS[0]][0]))
+        assert cn_guess == round(float(cen[m_world_compute._WC_LABELS[1]][0]))
         spec = json.loads(next(c for c in at.get("plotly_chart")
                                if "Share of world compute" in c.proto.spec
                                and "stackgroup" in c.proto.spec).proto.spec)
@@ -3519,8 +3500,7 @@ class TestPacingTab:
         assert "Model 4 (internal)" in us_line()
         # Pause late enough that China's ECI lies between the released
         # frontier and Model 4, where only the internal line covers it.
-        import visualize_projection as vp
-        _plan(at, start=vp._pc_pause_default_mo() + 3)
+        _plan(at, start=m_pacing._pc_pause_default_mo() + 3)
         on = behind()
         at.toggle(key="pc_internal").set_value(False).run()
         _assert_no_error(at, "Pacing / internal off")
@@ -3606,9 +3586,8 @@ class TestPacingTab:
         at.run()
         _switch_tab(at, "Pacing")
         _assert_no_error(at, "Pacing / defaults")
-        import visualize_projection as vp
         assert not any("China catches up" in md.value for md in at.markdown
-                       if md.value != vp._PC_LEAD)
+                       if md.value != m_pacing._PC_LEAD)
         tbl = next(x.value for x in at.table if "Compares" in x.value.columns)
         end = at.session_state["pc_end_year"]
         assert any(c == f"End-{end}, China not caught up" for c in tbl.columns)
@@ -3649,10 +3628,9 @@ class TestPacingTab:
         assert any(md.value == "##### China's compute by source"
                    for md in at.markdown)
         # The mix links to the China tab section that sources it.
-        import visualize_projection as vp
-        link = f"(?tab=china&to={vp._heading_anchor(vp._CC_SOURCES_HEAD)})"
+        link = f"(?tab=china&to={captions._heading_anchor(m_china._CC_SOURCES_HEAD)})"
         assert any(link in c.value for c in at.caption)
-        assert vp._heading_anchor(vp._CC_SOURCES_HEAD) == \
+        assert captions._heading_anchor(m_china._CC_SOURCES_HEAD) == \
             "where-chinas-compute-comes-from"
 
     def test_compute_ratios_show_what_the_compute_levers_cost_china(self):
@@ -3949,7 +3927,6 @@ class TestPacingTab:
         below a dotted no-ban line, the cards and table name the ban, a
         pacing plan is quoted, and a longer review slows the US more; with
         a compute cut too, the dotted line names both."""
-        import visualize_projection as vp
 
         def traces(at):
             for el in at.get("plotly_chart"):
@@ -4084,7 +4061,6 @@ class TestPacingTab:
         without error and carry their help; half a year after they end the
         US stands lower under the full stop than under the training pause,
         whose research carried on and shipped at the lift."""
-        import visualize_projection as vp
 
         def us_at(at, when):
             for el in at.get("plotly_chart"):
@@ -4097,13 +4073,13 @@ class TestPacingTab:
         at = _fresh_app()
         at.run()
         _switch_tab(at, "Pacing")
-        names = list(vp._pc_plan_presets(datetime.now()))
+        names = list(m_pacing._pc_plan_presets(datetime.now()))
         end = _pc_add_months(datetime.now(), 30).date().isoformat()
         got = {}
-        for name in vp._PC_PRESET_HELP:
+        for name in m_pacing._PC_PRESET_HELP:
             at.button(key=f"pc_preset_{names.index('Clear plan')}").click().run()
             btn = at.button(key=f"pc_preset_{names.index(name)}")
-            assert btn.help == vp._PC_PRESET_HELP[name]
+            assert btn.help == m_pacing._PC_PRESET_HELP[name]
             btn.click().run()
             _assert_no_error(at, f"Pacing / {name}")
             got[name] = us_at(at, end)
@@ -4155,13 +4131,11 @@ class TestPacingTab:
                         "The plan's first phase starts":
                     return {tr["name"]: tr for tr in spec["data"]}
             raise AssertionError("no by-start chart")
-
-        import visualize_projection as vp
         at = _fresh_app()
         at.run()
         _switch_tab(at, "Pacing")
         _plan(at, cut=12, run=False)
-        at.session_state["pc_tb_view"] = vp._PC_TB_VIEWS[1]
+        at.session_state["pc_tb_view"] = m_pacing._PC_TB_VIEWS[1]
         at.run()
         _assert_no_error(at, "Pacing / time bought by start, chance")
         rsi = lines(at)["RSI"]
@@ -4173,7 +4147,7 @@ class TestPacingTab:
         assert round(rsi["y"][here]) == int(t["After Mar 2029, with the plan"].iloc[1].rstrip("%"))
         assert any("or better of coming after Mar 2029" in c.value for c in at.caption)
 
-        at.session_state["pc_tb_view"] = vp._PC_TB_VIEWS[2]
+        at.session_state["pc_tb_view"] = m_pacing._PC_TB_VIEWS[2]
         at.run()
         _assert_no_error(at, "Pacing / time bought by start, months")
         y = [v for v in lines(at)["RSI"]["y"] if v is not None]
@@ -4185,14 +4159,13 @@ class TestPacingTab:
         compute moved from training to experiments, which reruns the US (a dotted no-cut line, a rule naming the
         uses) at an unchanged total; overlapping phases' compute shares
         multiply; a phase's X removes it; and *Clear plan* clears it all."""
-        import visualize_projection as vp
 
         def charts(at, trace):
             return [d for d in ({t.get("name"): t for t in json.loads(el.proto.spec)["data"]}
                                 for el in at.get("plotly_chart")) if trace in d]
 
         def preset(at, name):
-            j = list(vp._pc_plan_presets(datetime.now())).index(name)
+            j = list(m_pacing._pc_plan_presets(datetime.now())).index(name)
             at.button(key=f"pc_preset_{j}").click().run()
             _assert_no_error(at, f"Pacing / preset {name}")
 
@@ -4207,7 +4180,7 @@ class TestPacingTab:
         assert at.selectbox(key="pc_win2_pace").value == 50
         assert (at.selectbox(key="pc_win1_end").value
                 - at.selectbox(key="pc_win1_start").value) == 12
-        assert at.selectbox(key="pc_win2_end").value == vp._PC_PAUSE_MO_MAX
+        assert at.selectbox(key="pc_win2_end").value == m_pacing._PC_PAUSE_MO_MAX
         (plan,) = charts(at, "US pace")
         assert {0, 50, 100} <= set(plan["US pace"]["y"])
 
@@ -4216,7 +4189,7 @@ class TestPacingTab:
         assert at.session_state["pc_win_n"] == 1
         assert not [w for w in at.selectbox if w.key == "pc_win1_pace"]
         assert at.selectbox(key="pc_win1_train").value == 50
-        assert at.selectbox(key="pc_win1_exp").value == vp._PC_REALLOC_EXP
+        assert at.selectbox(key="pc_win1_exp").value == m_pacing._PC_REALLOC_EXP
         assert any("total is unchanged" in str(c.value) for c in at.caption)
         (race,) = charts(at, "China, projected")
         assert race["US, no compute cut"]["line"]["dash"] == "dot"
@@ -4224,13 +4197,13 @@ class TestPacingTab:
             race["US, no compute cut"]["y"][-1])
         notes = [a.get("text", "") for el in at.get("plotly_chart")
                  for a in json.loads(el.proto.spec)["layout"].get("annotations", [])]
-        assert any(f"training 50%, experiments {vp._PC_REALLOC_EXP}%" in t for t in notes)
+        assert any(f"training 50%, experiments {m_pacing._PC_REALLOC_EXP}%" in t for t in notes)
 
         preset(at, "Two years of half training compute")
         assert at.session_state["pc_win_n"] == 2
         (plan,) = charts(at, "US pace")
         assert min(plan["Training"]["y"]) == pytest.approx(25)
-        assert max(plan["Experiments"]["y"]) == pytest.approx(vp._PC_REALLOC_EXP)
+        assert max(plan["Experiments"]["y"]) == pytest.approx(m_pacing._PC_REALLOC_EXP)
 
         # A phase's X removes that phase and moves the later ones up.
         preset(at, "Clear plan")
@@ -4252,10 +4225,9 @@ class TestPacingTab:
         """The plan box has no widget outside its phases: the pacing date is
         the earliest phase's start, and follows it. Presets keep adding
         phases to `_PC_WIN_MAX`, where a caption says the plan is full."""
-        import visualize_projection as vp
 
         def preset(at, name):
-            j = list(vp._pc_plan_presets(datetime.now())).index(name)
+            j = list(m_pacing._pc_plan_presets(datetime.now())).index(name)
             at.button(key=f"pc_preset_{j}").click().run()
             _assert_no_error(at, f"Pacing / preset {name}")
 
@@ -4268,18 +4240,18 @@ class TestPacingTab:
         _switch_tab(at, "Pacing")
         assert not [c for c in at.caption if "Pacing starts" in str(c.value)]
         at.button(key="pc_add_cut").click().run()
-        assert at.selectbox(key="pc_win1_end").value == vp._PC_PAUSE_MO_MAX
+        assert at.selectbox(key="pc_win1_end").value == m_pacing._PC_PAUSE_MO_MAX
         assert f"{_pc_add_months(datetime.now(), _pc_pause_default_mo()):%b %Y}" in starts(at)
         at.selectbox(key="pc_win1_start").set_value(30).run()
         _assert_no_error(at, "Pacing / phase 1 starts later")
         assert f"{_pc_add_months(datetime.now(), 30):%b %Y}" in starts(at)
 
         preset(at, "Clear plan")
-        down_up = next(n for n in vp._pc_plan_presets(datetime.now()) if n.startswith("Down-and-up"))
+        down_up = next(n for n in m_pacing._pc_plan_presets(datetime.now()) if n.startswith("Down-and-up"))
         preset(at, down_up)
         preset(at, down_up)
-        assert at.session_state["pc_win_n"] == vp._PC_WIN_MAX == 10
-        assert all(at.button(key=f"pc_add_{k}").disabled for k in vp._PC_PHASE_KINDS)
+        assert at.session_state["pc_win_n"] == m_pacing._PC_WIN_MAX == 10
+        assert all(at.button(key=f"pc_add_{k}").disabled for k in m_pacing._PC_PHASE_KINDS)
         assert any("plan is full" in str(c.value) for c in at.caption)
 
     def test_pacing_shows_a_loading_pill_only_when_its_settings_change(self, monkeypatch):
@@ -4636,7 +4608,6 @@ class TestPacingTab:
         tbl = next(x.value for x in at.table if "Source" in x.value.columns)
         dom = tbl[tbl["Source"].str.startswith("Compute, domestic")].iloc[0]
         assert dom["China ECI/yr at US pause"] == "Regrowing"
-        import visualize_projection as vp
         _plan(at, start=_pc_pause_default_mo())
         # Dating the cut later leaves part of it standing.
         when = at.select_slider(key="pc_remote_when").options
@@ -4712,9 +4683,8 @@ class TestPacingTab:
     def test_race_bar_is_the_state_of_play_us_run(self):
         """The race below runs to the US row's largest training run, at the
         default pause and at a later one."""
-        import visualize_projection as vp
         at = self._app()
-        for mo in (None, vp._PC_PAUSE_MO_MAX - 1):
+        for mo in (None, m_pacing._PC_PAUSE_MO_MAX - 1):
             if mo is not None:
                 _plan(at, start=mo)
                 _assert_no_error(at, f"Pacing / pause {mo}")
@@ -5315,11 +5285,10 @@ class TestPacingExplains:
         return at
 
     def test_lead_and_section_titles(self):
-        import visualize_projection as vp
         at = self._pacing()
         assert "Pacing" in [h.value for h in at.header]
         md = [m.value for m in at.markdown]
-        assert vp._PC_LEAD in md
+        assert m_pacing._PC_LEAD in md
         assert "##### US and China frontier ECI" in md
         assert any(m.startswith("##### State of play, today") for m in md)
         assert "SL5: RAND's top security level" in \
@@ -5343,12 +5312,11 @@ class TestPacingExplains:
         assert "paused" in us, us
 
     def test_payoff_help_reads_the_live_fit(self):
-        import visualize_projection as vp
         at = self._pacing()
-        fit, _, rate = vp._pc_payoff_fit(vp.load_eci_compute(mtime=vp._eci_mtime()))
+        fit, _, rate = m_pacing._pc_payoff_fit(d_eci.load_eci_compute(mtime=d_eci._eci_mtime()))
         h = at.radio(key="pc_payoff").proto.help
         assert f"~{fit:.1f} ECI" in h and f"{rate:.1f} ECI a year" in h
-        assert f"~{vp._pc_compute_payoff(fit, rate, 'ifp'):.0f} ECI" in h
+        assert f"~{m_pacing._pc_compute_payoff(fit, rate, 'ifp'):.0f} ECI" in h
 
     def test_text_follows_the_levers(self):
         """With the leak uncut and nothing withheld, the run-out note names

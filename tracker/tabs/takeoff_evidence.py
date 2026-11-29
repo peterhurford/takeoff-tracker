@@ -1,0 +1,1863 @@
+"""The Takeoff tab's evidence half (`render_rsi`): every series behind the model's inputs."""
+
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+
+import numpy as np
+import plotly.graph_objects as go
+import streamlit as st
+
+from tracker import datasets
+from tracker.config import N_SAMPLES
+from tracker.fmt import _pc_span
+from tracker.stats import (
+    _dt_ci_t_widened, _fan_days, _fan_pctiles, _inv_logit, _logit, _lognormal_around,
+    _lognormal_from_ci, _normal_from_ci, fit_line,
+)
+from tracker.captions import _fn_caption, _fn_line
+from tracker.widgets import _ss_number_input
+from tracker.today_forward import _add_today_diamond, _add_today_vline
+from tracker.fig_memo import _fig_memo
+from tracker.data.eci import _eci_rows_by_version
+from tracker.data.rsi import (
+    _fan_start_on_trend, _rsi_al5_lag, _RSI_AL5_TARGET, _rsi_al5_tau_draws,
+    _RSI_AL5_TAU_HI_MIN_DAYS, _RSI_AL5_TAU_HI_MULT, _rsi_auto_dt_ci, _rsi_auto_fit,
+    _RSI_AUTO_FLOOR, _RSI_AUTO_LABELS, _rsi_auto_ladder, _RSI_AUTO_LADDER_REF,
+    _rsi_auto_lag_spread, _rsi_auto_points, _RSI_AUTO_REF_SWEEP, _RSI_AUTO_SOURCE_URL,
+    _rsi_auto_start, _RSI_AUTO_TARGET, _RSI_AUTO_VERSION, _RSI_CODE_CHART_FROM, _rsi_code_hover,
+    _RSI_CODE_POS_FACTOR, _RSI_CODE_SOURCE_URL, _RSI_CODE_TARGET, _rsi_date_label,
+    _RSI_DIR_SOURCE_URL, _RSI_DIR_TARGET, _RSI_EXPERIMENT_SOURCE_URL, _RSI_EXPERIMENT_TARGET,
+    _rsi_horizon_draws, _rsi_horizon_fit, _RSI_HORIZON_TARGET_HRS, _RSI_MULTIPLE_VIEW,
+    _rsi_openai_code_shown, _RSI_OPENAI_CODE_SOURCE_URL, _RSI_SOURCE_URL, _RSI_SUBSTITUTION_BAR,
+    _RSI_SURVEY_LABEL_AT, _RSI_SURVEY_POS_FACTOR, _RSI_SYSCARD_URL, _TASTEVAL_BREAK,
+    _tasteval_eci_estimate, _tasteval_fit, _TASTEVAL_PREDICT_BASELINE, _TASTEVAL_PREDICT_DATES,
+    _tasteval_predict_fan, _TASTEVAL_PREDICT_FLOOR, _TASTEVAL_PREDICT_HELDOUT,
+    _tasteval_predict_mase, _TASTEVAL_PREDICT_MID, _TASTEVAL_PREDICT_RATE,
+    _TASTEVAL_PREDICT_TARGET, _TASTEVAL_SOURCE_URL, load_rsi_automation, load_rsi_code,
+    load_rsi_experiments, load_rsi_horizon, load_rsi_survey, load_tasteval,
+)
+from tracker.data.aeci import load_metr_aeci
+from tracker.models.eci import (
+    _METR_BREAK, _METR_GAP_FROM, _metr_gap_trend, _metr_offsets, _metr_on_eci,
+)
+from tracker.models.datacenters import _DC_TIMING_OPTIONS
+from tracker.models.rsi_evidence import (
+    _METR_ACCEL_SOURCE_URL, _metr_hinge, _PC_RSI_SURVEY_TARGET_X, _ppl_eci_rate,
+    _PPL_SOURCE_URL, _ppl_trend, _PPL_TREND_FROM, _PPL_WINDOW, _ppl_window_dates,
+    _RSI_AUTO_COLORS, _rsi_code_dt_ci, _rsi_code_fit, _RSI_DEFAULTS, _rsi_dir_dt_ci,
+    _rsi_dir_fit, _rsi_dir_label_positions, _rsi_dir_start, _rsi_dt_ci, _rsi_evidence_summary,
+    _rsi_experiment_draws, _rsi_experiment_fit, _rsi_fit, _RSI_HORIZON_TICKS, _rsi_log_gain,
+    _RSI_MAX_END_YEAR, _RSI_RESET_KEYS, _rsi_survey_dt_ci, _rsi_survey_fit,
+    load_openai_perplexity,
+)
+from tracker.models.takeoff import _TK_ECI_TODAY, _TK_NUMBER_WORDS, _tk_trained_now
+from tracker.models.pacing import (
+    _pc_blend_parts, _pc_card_rows, _pc_condition_setting, _pc_eta_dates, _pc_passed,
+    _pc_rsi_components,
+)
+from tracker.tabs.pacing import _pc_render_rsi_blend
+
+
+@contextmanager
+def _evidence_section(title, key):
+    """An evidence section as a heading over one collapsed line: the heading
+    stays visible so `?to=` and the jump bar can reach it, the body opens on
+    click (`test_evidence_sections_fold_under_their_headings`)."""
+    with st.container(key=f"ev_head_{key}"):
+        st.subheader(title)
+    with st.expander(_rsi_evidence_summary(key) + " · *chart and details*",
+                     key=f"ev_{key}"):
+        yield
+
+
+def render_rsi(end_year):
+    """The RSI evidence and projection: the first half of the Takeoff tab, its
+    charts projected through `end_year` (capped at `_RSI_MAX_END_YEAR`)."""
+    if st.session_state.pop("_reset_rsi", False):
+        for k in _RSI_RESET_KEYS:
+            st.session_state.pop(k, None)
+        st.session_state.update(_RSI_DEFAULTS)
+        st.rerun()
+
+    for k, v in _RSI_DEFAULTS.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+    _base, _intercept, _slope = _rsi_fit(datasets.rsi_frontier_all())
+    _fit_dt = round(np.log(2) / _slope) if _slope > 0 else 200
+    current = datasets.rsi_frontier_all()[-1]
+
+    rsi_end_year = min(int(end_year), _RSI_MAX_END_YEAR)
+    with st.sidebar:
+        st.subheader("RSI evidence")
+        if st.session_state.get("rsi_timing") not in _DC_TIMING_OPTIONS:
+            st.session_state["rsi_timing"] = _RSI_DEFAULTS["rsi_timing"]
+        rsi_timing = st.selectbox(
+            "Milestone dates point at", list(_DC_TIMING_OPTIONS), key="rsi_timing",
+            help="Which moment the Capabilities Milestone dates mean. Benchmark "
+                 "milestones are dated off released models, so anything earlier "
+                 "than release pulls them back — see the note under the cards.")
+        with st.expander("Advanced options"):
+            st.button("Reset evidence settings", key="reset_rsi",
+                      on_click=lambda: st.session_state.update(_reset_rsi=True))
+            _default_dt_lo, _default_dt_hi = _rsi_dt_ci(datasets.rsi_frontier_all(), _fit_dt)
+            _dt_lo_col, _dt_hi_col = st.columns(2)
+            rsi_dt_lo = _ss_number_input(
+                _dt_lo_col, "Odds 2× time CI low (days)", "rsi_custom_dt_lo",
+                _default_dt_lo, min_value=5.0, max_value=2000.0,
+                step=5.0, help="Fast scenario: days for the odds p/(1-p) to double.")
+            rsi_dt_hi = _ss_number_input(
+                _dt_hi_col, "Odds 2× time CI high (days)", "rsi_custom_dt_hi",
+                _default_dt_hi, min_value=5.0, max_value=5000.0, step=5.0,
+                help="Slow scenario. The default 80% CI is the fitted rate halved "
+                     "and doubled, widened to span the consecutive-segment rates.")
+            rsi_dt_dist = st.selectbox("Rate distribution", ["Lognormal", "Normal"],
+                                       key="rsi_custom_dt_dist")
+            _pos_lo_col, _pos_hi_col = st.columns(2)
+            rsi_pos_lo = _ss_number_input(
+                _pos_lo_col, "Start CI low (%)", "rsi_custom_pos_lo",
+                float(round(max(1.0, current['cobench'] - 10), 1)),
+                min_value=0.5, max_value=99.0, step=1.0,
+                help="80% CI on where the frontier actually stands today.")
+            rsi_pos_hi = _ss_number_input(
+                _pos_hi_col, "Start CI high (%)", "rsi_custom_pos_hi",
+                float(round(min(99.0, current['cobench'] + 10), 1)),
+                min_value=0.5, max_value=99.5, step=1.0)
+
+    st.header("The evidence")
+    with _evidence_section("R&D automation index", "automation"):
+        _render_rsi_automation(rsi_end_year)
+    with _evidence_section("CoBench", "cobench"):
+        _fn_line(
+            "Recursive self-improvement runs through a lab automating its own "
+            "research. **CoBench** is Anthropic's internal measure of that.",
+            ("internal measure of that", "A model is dropped into a historical "
+                                         "snapshot of Anthropic's codebase, logs, "
+                                         "internal messaging and docs, and asked to "
+                                         "diagnose the root cause of an issue "
+                                         "Anthropic engineers actually solved. 449 "
+                                         "problems, model-graded against the root "
+                                         "cause found in practice."))
+
+        # ── Trajectories ─────────────────────────────────────────────────────
+        if rsi_dt_lo > rsi_dt_hi:
+            rsi_dt_lo, rsi_dt_hi = rsi_dt_hi, rsi_dt_lo
+        if rsi_pos_lo > rsi_pos_hi:
+            rsi_pos_lo, rsi_pos_hi = rsi_pos_hi, rsi_pos_lo
+
+        n = N_SAMPLES
+        proj_dt = (_lognormal_from_ci(rsi_dt_lo, rsi_dt_hi, n) if rsi_dt_dist == "Lognormal"
+                   else _normal_from_ci(rsi_dt_lo, rsi_dt_hi, n))
+        proj_dt = np.maximum(proj_dt, 1.0)
+        proj_slope = np.log(2) / proj_dt
+
+        _pos_sigma = (_logit(rsi_pos_hi / 100) - _logit(rsi_pos_lo / 100)) / (2 * 1.282)
+        # The fan starts at the measured score, as the milestone card does.
+        proj_start_logit = np.random.normal(_logit(current['cobench'] / 100),
+                                            max(_pos_sigma, 0), n)
+
+        proj_end_date = datetime(rsi_end_year, 12, 31)
+        proj_days = _fan_days((proj_end_date - current['date']).days)
+        proj_dates = [current['date'] + timedelta(days=int(d)) for d in proj_days]
+        pct = _fan_pctiles(proj_start_logit, proj_slope, proj_days,
+                           (5, 10, 25, 50, 75, 90, 95), logit=True)
+
+        def _build():
+            fig = go.Figure()
+            for lo, hi, color, label in [(5, 95, 'rgba(52,152,219,0.10)', '90% CI'),
+                                         (10, 90, 'rgba(52,152,219,0.18)', '80% CI'),
+                                         (25, 75, 'rgba(52,152,219,0.28)', '50% CI')]:
+                fig.add_trace(go.Scatter(
+                    x=proj_dates + proj_dates[::-1],
+                    y=list(pct[hi]) + list(pct[lo][::-1]),
+                    fill='toself', fillcolor=color, line=dict(width=0),
+                    name=label, hoverinfo='skip', showlegend=True))
+
+            # Fitted trend through the recorded frontier, then the median projection.
+            _hist_days = np.arange(0, (current['date'] - _base).days + 1, dtype=float)
+            _hist_y = _inv_logit(_intercept + _slope * _hist_days) * 100
+            _hist_dates = [_base + timedelta(days=int(d)) for d in _hist_days]
+            fig.add_trace(go.Scatter(
+                x=_hist_dates, y=_hist_y.tolist(), mode='lines',
+                line=dict(color='#2c3e50', width=2.5),
+                name=f"Fitted trend (2× odds:{_fit_dt:.0f}d)",
+                hovertext=[f"{d.strftime('%b %d, %Y')}<br>Trend: {y:.1f}%"
+                           for d, y in zip(_hist_dates, _hist_y)],
+                hoverinfo='text'))
+            fig.add_trace(go.Scatter(
+                x=proj_dates, y=pct[50].tolist(), mode='lines',
+                line=dict(color='#2c3e50', width=2.5, dash='dash'),
+                name='Median projection',
+                hovertext=[f"{d.strftime('%b %d, %Y')}<br>Median: {y:.1f}%"
+                           for d, y in zip(proj_dates, pct[50])],
+                hoverinfo='text'))
+
+            for m in datasets.rsi_all():
+                _is_fr = m['is_frontier']
+                fig.add_trace(go.Scatter(
+                    x=[m['date']], y=[m['cobench']],
+                    mode='markers+text',
+                    marker=dict(color='#4F8DFD' if _is_fr else '#aaaaaa', size=12,
+                                symbol='circle' if _is_fr else 'circle-open',
+                                line=dict(color='white' if _is_fr else '#777777', width=2)),
+                    text=[m['name']],
+                    textposition='top center',
+                    textfont=dict(size=10, color='#1a1a2e' if _is_fr else '#999999'),
+                    hovertext=f"{m['name']}<br>{_rsi_date_label(m)}<br>"
+                              f"CoBench: {m['cobench']:.1f}%"
+                              + (f"<br>{m['note']}" if m['note'] else ""),
+                    hoverinfo='text', showlegend=False))
+
+            fig.add_hline(
+                y=_RSI_SUBSTITUTION_BAR, line=dict(color='#e74c3c', width=1.5, dash='dash'),
+                annotation_text=f"{_RSI_SUBSTITUTION_BAR:.0f}% — full substitution for "
+                                "Anthropic research staff",
+                annotation_position="top left",
+                annotation_font=dict(size=11, color='#e74c3c'))
+            _add_today_diamond(fig, 'Median projection', lambda v: f"{v:.0f}%", label="trend")
+            _add_today_vline(fig)
+
+            fig.update_layout(
+                height=600,
+                margin=dict(l=50, r=60, t=50, b=40),
+                font=dict(color='#1a1a2e'),
+                xaxis=dict(title="Release date",
+                           range=[datasets.rsi_all()[0]['date'] - timedelta(days=25), proj_end_date],
+                           gridcolor='rgba(0,0,0,0.1)',
+                           tickfont=dict(color='#1a1a2e'), zeroline=False,
+                           title_font=dict(color='#1a1a2e')),
+                yaxis=dict(title="CoBench score (%)", range=[0, 100],
+                           gridcolor='rgba(0,0,0,0.1)', zeroline=False, ticksuffix='%',
+                           tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+                hovermode='closest',
+                legend=dict(yanchor='bottom', y=0.02, xanchor='right', x=0.98,
+                            bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),
+                plot_bgcolor='white', paper_bgcolor='white')
+            return fig
+        st.plotly_chart(_fig_memo(_build), width="stretch")
+
+        _fn_caption(
+            "Source: "
+            f"[Anthropic, Redacted Risk Report, August 2026, §3.4.3]({_RSI_SOURCE_URL}); "
+            "scores read off Figure 3.4.3.A. Opus 5 and Mythos 5.1 are from the "
+            f"[Fable 5.1 system card]({_RSI_SYSCARD_URL}), Figure 2.3.4.1.A, rescaled "
+            "onto the Risk Report's problem set.",
+            ("Opus 5 and Mythos 5.1",
+             "“Mythos 5.1 scores slightly worse than Claude Opus 5 in this "
+             "evaluation… The lower performance relative to Opus 5 may be an "
+             "artifact of this particular evaluation, as our qualitative sense is "
+             "that Mythos 5.1 is somewhat more useful for performing this kind of "
+             "work internally than Opus 5 (though not dramatically so); one possible "
+             "explanation for this result is that Mythos 5.1 tends to run somewhat "
+             "shorter investigations for the same token budget on these evaluation "
+             "transcripts.” — Fable 5.1 & Mythos 5.1 system card, p. 37"))
+
+    with _evidence_section("Anthropic internal staff survey on speedup", "survey"):
+        _render_rsi_survey(rsi_end_year)
+    with _evidence_section("Code merged per Anthropic engineer", "code"):
+        _render_rsi_code(rsi_end_year)
+    with _evidence_section("Experiment velocity at OpenAI", "experiments"):
+        _render_rsi_experiments(rsi_end_year)
+    with _evidence_section("OpenAI internal task horizon", "horizon"):
+        _render_rsi_horizon(rsi_end_year)
+    with _evidence_section("Research direction", "direction"):
+        _render_rsi_direction(rsi_end_year)
+    with _evidence_section("Research taste (TasteVal)", "tasteval"):
+        _render_rsi_tasteval(rsi_end_year)
+    with _evidence_section("OpenAI base-model perplexity", "perplexity"):
+        _render_rsi_perplexity(rsi_end_year)
+
+    st.markdown("---")
+    # The conditioning controls render inside the blend's weights expander,
+    # below their consumers — read via session state, like the weights.
+    _pc_render_milestones(rsi_timing, datetime.now(),
+                          condition=_pc_condition_setting(),
+                          ramp_days=st.session_state.get(
+                              "rsi_notyet_ramp",
+                              _RSI_DEFAULTS["rsi_notyet_ramp"]),
+                          end_year=rsi_end_year)
+    # METR's assessment and the pace it implies close the evidence, just above
+    # the takeoff model that reads that pace.
+    # Not folded: METR's assessment is read in full.
+    st.subheader("METR's acceleration assessment")
+    _render_rsi_metr()
+
+
+def _render_rsi_automation(end_year):
+    """The automation ladder, and AL5 projected off it — one chart.
+
+    Charts the cumulative share at AL2+, AL3+ and AL4+ (the rungs the figure
+    resolves), projects AL4, and carries AL5 as the AL4 rung shifted by the
+    ladder's own step. Each measured rung is fitted on the log-odds like
+    CoBench; AL5 is not fitted at all, because it is never observed.
+    """
+    _fn_line(
+        "The other sections measure how well models score or how much "
+        "they produce. This one rates the work itself: the share of "
+        "Anthropic's model R&D tasks at each rung of Epoch's automation "
+        "scale, from **AI assists** up to **no human in the loop**.",
+        ("rates the work itself",
+         "Anthropic catalogued ~15,000 granular model-R&D tasks from Slack "
+         "and internal docs into a 542-node tree, weighted each node by the "
+         "person-time it took in July 2026, and had a Claude judge assign "
+         "each one an Epoch automation level from the evidence available "
+         "that month or earlier."),
+        ("no human in the loop",
+         "AL5. The rung below it, AL4, is the model “completing most of "
+         "the task end-to-end from a high-level prompt, while the human "
+         "supervises” — so AL4 is not a measure of unsupervised "
+         "research, and AL5 is."))
+
+    rows = load_rsi_automation()
+    fitted_rows = [r for r in rows if r['fitted']]
+    base, icpt, slope = _rsi_auto_fit(rows)
+    cur = fitted_rows[-1]
+    lag = _rsi_al5_lag(rows)
+
+    _fn_line(
+        "⚠️ **AL5 has no measurements at all** — it is zero in "
+        "every rated month. Its curve below is the AL4 rung shifted by the "
+        "spacing of the rungs beneath it, which is an assumption about the "
+        "step that removes the human, not a reading of it.",
+        ("the spacing of the rungs beneath it",
+         "Each level's curve is close to the one below it shifted right in "
+         "time — the rungs are near-parallel in log-odds, within 50% of "
+         "each other's rate, which is what makes the shift meaningful. "
+         "AL2+→AL3+ and AL3+→AL4+ are the two steps the figure "
+         "resolves; AL4+→AL5 is this section's extrapolation of them."),
+        ("the step that removes the human",
+         "Every measured step is the model doing more of a task while a "
+         "person still supervises. AL5 is the person leaving. Nothing in the "
+         "data says a boundary of that kind is spaced like the ones inside "
+         "supervised work — trust, verification and accountability "
+         "plausibly gate it — and the band below does not contain that "
+         "possibility."))
+
+    if lag is not None:
+        steps = _rsi_auto_ladder(rows)
+        cols = st.columns(len(steps) + 3)
+        for col, (lo, hi, days) in zip(cols, steps):
+            spread = _rsi_auto_lag_spread(rows, lo, hi)
+            with col:
+                st.metric(f"{lo.upper()}+ → {hi.upper()}+",
+                          _pc_span(days / 30.44),
+                          help="Measured: how far the upper rung's fitted "
+                               "curve trails the lower one at "
+                               f"{_RSI_AUTO_LADDER_REF:.0f}%. The rungs are "
+                               "near-parallel but the higher ones climb "
+                               "slightly faster, so the gap depends a little "
+                               "on where it is read: over "
+                               f"{_RSI_AUTO_REF_SWEEP[0]:.0f}–"
+                               f"{_RSI_AUTO_REF_SWEEP[-1]:.0f}% it runs "
+                               f"{spread[0] / 30.44:.1f}–"
+                               f"{spread[1] / 30.44:.1f} months.")
+        with cols[-3]:
+            st.metric("AL4+ → AL5 (assumed)",
+                      _pc_span(lag['ladder'] / 30.44),
+                      help="Not measured. The measured steps continue by "
+                           f"about {(steps[-1][2] - steps[-2][2]) / 30.44:+.1f} "
+                           "months each, and this extends that increment one "
+                           "rung past the data.")
+        # When each rung reaches the milestone bar: the cards in the
+        # Capabilities Milestones row below, read off the same cached draws.
+        comps, *_ = _pc_rsi_components(
+            datetime.now().replace(hour=0, minute=0, second=0, microsecond=0),
+            st.session_state.get("rsi_timing", _RSI_DEFAULTS["rsi_timing"]),
+            _pc_condition_setting(),
+            st.session_state.get("rsi_notyet_ramp", _RSI_DEFAULTS["rsi_notyet_ramp"]))
+        by_slug = {c[0]: c for c in comps}
+        for col, slug, label, help in (
+                (cols[-2], f"rdauto_{_RSI_AUTO_TARGET:.0f}",
+                 f"AL4 reaches {_RSI_AUTO_TARGET:.0f}%",
+                 "Claude leading this share of Anthropic's model R&D, a person "
+                 "supervising: the fitted AL4 rung."),
+                (cols[-1], f"al5_{_RSI_AL5_TARGET:.0f}",
+                 f"AL5 reaches {_RSI_AL5_TARGET:.0f}%",
+                 "Fully autonomous model R&D: the AL4 date shifted by the assumed "
+                 "AL4 \u2192 AL5 lag, raised so AL5 would still be invisible in the "
+                 "latest month, as it is.")):
+            if slug in by_slug:
+                early, med, late = _pc_eta_dates(by_slug[slug][2], by_slug[slug][3])
+                with col:
+                    st.metric(label, f"{med:%b %Y}", help=help)
+                    st.caption(f"80% CI: {early:%b %Y} \u2013 {late:%b %Y}")
+
+        with st.expander("Assumption: the AL4 → AL5 lag"):
+            lag_mo = _ss_number_input(
+                st, "Months AL5 trails AL4", "rsi_al5_lag_mo",
+                float(round(lag['lag'] / 30.44, 1)),
+                min_value=0.0, max_value=120.0, step=0.5,
+                help="The band's median; the default is the censored ladder "
+                     "extrapolation. Raise it to price in that removing the "
+                     "supervisor is a harder step than any rung measured "
+                     "inside supervised work; the band already has a long "
+                     "tail, its 90th percentile at "
+                     f"{_RSI_AL5_TAU_HI_MULT:g}× whatever is set here and "
+                     f"never below {max(lag['slow'] * _RSI_AL5_TAU_HI_MULT, _RSI_AL5_TAU_HI_MIN_DAYS) / 30.44:.0f} "
+                     "months: the larger of twice the lag read off the AL4 months "
+                     "since May alone and 4 years, a judgment rather than a fit. No draw is shorter than "
+                     f"{lag['floor'] / 30.44:.1f} months, the shortest step "
+                     "measured between rungs.")
+        lag_days = max(float(lag_mo) * 30.44, 1.0)
+    else:
+        lag_days = None
+
+    def _build():
+        fig = go.Figure()
+        x_end = cur['date']
+
+        if slope > 0:
+            dt = np.log(2) / slope
+            n = N_SAMPLES
+            proj_slope = np.log(2) / np.maximum(
+                _lognormal_around(dt, *_rsi_auto_dt_ci(rows, round(dt)), n=n), 1.0)
+            _cur, centre, sigma = _rsi_auto_start(rows)
+            start_logit = np.random.normal(centre, sigma, n)
+
+            horizon = max((datetime(end_year, 12, 31) - cur['date']).days, 1)
+            pdays = _fan_days(horizon)
+            pdates = [cur['date'] + timedelta(days=int(d)) for d in pdays]
+            x_end = pdates[-1]
+
+            # AL4 and AL5 come off the *same* sampled paths — AL5 is those paths
+            # shifted per sample — so the two fans cannot tell different stories
+            # about the rung they share.
+            shifts = {'al4': np.zeros(n)}
+            if lag_days is not None:
+                shifts['al5'] = _rsi_al5_tau_draws(lag_days, n, lag['slow'], lag['floor'])
+            bands = {
+                'al4': [(5, 95, 'rgba(52,152,219,0.10)'),
+                        (10, 90, 'rgba(52,152,219,0.18)'),
+                        (25, 75, 'rgba(52,152,219,0.28)')],
+                'al5': [(5, 95, 'rgba(155,89,182,0.10)'),
+                        (10, 90, 'rgba(155,89,182,0.18)'),
+                        (25, 75, 'rgba(155,89,182,0.28)')]}
+            medians = {}
+            for key, shift in shifts.items():
+                pct = _fan_pctiles(start_logit, proj_slope, pdays,
+                                   (5, 10, 25, 50, 75, 90, 95), logit=True, shift=shift)
+                medians[key] = pct[50]
+                for i, (lo, hi, color) in enumerate(bands[key]):
+                    fig.add_trace(go.Scatter(
+                        x=pdates + pdates[::-1],
+                        y=list(pct[hi]) + list(pct[lo][::-1]),
+                        fill='toself', fillcolor=color, line=dict(width=0),
+                        # One entry per fan, not three. Two fans at the app's usual
+                        # three-band legend would be six rows of key for two
+                        # objects, and the legend then covers the fans it labels.
+                        name=f"{key.upper()}{'+' if key == 'al4' else ''} "
+                             "50/80/90% CI",
+                        hoverinfo='skip', showlegend=(i == 0)))
+
+            hdays = np.arange(0, (cur['date'] - base).days + 1, dtype=float)
+            hdates = [base + timedelta(days=int(d)) for d in hdays]
+            hy = _inv_logit(icpt + slope * hdays) * 100
+            fig.add_trace(go.Scatter(
+                x=hdates, y=hy.tolist(), mode='lines',
+                line=dict(color='#2c3e50', width=2.5),
+                name=f"AL4+ fitted trend (2× odds:{dt:.0f}d)",
+                hovertext=[f"{d.strftime('%b %d, %Y')}<br>Trend: {y:.1f}%"
+                           for d, y in zip(hdates, hy)],
+                hoverinfo='text'))
+            for key, med in medians.items():
+                fig.add_trace(go.Scatter(
+                    x=pdates, y=med.tolist(), mode='lines',
+                    line=dict(color=_RSI_AUTO_COLORS[key], width=2.5, dash='dash'),
+                    name=(f"{key.upper()}+ median projection" if key == 'al4'
+                          else "AL5 median (assumed lag)"),
+                    hovertext=[f"{d.strftime('%b %d, %Y')}<br>"
+                               f"{key.upper()} median: {y:.1f}%"
+                               for d, y in zip(pdates, med)],
+                    hoverinfo='text'))
+
+        # The rungs below AL4, as measured context. Saturated months draw hollow:
+        # they are real readings, but a share pinned against 100 carries no rate,
+        # so they are excluded from that rung's fit.
+        for key in ('al2', 'al3'):
+            usable = {id(r) for r in _rsi_auto_points(rows, key)}
+            fig.add_trace(go.Scatter(
+                x=[r['date'] for r in rows], y=[r[key] for r in rows],
+                mode='lines', line=dict(color=_RSI_AUTO_COLORS[key], width=2),
+                name=_RSI_AUTO_LABELS[key],
+                hovertext=[f"{r['date']:%b %Y}<br>{_RSI_AUTO_LABELS[key]}: "
+                           f"{r[key]:.1f}%"
+                           + ("" if id(r) in usable else
+                              "<br>at the ceiling — charted, not fitted")
+                           for r in rows],
+                hoverinfo='text'))
+            sat = [r for r in rows if id(r) not in usable]
+            if sat:
+                fig.add_trace(go.Scatter(
+                    x=[r['date'] for r in sat], y=[r[key] for r in sat],
+                    mode='markers',
+                    marker=dict(color='white', size=7,
+                                line=dict(color=_RSI_AUTO_COLORS[key], width=2)),
+                    hoverinfo='skip', showlegend=False))
+
+        # AL4: the unlabelled months hollow at zero, the labelled ones with the
+        # figure's own 90% whiskers.
+        unfit = [r for r in rows if not r['fitted']]
+        if unfit:
+            fig.add_trace(go.Scatter(
+                x=[r['date'] for r in unfit], y=[r['al4'] for r in unfit],
+                mode='markers',
+                marker=dict(color='#aaaaaa', size=7, symbol='circle-open',
+                            line=dict(color='#777777', width=1.5)),
+                hovertext=[f"{r['date']:%b %Y}<br>No labelled AL4 value<br>"
+                           "below the figure's resolution" for r in unfit],
+                hoverinfo='text', showlegend=False))
+        fig.add_trace(go.Scatter(
+            x=[r['date'] for r in fitted_rows], y=[r['al4'] for r in fitted_rows],
+            mode='markers+lines',
+            line=dict(color=_RSI_AUTO_COLORS['al4'], width=2),
+            marker=dict(color=_RSI_AUTO_COLORS['al4'], size=11,
+                        line=dict(color='white', width=2)),
+            name=_RSI_AUTO_LABELS['al4'],
+            error_y=dict(type='data', symmetric=False,
+                         array=[r['hi'] - r['al4'] for r in fitted_rows],
+                         arrayminus=[r['al4'] - r['lo'] for r in fitted_rows],
+                         color='rgba(79,141,253,0.85)', thickness=1.5, width=5),
+            hovertext=[f"{r['date']:%b %Y}<br>Claude leads {r['al4']:.0f}%<br>"
+                       f"90% measurement interval: {r['lo']:.1f}–{r['hi']:.1f}%"
+                       for r in fitted_rows],
+            hoverinfo='text'))
+        # AL5's own measurements: zero, every month. Drawn as a flat line rather
+        # than markers because AL4's own pre-March zeros occupy the same seven
+        # points — as markers the two series were indistinguishable rings sitting
+        # on each other. The axis is floored below zero so this is not swallowed
+        # by the axis line.
+        fig.add_trace(go.Scatter(
+            x=[r['date'] for r in rows], y=[0.0] * len(rows),
+            mode='lines',
+            line=dict(color=_RSI_AUTO_COLORS['al5'], width=3),
+            name='AL5 measured (zero every month)',
+            hovertext=[f"{r['date']:%b %Y}<br>No AL5 band<br>"
+                       f"below the figure's ~{_RSI_AUTO_FLOOR:g}pt floor"
+                       for r in rows],
+            hoverinfo='text'))
+
+        # One bar, two crossings: both rungs are dated against the same level, so
+        # the gap between where the fans meet it is the ladder's step made visible.
+        fig.add_hline(
+            y=_RSI_AUTO_TARGET, line=dict(color='#e74c3c', width=1.5, dash='dash'),
+            annotation_text=f"{_RSI_AUTO_TARGET:.0f}% — of model R&D tasks: "
+                            "led by Claude (AL4+), then unsupervised (AL5)",
+            annotation_position="top left",
+            annotation_font=dict(size=11, color='#e74c3c'))
+        _add_today_diamond(fig, 'AL4+ median projection', lambda v: f"{v:.0f}%", label="AL4+ trend")
+        _add_today_diamond(fig, 'AL5 median (assumed lag)', lambda v: f"{v:.1f}%",
+                           label="AL5", color='#c0392b', position='top right')
+        _add_today_vline(fig)
+
+        fig.update_layout(
+            height=580, margin=dict(l=50, r=60, t=86, b=40),
+            font=dict(color='#1a1a2e'),
+            xaxis=dict(title="Month rated",
+                       range=[rows[0]['date'] - timedelta(days=20), max(x_end, rows[-1]['date'])],
+                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+            yaxis=dict(title="Share of model R&D tasks at this level or above",
+                       range=[-3, 100], tick0=0, dtick=20, ticksuffix='%',
+                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+            hovermode='closest',
+            # Above the plot: nine keys inside it would sit on top of the AL5 fan
+            # whichever corner they took, the chart being full left to right.
+            legend=dict(orientation='h', yanchor='bottom', y=1.02,
+                        xanchor='left', x=0, font=dict(color='#1a1a2e', size=11)),
+            plot_bgcolor='white', paper_bgcolor='white')
+        return fig
+    st.plotly_chart(_fig_memo(_build), width="stretch")
+
+    _fn_caption(
+        "Cumulative shares on a frozen basket of tasks, judged by a model. "
+        "Only AL4 is fitted — the rungs below it are against the ceiling "
+        "and AL5 is never observed at all. The bar is this app's, not the "
+        f"post's. Source: [Anthropic R&D Automation Index "
+        f"{_RSI_AUTO_VERSION}]({_RSI_AUTO_SOURCE_URL}); AL4 values "
+        "transcribed from the figure, everything else digitized.",
+        ("Cumulative shares",
+         "Each line is “at this level or above” — the stacked "
+         "figure's band boundaries, not a band's own height. Cumulative "
+         "because that is the monotone quantity a bounded fit wants: a single "
+         "band's height rises and then falls as work moves up past it, which "
+         "is why the AL3 band is shrinking while AL3+ still climbs."),
+        ("the rungs below it are against the ceiling",
+         "AL2+ passes 99% in April 2026 and AL1+ in December 2025. A share "
+         "that close to 100 carries no rate — one pixel of digitization "
+         "moves its log-odds further than a month of progress does — so "
+         "those months are charted hollow and dropped before fitting. AL3+ is "
+         "the one rung that spans a full climb."),
+        ("AL5 is never observed at all",
+         "So its band carries the AL4 fit's uncertainty and the lag's, and "
+         "not the question of whether a ladder measured inside supervised "
+         "work says anything about the step that removes the supervisor. That "
+         "is the dominant uncertainty here, it is structural rather than "
+         "statistical, and no band can express it: if full autonomy is gated "
+         "by verification and accountability rather than by capability, this "
+         "curve is measuring the wrong thing rather than measuring it "
+         "imprecisely."),
+        ("judged by a model",
+         "A Claude judge assigned the levels. Against staff who own the work "
+         "areas it matched exactly 59% of the time and to within one level "
+         "97% of the time, where two humans agreed exactly 35% of the time. "
+         "The post names the AL3/AL4 boundary as where that disagreement "
+         "concentrates, which is the boundary this whole series is drawn at."),
+        ("everything else digitized",
+         "The figure prints a number only for AL4, so AL4 is transcribed and "
+         "the other rungs are read by pixel analysis. Reading AL4's boundary "
+         "the same way and comparing it to the printed label is the "
+         "calibration guard on that method: the two agree within ~0.6 points."),
+        ("The bar is this app's, not the post's",
+         f"The post names no threshold. {_RSI_AUTO_TARGET:.0f}% is the app's "
+         "choice for both rungs — one level, so the gap between the two "
+         "crossings is the ladder's own step. A majority would not do for "
+         "AL4: the fitted trend has already passed one, so it would date "
+         "nothing."))
+
+
+def _render_rsi_survey(end_year):
+    """The report's other substitution series: self-reported researcher uplift.
+
+    Fitted and projected the same way the CoBench half is, but on the log of
+    the gain over no AI (`_rsi_survey_fit`) rather than log-odds: an output
+    multiple has no ceiling to bound it against, so its gain compounds the way
+    METR's horizon does.
+    """
+
+    rows = load_rsi_survey()
+    base, intercept, slope = _rsi_survey_fit(rows)
+    cur = rows[-1]
+
+    def _build():
+        fig = go.Figure()
+
+        if slope > 0:
+            dt = np.log(2) / slope
+            n = N_SAMPLES
+            proj_slope = np.log(2) / np.maximum(
+                _lognormal_around(dt, *_rsi_survey_dt_ci(rows, dt), n=n), 1.0)
+            fitted = intercept + slope * (cur['date'] - base).days
+            centre, sigma = _fan_start_on_trend(fitted, _rsi_log_gain(cur['uplift']),
+                                       np.log(_RSI_SURVEY_POS_FACTOR) / 1.282)
+            start_log = np.random.normal(centre, sigma, n)
+
+            pdays = _fan_days(max((datetime(end_year, 12, 31) - cur['date']).days, 1))
+            pdates = [cur['date'] + timedelta(days=int(d)) for d in pdays]
+            pct = {q: v + 1 for q, v in _fan_pctiles(
+                start_log, proj_slope, pdays, (5, 10, 25, 50, 75, 90, 95)).items()}
+
+            for lo, hi, color, label in [(5, 95, 'rgba(52,152,219,0.10)', '90% CI'),
+                                         (10, 90, 'rgba(52,152,219,0.18)', '80% CI'),
+                                         (25, 75, 'rgba(52,152,219,0.28)', '50% CI')]:
+                fig.add_trace(go.Scatter(
+                    x=pdates + pdates[::-1],
+                    y=list(pct[hi]) + list(pct[lo][::-1]),
+                    fill='toself', fillcolor=color, line=dict(width=0),
+                    name=label, hoverinfo='skip', showlegend=True))
+
+            hdays = np.arange(0, (cur['date'] - base).days + 1, dtype=float)
+            hdates = [base + timedelta(days=int(d)) for d in hdays]
+            trend = 1 + np.exp(intercept + slope * hdays)
+            fig.add_trace(go.Scatter(
+                x=hdates, y=trend.tolist(), mode='lines',
+                line=dict(color='#2c3e50', width=2.5),
+                name=f"Fitted trend (gain over no AI 2×:{dt:.0f}d)",
+                hovertext=[f"{d.strftime('%b %d, %Y')}<br>Trend: ~{y:.1f}×"
+                           for d, y in zip(hdates, trend)],
+                hoverinfo='text'))
+            fig.add_trace(go.Scatter(
+                x=pdates, y=pct[50].tolist(), mode='lines',
+                line=dict(color='#2c3e50', width=2.5, dash='dash'),
+                name='Median projection',
+                hovertext=[f"{d.strftime('%b %d, %Y')}<br>Median: ~{y:.1f}×"
+                           for d, y in zip(pdates, pct[50])],
+                hoverinfo='text'))
+            x_end = pdates[-1]
+            y_top = min(float(pct[95][-1]), _PC_RSI_SURVEY_TARGET_X * _RSI_MULTIPLE_VIEW)
+            y_top = max(y_top, _PC_RSI_SURVEY_TARGET_X * 1.3)
+        else:
+            x_end, y_top = cur['date'], _PC_RSI_SURVEY_TARGET_X * 1.3
+
+        for r in rows:
+            if 'lo' in r:
+                fig.add_trace(go.Scatter(
+                    x=[r['date'], r['date']], y=[r['lo'], r['hi']],
+                    mode='lines', line=dict(color='#4F8DFD', width=1.5),
+                    opacity=0.35, hoverinfo='skip', showlegend=False))
+            _est = r.get('estimated', False)
+            _metr = r.get('metr', False)
+            fig.add_trace(go.Scatter(
+                x=[r['date']], y=[r['uplift']], mode='markers+text',
+                marker=dict(color='white' if _est else '#4F8DFD', size=13,
+                            symbol='triangle-up' if _metr else 'circle',
+                            line=dict(color='#4F8DFD', width=2) if _est
+                            else dict(color='white', width=2)),
+                text=[r['name'] + (' (est.)' if _est else '')],
+                # METR's readings label to the right, so two rounds on one date
+                # don't collide; Model 4's goes above, clear of today's diamond.
+                textposition=_RSI_SURVEY_LABEL_AT.get(
+                    r['name'], 'bottom center' if _est else
+                    'middle right' if _metr else 'top center'),
+                textfont=dict(size=10, color='#999999' if _est else '#1a1a2e'),
+                hovertext=f"{r['name']}<br>{r['date'].strftime('%b %Y')}<br>"
+                          f"~{r['uplift']:g}× output vs no AI<br>{r['note']}",
+                hoverinfo='text', showlegend=False))
+
+        fig.add_hline(y=_PC_RSI_SURVEY_TARGET_X,
+                      line=dict(color='#e74c3c', width=1.5, dash='dash'))
+        # By hand, not `annotation_text`: on a log axis plotly reads an
+        # annotation's y as the exponent and parks the label off the chart.
+        fig.add_annotation(
+            xref='x domain', x=0.01, y=np.log10(_PC_RSI_SURVEY_TARGET_X),
+            yanchor='bottom', xanchor='left', showarrow=False,
+            text=f"{_PC_RSI_SURVEY_TARGET_X:.0f}× — the milestone bar, " + (
+                f"passed by {cur['name']}" if cur['uplift'] >= _PC_RSI_SURVEY_TARGET_X
+                else f"{np.log2(_PC_RSI_SURVEY_TARGET_X / cur['uplift']):.1f} "
+                     "doublings past the last round"),
+            font=dict(size=11, color='#e74c3c'))
+        _add_today_diamond(fig, 'Median projection', lambda v: f"~{v:.1f}×", label="trend", log=True)
+        _add_today_vline(fig)
+        fig.update_layout(
+            height=480, margin=dict(l=50, r=60, t=40, b=40),
+            font=dict(color='#1a1a2e'),
+            xaxis=dict(title="Survey round",
+                       range=[base - timedelta(days=30), max(x_end, rows[-1]['date'])],
+                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+            yaxis=dict(title="Self-reported output vs. no AI assistance",
+                       type='log', range=[np.log10(0.8), np.log10(y_top * 1.3)],
+                       # Decades only, as on the merged-code chart: the default
+                       # log axis labels every minor tick and buries them.
+                       dtick=1, ticksuffix='x',
+                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+            hovermode='closest',
+            legend=dict(yanchor='top', y=0.99, xanchor='left', x=0.01,
+                        bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),
+            plot_bgcolor='white', paper_bgcolor='white')
+        return fig
+    st.plotly_chart(_fig_memo(_build), width="stretch")
+
+    _n_rounds = len(rows)
+    _fn_caption(
+        "Anthropic surveys its own technical staff on productivity uplift per "
+        f"frontier model: {_TK_NUMBER_WORDS[_n_rounds] if _n_rounds < 10 else _n_rounds} "
+        f"rounds since {rows[0]['date']:%b %Y}, the latest {cur['name']} at "
+        f"~{cur['uplift']:g}×. The rounds differ in sample and statistic, and the "
+        "trend is fitted on the log of the gain over no AI (the multiple less 1). Source: "
+        f"[Redacted Risk Report, August 2026, \u00a73.4.2]({_RSI_SOURCE_URL}), "
+        f"the corresponding Claude system cards and [METR's chart]({_METR_ACCEL_SOURCE_URL}).",
+        ("differ in sample and statistic",
+         "Targeted surveys of heavy users and broad opt-in Slack polls, medians and "
+         "geometric means; the METR-chart rounds are polls METR calls very loose "
+         "evidence. Hover a point for its own note."),
+        ("fitted on the log of the gain over no AI", f"All {_n_rounds} points, projected the "
+                                              "way the CoBench fan above is, but "
+                                              "only a year out \u2014 compounded "
+                                              "further it leaves the chart, which "
+                                              "is a fact about the fit rather "
+                                              "than about the future."))
+
+
+def _render_rsi_code(end_year):
+    """Anthropic's own merged-code volume per engineer.
+
+    The counted counterpart to the self-reported survey above, fitted the same
+    way — OLS on log(multiple) — over the quarters from 2025 on.
+    """
+    _fn_line(
+        "The survey asks staff how much faster they are; this counts what "
+        "they merged. Lines of code per active contributor each quarter, "
+        "against the pre-2025 average.",
+        ("Lines of code per active contributor",
+         "Per-PR line counts capped at the 99th percentile; an active "
+         "contributor is a distinct author in the trailing twelve months. "
+         "The models driving the recent quarters include ones Anthropic had "
+         "internal access to before release, which the figure annotates."))
+
+    rows = load_rsi_code()
+    base, icpt, slope = _rsi_code_fit(rows)
+    cur = rows[-1]
+    oai = _rsi_openai_code_shown()
+
+    def _build():
+        fig = go.Figure()
+
+        if slope > 0:
+            dt = np.log(2) / slope
+            n = N_SAMPLES
+            proj_slope = np.log(2) / np.maximum(
+                _lognormal_around(dt, *_rsi_code_dt_ci(rows, dt), n=n), 1.0)
+            fitted = icpt + slope * (cur['date'] - base).days
+            start_log = np.random.normal(*_fan_start_on_trend(
+                fitted, np.log(cur['mult']), np.log(_RSI_CODE_POS_FACTOR) / 1.282), n)
+
+            pdays = _fan_days(max((datetime(end_year, 12, 31) - cur['date']).days, 1))
+            pdates = [cur['date'] + timedelta(days=int(d)) for d in pdays]
+            pct = _fan_pctiles(start_log, proj_slope, pdays, (5, 10, 25, 50, 75, 90, 95))
+
+            for lo, hi, color, label in [(5, 95, 'rgba(52,152,219,0.10)', '90% CI'),
+                                         (10, 90, 'rgba(52,152,219,0.18)', '80% CI'),
+                                         (25, 75, 'rgba(52,152,219,0.28)', '50% CI')]:
+                fig.add_trace(go.Scatter(
+                    x=pdates + pdates[::-1],
+                    y=list(pct[hi]) + list(pct[lo][::-1]),
+                    fill='toself', fillcolor=color, line=dict(width=0),
+                    name=label, hoverinfo='skip', showlegend=True))
+
+            hdays = np.arange(0, (cur['date'] - base).days + 1, dtype=float)
+            hdates = [base + timedelta(days=int(d)) for d in hdays]
+            hy = np.exp(icpt + slope * hdays)
+            fig.add_trace(go.Scatter(
+                x=hdates, y=hy.tolist(), mode='lines',
+                line=dict(color='#2c3e50', width=2.5),
+                name=f"Anthropic fitted trend (2×:{dt:.0f}d)",
+                hovertext=[f"{d.strftime('%b %d, %Y')}<br>Trend: {y:.1f}×"
+                           for d, y in zip(hdates, hy)],
+                hoverinfo='text'))
+            fig.add_trace(go.Scatter(
+                x=pdates, y=pct[50].tolist(), mode='lines',
+                line=dict(color='#2c3e50', width=2.5, dash='dash'),
+                name='Median projection',
+                hovertext=[f"{d.strftime('%b %d, %Y')}<br>Median: {y:.1f}×"
+                           for d, y in zip(pdates, pct[50])],
+                hoverinfo='text'))
+            x_end = pdates[-1]
+            y_top = min(float(pct[95][-1]), _RSI_CODE_TARGET * _RSI_MULTIPLE_VIEW)
+            y_top = max(y_top, _RSI_CODE_TARGET * 1.3)
+        else:
+            x_end, y_top = cur['date'], _RSI_CODE_TARGET * 1.3
+
+        # OpenAI's series for comparison: its own pre-2025 = 1x baseline, outside the fit.
+        fig.add_trace(go.Scatter(
+            x=[r['date'] for r in oai], y=[r['mult'] for r in oai],
+            mode='lines', line=dict(color='#e67e22', width=2),
+            name="OpenAI, lines changed (not fitted)",
+            hovertext=[f"{r['date']:%b %d, %Y}<br>OpenAI: {r['mult']:.2f}× its pre-2025 "
+                       "average<br>lines changed per active contributor, 28-day "
+                       "average, tests excluded" for r in oai],
+            hoverinfo='text'))
+
+        # The quarters themselves: a light connector so 21 points read as a
+        # series, then markers — hollow grey for the unfitted baseline bars,
+        # hollow blue for the partial quarter, as the survey draws its estimate.
+        fig.add_trace(go.Scatter(
+            x=[r['date'] for r in rows], y=[r['mult'] for r in rows],
+            mode='lines', line=dict(color='rgba(79,141,253,0.30)', width=1.5),
+            hoverinfo='skip', showlegend=False))
+        for grp, marker in [
+                ([r for r in rows if not r['fitted']],
+                 dict(color='#aaaaaa', size=8, symbol='circle-open',
+                      line=dict(color='#777777', width=2))),
+                ([r for r in rows if r['fitted'] and not r['partial'] and not r.get('other')],
+                 dict(color='#4F8DFD', size=11,
+                      line=dict(color='white', width=2))),
+                ([r for r in rows if r.get('other')],
+                 dict(color='#4F8DFD', size=12, symbol='triangle-up',
+                      line=dict(color='white', width=1))),
+                ([r for r in rows if r['partial']],
+                 dict(color='white', size=11,
+                      line=dict(color='#4F8DFD', width=2)))]:
+            if not grp:
+                continue
+            fig.add_trace(go.Scatter(
+                x=[r['date'] for r in grp], y=[r['mult'] for r in grp],
+                mode='markers', marker=marker,
+                hovertext=[_rsi_code_hover(r) for r in grp],
+                hoverinfo='text', showlegend=False))
+        for r in rows:
+            if r.get('other'):
+                fig.add_annotation(x=r['date'], y=np.log10(r['mult']), text=r['other'],
+                                   showarrow=False, xanchor='right', xshift=-10,
+                                   font=dict(size=11))
+
+        fig.add_hline(y=_RSI_CODE_TARGET,
+                      line=dict(color='#e74c3c', width=1.5, dash='dash'))
+        # The label is added by hand rather than through `annotation_text`: on a
+        # log axis plotly reads an annotation's y as the exponent, which parks
+        # `annotation_text` at 10^20 and off the chart.
+        fig.add_annotation(
+            xref='x domain', x=0.01, y=np.log10(_RSI_CODE_TARGET),
+            yanchor='bottom', xanchor='left', showarrow=False,
+            text=f"{_RSI_CODE_TARGET:.0f}× — one engineer merging what "
+                 f"{_RSI_CODE_TARGET:.0f} did before 2025",
+            font=dict(size=11, color='#e74c3c'))
+        _add_today_diamond(fig, 'Median projection', lambda v: f"{v:.1f}×", label="trend", log=True)
+        _add_today_vline(fig)
+
+        fig.update_layout(
+            height=480, margin=dict(l=50, r=60, t=50, b=40),
+            font=dict(color='#1a1a2e'),
+            xaxis=dict(title="Quarter",
+                       range=[_RSI_CODE_CHART_FROM, max(x_end, cur['date'])],
+                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+            yaxis=dict(title="Code per active contributor "
+                             "(× own pre-2025 average)",
+                       type='log', range=[np.log10(0.5), np.log10(y_top * 1.3)],
+                       # Decades only: the default log axis labels every minor
+                       # tick, and three decades of them bury the four that matter.
+                       dtick=1, ticksuffix='x',
+                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+            hovermode='closest',
+            # Top left, above the target label: the series climbs left to right,
+            # so the fan owns the bottom right corner too by the end.
+            legend=dict(yanchor='top', y=0.99, xanchor='left', x=0.01,
+                        bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),
+            plot_bgcolor='white', paper_bgcolor='white')
+        return fig
+    st.plotly_chart(_fig_memo(_build), width="stretch")
+
+    _fn_caption(
+        "Output volume, not research progress; the last quarter is partial "
+        "and the fit uses the quarters from 2025 on. The orange line is OpenAI's, "
+        "for comparison only. Sources: "
+        f"[Anthropic, *When AI builds itself*]({_RSI_CODE_SOURCE_URL}), bar "
+        f"values read off the figure; [OpenAI, *The jagged frontier*]"
+        f"({_RSI_OPENAI_CODE_SOURCE_URL}), the chart's own data.",
+        ("The orange line is OpenAI's", "Lines changed per active contributor, a "
+                                        "28-day average with tests excluded, each "
+                                        "lab against its own pre-2025 average. "
+                                        "Lines changed is not lines merged, so the "
+                                        "two levels are not like for like; the "
+                                        "slopes are the comparison. Not fitted."),
+        ("Output volume", "Lines merged per contributor. A coding model "
+                          "writes more lines for the same task, so some of "
+                          "the multiple is verbosity rather than work done "
+                          "— it measures how much code ships, not how "
+                          "much research it settles."),
+        ("the last quarter is partial", "The figure hatches it: it averages "
+                                        "only the days observed when the "
+                                        "post went up, and it is plotted at "
+                                        "its quarter's midpoint like every "
+                                        "other bar, which dates it later "
+                                        "than the days it covers."),
+        ("the quarters from 2025 on", "The earlier bars are the baseline the "
+                                      "multiple is taken against — they "
+                                      "average to 1 by construction, so there "
+                                      "is no trend in them to fit. They are "
+                                      "drawn hollow."))
+
+
+def _render_rsi_experiments(end_year):
+    _fn_line(
+        "Experiments per active experimenter, relative to 2025. "
+        "Four-week trailing average; threshold: 10×.",
+        ("Experiments per active experimenter",
+         "Neptune experiment counts exclude evaluations and automated runs. "
+         "Each owner namespace contributes at most 100 experiments per day. "
+         "The weekly count is divided by that week's active experimenters, "
+         "then averaged over four weeks."))
+    rows = load_rsi_experiments()
+    base, icpt, slope = _rsi_experiment_fit(rows)
+    cur = rows[-1]['date']
+    end = max(datetime(end_year, 12, 31), cur)
+    def _build():
+        fig = go.Figure()
+        draws = _rsi_experiment_draws(rows)
+        y_top = _RSI_EXPERIMENT_TARGET * 1.3
+        if draws is not None:
+            starts, slopes = draws
+            days = _fan_days((end - cur).days)
+            dates = [cur + timedelta(days=float(d)) for d in days]
+            pct = _fan_pctiles(starts, slopes, days, (5, 10, 25, 50, 75, 90, 95))
+            for lo, hi, alpha in [(5, 95, 0.10), (10, 90, 0.18), (25, 75, 0.28)]:
+                fig.add_trace(go.Scatter(
+                    x=dates + dates[::-1], y=list(pct[hi]) + list(pct[lo][::-1]),
+                    fill='toself', fillcolor=f'rgba(52,152,219,{alpha})',
+                    line=dict(width=0), name=f'{hi - lo}% CI', hoverinfo='skip'))
+            fig.add_trace(go.Scatter(
+                x=dates, y=pct[50], mode='lines', name='Median projection',
+                line=dict(color='#2c3e50', dash='dash'),
+                hovertemplate='%{x|%b %d, %Y}<br>Median: %{y:.2f}×<extra></extra>'))
+            fit_dates = [r['date'] for r in rows]
+            fig.add_trace(go.Scatter(
+                x=fit_dates,
+                y=np.exp(icpt + slope * np.array([(d - base).days for d in fit_dates])),
+                mode='lines', name=f'Fitted trend (2×:{np.log(2) / slope:.0f}d)',
+                line=dict(color='#2c3e50'), hoverinfo='skip'))
+            y_top = max(y_top, float(pct[95][-1]))
+        fig.add_trace(go.Scatter(
+            x=[r['date'] for r in rows], y=[r['mult'] for r in rows],
+            mode='lines+markers', name='OpenAI observations',
+            line=dict(color='#4F8DFD'),
+            hovertemplate='Week: %{x|%b %d, %Y}<br>Experiments / active experimenter: '
+                          '%{y:.2f}× (2025 = 1×)<extra></extra>'))
+        fig.add_hline(y=_RSI_EXPERIMENT_TARGET,
+                      line=dict(color='#e74c3c', dash='dash'))
+        fig.add_annotation(xref='x domain', x=0.01, y=np.log10(_RSI_EXPERIMENT_TARGET),
+                           text='10× the 2025 baseline', showarrow=False,
+                           xanchor='left', yanchor='bottom', font=dict(color='#e74c3c'))
+        # Where the trend stands today, not Takeoff's pace (that is METR's, set apart).
+        _add_today_diamond(fig, 'Median projection', lambda v: f"{v:.1f}×",
+                           label="trend", log=True)
+        _add_today_vline(fig)
+        fig.update_layout(
+            height=480, margin=dict(l=50, r=60, t=50, b=40),
+            xaxis=dict(title='Week', range=[base - timedelta(days=7), end],
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
+            yaxis=dict(title='Experiments per active experimenter (× 2025)',
+                       type='log', range=[np.log10(0.5), np.log10(y_top * 1.3)],
+                       dtick=1, ticksuffix='x',
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
+            hovermode='closest', plot_bgcolor='white', paper_bgcolor='white',
+            font=dict(color='#1a1a2e'),
+            legend=dict(x=0.01, y=0.99, bgcolor='rgba(255,255,255,0.95)',
+                        font=dict(color='#1a1a2e')),
+            hoverlabel=dict(bgcolor='#ffffff', font_color='#1a1a2e',
+                            bordercolor='#5c6370'))
+        return fig
+    st.plotly_chart(_fig_memo(_build), width='stretch', theme=None)
+    _fn_caption(
+        f"Source: [OpenAI, *Research acceleration*]({_RSI_EXPERIMENT_SOURCE_URL}), "
+        "‘Research experiments per active experimenter’ (Nov 2026); values read from "
+        "all 41 of the chart's point labels. "
+        "Experiment volume is a proxy for research progress. Projection bands are illustrative.",
+        ("Experiment volume is a proxy for research progress",
+         "The source does not control for compute growth or changes in who runs "
+         "experiments. More experiments do not necessarily imply more useful results."),
+        ("Projection bands are illustrative",
+         "OLS on log(multiple), January–October 2026. An 80% doubling-time range "
+         "of half to twice the fitted value and an 80% position range of fitted "
+         "value divided/multiplied by 1.3. These are modeling assumptions, not "
+         "source error bars; overlapping four-week averages are correlated."))
+
+
+def _render_rsi_horizon(end_year):
+    _fn_line(
+        "The human task length at which OpenAI's coding agents finish half their "
+        f"internal sessions with no intervention. Threshold: {_RSI_HORIZON_TARGET_HRS:g}h.",
+        ("half their internal sessions",
+         "Each month's 50% horizon is fitted here, not published: a logistic fit "
+         "of the post's success rate on log duration across its seven duration "
+         "bins, at each bin's geometric midpoint. Uncertain outcomes count as "
+         "half a success, the post's own midpoint."))
+    rows = load_rsi_horizon()
+    base, icpt, slope = _rsi_horizon_fit(rows)
+    cur = rows[-1]['date']
+    end = max(datetime(min(end_year, _RSI_MAX_END_YEAR), 12, 31), cur)
+    def _build():
+        fig = go.Figure()
+        draws = _rsi_horizon_draws(rows)
+        y_top = _RSI_HORIZON_TARGET_HRS * 2
+        if draws is not None:
+            starts, slopes = draws
+            days = _fan_days((end - cur).days)
+            dates = [cur + timedelta(days=float(d)) for d in days]
+            pct = {k: v / 60 for k, v in _fan_pctiles(
+                starts, slopes, days, (5, 10, 25, 50, 75, 90, 95)).items()}
+            for lo, hi, alpha in [(5, 95, 0.10), (10, 90, 0.18), (25, 75, 0.28)]:
+                fig.add_trace(go.Scatter(
+                    x=dates + dates[::-1], y=list(pct[hi]) + list(pct[lo][::-1]),
+                    fill='toself', fillcolor=f'rgba(52,152,219,{alpha})',
+                    line=dict(width=0), name=f'{hi - lo}% CI', hoverinfo='skip'))
+            fig.add_trace(go.Scatter(
+                x=dates, y=pct[50], mode='lines', name='Median projection',
+                line=dict(color='#2c3e50', dash='dash'),
+                hovertemplate='%{x|%b %d, %Y}<br>Median: %{y:.1f}h<extra></extra>'))
+            fit_dates = [r['date'] for r in rows]
+            fig.add_trace(go.Scatter(
+                x=fit_dates,
+                y=np.exp(icpt + slope * np.array([(d - base).days for d in fit_dates])) / 60,
+                mode='lines',
+                name=f'Fitted trend (2×: {np.log(2) / slope / 30.44:.1f} mo)',
+                line=dict(color='#2c3e50'), hoverinfo='skip'))
+        h = np.array([r['h50_min'] for r in rows]) / 60
+        fig.add_trace(go.Scatter(
+            x=[r['date'] for r in rows], y=h, mode='markers',
+            name='50% horizon, fitted per month',
+            marker=dict(color='#4F8DFD', size=8),
+            error_y=dict(type='data', symmetric=False,
+                         array=np.array([r['hi_min'] for r in rows]) / 60 - h,
+                         arrayminus=h - np.array([r['lo_min'] for r in rows]) / 60,
+                         color='rgba(79,141,253,0.5)'),
+            customdata=[[f"{r['start']:%b %-d}–{r['end']:%b %-d}"] for r in rows],
+            hovertemplate='%{customdata[0]}<br>50% horizon: %{y:.1f}h<extra></extra>'))
+        h80 = np.array([r['h80_min'] for r in rows]) / 60
+        d80 = [(r['date'] - base).days for r in rows]
+        i80, s80 = fit_line(np.array(d80, dtype=float), np.log(h80))
+        fig.add_trace(go.Scatter(
+            x=[r['date'] for r in rows], y=h80, mode='markers+lines',
+            name=(f'80% horizon, est. (2×: {np.log(2) / s80 / 30.44:.1f} mo)' if s80 > 0
+                  else '80% horizon, est.'),
+            line=dict(color='#e67e22', width=1, dash='dot'),
+            marker=dict(color='white', size=8, line=dict(color='#e67e22', width=2)),
+            hovertemplate='%{x|%b %Y}<br>80% horizon: %{y:.2f}h<extra></extra>'))
+        fig.add_hline(y=_RSI_HORIZON_TARGET_HRS, line=dict(color='#e74c3c', dash='dash'))
+        fig.add_annotation(xref='x domain', x=0.99, y=np.log10(_RSI_HORIZON_TARGET_HRS),
+                           text=f'{_RSI_HORIZON_TARGET_HRS:g}h, one work-week',
+                           showarrow=False, xanchor='right', yanchor='bottom',
+                           font=dict(color='#e74c3c'))
+        _add_today_diamond(fig, 'Median projection', lambda v: f"{v:.1f}h",
+                           label="trend", log=True)
+        _add_today_vline(fig)
+        fig.update_layout(
+            height=500, margin=dict(l=60, r=30, t=70, b=40),
+            xaxis=dict(title='Month', range=[base - timedelta(days=20), end],
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
+            yaxis=dict(title='Task horizon (human work time)', type='log',
+                       range=[np.log10(4 / 60), np.log10(y_top)],
+                       tickvals=_RSI_HORIZON_TICKS,
+                       ticktext=[f'{v * 60:g}m' if v < 1 else f'{v:g}h'
+                                 for v in _RSI_HORIZON_TICKS],
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
+            hovermode='closest', plot_bgcolor='white', paper_bgcolor='white',
+            font=dict(color='#1a1a2e'),
+            legend=dict(orientation='h', x=0, xanchor='left', y=1.02, yanchor='bottom',
+                        font=dict(color='#1a1a2e', size=11)),
+            hoverlabel=dict(bgcolor='#ffffff', font_color='#1a1a2e',
+                            bordercolor='#5c6370'))
+        return fig
+    st.plotly_chart(_fig_memo(_build), width='stretch', theme=None)
+    first, last = rows[0], rows[-1]
+    _fn_caption(
+        f"Source: [OpenAI, *Research acceleration*]({_RSI_EXPERIMENT_SOURCE_URL}), "
+        "‘Zero-intervention success by estimated human task duration’ (Nov 2026), "
+        f"{first['start']:%B}–{last['end']:%B %-d, %Y}, from the chart's point labels. "
+        "About a tenth of METR's horizon for the same models. The 80% horizon is "
+        "extrapolated. Projection bands are illustrative.",
+        ("The 80% horizon is extrapolated",
+         "The same per-month fit read at 80% success. It falls under 15 minutes, inside "
+         "the post's shortest bin (<15m, already 76–85% success, its midpoint taken as "
+         "7.5 minutes), so it leans on that assumption. No fan: the 40h bar is far off "
+         "on its trend."),
+        ("About a tenth of METR's horizon",
+         f"METR put GPT-5.4's 50% horizon at 342 minutes in March 2026; OpenAI's own "
+         f"sessions that month give {first['h50_min']:.0f}. Internal sessions are "
+         "real research work, judged on whether it needed a human at all, so the bar "
+         "sits higher than on a benchmark's self-contained tasks."),
+        ("Projection bands are illustrative",
+         f"OLS on log(horizon) over the {len(rows)} months; 80% doubling-time range "
+         "half to twice the fit. The error bars refit each month with every bin at "
+         "its sampling-envelope bound at once, wider than a per-month interval. "
+         "The mix of tasks people delegate is lengthening, which this does not "
+         "control for."))
+
+
+def _render_rsi_perplexity(end_year):
+    """OpenAI's base-model log-perplexity by model, the capability lines its
+    chart draws, the post's next window and the 2026 trend run into it.
+    Display only: nothing here feeds the takeoff model."""
+    rows = load_openai_perplexity()
+    fit, when, rate = _ppl_trend(rows), _ppl_window_dates(rows), _ppl_eci_rate(rows)
+    _fn_line(
+        "How well OpenAI's base models predict held-out text (lower is better), the "
+        "measure OpenAI's chief scientist proposes labs share and set common limits on.",
+        ("held-out text",
+         "Log-perplexity (cross-entropy loss) on a fixed snapshot of OpenAI's internal "
+         "codebase, the dataset it has tracked since GPT-3.5. It measures pretraining "
+         "alone: chain-of-thought and other post-training gains do not lower it."))
+    # The chart stops half a year past the window: nothing is projected beyond it.
+    end = (when['public'][-1] + timedelta(days=180) if when
+           else datetime(min(end_year, _RSI_MAX_END_YEAR), 12, 31))
+
+    def _build():
+        fig = go.Figure()
+        lo, hi = _PPL_WINDOW
+        fig.add_hrect(y0=lo, y1=hi, fillcolor='rgba(142,68,173,0.15)', line_width=0)
+        fig.add_annotation(xref='x domain', x=0.01, y=(lo + hi) / 2, showarrow=False,
+                           xanchor='left', text='Next window (0.68–0.70)',
+                           font=dict(color='#8e44ad', size=11))
+        for r in rows:
+            if r['milestone']:
+                fig.add_hline(y=r['ppl'], line=dict(color='rgba(44,62,80,0.35)', width=1,
+                                                    dash='dot'))
+                fig.add_annotation(xref='x domain', x=0.01, y=r['ppl'], showarrow=False,
+                                   xanchor='left', yanchor='bottom', text=r['milestone'],
+                                   font=dict(color='#5c6370', size=10))
+        if fit and when:
+            slope, icpt = fit
+            a, b = _PPL_TREND_FROM, when['public'][-1]
+            fig.add_trace(go.Scatter(
+                x=[a, b], y=[icpt, icpt + slope * (b - a).days / 365.25], mode='lines',
+                name=f'2026 trend ({slope:+.2f} a year)',
+                line=dict(color='#2c3e50', dash='dash'), hoverinfo='skip'))
+            if when['internal']:
+                r = max((r for r in rows if r['kind'] == 'internal'), key=lambda r: r['date'])
+                b = when['internal'][-1]
+                fig.add_trace(go.Scatter(
+                    x=[r['date'], b], y=[r['ppl'], r['ppl'] + slope * (b - r['date']).days / 365.25],
+                    mode='lines', name='Same slope from the internal model',
+                    line=dict(color='#E8871E', dash='dot'), hoverinfo='skip'))
+        for kind, name, marker in (
+                ('public', 'OpenAI base models',
+                 dict(color='#4F8DFD', size=9)),
+                ('internal', 'Internal model (unreleased)',
+                 dict(color='white', size=10, line=dict(color='#E8871E', width=2)))):
+            pts = [r for r in rows if r['kind'] == kind]
+            fig.add_trace(go.Scatter(
+                x=[r['date'] for r in pts], y=[r['ppl'] for r in pts],
+                mode='markers+lines' if kind == 'public' else 'markers', name=name,
+                line=dict(color='rgba(79,141,253,0.5)', width=1), marker=marker,
+                customdata=[[r['model']] for r in pts],
+                hovertemplate='%{customdata[0]}<br>%{x|%b %Y}<br>'
+                              'Log-perplexity: %{y:.3f}<extra></extra>'))
+        _add_today_vline(fig)
+        fig.update_layout(
+            height=500, margin=dict(l=60, r=30, t=70, b=40),
+            xaxis=dict(title='Release or evaluation date',
+                       range=[datetime(2022, 1, 1), end],
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
+            yaxis=dict(title='Log-perplexity (lower is better)', range=[0.66, 1.0],
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
+            hovermode='closest', plot_bgcolor='white', paper_bgcolor='white',
+            font=dict(color='#1a1a2e'),
+            legend=dict(orientation='h', x=0, xanchor='left', y=1.02, yanchor='bottom',
+                        font=dict(color='#1a1a2e', size=11)),
+            hoverlabel=dict(bgcolor='#ffffff', font_color='#1a1a2e',
+                            bordercolor='#5c6370'))
+        return fig
+    st.plotly_chart(_fig_memo(_build), width='stretch', theme=None)
+    old_rows = [r for r in rows if r['kind'] == 'public'
+                and datetime(2023, 1, 1) <= r['date'] < _PPL_TREND_FROM]
+    t = np.array([(r['date'] - old_rows[0]['date']).days / 365.25 for r in old_rows])
+    old_slope = float(np.polyfit(t, [r['ppl'] for r in old_rows], 1)[0])
+    text = (f"Source: [Pachocki, *Perplexity and Intelligence*]({_PPL_SOURCE_URL}) "
+            "(OpenAI, Nov 22 2026), read from the chart. One lab on its own dataset, so "
+            "not comparable across labs.")
+    notes = [("read from the chart",
+              "From the chart's SVG, three decimals and month resolution "
+              "(`openai_perplexity.csv`). The text gives GPT-3.5 ~0.99, GPT-4 ~0.91 and the "
+              "Millennium Prize model ~0.76; the internal model is otherwise undescribed.")]
+    if when:
+        pub, internal = when['public'], when['internal']
+        text += (f" On the 2026 trend the public models reach 0.70 in {pub[0]:%b %Y} and "
+                 f"0.68 in {pub[1]:%b %Y}")
+        text += (f"; the internal model, already ahead, in {internal[0]:%b %Y} and "
+                 f"{internal[1]:%b %Y}." if internal else ".")
+        notes.append(("2026 trend",
+                      f"OLS over OpenAI's public models since Dec 2025, {fit[0]:+.3f} a year, "
+                      f"against {old_slope:+.3f} over 2023-25, when gains came mostly from "
+                      "reasoning, which perplexity does not see. The post expects progress "
+                      "to look slower near the data's unknown entropy floor, so a straight "
+                      "line may run early."))
+    if rate:
+        per, (p0, e0) = rate
+        lo_e, hi_e = (e0 + (p0 - v) * per for v in sorted(_PPL_WINDOW, reverse=True))
+        text += f" At 2026's exchange rate the window is about ECI {lo_e:.0f}–{hi_e:.0f}."
+        notes.append(("2026's exchange rate",
+                      f"OLS of Epoch's ECI on log-perplexity over the 2026 models Epoch "
+                      f"scores: {per / 100:.1f} ECI points per 0.01 drop. It does not hold "
+                      "across eras: from GPT-4 to GPT-5.2 ECI rose 33 points while "
+                      "log-perplexity fell 0.025."))
+    _fn_caption(text, *notes)
+
+
+def _render_rsi_metr():
+    """METR's AECI acceleration finding beside Epoch's public ECI on one chart:
+    Anthropic's models on both indexes, internal models projected onto Epoch's,
+    and where the Takeoff model starts today."""
+    rows = load_metr_aeci()
+    # Anthropic's models sit at their estimated end of training (`produced`),
+    # not METR's staff-availability dates; METR's own fit used the latter.
+    anth = [dict(r, date=r['produced'] or r['date']) for r in rows if r['chart'] == 'anthropic']
+    fit = _metr_hinge([r['date'] for r in anth if r['kind'] != 'not_frontier'],
+                      [r['aeci'] for r in anth if r['kind'] != 'not_frontier'])
+    _fn_line(
+        f"METR finds Anthropic's benchmark index climbing 1.9× its pre-October-2025 "
+        "rate, and judges AI R&D there about 2× as fast. Dated by when each model "
+        f"finished training, it is {fit['ratio']:.2f}×. Epoch's public index on the "
+        "same models shows less.",
+        ("Anthropic's benchmark index",
+         "AECI: Anthropic's version of Epoch's Capabilities Index, Epoch's code on "
+         "Anthropic's mix of internal and external benchmarks. The fit is METR's: "
+         "least squares with the slope changing on Oct 7, 2025, refitted here on "
+         "the digitized points. METR dates each model by when most staff could use "
+         "it; here Anthropic's models sit at an estimated end of training (bars: the "
+         "plausible window), which moves 1.90× to 1.91×. Re-dated 10,000 ways at "
+         "random within those windows, it stays within 1.80–2.01×."),
+        ("judges AI R&D there about 2× as fast",
+         "Capabilities on well-specified tasks improving ~2× the Mar 2024–Oct 2025 "
+         "rate; 1.3× or 3× would not surprise METR. About 80% of today's "
+         "acceleration put down to AI, with substantial uncertainty. Anthropic "
+         "redacted most of the evidence METR found most informative."))
+    eci = {m['version']: m for m in _eci_rows_by_version()}
+    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    eci_today = float(st.session_state.get("tk_eci_today", _TK_ECI_TODAY))
+    def _build():
+        figure = go.Figure()
+
+        def dots(pts, name, color, symbol, size=9, group=None, show=True, ys=None,
+                 what="AECI", note="", **kw):
+            if pts and pts[0].get('produced_lo') and ys is None:
+                # Each model's plausible end-of-training window, drawn as a segment
+                # (plotly draws no error bars on a date axis).
+                xs, yv = [], []
+                for r in pts:
+                    xs += [r['produced_lo'], r['produced_hi'], None]
+                    yv += [r['aeci'], r['aeci'], None]
+                figure.add_trace(go.Scatter(
+                    x=xs, y=yv, mode='lines', line=dict(color=color, width=2),
+                    opacity=0.45, hoverinfo='skip', showlegend=False, legendgroup=group or name))
+            figure.add_trace(go.Scatter(
+                x=[r['date'] for r in pts], y=ys or [r['aeci'] for r in pts], mode='markers',
+                name=name, legendgroup=group or name, showlegend=show,
+                marker=dict(color=color, symbol=symbol, size=size,
+                            line=dict(width=1.5, color=color)),
+                # Internal models: "(internal)" after the name, "~" on the date, since
+                # their dates are estimates.
+                # Anthropic's points sit at an internal date (estimated end of
+                # training), so every one reads "(internal)" and "~"; other labs'
+                # points are public releases.
+                hovertext=[(f"{r['model']} (internal)<br>Training ends ~{r['date']:%b %d, %Y}"
+                            if r.get('produced') else f"{r['model']}<br>Released {r['date']:%b %d, %Y}")
+                           + f"<br>{what} {y:.1f}{note}"
+                           for r, y in zip(pts, ys or [r['aeci'] for r in pts])],
+                hoverinfo='text', **kw))
+
+        # One meaning per channel: shape is the index (circle AECI, square Epoch
+        # ECI), colour the models (green public Claude, orange internal Claude,
+        # blue other labs); grey diamonds are only today's estimates, as elsewhere.
+        green, orange, blue = '#1a7048', '#d8774f', '#5b8fd9'
+        dots([r for r in anth if r['kind'] == 'frontier'], "Claude public: AECI",
+             green, 'circle', group='pub')
+        dots([r for r in anth if r['kind'] == 'not_frontier'], "Claude public: AECI",
+             green, 'circle-open', group='pub', show=False)
+        dots([r for r in anth if r['kind'] == 'internal'], "Claude internal: AECI",
+             orange, 'circle')
+        produced = {r['model']: r['date'] for r in anth}
+        projected = [dict(r, date=produced.get(r['model'], r['date']), produced=True)
+                     for r in _metr_on_eci(rows) if r['projected'] and r['kind'] == 'internal']
+        dots(projected, "Claude internal: ECI, projected", orange, 'square-open',
+             ys=[r['eci'] for r in projected],
+             what="Projected ECI", note=" (AECI less Claude's gap at that date; bar: 80%)",
+             error_y=dict(type='data', array=[1.2816 * r['sd'] for r in projected],
+                          color='rgba(216,119,79,0.45)', thickness=1, width=0))
+        matched = [(r, eci[r['epoch_model']]) for r in anth if r['epoch_model'] in eci]
+        figure.add_trace(go.Scatter(
+            x=[e['date'] for _, e in matched], y=[e['eci'] for _, e in matched],
+            mode='markers', name="Claude public: ECI",
+            marker=dict(color=green, symbol='square', size=7),
+            text=[f"{r['model']}: ECI {e['eci']:.1f} (AECI {r['aeci']:.1f})" for r, e in matched],
+            hovertemplate='%{text}<br>Released %{x|%b %d, %Y}<extra></extra>'))
+        others = [r for r in rows if r['chart'] == 'all_developers' and r['kind'] == 'other']
+        dots(others, "Other labs: AECI", blue, 'circle', size=6)
+        first = min(r['date'] for r in anth + others)
+        last = max(r['date'] for r in anth)
+        fit_name = (f"Fit by end of training: +{fit['pre']:.0f} → +{fit['post']:.0f} AECI a year "
+                    f"({fit['ratio']:.2f}×; METR's, by availability: 1.90×)")
+        for (a, b, slope, dash, color, show) in (
+                (first, _METR_BREAK, fit['pre'], None, '#2c3e50', True),
+                (_METR_BREAK, last, fit['post'], None, '#2c3e50', False),
+                (last, today, fit['post'], 'dot', '#2c3e50', False),
+                (_METR_BREAK, today, fit['pre'], 'dash', '#b0b7bb', False)):
+            ys = [fit['icpt'] + slope * (d - _METR_BREAK).days / 365.25 for d in (a, b)]
+            figure.add_trace(go.Scatter(
+                x=[a, b], y=ys, mode='lines', hoverinfo='skip', legendgroup='fit',
+                name=fit_name if show else ('fit carried to today' if dash == 'dot' else ''),
+                showlegend=show, line=dict(color=color, dash=dash, width=2)))
+        # Where the Takeoff model's ECI projection starts: today's trained frontier.
+        tk_now = _tk_trained_now(eci_today, today)
+        aeci_now = fit['icpt'] + fit['post'] * (today - _METR_BREAK).days / 365.25
+        # One today marker: where the takeoff model's ECI starts. METR's AECI
+        # trend carried to today is labelled at the end of its dotted line.
+        # Today's estimates in the chart's own shapes: a circle on METR's AECI trend,
+        # a square where the takeoff model's ECI starts.
+        figure.add_trace(go.Scatter(
+            x=[today], y=[aeci_now], mode='markers+text', showlegend=False,
+            text=[f"today (est.)<br>AECI {aeci_now:.0f}"], textposition='top right',
+            textfont=dict(size=11), marker=dict(symbol='circle-open', size=11,
+                                                color='#2c3e50', line=dict(width=2)),
+            hovertemplate="METR's post-break AECI line carried to today<extra></extra>"))
+        figure.add_trace(go.Scatter(
+            x=[today], y=[tk_now], mode='markers+text', showlegend=False,
+            text=[f"today (est.)<br>ECI {tk_now:.0f}<br>model starts"],
+            textposition='bottom right', textfont=dict(size=11),
+            marker=dict(symbol='square-open', size=11, color='#2c3e50', line=dict(width=2)),
+            hovertemplate="Where the takeoff model's ECI starts: the latest US release "
+                          "plus the US ship lag at today's ECI growth, i.e. the best "
+                          "model as trained today<extra></extra>"))
+        _add_today_vline(figure)
+        figure.update_layout(
+            height=480, margin=dict(l=50, r=20, t=20, b=20),
+            xaxis=dict(title='Training ends (internal) date',
+                       range=[first - timedelta(days=20), today + timedelta(days=130)],
+                       gridcolor='rgba(0,0,0,0.10)'),
+            yaxis=dict(title='Capabilities index (AECI or ECI)', gridcolor='rgba(0,0,0,0.10)'),
+            plot_bgcolor='white', paper_bgcolor='white', font=dict(color='#1a1a2e'),
+            legend=dict(orientation='h', x=0, y=-0.14, yanchor='top', font=dict(size=11)),
+            hoverlabel=dict(bgcolor='#ffffff', font_color='#1a1a2e'))
+        return figure
+    st.plotly_chart(_fig_memo(_build), width='stretch', theme=None)
+    offsets = _metr_offsets(rows)
+    recent = [o['offset'] for o in offsets if o['anthropic'] and o['date'] >= datetime(2026, 4, 1)]
+    gap_others = [o['offset'] for o in offsets
+                  if not o['anthropic'] and o['date'] >= _METR_GAP_FROM]
+    _, gap_slope, _ = _metr_gap_trend(rows)
+    _fn_caption(
+        "Circles are AECI, squares Epoch ECI; the dark open marks are today's estimates. "
+        "Why the two differ: same code and scale, but different benchmarks, "
+        "bigger token budgets and internal-use dates. Those explain the steady "
+        f"~{np.median(gap_others):+.0f} on other labs' models; recent Claude models sit "
+        f"{min(recent):+.0f} to {max(recent):+.0f}, a gap growing ~{gap_slope:.0f} a "
+        "year whose cause we can't yet pin down. Projected ECI takes it off.",
+        ("different benchmarks",
+         "AECI: Anthropic's mix of internal and external benchmarks. ECI: Epoch's "
+         "public set."),
+        ("bigger token budgets",
+         "Anthropic's runs: ~2.5M input and 72k output tokens an attempt (10M and 94k "
+         "on agentic coding). Epoch's: ~0.5M and 10k. METR guesses more tokens add "
+         "\"a handful of points\", similarly across models."),
+        ("internal-use dates",
+         "AECI dates a model when most Anthropic staff could use it; ECI at public "
+         "release, weeks to months later."),
+        ("whose cause we can't yet pin down",
+         "Every 2026 model scored on both indexes is a Claude model, so the data "
+         "can't separate two causes: AECI favouring Claude, or Epoch's benchmarks "
+         "saturating on the newest models."),
+        ("Projected ECI",
+         "Each internal model's AECI less Claude's gap at its date (fitted since "
+         "2025), with 80% bars: what Epoch's index would likely read. Blue dots are "
+         "other labs' record-setting models; METR shows no others."))
+
+
+def _render_rsi_direction(end_year):
+    """Anthropic's detour study: can the model pick a better next step?
+
+    Fitted and projected exactly as the CoBench half is: a bounded win rate,
+    so the trend runs on the log-odds, dated against the study's own 90%
+    practical ceiling.
+    """
+    _fn_line(
+        "Automating research means choosing what to do next, not just doing "
+        "it. Anthropic replayed 129 turns where one of its own researchers "
+        "went the wrong way and asked each model for the next step instead.",
+        ("129 turns where one of its own researchers went the wrong way",
+         "Real Claude Code sessions from January–March 2026 on open-ended "
+         "problems — debugging a training crash, chasing a benchmark "
+         "regression. Anthropic found 129 moments where the researcher took a "
+         "detour that sent the session off-track, showed each model only the "
+         "work before the detour, and had a separate Claude that could see "
+         "the whole session, resolution included, judge whose next step was "
+         "better."))
+
+    rows = datasets.rsi_dir_all()
+    frontier = datasets.rsi_dir_frontier_all()
+    base, intercept, slope = _rsi_dir_fit(frontier)
+    fit_dt = np.log(2) / slope if slope > 0 else 0.0
+    cur = frontier[-1]
+
+    def _build():
+        fig = go.Figure()
+
+        if slope > 0:
+            n = N_SAMPLES
+            proj_slope = np.log(2) / np.maximum(
+                _lognormal_around(fit_dt, *_rsi_dir_dt_ci(frontier, round(fit_dt)), n=n), 1.0)
+            start_logit = np.random.normal(*_rsi_dir_start(frontier), n)
+
+            end_date = datetime(end_year, 12, 31)
+            pdays = _fan_days(max((end_date - cur['date']).days, 1))
+            pdates = [cur['date'] + timedelta(days=int(d)) for d in pdays]
+            pct = _fan_pctiles(start_logit, proj_slope, pdays, (5, 10, 25, 50, 75, 90, 95),
+                               logit=True)
+
+            for lo, hi, color, label in [(5, 95, 'rgba(52,152,219,0.10)', '90% CI'),
+                                         (10, 90, 'rgba(52,152,219,0.18)', '80% CI'),
+                                         (25, 75, 'rgba(52,152,219,0.28)', '50% CI')]:
+                fig.add_trace(go.Scatter(
+                    x=pdates + pdates[::-1],
+                    y=list(pct[hi]) + list(pct[lo][::-1]),
+                    fill='toself', fillcolor=color, line=dict(width=0),
+                    name=label, hoverinfo='skip', showlegend=True))
+
+            hdays = np.arange(0, (cur['date'] - base).days + 1, dtype=float)
+            hdates = [base + timedelta(days=int(d)) for d in hdays]
+            hy = _inv_logit(intercept + slope * hdays) * 100
+            fig.add_trace(go.Scatter(
+                x=hdates, y=hy.tolist(), mode='lines',
+                line=dict(color='#2c3e50', width=2.5),
+                name=f"Fitted trend (2× odds:{fit_dt:.0f}d)",
+                hovertext=[f"{d.strftime('%b %d, %Y')}<br>Trend: {y:.1f}%"
+                           for d, y in zip(hdates, hy)],
+                hoverinfo='text'))
+            fig.add_trace(go.Scatter(
+                x=pdates, y=pct[50].tolist(), mode='lines',
+                line=dict(color='#2c3e50', width=2.5, dash='dash'),
+                name='Median projection',
+                hovertext=[f"{d.strftime('%b %d, %Y')}<br>Median: {y:.1f}%"
+                           for d, y in zip(pdates, pct[50])],
+                hoverinfo='text'))
+            x_end = pdates[-1]
+        else:
+            x_end = cur['date']
+
+        for r, _pos in zip(rows, _rsi_dir_label_positions(rows)):
+            _is_fr = r['is_frontier']
+            fig.add_trace(go.Scatter(
+                x=[r['date']], y=[r['better']],
+                mode='markers+text' if _pos else 'markers',
+                marker=dict(color='#4F8DFD' if _is_fr else '#aaaaaa', size=12,
+                            symbol='circle' if _is_fr else 'circle-open',
+                            line=dict(color='white' if _is_fr else '#777777', width=2)),
+                text=[r['name'].replace('Claude ', '')] if _pos else None,
+                textposition=_pos or 'top center',
+                textfont=dict(size=10, color='#1a1a2e'),
+                hovertext=f"{r['name']}<br>{_rsi_date_label(r)}<br>"
+                          f"Better: {r['better']:.0f}% · tie: {r['tie']:.0f}%",
+                hoverinfo='text', showlegend=False))
+
+        fig.add_hline(
+            y=_RSI_DIR_TARGET, line=dict(color='#e74c3c', width=1.5, dash='dash'),
+            annotation_text=f"{_RSI_DIR_TARGET:.0f}% — the study's practical "
+                            "ceiling: a judge shown the finished session",
+            annotation_position="top left",
+            annotation_font=dict(size=11, color='#e74c3c'))
+        _add_today_diamond(fig, 'Median projection', lambda v: f"{v:.0f}%", label="trend")
+        _add_today_vline(fig)
+
+        fig.update_layout(
+            height=520, margin=dict(l=50, r=60, t=50, b=40),
+            font=dict(color='#1a1a2e'),
+            xaxis=dict(title="Release date",
+                       range=[rows[0]['date'] - timedelta(days=25), max(x_end, rows[-1]['date'])],
+                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+            yaxis=dict(title="Sampled turns where the model's next step won (%)",
+                       range=[0, 100], ticksuffix='%',
+                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+            hovermode='closest',
+            legend=dict(yanchor='bottom', y=0.02, xanchor='right', x=0.98,
+                        bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),
+            plot_bgcolor='white', paper_bgcolor='white')
+        return fig
+    st.plotly_chart(_fig_memo(_build), width="stretch")
+
+    _fn_caption(
+        "The turns were chosen for having room for improvement, and the bar "
+        "is the study's own ceiling. Source: "
+        f"[Anthropic, *When AI builds itself*]({_RSI_DIR_SOURCE_URL}).",
+        ("chosen for having room for improvement",
+         "So this is not “how often Claude out-researches a human”: "
+         "the sample is turns where the researcher's own next move was "
+         "already known to be a detour. It measures the trend in that "
+         "comparison, not its level."),
+        ("the study's own ceiling",
+         f"{_RSI_DIR_TARGET:.0f}% is what a model shown the complete session, "
+         "resolution included, scores against the same researchers — the only "
+         "bar the study names, and the one the fan is dated against. The fan "
+         "is a log-odds trend, so it carries on past that line; nothing in "
+         "the study says a model gets there."))
+
+
+def _render_rsi_tasteval(end_year):
+    """TasteVal: how much compute a model's experiment choices save against
+    expert researchers', then how well it predicts an experiment's result.
+    Neither enters the automated-coder blend; both feed Takeoff's judgment
+    elasticity and the prediction card. The multiplier runs on as a fan from
+    the post-GPT-5.2 fit (no bar or ETA: the experts are already passed); the
+    prediction curve is the paper's own."""
+    _fn_line(
+        "Research also means picking which experiment to run. TasteVal has a "
+        "model design the experiments on eight AI R&D tasks while a fixed "
+        "coder runs them, and asks how much compute it needs to match "
+        "expert researchers.",
+        ("how much compute it needs to match expert researchers",
+         "The compute multiplier: the GPU hours the best of two or more "
+         "human experts needed to reach a score, over the hours the model "
+         "needed, on one H100 with a 40-hour budget. 2× means the model's "
+         "choices got there on half the compute. Serial compute only, and "
+         "tasks built to be quick to score, so the paper says the level may "
+         "overstate frontier R&D."))
+
+    rows = load_tasteval()
+    segs = _tasteval_fit(rows)
+    brk = datetime.strptime(_TASTEVAL_BREAK, '%Y-%m-%d')
+    def _build():
+        fig = go.Figure()
+        for d0, d1, icpt, slope in segs:
+            days = np.arange(0, (d1 - d0).days + 1, 7, dtype=float)
+            dates = [d0 + timedelta(days=int(d)) for d in days]
+            ys = 2 ** (icpt + slope * np.array([(d - brk).days / 365.25 for d in dates]))
+            fig.add_trace(go.Scatter(
+                x=dates, y=ys.tolist(), mode='lines',
+                line=dict(color='#2c3e50', width=2.5),
+                name=f"{'Before' if d0 < brk else 'From'} GPT-5.2: "
+                     f"2× every {12 / slope:.1f} mo",
+                hoverinfo='skip'))
+        for fitted, name in ((True, "Frontier models (fitted)"),
+                             (False, "Not fitted")):
+            pts = [r for r in rows if r['fitted'] == fitted]
+            # A CI that rounds to 0.00 is drawn to the axis floor, not to log(0).
+            lo = [max(r['lo'], 0.005) for r in pts]
+            fig.add_trace(go.Scatter(
+                x=[r['date'] for r in pts], y=[r['mult'] for r in pts],
+                mode='markers', name=name,
+                marker=dict(color='#4F8DFD' if fitted else '#aaaaaa', size=11,
+                            symbol='circle' if fitted else 'circle-open',
+                            line=dict(color='white' if fitted else '#777777', width=2)),
+                error_y=dict(type='data', symmetric=False,
+                             array=[r['hi'] - r['mult'] for r in pts],
+                             arrayminus=[r['mult'] - l for r, l in zip(pts, lo)],
+                             color='rgba(79,141,253,0.4)' if fitted else 'rgba(0,0,0,0.2)',
+                             thickness=1.2, width=3),
+                hovertext=[f"{r['name']}" + (f" ({r['setting']})" if r['setting'] else "")
+                           + f"<br>{r['date'].strftime('%b %d, %Y')}"
+                           f"<br>Compute multiplier: {r['mult']:.2f}×"
+                           f" (95% CI {r['lo']:.2f}–{r['hi']:.2f})"
+                           for r in pts],
+                hoverinfo='text'))
+        est = _tasteval_eci_estimate(rows)
+        if est:
+            fig.add_trace(go.Scatter(
+                x=[e['date'] for e in est], y=[e['mult'] for e in est],
+                mode='markers+text', name="Estimated from ECI (not scored)",
+                marker=dict(color='white', size=11, symbol='diamond-open',
+                            line=dict(color='#d35400', width=2)),
+                error_y=dict(type='data', symmetric=False,
+                             array=[e['hi'] - e['mult'] for e in est],
+                             arrayminus=[e['mult'] - e['lo'] for e in est],
+                             color='rgba(211,84,0,0.4)', thickness=1.2, width=3),
+                text=[e['name'].replace('Claude ', '') + " (est.)" for e in est],
+                textposition='middle right', textfont=dict(size=10, color='#d35400'),
+                hovertext=[f"{e['name']}<br>{e['date'].strftime('%b %d, %Y')}"
+                           f"<br>Estimated multiplier: {e['mult']:.1f}× "
+                           f"(80% {e['lo']:.1f}–{e['hi']:.1f}×)<br>from its ECI "
+                           f"{e['eci']:.1f}, at 2× per {e['per_doubling']:.1f} ECI "
+                           "points (the scored models since GPT-5.2); not in the fit"
+                           for e in est],
+                hoverinfo='text'))
+        # Only the leader is named: the models just past 1× ship within weeks of
+        # each other and their labels collide.
+        top = max(rows, key=lambda r: r['mult'])
+        fig.add_annotation(x=top['date'], y=np.log10(top['mult']),
+                           text=top['name'].replace('Claude ', ''),
+                           showarrow=False, xanchor='right', xshift=-8,
+                           font=dict(size=10, color='#1a1a2e'))
+        fig.add_hline(y=1.0, line=dict(color='#e74c3c', width=1.5, dash='dash'))
+        # By hand, not `annotation_text`: on a log axis plotly reads an
+        # annotation's y as the exponent.
+        fig.add_annotation(
+            xref='x domain', x=0.01, y=0.0, yanchor='bottom', xanchor='left',
+            text="1× — the best human expert", showarrow=False,
+            font=dict(size=11, color='#e74c3c'))
+        # The post-break fit carried on as a fan, like the other evidence charts:
+        # 80% from half to double its doubling time, widened to the t-interval.
+        post = [r for r in rows if r['fitted'] and r['date'] >= brk]
+        _d0, _d1, p_icpt, p_slope = segs[-1]
+        y_top = 6.0
+        if len(post) >= 2 and p_slope > 0:
+            pdays = [(r['date'] - post[0]['date']).days for r in post]
+            fit_dt = 365.25 / p_slope                       # days per doubling
+            dt_lo, dt_hi = _dt_ci_t_widened(pdays, np.log([r['mult'] for r in post]), fit_dt)
+            anchor = post[-1]['date']
+            fitted = np.log(2) * (p_icpt + p_slope * (anchor - brk).days / 365.25)
+            centre, sigma = _fan_start_on_trend(fitted, np.log(post[-1]['mult']), 0.0)
+            # A local generator: this chart's draws must not shift the tab's stream.
+            rng = np.random.default_rng(20261106)
+            n = N_SAMPLES
+            starts = rng.normal(centre, sigma, n)
+            slopes = np.log(2) / rng.lognormal(
+                np.log(fit_dt), np.log(dt_hi / dt_lo) / (2 * 1.282), n)
+            end = datetime(int(end_year), 12, 31)
+            fdays = _fan_days(max((end - anchor).days, 1))
+            fdates = [anchor + timedelta(days=float(d)) for d in fdays]
+            pct = _fan_pctiles(starts, slopes, fdays, (10, 50, 90))
+            med, fast, slow = pct[50], pct[90], pct[10]
+            a_val = float(np.exp(centre))
+            fig.add_trace(go.Scatter(
+                x=fdates + fdates[::-1], y=list(fast) + list(slow[::-1]), fill='toself',
+                mode='lines', fillcolor='rgba(52,152,219,0.18)', line=dict(width=0),
+                name='80% CI', hoverinfo='skip'))
+            fig.add_trace(go.Scatter(
+                x=fdates, y=med.tolist(), mode='lines', name='Median projection',
+                line=dict(color='#2c3e50', dash='dash'),
+                hovertemplate='%{x|%b %d, %Y}<br>Median: %{y:.1f}×<extra></extra>'))
+            today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+            y_top = max(y_top, 20 * a_val * 2 ** (max((today - anchor).days, 0) / fit_dt))
+        _add_today_diamond(fig, 'Median projection', lambda v: f"{v:.1f}×",
+                           label="trend", log=True)
+        _add_today_vline(fig)
+        x_end = max(datetime(int(end_year), 12, 31), rows[-1]['date']) + timedelta(days=45)
+        fig.update_layout(
+            height=480, margin=dict(l=50, r=60, t=50, b=40),
+            font=dict(color='#1a1a2e'),
+            xaxis=dict(title="Release date",
+                       range=[rows[0]['date'] - timedelta(days=45), x_end],
+                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+            yaxis=dict(title="Compute multiplier vs. experts (×)", type='log',
+                       range=[np.log10(0.004), np.log10(y_top)],
+                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+            hovermode='closest',
+            legend=dict(yanchor='bottom', y=0.02, xanchor='right', x=0.98,
+                        bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),
+            plot_bgcolor='white', paper_bgcolor='white')
+        return fig
+    st.plotly_chart(_fig_memo(_build), width="stretch")
+
+    _fn_caption(
+        "Opus 5.5 passed the experts at 2.3×, and the multiplier has doubled "
+        "every 3 months since GPT-5.2. Source: "
+        f"[P-Zero Research, *TasteVal*]({_TASTEVAL_SOURCE_URL}), Table 2.",
+        ("every 3 months since GPT-5.2",
+         "The paper's Chow scan puts a break at GPT-5.2 (14 months a doubling "
+         "before it). Read against capability that is 15.7 then 4.6 ECI "
+         "points a doubling, and Takeoff's judgment elasticity carries both "
+         "regimes, since a steady trend in final scores reproduces the break "
+         "as models near the experts' flattening curve. At a 5-hour budget "
+         "the doubling stretches to ~7 months."),
+        ("Table 2",
+         "Each model at its main setting, the highest reasoning available "
+         "(GPT-5.2 at high). Grey points are the paper's non-frontier models "
+         "(the Kimis and GLM-5.3) and two baselines outside its fit; dates "
+         "are Epoch's release dates. The orange diamond is not scored: its "
+         "multiplier is estimated from its ECI, on the line the scored models "
+         "since GPT-5.2 trace from ECI to multiplier, which the Chinese "
+         "models also sit on."))
+
+    pred_end = datetime(end_year, 12, 31)
+    first = datetime(2024, 4, 9)               # GPT-4 Turbo, the paper's first
+    last = rows[-1]['date']
+    grid = [first + timedelta(days=int(d))
+            for d in _fan_days((pred_end - first).days)]
+    mase = _tasteval_predict_mase(grid)
+    bar = (_TASTEVAL_PREDICT_BASELINE - _TASTEVAL_PREDICT_TARGET / 100
+           * (_TASTEVAL_PREDICT_BASELINE - _TASTEVAL_PREDICT_FLOOR))
+    def _build():
+        fig = go.Figure()
+        fan_dates = [d for d in grid if d >= last]
+        fan = _tasteval_predict_fan(fan_dates)
+        fig.add_trace(go.Scatter(
+            x=fan_dates + fan_dates[::-1], y=list(fan[90]) + list(fan[10][::-1]),
+            fill='toself', fillcolor='rgba(52,152,219,0.18)', line=dict(width=0),
+            name='80% CI', hoverinfo='skip'))
+        for past, dash, name in ((True, 'solid', "The fit"),
+                                 (False, 'dash', "Its extrapolation")):
+            idx = [i for i, d in enumerate(grid) if (d <= last) == past]
+            if past and idx and idx[-1] + 1 < len(grid):
+                idx.append(idx[-1] + 1)     # meet the dashed half
+            fig.add_trace(go.Scatter(
+                x=[grid[i] for i in idx], y=[float(mase[i]) for i in idx],
+                mode='lines', name=name,
+                line=dict(color='#2c3e50', width=2.5, dash=dash),
+                hovertext=[f"{grid[i].strftime('%b %Y')}<br>MASE {mase[i]:.3f}"
+                           for i in idx],
+                hoverinfo='text'))
+        held = [(n, datetime.strptime(d, '%Y-%m-%d'), m, lo, hi)
+                for n, d, m, lo, hi in _TASTEVAL_PREDICT_HELDOUT]
+        if held:
+            on_curve = _tasteval_predict_mase([h[1] for h in held])
+            fig.add_trace(go.Scatter(
+                x=[h[1] for h in held], y=[h[2] for h in held],
+                mode='markers+text', name="Scored after the paper",
+                marker=dict(color='#d35400', size=10),
+                error_y=dict(type='data', symmetric=False,
+                             array=[h[4] - h[2] for h in held],
+                             arrayminus=[h[2] - h[3] for h in held],
+                             color='rgba(211,84,0,0.5)'),
+                text=[h[0].replace("Claude ", "") for h in held],
+                textposition='bottom right', textfont=dict(size=11, color='#d35400'),
+                hovertext=[f"{h[0]} ({h[1].strftime('%b %Y')})<br>MASE {h[2]:.3f} "
+                           f"(95% CI {h[3]:.3f}–{h[4]:.3f})<br>the curve: "
+                           f"{c:.3f}" for h, c in zip(held, on_curve)],
+                hoverinfo='text'))
+        for y, color, label in ((_TASTEVAL_PREDICT_BASELINE, '#6b7280',
+                                 f"{_TASTEVAL_PREDICT_BASELINE} — predict the run's last score"),
+                                (_TASTEVAL_PREDICT_FLOOR, '#5b9bd5',
+                                 f"{_TASTEVAL_PREDICT_FLOOR} — replication noise floor"),
+                                (bar, '#e74c3c',
+                                 f"{_TASTEVAL_PREDICT_TARGET:.0f}% of the gap closed")):
+            fig.add_hline(y=y, line=dict(color=color, width=1.5, dash='dash'),
+                          annotation_text=label, annotation_position="top left",
+                          annotation_font=dict(size=11, color=color))
+        _add_today_diamond(fig, "Its extrapolation", lambda v: f"{v:.2f}", label="extrapolated")
+        _add_today_vline(fig)
+        fig.update_layout(
+            height=420, margin=dict(l=50, r=60, t=50, b=40),
+            font=dict(color='#1a1a2e'),
+            xaxis=dict(title="Release date",
+                       range=[first - timedelta(days=45), pred_end],
+                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+            yaxis=dict(title="Prediction error (MASE)", range=[0.15, 0.65],
+                       gridcolor='rgba(0,0,0,0.1)', zeroline=False,
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e')),
+            hovermode='closest',
+            legend=dict(yanchor='top', y=0.98, xanchor='right', x=0.98,
+                        bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),
+            plot_bgcolor='white', paper_bgcolor='white')
+        return fig
+    st.plotly_chart(_fig_memo(_build), width="stretch")
+
+    _fn_caption(
+        "Predicting an experiment's score before running it: models have "
+        "closed half the gap from a naive guess to the noise floor. The curve "
+        "is the paper's sigmoid, refit with the models scored since.",
+        ("Predicting an experiment's score",
+         "Given the task, the experiment's description and the run's earlier "
+         "results, predict its validation score. 1,173 experiments from 120 "
+         "runs, scored by mean absolute scaled error: lower is better, 0.608 "
+         "is what guessing the last score gets, 0.211 the floor set by "
+         "re-running experiments with fresh seeds."),
+        ("refit with the models scored since",
+         "The paper's sigmoid runs from 0.608 to 0.211 and is fit through "
+         "GPT-4 Turbo to Opus 5.5 (midpoint July 2026, 0.51 a year, "
+         f"{_TASTEVAL_PREDICT_TARGET:.0f}% in October 2030). Here its ten "
+         "models, read off its figure, are refit with "
+         + ", ".join(h[0] for h in _TASTEVAL_PREDICT_HELDOUT)
+         + f", weighted by their error bars: midpoint "
+         f"{datetime.strptime(_TASTEVAL_PREDICT_MID, '%Y-%m-%d'):%B %Y}, "
+         f"{_TASTEVAL_PREDICT_RATE:.2f} a year, {_TASTEVAL_PREDICT_TARGET:.0f}% in "
+         f"{datetime.strptime(_TASTEVAL_PREDICT_DATES[1], '%Y-%m-%d'):%B %Y}. "
+         "The same fit on the ten alone lands within a week of the paper's. Its "
+         f"{_TASTEVAL_PREDICT_TARGET:.0f}% crossing is the milestone card "
+         "below, which, like this chart, sits outside the automated-coder "
+         "projection: predicting results is research skill, not coding."))
+
+
+def _pc_render_milestones(timing_label, today, condition=True, ramp_days=0.0,
+                          end_year=None):
+    """Capabilities Milestones + the RSI blend. Rendered on the RSI tab.
+
+    Still named `_pc_*` with the ETA helpers it calls; it moved to the RSI tab
+    but the milestone machinery is unchanged. With `condition` (the sidebar's
+    "not crossed yet" checkbox, default on) the cards and the blend below are
+    conditioned on the present via `_pc_condition_on_today` — the cards read
+    the same conditioned draws the blend mixes, so they cannot disagree.
+    """
+    today = today.replace(hour=0, minute=0, second=0, microsecond=0)
+    _cap, survival, _cap_raw, _notes = _pc_rsi_components(
+        today, timing_label, condition, ramp_days)
+    passed = _pc_passed()
+    if _cap:
+        st.subheader("Capabilities Milestones")
+        _start = 0
+        for _size in _pc_card_rows(len(_cap)):
+            _chunk = _cap[_start:_start + _size]
+            _start += _size
+            for col, (slug, lab, _anchor, _days) in zip(st.columns(_size),
+                                                         _chunk):
+                early, med, late = _pc_eta_dates(_anchor, _days)
+                with col:
+                    if slug in passed:
+                        st.metric(lab, "Passed", help=_notes.get(slug))
+                        st.caption(f"{passed[slug][1]}, {passed[slug][0]:%b %Y}")
+                        continue
+                    st.metric(lab, med.strftime('%b %Y'),
+                              help=_notes.get(slug))
+                    st.caption(f"80% CI: {early:%b %Y} \u2013 {late:%b %Y}")
+
+        _cond_note = ("" if not condition else
+                      " Dates are conditioned on the milestone not having "
+                      "crossed by today.")
+        st.caption(
+            "Each card reproduces its own tab at that tab's defaults, so the "
+            "two cannot quote different dates for the same bar \u2014 hover a "
+            "card for its fit, its clock and what the bar means."
+            + _cond_note)
+
+        _pc_render_rsi_blend(_pc_blend_parts(_cap), today, survival,
+                             horizon=(datetime(end_year, 12, 31)
+                                      if end_year else None),
+                             raw_components=_cap_raw and _pc_blend_parts(_cap_raw))

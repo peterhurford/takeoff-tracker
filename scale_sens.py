@@ -1,6 +1,6 @@
 """Measure how China's crossing (Pacing, no pacing) moves with the Takeoff
 scale-dependent share at its median and 80% edges, and with --write rewrite
-`_PC_SCALE_SENS_AT` in visualize_projection.py. About 10 minutes at production
+`_PC_SCALE_SENS_AT` in tracker/models/pacing.py. About 10 minutes at production
 samples: run as `cpu-slots --slots 3 -- python scale_sens.py --write`.
 """
 import os
@@ -11,6 +11,7 @@ from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(HERE, "visualize_projection.py")
+SRC = os.path.join(HERE, "tracker", "models", "pacing.py")
 SHARES = (22, 50, 78)
 LINE = re.compile(r"^_PC_SCALE_SENS_AT = \{.*\}$", re.M)
 
@@ -48,10 +49,10 @@ def main():
     new = line(found, f"{datetime.now():%b %Y}").replace("'", '"')
     print(new)
     if "--write" in sys.argv:
-        src = open(APP).read()
+        src = open(SRC).read()
         assert len(LINE.findall(src)) == 1, "expected one _PC_SCALE_SENS_AT line"
-        open(APP, "w").write(LINE.sub(new, src))
-        print("wrote", APP)
+        open(SRC, "w").write(LINE.sub(new, src))
+        print("wrote", SRC)
 
 
 if __name__ == "__main__":

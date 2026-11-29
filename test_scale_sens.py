@@ -11,9 +11,9 @@ def test_the_card_reads_as_the_help_text_phrase():
 def test_write_rewrites_the_app_line_it_reads():
     """The app holds exactly one `_PC_SCALE_SENS_AT` line, and the script
     writes that line back unchanged from its own values."""
-    import visualize_projection as vp
-    src = open(scale_sens.APP).read()
+    from tracker.models import pacing
+    src = open(scale_sens.SRC).read()
     (current,) = scale_sens.LINE.findall(src)
-    at = vp._PC_SCALE_SENS_AT
+    at = pacing._PC_SCALE_SENS_AT
     found = {k: at[k] for k in scale_sens.SHARES}
     assert scale_sens.line(found, at["measured"]).replace("'", '"') == current

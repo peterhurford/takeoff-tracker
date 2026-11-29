@@ -10,6 +10,7 @@ import pytest
 from datetime import datetime, timedelta
 import csv
 import os
+from pathlib import Path
 import sys
 
 # ---------------------------------------------------------------------------
@@ -124,13 +125,95 @@ sys.modules["streamlit"] = _fake_st
 # Tell the module to skip rendering during import
 os.environ["_VP_TESTING"] = "1"
 
-# Now import the module under test
+# Now import the app under test. Another test file may already have imported
+# the `tracker` package under the real Streamlit: set it aside, import a copy
+# bound to the fake one, then put the real modules back below.
 _orig_dir = os.getcwd()
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
-import visualize_projection as vp
+def _is_app(name):
+    return name in ("tracker", "visualize_projection") or name.startswith("tracker.")
+
+_real_app = {n: sys.modules.pop(n) for n in list(sys.modules) if _is_app(n)}
+import visualize_projection  # noqa: E402,F401  (loads `tracker` under the fake Streamlit)
+import takeoff_model  # noqa: E402
+from tracker import app as tr_app
+from tracker import backtest
+from tracker import config
+from tracker import datasets
+from tracker import dates as tr_dates
+from tracker import fig_memo
+from tracker import fmt
+from tracker import run_state
+from tracker import ship_lag
+from tracker import stats
+from tracker import tab_names
+from tracker import today_forward
+from tracker import url_state
+from tracker import widgets
+from tracker.data import aeci as d_aeci
+from tracker.data import datacenters as d_datacenters
+from tracker.data import eci as d_eci
+from tracker.data import metr as d_metr
+from tracker.data import revenue as d_revenue
+from tracker.data import rli as d_rli
+from tracker.data import rsi as d_rsi
+from tracker.data import ukcyber as d_ukcyber
+from tracker.models import china as m_china
+from tracker.models import china_sources as m_china_sources
+from tracker.models import datacenters as m_datacenters
+from tracker.models import eci as m_eci
+from tracker.models import eci_metr as m_eci_metr
+from tracker.models import pacing as m_pacing
+from tracker.models import pacing_plan as m_pacing_plan
+from tracker.models import rsi_evidence as m_rsi_evidence
+from tracker.models import takeoff as m_takeoff
+from tracker.models import takeoff_china as m_takeoff_china
+from tracker.models import takeoff_runs as m_takeoff_runs
+from tracker.models import world_compute as m_world_compute
+from tracker.tabs import china_takeoff as t_china_takeoff
+from tracker.tabs import eci_gap as t_eci_gap
+from tracker.tabs import metr as t_metr
+from tracker.tabs import pacing as t_pacing
+from tracker.tabs import revenue as t_revenue
+from tracker.tabs import takeoff as t_takeoff
 
 os.chdir(_orig_dir)
+
+# The app's modules as this file imported them, for the tests that scan them all.
+_APP_MODULES = {n: m for n, m in sys.modules.items() if _is_app(n) and n != "visualize_projection"}
+_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _app_names():
+    """(name, value) for every module-level name of the app's modules."""
+    for mod in _APP_MODULES.values():
+        yield from vars(mod).items()
+
+
+def _patch_everywhere(monkeypatch, name, value):
+    """Patch `name` in every app module that binds it: the one defining it and
+    each that imports it by name."""
+    hit = [m for m in _APP_MODULES.values() if name in vars(m)]
+    assert hit, name
+    for m in hit:
+        monkeypatch.setattr(m, name, value)
+
+
+def _app_files():
+    return sorted(Path(_APP_DIR, "tracker").rglob("*.py"))
+
+
+def _app_source():
+    """Every app module's source, joined."""
+    return "\n".join(p.read_text() for p in _app_files())
+
+
+def _app_tree():
+    """Every app module's top-level statements, as one module."""
+    import ast
+    return ast.Module(body=[n for p in _app_files() for n in ast.parse(p.read_text()).body],
+                      type_ignores=[])
 
 # Restore the real streamlit module (if it was installed) so integration
 # tests that import from streamlit.testing work correctly.
@@ -139,10 +222,12 @@ if _real_st is not None:
 else:
     del sys.modules["streamlit"]
 
-# Remove the cached visualize_projection module so that integration tests
-# (which use AppTest.from_file) get a fresh import with the real streamlit.
-# Our local `vp` reference is already bound and unaffected.
-sys.modules.pop("visualize_projection", None)
+# Drop this file's fake-Streamlit copy of the app and restore any real one, so
+# integration tests (AppTest) run the app under the real Streamlit. This file
+# keeps its own references to the copy above.
+for _n in [n for n in sys.modules if _is_app(n)]:
+    del sys.modules[_n]
+sys.modules.update(_real_app)
 
 # Clear the testing env var so integration tests render normally.
 os.environ.pop("_VP_TESTING", None)
@@ -161,20 +246,20 @@ def _dc_region_totals(series, country_of, grid):
     """
     out = {}
     for name, v in series.items():
-        vals = out.setdefault(vp._dc_region_of(country_of.get(name, '')),
+        vals = out.setdefault(m_datacenters._dc_region_of(country_of.get(name, '')),
                               [0.0] * len(grid))
         for i, d in enumerate(grid):
-            x = vp._dc_val_at(v['pts'], d)
+            x = m_datacenters._dc_val_at(v['pts'], d)
             if x:
                 vals[i] += x
-    order = [lab for lab, _ in vp._DC_REGIONS] + [vp._DC_REGION_OTHER]
+    order = [lab for lab, _ in m_datacenters._DC_REGIONS] + [m_datacenters._DC_REGION_OTHER]
     return {lab: out[lab] for lab in order
             if lab in out and any(x > 0 for x in out[lab])}
 
 
 def _pc_rsi_blend(components, weights, origin, n=None):
     """(early, median, late) dates for the blend. See `_pc_rsi_blend_samples`."""
-    out = vp._pc_rsi_blend_samples(components, weights, origin, n)
+    out = m_pacing._pc_rsi_blend_samples(components, weights, origin, n)
     if out is None:
         return None
     return tuple(origin + timedelta(days=float(d))
@@ -191,7 +276,7 @@ class TestCacheKeys:
         hashes a cache key, so an `_mtime` argument never invalidates the
         cache and an edited data file is ignored until restart."""
         import ast
-        tree = ast.parse(open(vp.__file__).read())
+        tree = _app_tree()
         bad = []
         for fn in ast.walk(tree):
             if not isinstance(fn, ast.FunctionDef):
@@ -208,7 +293,7 @@ class TestCacheKeys:
 class TestPretty:
     @pytest.mark.parametrize("name", ["some_unknown_model", ""])
     def test_unknown_name_passthrough(self, name):
-        assert vp.pretty(name) == name
+        assert fmt.pretty(name) == name
 
 
 # ===========================================================================
@@ -221,7 +306,7 @@ class TestLog2MinToLabel:
         (800, "13h20m"),   # under the 100h threshold, so hours, not days
     ])
     def test_label(self, minutes, want):
-        assert vp.log2min_to_label(np.log2(minutes)) == want
+        assert fmt.log2min_to_label(np.log2(minutes)) == want
 
 
 class TestFmtHrs:
@@ -236,12 +321,12 @@ class TestFmtHrs:
         (2000, "1y"), (2176, "1y1mo"), (4000, "2y"),
     ])
     def test_format(self, h, want):
-        assert vp.fmt_hrs(h) == want
+        assert fmt.fmt_hrs(h) == want
 
     @pytest.mark.parametrize("hours_only", [False, True])
     def test_minutes_that_round_to_an_hour_read_as_hours(self, hours_only):
-        assert vp.fmt_hrs(59.9 / 60, hours_only=hours_only) == "1h"
-        assert vp.fmt_hrs(59.4 / 60, hours_only=hours_only) == "59m"
+        assert fmt.fmt_hrs(59.9 / 60, hours_only=hours_only) == "1h"
+        assert fmt.fmt_hrs(59.4 / 60, hours_only=hours_only) == "59m"
 
 
 # ===========================================================================
@@ -258,7 +343,7 @@ class TestFitLine:
         ([0, 10], [0, 30], 0.0, 3.0),
     ])
     def test_exact_line(self, x, y, a, b):
-        params = vp.fit_line(np.array(x, dtype=float), np.array(y, dtype=float))
+        params = stats.fit_line(np.array(x, dtype=float), np.array(y, dtype=float))
         np.testing.assert_allclose(params, [a, b], atol=1e-10)
 
 
@@ -271,7 +356,7 @@ class TestFitSlopeP50InterceptDisplay:
         d = np.array([0, 1, 2, 3], dtype=float)
         p50 = 1.0 + 2.0 * d
         disp = 3.0 + 2.0 * d  # same slope, different intercept
-        params = vp._fit_slope_p50_intercept_display(d, p50, disp)
+        params = stats._fit_slope_p50_intercept_display(d, p50, disp)
         np.testing.assert_allclose(params[1], 2.0, atol=1e-10)  # slope from p50
         np.testing.assert_allclose(params[0], 3.0, atol=1e-10)  # intercept from disp
 
@@ -284,7 +369,7 @@ class TestLognormalFromCi:
     def test_median_approximately_geometric_mean(self):
         np.random.seed(42)
         lo, hi = 50, 200
-        samples = vp._lognormal_from_ci(lo, hi, 100_000)
+        samples = stats._lognormal_from_ci(lo, hi, 100_000)
         expected_median = np.sqrt(lo * hi)
         actual_median = np.median(samples)
         assert abs(actual_median - expected_median) / expected_median < 0.02
@@ -293,14 +378,14 @@ class TestLognormalFromCi:
         """~80% of samples should fall within [lo, hi] since they define 80% CI."""
         np.random.seed(42)
         lo, hi = 50, 200
-        samples = vp._lognormal_from_ci(lo, hi, 100_000)
+        samples = stats._lognormal_from_ci(lo, hi, 100_000)
         within = np.mean((samples >= lo) & (samples <= hi))
         assert abs(within - 0.80) < 0.02
 
     def test_equal_bounds(self):
         """Equal lo=hi means sigma=0, should return constant."""
         np.random.seed(42)
-        samples = vp._lognormal_from_ci(100, 100, 100)
+        samples = stats._lognormal_from_ci(100, 100, 100)
         np.testing.assert_allclose(samples, 100.0, rtol=1e-10)
 
 
@@ -308,7 +393,7 @@ class TestNormalFromCi:
     def test_mean_approximately_midpoint(self):
         np.random.seed(42)
         lo, hi = 50, 200
-        samples = vp._normal_from_ci(lo, hi, 100_000)
+        samples = stats._normal_from_ci(lo, hi, 100_000)
         expected_mean = (lo + hi) / 2
         actual_mean = np.mean(samples)
         assert abs(actual_mean - expected_mean) / expected_mean < 0.02
@@ -316,7 +401,7 @@ class TestNormalFromCi:
     def test_80_ci_coverage(self):
         np.random.seed(42)
         lo, hi = 50, 200
-        samples = vp._normal_from_ci(lo, hi, 100_000)
+        samples = stats._normal_from_ci(lo, hi, 100_000)
         within = np.mean((samples >= lo) & (samples <= hi))
         # Normal clipping at lo/10 shifts things slightly, allow wider tolerance
         assert abs(within - 0.80) < 0.05
@@ -324,13 +409,13 @@ class TestNormalFromCi:
     def test_clipped_at_lo_over_10(self):
         np.random.seed(42)
         lo, hi = 10, 20
-        samples = vp._normal_from_ci(lo, hi, 100_000)
+        samples = stats._normal_from_ci(lo, hi, 100_000)
         assert np.all(samples >= lo / 10)
 
     def test_equal_bounds(self):
         """Equal lo=hi means sigma=0, should return constant."""
         np.random.seed(42)
-        samples = vp._normal_from_ci(100, 100, 100)
+        samples = stats._normal_from_ci(100, 100, 100)
         np.testing.assert_allclose(samples, 100.0, rtol=1e-10)
 
 
@@ -339,8 +424,8 @@ class TestLogLognormalFromCi:
         """Log-lognormal should have fatter right tail."""
         np.random.seed(42)
         lo, hi = 10, 200
-        ln_samples = vp._lognormal_from_ci(lo, hi, 50_000)
-        lln_samples = vp._log_lognormal_from_ci(lo, hi, 50_000)
+        ln_samples = stats._lognormal_from_ci(lo, hi, 50_000)
+        lln_samples = stats._log_lognormal_from_ci(lo, hi, 50_000)
         # 99th percentile should be higher for log-lognormal
         assert np.percentile(lln_samples, 99) > np.percentile(ln_samples, 99)
 
@@ -354,37 +439,37 @@ class TestLogitInvLogit:
         (0.5, 0.0), (0.9, np.log(9)), (0.1, -np.log(9)),
     ])
     def test_logit(self, p, want):
-        np.testing.assert_allclose(vp._logit(p), want, atol=1e-10)
+        np.testing.assert_allclose(stats._logit(p), want, atol=1e-10)
 
     @pytest.mark.parametrize("x,want", [(0, 0.5), (100, 1.0), (-100, 0.0)])
     def test_inv_logit(self, x, want):
-        np.testing.assert_allclose(vp._inv_logit(x), want, atol=1e-10)
+        np.testing.assert_allclose(stats._inv_logit(x), want, atol=1e-10)
 
     def test_roundtrip(self):
         """logit and inv_logit should be inverses."""
         for p in [0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99]:
-            np.testing.assert_allclose(vp._inv_logit(vp._logit(p)), p, atol=1e-10)
+            np.testing.assert_allclose(stats._inv_logit(stats._logit(p)), p, atol=1e-10)
 
     def test_arrays_elementwise(self):
-        np.testing.assert_allclose(vp._logit(np.array([0.1, 0.5, 0.9])),
+        np.testing.assert_allclose(stats._logit(np.array([0.1, 0.5, 0.9])),
                                    [-np.log(9), 0.0, np.log(9)], atol=1e-10)
-        np.testing.assert_allclose(vp._inv_logit(np.array([-2, 0, 2]))[1], 0.5)
+        np.testing.assert_allclose(stats._inv_logit(np.array([-2, 0, 2]))[1], 0.5)
 
     def test_logit_clips_at_boundaries(self):
         """Scores of 0% or 100% clip to 1e-10 from the edge instead of ±inf,
         so a logit-space fit stays finite."""
-        lo, hi = vp._logit(1e-10), vp._logit(1 - 1e-10)
+        lo, hi = stats._logit(1e-10), stats._logit(1 - 1e-10)
         assert np.isfinite(lo) and lo < 0 and np.isfinite(hi) and hi > 0
         for p in (0, 0.0, 1e-15):
-            assert vp._logit(p) == lo
+            assert stats._logit(p) == lo
         for p in (1, 1.0, 1 - 1e-15):
-            assert vp._logit(p) == hi
+            assert stats._logit(p) == hi
 
     def test_inv_logit_clips_before_exp(self):
         """The input clips at ±500 before exp, so extreme logits don't overflow."""
         with np.errstate(over='raise'):
-            assert vp._inv_logit(1000) == 1.0
-            assert 0.0 <= vp._inv_logit(-1000) < 1e-200
+            assert stats._inv_logit(1000) == 1.0
+            assert 0.0 <= stats._inv_logit(-1000) < 1e-200
 
 
 # ===========================================================================
@@ -395,40 +480,40 @@ class TestLoadFrontier:
     def test_frontier_models_carry_p80(self):
         """The loader admits on p50 only; the p80 milestone and chart need p80
         on every frontier model too."""
-        missing = [m['name'] for m in vp.load_frontier() if m['p80_min'] is None]
+        missing = [m['name'] for m in d_metr.load_frontier() if m['p80_min'] is None]
         assert missing == []
 
     def test_rerun_models_take_the_pooled_suite_values(self):
         """A model in both files appears once, under its yaml key, with the
         pooled value; the GPT-4o anchor still resolves."""
-        by = {m['name']: m for m in vp.metr_all}
-        assert len(by) == len(vp.metr_all)
-        for key in vp._METR_COMBINED_KEYS.values():
+        by = {m['name']: m for m in datasets.metr_all()}
+        assert len(by) == len(datasets.metr_all())
+        for key in d_metr._METR_COMBINED_KEYS.values():
             assert by[key]['suite'] == 'combined', key
         assert by['gpt_4o_inspect']['p50_min'] == pytest.approx(7.11244)
-        assert vp.frontier_all[vp.gpt4o_idx]['name'] == 'gpt_4o_inspect'
-        assert sum(m['suite'] == 'combined' for m in vp.metr_all) == 15
+        assert datasets.frontier_all()[datasets.gpt4o_idx()]['name'] == 'gpt_4o_inspect'
+        assert sum(m['suite'] == 'combined' for m in datasets.metr_all()) == 15
 
     def test_frontier_only_rises_across_the_splice(self):
         """Two suites share one frontier, so its p50 never steps down, and the
         newest frontier model is a pooled-suite one."""
-        p50 = [m['p50_min'] for m in vp.frontier_all]
+        p50 = [m['p50_min'] for m in datasets.frontier_all()]
         assert p50 == sorted(p50)
-        assert vp.frontier_all[-1]['suite'] == 'combined'
+        assert datasets.frontier_all()[-1]['suite'] == 'combined'
 
     def test_2026_models_on_th11_alone_stay_out_of_the_frontier(self):
         """TH1.1 tops out at 30 h: a 2026 model METR did not rerun is charted
         but never fitted, whatever the yaml's is_sota says."""
-        only = [m for m in vp.metr_all if m['suite'] == 'th11_only']
-        assert {vp.pretty(m['name']) for m in only} >= {'Claude Mythos'}
+        only = [m for m in datasets.metr_all() if m['suite'] == 'th11_only']
+        assert {fmt.pretty(m['name']) for m in only} >= {'Claude Mythos'}
         assert all(m['date'].year >= 2026 and not m['is_sota'] for m in only)
-        assert all(m['suite'] != 'th11' or m['date'].year < 2026 for m in vp.metr_all)
+        assert all(m['suite'] != 'th11' or m['date'].year < 2026 for m in datasets.metr_all())
 
     def test_pooled_p80_is_p50_scaled_by_the_models_own_slope(self):
         """METR publishes no pooled 80% series; the ratio comes from the
         figure 15 logistic slope, so it is below 1 and differs by model."""
         ratios = {m['name']: m['p80_min'] / m['p50_min']
-                  for m in vp.metr_all if m['suite'] == 'combined'}
+                  for m in datasets.metr_all() if m['suite'] == 'combined'}
         assert all(0.05 < r < 0.5 for r in ratios.values()), ratios
         assert ratios['gpt_4o_inspect'] == pytest.approx(np.exp(np.log(4) / -0.8254), rel=1e-3)
         assert len({round(r, 3) for r in ratios.values()}) > 10
@@ -436,26 +521,26 @@ class TestLoadFrontier:
     def test_position_prior_uses_the_80_percent_bounds_when_published(self):
         """`p50_lo`/`p50_hi` are 95% bounds on pooled rows; the prior reads them
         as 80%, so it takes the 80% pair there and the yaml's pair elsewhere."""
-        astra = vp.frontier_all[-1]
-        lo, hi = vp._metr_pos_ci(astra, 'p50_min')
+        astra = datasets.frontier_all()[-1]
+        lo, hi = d_metr._metr_pos_ci(astra, 'p50_min')
         assert (lo, hi) == (astra['p50_lo80'], astra['p50_hi80'])
         assert astra['p50_lo'] < lo < hi < astra['p50_hi']
-        old = vp.frontier_all[0]
-        assert vp._metr_pos_ci(old, 'p50_min') == (old['p50_lo'], old['p50_hi'])
-        assert vp._metr_pos_ci({'p50_min': 5.0}, 'p50_min') == (5.0, 5.0)
+        old = datasets.frontier_all()[0]
+        assert d_metr._metr_pos_ci(old, 'p50_min') == (old['p50_lo'], old['p50_hi'])
+        assert d_metr._metr_pos_ci({'p50_min': 5.0}, 'p50_min') == (5.0, 5.0)
 
     def test_frontier_names_do_not_overlap(self):
         """`_clear_label_positions` on the default view (GPT-4o on, log scale):
         no two name boxes intersect, and none sits on the rising trend line's
         sides (top right, bottom left) while a clear side exists."""
-        fr = vp.frontier_all[vp.gpt4o_idx:]
+        fr = datasets.frontier_all()[datasets.gpt4o_idx():]
         x0 = fr[0]['date'] - timedelta(days=30)
         span = (datetime(2028, 1, 31) - x0).days
         y0, y1 = np.log2(fr[0]['p50_min']) - 1, np.log2(176 * 60) + 9
-        pts = [((m['date'] - x0).days / span * vp._METR_PLOT_PX[0],
-                (np.log2(m['p50_min']) - y0) / (y1 - y0) * vp._METR_PLOT_PX[1]) for m in fr]
-        names = [vp.pretty(m['name']) for m in fr]
-        sides = vp._clear_label_positions(pts, names)
+        pts = [((m['date'] - x0).days / span * m_eci._METR_PLOT_PX[0],
+                (np.log2(m['p50_min']) - y0) / (y1 - y0) * m_eci._METR_PLOT_PX[1]) for m in fr]
+        names = [fmt.pretty(m['name']) for m in fr]
+        sides = m_eci._clear_label_positions(pts, names)
         assert set(sides) <= {'top left', 'bottom right'}
 
         def box(i):
@@ -474,23 +559,23 @@ class TestLoadFrontier:
         """`_default_view_end` counts months from today, not from the default
         *Project through* year, which moves on Jan 1."""
         last = datetime(2026, 9, 11)
-        nov = vp._default_view_end(2027, 2027, datetime(2027, 12, 31), last,
+        nov = widgets._default_view_end(2027, 2027, datetime(2027, 12, 31), last,
                                    today=datetime(2026, 11, 23))
-        jan = vp._default_view_end(2028, 2028, datetime(2028, 12, 31), last,
+        jan = widgets._default_view_end(2028, 2028, datetime(2028, 12, 31), last,
                                    today=datetime(2027, 1, 2))
         assert (nov, jan) == (datetime(2027, 7, 1), datetime(2027, 9, 1))
         # A year the user picked, or a cut past the projection, shows the span.
-        assert vp._default_view_end(2029, 2027, datetime(2029, 12, 31), last,
+        assert widgets._default_view_end(2029, 2027, datetime(2029, 12, 31), last,
                                     today=datetime(2026, 11, 23)) == datetime(2030, 1, 30)
-        assert vp._default_view_end(2027, 2027, datetime(2027, 3, 1), last,
+        assert widgets._default_view_end(2027, 2027, datetime(2027, 3, 1), last,
                                     today=datetime(2026, 11, 23)) == datetime(2027, 3, 31)
 
     def test_gpt4o_on_is_the_default(self):
-        assert vp._METR_DEFAULTS['post_gpt4o'] is True
+        assert t_metr._METR_DEFAULTS['post_gpt4o'] is True
 
     def test_splice_caption_anchors_both_notes(self):
         for phrase in ('pooled suite', 'older suite alone', '80% interval'):
-            assert phrase in vp._METR_SPLICE_CAPTION
+            assert phrase in t_metr._METR_SPLICE_CAPTION
 
 
 def _assert_running_max_flags(data, score):
@@ -506,7 +591,7 @@ def _assert_running_max_flags(data, score):
 
 class TestLoadEciFrontier:
     def test_frontier_is_running_max(self):
-        data = vp.load_eci_frontier()
+        data = d_eci.load_eci_frontier()
         assert any(m['is_frontier'] for m in data)
         _assert_running_max_flags(data, 'eci_score')
 
@@ -514,7 +599,7 @@ class TestLoadEciFrontier:
         """Same-day releases are one release: only that date's best can take
         the frontier, so GPT-5.4 Pro is on it and GPT-5.4 is not."""
         for kw in ({}, {'full_window': True}, {'country': 'United States of America'}):
-            data = vp.load_eci_frontier(**kw)
+            data = d_eci.load_eci_frontier(**kw)
             frontier = [m for m in data if m['is_frontier']]
             dates = [m['date'] for m in frontier]
             assert len(dates) == len(set(dates)), f"two frontier models share a date: {kw}"
@@ -531,14 +616,14 @@ class TestLoadEciFrontier:
                 {'date': d1, 'eci_score': 155.0, 'name': 'hi'}]
         for order in (pair, pair[::-1]):
             rows = [{'date': d0, 'eci_score': 140.0, 'name': 'old'}] + [dict(m) for m in order]
-            flagged = vp._mark_eci_frontier(rows, 'eci_score')
+            flagged = d_eci._mark_eci_frontier(rows, 'eci_score')
             assert [m['name'] for m in flagged if m['is_frontier']] == ['old', 'hi']
 
     def test_full_window_extends_before_the_cutoff(self):
         """full_window=True skips the Feb-2024 cutoff and only that: the
         cutoff view must be exactly the full view's post-cutoff tail."""
-        full = vp.load_eci_frontier(full_window=True)
-        cut = vp.load_eci_frontier()
+        full = d_eci.load_eci_frontier(full_window=True)
+        cut = d_eci.load_eci_frontier()
         cutoff = datetime(2024, 2, 29)
         assert min(m['date'] for m in full) < cutoff
         assert ({m['name'] for m in full if m['date'] >= cutoff}
@@ -548,13 +633,13 @@ class TestLoadEciFrontier:
 
 class TestLoadRliData:
     def test_frontier_is_running_max(self):
-        data = vp.load_rli_data()
+        data = d_rli.load_rli_data()
         assert any(m['is_frontier'] for m in data)
         _assert_running_max_flags(data, 'rli_score')
 
     def test_scores_in_reasonable_range(self):
         """RLI scores are percentages, should be 0-100."""
-        data = vp.load_rli_data()
+        data = d_rli.load_rli_data()
         for m in data:
             assert 0 <= m['rli_score'] <= 100, f"{m['name']}: score {m['rli_score']} out of range"
 
@@ -576,7 +661,7 @@ class TestBacktestStats:
             {'date': start + timedelta(days=31), 'val': 13.1 + 1.45 * 0.5, 'name': 'tail'},
             {'date': start + timedelta(days=40), 'val': 14.0 + 3.0, 'name': 'out'},
         ]
-        results = vp._backtest_stats(
+        results = backtest._backtest_stats(
             models, trajs, start, datetime(2025, 3, 1),
             get_value=lambda m: m['val'], get_name=lambda m: m['name'])
         by = {r['name']: r for r in results}
@@ -593,7 +678,7 @@ class TestBacktestStats:
             {'date': datetime(2025, 1, 1), 'val': 10, 'name': 'AtStart'},  # at start (excluded: <=)
             {'date': datetime(2025, 6, 1), 'val': 10, 'name': 'After'},   # after end
         ]
-        results = vp._backtest_stats(
+        results = backtest._backtest_stats(
             models, trajs, start, end,
             get_value=lambda m: m['val'],
             get_name=lambda m: m['name'],
@@ -612,7 +697,7 @@ class TestBtColorFor:
     ])
     def test_color(self, flags, color):
         r = dict(zip(('within_50', 'within_80', 'within_90'), flags))
-        assert vp._bt_color_for(r) == color
+        assert backtest._bt_color_for(r) == color
 
 
 # ===========================================================================
@@ -623,20 +708,20 @@ class TestSuperexpTrajectory:
     def test_zero_days_gives_zero_growth(self):
         """At t=0, there should be no growth."""
         days = np.array([0.0])
-        result = vp.superexp_trajectory(days, dt_0=100, halflife=365, dt_floor=10)
+        result = stats.superexp_trajectory(days, dt_0=100, halflife=365, dt_floor=10)
         np.testing.assert_allclose(result, [0.0], atol=1e-10)
 
     def test_monotonically_increasing(self):
         """Growth should always increase over time."""
         days = np.arange(0, 500, dtype=float)
-        result = vp.superexp_trajectory(days, dt_0=100, halflife=365, dt_floor=10)
+        result = stats.superexp_trajectory(days, dt_0=100, halflife=365, dt_floor=10)
         diffs = np.diff(result)
         assert np.all(diffs >= 0), "Growth should be monotonically non-decreasing"
 
     def test_growth_rate_accelerates(self):
         """Before hitting the floor, growth should accelerate (superexponential)."""
         days = np.arange(0, 100, dtype=float)
-        result = vp.superexp_trajectory(days, dt_0=100, halflife=365, dt_floor=5)
+        result = stats.superexp_trajectory(days, dt_0=100, halflife=365, dt_floor=5)
         diffs = np.diff(result)
         # Second derivative should be positive (acceleration)
         second_diffs = np.diff(diffs)
@@ -648,7 +733,7 @@ class TestSuperexpTrajectory:
         # t_cap = halflife * log2(dt_0/dt_floor) = 365 * log2(10) ≈ 1212 days
         t_cap = halflife * np.log2(dt_0 / dt_floor)
         days_after = np.array([t_cap + 100, t_cap + 200, t_cap + 300])
-        result = vp.superexp_trajectory(days_after, dt_0, halflife, dt_floor)
+        result = stats.superexp_trajectory(days_after, dt_0, halflife, dt_floor)
         # After floor, growth per day should be 1/dt_floor
         diffs = np.diff(result) / np.diff(days_after)
         np.testing.assert_allclose(diffs, 1.0 / dt_floor, rtol=1e-6)
@@ -656,7 +741,7 @@ class TestSuperexpTrajectory:
     def test_floor_already_hit(self):
         """If dt_0 <= dt_floor, should be linear from the start."""
         days = np.arange(0, 100, dtype=float)
-        result = vp.superexp_trajectory(days, dt_0=10, halflife=365, dt_floor=10)
+        result = stats.superexp_trajectory(days, dt_0=10, halflife=365, dt_floor=10)
         # Should be purely linear: growth = days / dt_floor
         expected = days / 10
         np.testing.assert_allclose(result, expected, rtol=1e-6)
@@ -664,23 +749,23 @@ class TestSuperexpTrajectory:
     def test_dt_below_floor(self):
         """If dt_0 < dt_floor, should still be linear at floor rate."""
         days = np.arange(0, 100, dtype=float)
-        result = vp.superexp_trajectory(days, dt_0=5, halflife=365, dt_floor=10)
+        result = stats.superexp_trajectory(days, dt_0=5, halflife=365, dt_floor=10)
         expected = days / 10
         np.testing.assert_allclose(result, expected, rtol=1e-6)
 
     def test_short_halflife_faster_growth(self):
         """Shorter half-life should produce faster growth."""
         days = np.arange(0, 200, dtype=float)
-        slow = vp.superexp_trajectory(days, dt_0=100, halflife=1000, dt_floor=5)
-        fast = vp.superexp_trajectory(days, dt_0=100, halflife=100, dt_floor=5)
+        slow = stats.superexp_trajectory(days, dt_0=100, halflife=1000, dt_floor=5)
+        fast = stats.superexp_trajectory(days, dt_0=100, halflife=100, dt_floor=5)
         # At the end of the period, faster halflife should have more growth
         assert fast[-1] > slow[-1]
 
     def test_lower_dt_0_faster_growth(self):
         """Lower initial DT should produce faster growth."""
         days = np.arange(0, 200, dtype=float)
-        slow = vp.superexp_trajectory(days, dt_0=200, halflife=365, dt_floor=5)
-        fast = vp.superexp_trajectory(days, dt_0=50, halflife=365, dt_floor=5)
+        slow = stats.superexp_trajectory(days, dt_0=200, halflife=365, dt_floor=5)
+        fast = stats.superexp_trajectory(days, dt_0=50, halflife=365, dt_floor=5)
         assert fast[-1] > slow[-1]
 
     def test_continuity_at_floor_transition(self):
@@ -689,13 +774,13 @@ class TestSuperexpTrajectory:
         dt_0, halflife, dt_floor = 100, 365, 10
         t_cap = halflife * np.log2(dt_0 / dt_floor)
         days = np.array([t_cap - 0.01, t_cap, t_cap + 0.01])
-        result = vp.superexp_trajectory(days, dt_0, halflife, dt_floor)
+        result = stats.superexp_trajectory(days, dt_0, halflife, dt_floor)
         np.testing.assert_allclose(np.diff(result), 0.01 / dt_floor, rtol=1e-4)
 
     def test_scalar_day_input(self):
         """A scalar day gives the same value as a one-element array."""
-        scalar = vp.superexp_trajectory(100.0, dt_0=100, halflife=365, dt_floor=10)
-        arr = vp.superexp_trajectory(np.array([100.0]), dt_0=100, halflife=365, dt_floor=10)
+        scalar = stats.superexp_trajectory(100.0, dt_0=100, halflife=365, dt_floor=10)
+        arr = stats.superexp_trajectory(np.array([100.0]), dt_0=100, halflife=365, dt_floor=10)
         assert np.ndim(scalar) == 0 and scalar == arr[0] > 0
 
 
@@ -722,13 +807,13 @@ class TestSsNumberInput:
     """
 
     def _clear(self, key):
-        vp.st.session_state.pop(key, None)
+        _fake_st.session_state.pop(key, None)
 
     def test_does_not_pass_value_with_key(self):
         """The core regression: number_input is called with key but not value."""
         self._clear("_ss_test_key")
         parent = _SpyParent()
-        vp._ss_number_input(parent, "L", "_ss_test_key", 42, min_value=10, step=5)
+        widgets._ss_number_input(parent, "L", "_ss_test_key", 42, min_value=10, step=5)
         assert len(parent.calls) == 1
         _, kw = parent.calls[0]
         assert kw.get("key") == "_ss_test_key"
@@ -738,21 +823,21 @@ class TestSsNumberInput:
         """On first render the session_state key is seeded with the default."""
         self._clear("_ss_test_key2")
         parent = _SpyParent()
-        vp._ss_number_input(parent, "L", "_ss_test_key2", 99)
-        assert vp.st.session_state["_ss_test_key2"] == 99
+        widgets._ss_number_input(parent, "L", "_ss_test_key2", 99)
+        assert _fake_st.session_state["_ss_test_key2"] == 99
 
     def test_preserves_existing_session_state(self):
         """If the key already exists, the default does not overwrite it."""
-        vp.st.session_state["_ss_test_key3"] = 7
+        _fake_st.session_state["_ss_test_key3"] = 7
         parent = _SpyParent()
-        vp._ss_number_input(parent, "L", "_ss_test_key3", 99)
-        assert vp.st.session_state["_ss_test_key3"] == 7
+        widgets._ss_number_input(parent, "L", "_ss_test_key3", 99)
+        assert _fake_st.session_state["_ss_test_key3"] == 7
 
     def test_extra_kwargs_forwarded(self):
         """min_value/max_value/step are forwarded to number_input."""
         self._clear("_ss_test_key4")
         parent = _SpyParent()
-        vp._ss_number_input(parent, "L", "_ss_test_key4", 42,
+        widgets._ss_number_input(parent, "L", "_ss_test_key4", 42,
                             min_value=10, max_value=2000, step=5)
         _, kw = parent.calls[0]
         assert kw["min_value"] == 10 and kw["max_value"] == 2000 and kw["step"] == 5
@@ -765,8 +850,8 @@ class TestSsNumberInput:
 class TestNameMapping:
     def test_all_frontier_models_have_pretty_names(self):
         """Every METR frontier model should have a display name in _NAMES."""
-        data = vp.load_frontier()
-        missing = [m['name'] for m in data if m['name'] not in vp._NAMES]
+        data = d_metr.load_frontier()
+        missing = [m['name'] for m in data if m['name'] not in fmt._NAMES]
         assert missing == [], f"Missing pretty names for: {missing}"
 
 
@@ -776,53 +861,53 @@ class TestNameMapping:
 
 class TestCoerceUrlValue:
     def test_bool_truthy(self):
-        assert vp._coerce_url_value("1", False) is True
-        assert vp._coerce_url_value("true", False) is True
-        assert vp._coerce_url_value("True", False) is True
+        assert url_state._coerce_url_value("1", False) is True
+        assert url_state._coerce_url_value("true", False) is True
+        assert url_state._coerce_url_value("True", False) is True
 
     def test_bool_falsy(self):
-        assert vp._coerce_url_value("0", True) is False
-        assert vp._coerce_url_value("false", True) is False
-        assert vp._coerce_url_value("", True) is False
+        assert url_state._coerce_url_value("0", True) is False
+        assert url_state._coerce_url_value("false", True) is False
+        assert url_state._coerce_url_value("", True) is False
 
     def test_int_default(self):
-        assert vp._coerce_url_value("2027", 2026) == 2027
-        assert isinstance(vp._coerce_url_value("2027", 2026), int)
+        assert url_state._coerce_url_value("2027", 2026) == 2027
+        assert isinstance(url_state._coerce_url_value("2027", 2026), int)
 
     def test_int_default_invalid_falls_back(self):
-        assert vp._coerce_url_value("not-an-int", 2026) == 2026
+        assert url_state._coerce_url_value("not-an-int", 2026) == 2026
 
     def test_float_default(self):
-        assert vp._coerce_url_value("12.5", 1.0) == 12.5
-        assert isinstance(vp._coerce_url_value("12.5", 1.0), float)
+        assert url_state._coerce_url_value("12.5", 1.0) == 12.5
+        assert isinstance(url_state._coerce_url_value("12.5", 1.0), float)
 
     def test_float_default_invalid_falls_back(self):
-        assert vp._coerce_url_value("xyz", 1.0) == 1.0
+        assert url_state._coerce_url_value("xyz", 1.0) == 1.0
 
     def test_string_default(self):
-        assert vp._coerce_url_value("Superexponential", "Linear") == "Superexponential"
+        assert url_state._coerce_url_value("Superexponential", "Linear") == "Superexponential"
 
     def test_bool_takes_priority_over_int(self):
         # bool is a subclass of int in Python — make sure we treat True/False as bool
-        assert vp._coerce_url_value("1", True) is True
-        assert vp._coerce_url_value("0", True) is False
+        assert url_state._coerce_url_value("1", True) is True
+        assert url_state._coerce_url_value("0", True) is False
 
 
 class TestCoerceUnknownUrlValue:
     def test_pure_digits_become_int(self):
-        v = vp._coerce_unknown_url_value("123")
+        v = url_state._coerce_unknown_url_value("123")
         assert v == 123 and isinstance(v, int)
 
     def test_negative_digits_become_int(self):
-        v = vp._coerce_unknown_url_value("-7")
+        v = url_state._coerce_unknown_url_value("-7")
         assert v == -7 and isinstance(v, int)
 
     def test_decimal_becomes_float(self):
-        v = vp._coerce_unknown_url_value("1.5")
+        v = url_state._coerce_unknown_url_value("1.5")
         assert v == 1.5 and isinstance(v, float)
 
     def test_non_numeric_stays_string(self):
-        assert vp._coerce_unknown_url_value("Claude 4 Opus") == "Claude 4 Opus"
+        assert url_state._coerce_unknown_url_value("Claude 4 Opus") == "Claude 4 Opus"
 
 
 class TestAllTracked:
@@ -832,24 +917,24 @@ class TestAllTracked:
         "rev_end_year",
     ])
     def test_includes_each_tabs_keys(self, key):
-        keys, _ = vp._all_tracked()
+        keys, _ = url_state._all_tracked()
         assert key in keys
     def test_excludes_seg_config_internal_keys(self):
-        keys, _ = vp._all_tracked()
+        keys, _ = url_state._all_tracked()
         seg_keys = [k for k in keys if k.endswith("_seg_config")]
         assert seg_keys == []
 
     def test_keys_are_deduped(self):
-        keys, _ = vp._all_tracked()
+        keys, _ = url_state._all_tracked()
         assert len(keys) == len(set(keys))
 
     def test_defaults_cover_known_widgets(self):
-        _, defaults = vp._all_tracked()
+        _, defaults = url_state._all_tracked()
         # Spot-check defaults from each tab
         assert defaults["metr_proj_basis"] == "Piecewise linear"
         assert defaults["log_scale"] is True
         assert defaults["rli_proj_basis"] == "Linear (logit)"
-        assert defaults["rev_end_year"] in vp._end_year_options()
+        assert defaults["rev_end_year"] in widgets._end_year_options()
 
 
 class TestEndYearFromToday:
@@ -857,91 +942,91 @@ class TestEndYearFromToday:
     a projection never runs backwards when the data passes the chosen year."""
 
     def test_options_start_this_year(self):
-        assert vp._end_year_options()[0] == datetime.now().year
+        assert widgets._end_year_options()[0] == datetime.now().year
 
     def test_default_runs_past_the_latest_row(self):
         y = datetime.now().year
-        assert vp._default_end_year([datetime(y - 2, 1, 1)]) == y + 1
-        assert vp._default_end_year([datetime(y + 1, 3, 1)]) == y + 2
-        _, defaults = vp._all_tracked()
+        assert widgets._default_end_year([datetime(y - 2, 1, 1)]) == y + 1
+        assert widgets._default_end_year([datetime(y + 1, 3, 1)]) == y + 2
+        _, defaults = url_state._all_tracked()
         for k in ("metr_end_year", "rli_end_year", "rev_end_year", "eci_end_year",
                   "ukc_end_year", "emp_end_year"):
-            assert defaults[k] in vp._end_year_options(), k
+            assert defaults[k] in widgets._end_year_options(), k
             assert defaults[k] > y, k
 
     def test_projection_end_follows_data_past_the_year(self):
         last = datetime(2027, 3, 1)
-        assert vp._proj_end(2026, last) == last + timedelta(days=1)
-        assert vp._proj_end(2028, last) == datetime(2028, 12, 31)
+        assert widgets._proj_end(2026, last) == last + timedelta(days=1)
+        assert widgets._proj_end(2028, last) == datetime(2028, 12, 31)
 
     def test_revenue_projects_from_a_row_past_the_end(self):
         dates = [datetime(2025, 1, 1), datetime(2025, 7, 1), datetime(2026, 1, 1),
                  datetime(2027, 3, 1)]
-        out = vp._rev_fit_and_project(dates, [1.0, 2.0, 4.0, 9.0], 4,
+        out = t_revenue._rev_fit_and_project(dates, [1.0, 2.0, 4.0, 9.0], 4,
                                       datetime(2026, 12, 31), n_samples=50)
         assert len(out[0]) >= 2 and len(out[1][50]) == len(out[0])
 
     def test_card_dates_are_after_today(self):
         today = datetime.now()
         for junes in ((0,), (1,)):
-            cards = vp._card_targets(junes)
+            cards = widgets._card_targets(junes)
             assert cards and all(d > today for _, d in cards)
             assert [d for _, d in cards] == sorted(d for _, d in cards)
         assert ("End of " + str(today.year + 1), datetime(today.year + 1, 12, 31)) \
-            in vp._card_targets()
+            in widgets._card_targets()
 
 
 class _MockStreamlit:
-    """Context manager that swaps vp.st.session_state and vp.st.query_params
+    """Context manager that swaps _fake_st.session_state and _fake_st.query_params
     with fresh dicts and restores them on exit."""
     def __init__(self, session_state=None, query_params=None):
         self.session_state = session_state if session_state is not None else {}
         self.query_params = query_params if query_params is not None else {}
 
     def __enter__(self):
-        self._orig_ss = vp.st.session_state
-        self._orig_qp = vp.st.query_params
-        vp.st.session_state = self.session_state
-        vp.st.query_params = self.query_params
+        self._orig_ss = _fake_st.session_state
+        self._orig_qp = _fake_st.query_params
+        _fake_st.session_state = self.session_state
+        _fake_st.query_params = self.query_params
         return self
 
     def __exit__(self, *a):
-        vp.st.session_state = self._orig_ss
-        vp.st.query_params = self._orig_qp
+        _fake_st.session_state = self._orig_ss
+        _fake_st.query_params = self._orig_qp
 
 
 class TestHydrateSessionFromUrl:
     def test_hydrates_bool_from_url(self):
         with _MockStreamlit(query_params={"milestones": "0"}) as m:
-            vp._hydrate_session_from_url()
+            url_state._hydrate_session_from_url()
             assert m.session_state["milestones"] is False
 
     def test_hydrates_string_from_url(self):
         with _MockStreamlit(query_params={"metr_proj_basis": "Superexponential"}) as m:
-            vp._hydrate_session_from_url()
+            url_state._hydrate_session_from_url()
             assert m.session_state["metr_proj_basis"] == "Superexponential"
 
     def test_hydrates_int_from_url(self):
         with _MockStreamlit(query_params={"metr_end_year": "2028"}) as m:
-            vp._hydrate_session_from_url()
+            url_state._hydrate_session_from_url()
             assert m.session_state["metr_end_year"] == 2028
 
     def test_does_not_overwrite_existing_session_state(self):
         ss = {"metr_proj_basis": "Linear"}
         with _MockStreamlit(session_state=ss,
                             query_params={"metr_proj_basis": "Superexponential"}) as m:
-            vp._hydrate_session_from_url()
+            url_state._hydrate_session_from_url()
             assert m.session_state["metr_proj_basis"] == "Linear"
 
     def test_ignores_keys_not_in_url(self):
         with _MockStreamlit(query_params={}) as m:
-            vp._hydrate_session_from_url()
+            url_state._hydrate_session_from_url()
             assert "metr_proj_basis" not in m.session_state
 
     def test_hydrates_unknown_default_keys_via_inference(self):
         # custom_dt_lo has no entry in _METR_DEFAULTS — fall back to inference
         with _MockStreamlit(query_params={"custom_dt_lo": "75.5"}) as m:
-            vp._hydrate_session_from_url()
+            url_state._hydrate_session_from_url()
             assert m.session_state["custom_dt_lo"] == 75.5
             assert isinstance(m.session_state["custom_dt_lo"], float)
 
@@ -950,7 +1035,7 @@ class TestSyncSessionToUrl:
     def test_non_default_values_written(self):
         ss = {"metr_proj_basis": "Superexponential", "milestones": False}
         with _MockStreamlit(session_state=ss, query_params={}) as m:
-            vp._sync_session_to_url()
+            url_state._sync_session_to_url()
             assert m.query_params["metr_proj_basis"] == "Superexponential"
             assert m.query_params["milestones"] == "0"
 
@@ -958,14 +1043,14 @@ class TestSyncSessionToUrl:
         # metr_proj_basis default is "Piecewise linear", milestones default is True
         ss = {"metr_proj_basis": "Piecewise linear", "milestones": True}
         with _MockStreamlit(session_state=ss, query_params={"metr_proj_basis": "stale"}) as m:
-            vp._sync_session_to_url()
+            url_state._sync_session_to_url()
             assert "metr_proj_basis" not in m.query_params
             assert "milestones" not in m.query_params
 
     def test_bool_serialized_as_zero_or_one(self):
         ss = {"milestones": False, "labels": True, "log_scale": False}
         with _MockStreamlit(session_state=ss, query_params={}) as m:
-            vp._sync_session_to_url()
+            url_state._sync_session_to_url()
             assert m.query_params["milestones"] == "0"
             # labels default True, so omitted
             assert "labels" not in m.query_params
@@ -974,20 +1059,20 @@ class TestSyncSessionToUrl:
     def test_keys_not_in_session_state_removed_from_url(self):
         with _MockStreamlit(session_state={},
                             query_params={"metr_proj_basis": "Linear"}) as m:
-            vp._sync_session_to_url()
+            url_state._sync_session_to_url()
             assert "metr_proj_basis" not in m.query_params
 
     def test_seg_config_never_written(self):
         ss = {"_metr_seg_config": (2, ("Claude 4 Opus",))}
         with _MockStreamlit(session_state=ss, query_params={}) as m:
-            vp._sync_session_to_url()
+            url_state._sync_session_to_url()
             assert "_metr_seg_config" not in m.query_params
 
     def test_unknown_default_key_changed_from_baseline_written(self):
         # Baseline (initial widget value) was 50.0; user changed it to 80.0 → should appear in URL
         ss = {"custom_dt_lo": 80.0, "_url_baseline": {"custom_dt_lo": 50.0}}
         with _MockStreamlit(session_state=ss, query_params={}) as m:
-            vp._sync_session_to_url()
+            url_state._sync_session_to_url()
             assert m.query_params["custom_dt_lo"] == "80.0"
 
     def test_url_supplied_key_not_baselined(self):
@@ -995,7 +1080,7 @@ class TestSyncSessionToUrl:
         # otherwise an explicit non-default URL value would be silently treated as default.
         ss = {"custom_dt_lo": 75.5, "_url_keys_at_load": {"custom_dt_lo"}}
         with _MockStreamlit(session_state=ss, query_params={"custom_dt_lo": "75.5"}) as m:
-            vp._sync_session_to_url()
+            url_state._sync_session_to_url()
             # Value remains in URL since we don't know its true default
             assert m.query_params["custom_dt_lo"] == "75.5"
             # And the baseline did NOT capture it
@@ -1005,7 +1090,7 @@ class TestSyncSessionToUrl:
         # First-call behavior: value gets captured as baseline and is treated as the default
         ss = {"custom_dt_lo": 80.0}
         with _MockStreamlit(session_state=ss, query_params={"custom_dt_lo": "stale"}) as m:
-            vp._sync_session_to_url()
+            url_state._sync_session_to_url()
             assert "custom_dt_lo" not in m.query_params
             # And the baseline got captured for future comparisons
             assert m.session_state["_url_baseline"]["custom_dt_lo"] == 80.0
@@ -1021,13 +1106,13 @@ class TestSyncSessionToUrl:
         ss = dict(original)
         ss["_url_baseline"] = {"custom_dt_lo": 50.0}
         with _MockStreamlit(session_state=ss, query_params={}) as m:
-            vp._sync_session_to_url()
+            url_state._sync_session_to_url()
             # Now hydrate into a fresh session_state from the URL we just wrote
             qp = dict(m.query_params)
             m.session_state.clear()
             m.query_params = qp
-            vp.st.query_params = qp
-            vp._hydrate_session_from_url()
+            _fake_st.query_params = qp
+            url_state._hydrate_session_from_url()
             for k, v in original.items():
                 assert m.session_state[k] == v, f"{k}: {m.session_state[k]!r} != {v!r}"
 
@@ -1053,15 +1138,15 @@ class TestCcLogOpAxis:
         return fig
 
     def test_number_and_label_helpers(self):
-        assert vp._logop_num(28.0) == "28"
-        assert vp._logop_num(28.34) == "28.3"
-        assert vp._logop_num(float('nan')) == "—"
-        assert vp._logop_lbl(26.83) == "26.8 log OP"
-        assert vp._logop_lbl(float('inf')) == "—"
+        assert fmt._logop_num(28.0) == "28"
+        assert fmt._logop_num(28.34) == "28.3"
+        assert fmt._logop_num(float('nan')) == "—"
+        assert fmt._logop_lbl(26.83) == "26.8 log OP"
+        assert fmt._logop_lbl(float('inf')) == "—"
 
     def test_axis_is_log_and_labelled_in_log_ops(self):
         fig = self._fig([1e25, 1e26, 3e26])
-        vp._cc_logop_yaxis(fig, "Training compute (log₁₀ OP)")
+        m_china._cc_logop_yaxis(fig, "Training compute (log₁₀ OP)")
         ax = fig.layout.yaxis
         assert ax.type == 'log'
         assert ax.title.text == "Training compute (log₁₀ OP)"
@@ -1075,7 +1160,7 @@ class TestCcLogOpAxis:
 
     def test_no_positive_data_leaves_a_plain_log_axis(self):
         fig = self._fig([0, 0])
-        vp._cc_logop_yaxis(fig, "Training compute (log₁₀ OP)")
+        m_china._cc_logop_yaxis(fig, "Training compute (log₁₀ OP)")
         ax = fig.layout.yaxis
         assert ax.type == 'log' and ax.title.text.endswith("OP)")
         assert ax.tickmode != 'array'
@@ -1088,27 +1173,27 @@ class TestCcLoglinearSlope:
         # value = 10^(t years): one dex per year → slope ≈ 1.0 OOM/yr.
         d0 = datetime(2020, 1, 1)
         pts = [(d0, 1.0), (d0 + timedelta(days=365), 10.0)]
-        slope, intercept, year0 = vp._cc_loglinear_slope(pts)
+        slope, intercept, year0 = m_china._cc_loglinear_slope(pts)
         assert slope == pytest.approx(1.0, rel=0.01)
         assert intercept == pytest.approx(0.0, abs=1e-9)
         assert year0 == d0
 
     def test_returns_none_when_fewer_than_two_points(self):
-        assert vp._cc_loglinear_slope([(datetime(2020, 1, 1), 5.0)]) is None
-        assert vp._cc_loglinear_slope([]) is None
+        assert m_china._cc_loglinear_slope([(datetime(2020, 1, 1), 5.0)]) is None
+        assert m_china._cc_loglinear_slope([]) is None
 
     def test_filters_nonpositive_and_none_values(self):
         # Only the two positive points are usable; the rest are dropped.
         d0 = datetime(2020, 1, 1)
         pts = [(d0, 10.0), (d0 + timedelta(days=365), 100.0),
                (d0 + timedelta(days=730), None), (d0 + timedelta(days=1095), -5.0)]
-        slope, intercept, year0 = vp._cc_loglinear_slope(pts)
+        slope, intercept, year0 = m_china._cc_loglinear_slope(pts)
         assert slope == pytest.approx(1.0, rel=0.01)  # 1→2 in log10 over ~1 yr
         assert year0 == d0
 
     def test_none_when_nonpositive_leaves_under_two(self):
         d0 = datetime(2020, 1, 1)
-        assert vp._cc_loglinear_slope([(d0, -1.0), (d0, 0.0), (d0, 5.0)]) is None
+        assert m_china._cc_loglinear_slope([(d0, -1.0), (d0, 0.0), (d0, 5.0)]) is None
 
 
 class TestCcSegmentFits:
@@ -1122,7 +1207,7 @@ class TestCcSegmentFits:
             # Segment "2023 H2 – 2025 H1": falling → slope ≤ 0.
             (datetime(2023, 8, 1), 1e22), (datetime(2025, 6, 1), 1e21),
         ]
-        fits = vp._cc_segment_fits(frontier_pts, today)
+        fits = m_china._cc_segment_fits(frontier_pts, today)
         by_label = {f["label"]: f for f in fits}
         rising = by_label["2021–2023"]
         assert rising["n"] == 2
@@ -1135,7 +1220,7 @@ class TestCcSegmentFits:
     def test_drops_segments_with_under_two_points(self):
         today = datetime(2026, 7, 1)
         # Only one point lands in any segment → nothing fittable.
-        fits = vp._cc_segment_fits([(datetime(2022, 1, 1), 1e21)], today)
+        fits = m_china._cc_segment_fits([(datetime(2022, 1, 1), 1e21)], today)
         assert fits == []
 
 
@@ -1144,21 +1229,21 @@ class TestEciMetrFit:
     `refit_eci_metr.py --write` (docs/tabs.md, ECI row)."""
 
     def test_eci_metr_fit_matches_the_data(self):
-        assert vp._eci_metr_fit() == vp._ECI_METR_FIT, (
+        assert m_eci_metr._eci_metr_fit() == m_eci_metr._ECI_METR_FIT, (
             "METR or ECI data moved the fit: run `python refit_eci_metr.py --write`")
 
     def test_every_recent_metr_model_has_an_eci_score(self):
-        matched = {m['name'] for m, _ in vp._eci_metr_pairs()}
-        missing = [m['name'] for m in vp.metr_all if m['date'] >= datetime(2025, 1, 1)
+        matched = {m['name'] for m, _ in m_eci_metr._eci_metr_pairs()}
+        missing = [m['name'] for m in datasets.metr_all() if m['date'] >= datetime(2025, 1, 1)
                    and m['suite'] != 'th11_only' and m['name'] not in matched
-                   and m['name'] not in vp._METR_ECI_UNSCORED]
+                   and m['name'] not in m_eci_metr._METR_ECI_UNSCORED]
         assert not missing, f"add to _METR_ECI_ALIASES or _METR_ECI_UNSCORED: {missing}"
 
     def test_conversion_tracks_measured_recent_models(self):
-        sd = vp._ECI_METR_FIT['p50'][2]
-        for m, e in vp._eci_metr_pairs():
+        sd = m_eci_metr._ECI_METR_FIT['p50'][2]
+        for m, e in m_eci_metr._eci_metr_pairs():
             if m['date'] >= datetime(2026, 1, 1):
-                off = abs(np.log2(vp._eci_to_metr_p50_min(e)[0] / m['p50_min']))
+                off = abs(np.log2(m_eci_metr._eci_to_metr_p50_min(e)[0] / m['p50_min']))
                 assert off < 3 * sd, (m['name'], off)
 
 
@@ -1168,13 +1253,13 @@ class TestEciOrgMatching:
 
     def _eci_rows(self):
         return list(csv.DictReader(open(
-            os.path.join(os.path.dirname(vp.__file__),
+            os.path.join(_APP_DIR,
                          "epoch_capabilities_index.csv"))))
 
     def test_all_google_spellings_resolve(self):
         for spelling in ("Google DeepMind", "Google", "Google DeepMind,Google",
                          "Google,Google DeepMind"):
-            hits = {n for n, c in vp._ECI_COMPANIES.items()
+            hits = {n for n, c in m_eci._ECI_COMPANIES.items()
                     if any(o.lower() in spelling.lower() for o in c["orgs"])}
             assert hits == {"Google"}, spelling
 
@@ -1182,7 +1267,7 @@ class TestEciOrgMatching:
         # Substring matching is only safe while no Organization string contains
         # two different companies. Guard it against future Epoch pulls.
         for org in {(r["Organization"] or "").strip() for r in self._eci_rows()}:
-            hits = {n for n, c in vp._ECI_COMPANIES.items()
+            hits = {n for n, c in m_eci._ECI_COMPANIES.items()
                     if any(o.lower() in org.lower() for o in c["orgs"])}
             assert len(hits) <= 1, f"{org!r} matches multiple companies: {hits}"
 
@@ -1190,10 +1275,10 @@ class TestEciOrgMatching:
         # Derivation guarantees every company reaches both tabs, so what is left
         # to check is that each registry row carries what the derivations read.
         seen_slugs = set()
-        for name, c in vp._ECI_COMPANIES.items():
+        for name, c in m_eci._ECI_COMPANIES.items():
             assert set(c) == {"orgs", "country", "color", "slug"}, name
             assert c["orgs"] and all(o.strip() for o in c["orgs"]), name
-            assert c["country"] in vp._ECG_FLAG, name
+            assert c["country"] in t_eci_gap._ECG_FLAG, name
             assert c["color"].startswith("#"), name
             assert c["slug"] and c["slug"] == c["slug"].lower(), name
             assert c["slug"] not in seen_slugs, f"duplicate slug: {c['slug']}"
@@ -1202,16 +1287,16 @@ class TestEciOrgMatching:
     def test_country_entities_lead_the_dropdown(self):
         # _ECI_ENTITY_OPTIONS[0] is the ECI tab's default benchmark, so the
         # country aggregates must stay ahead of the companies.
-        assert vp._ECI_ENTITY_OPTIONS[0] == "US best"
-        n = len(vp._ECI_COUNTRY_ENTITIES)
-        assert vp._ECI_ENTITY_OPTIONS[:n] == list(vp._ECI_COUNTRY_ENTITIES)
-        assert vp._ECI_ENTITY_OPTIONS[n:] == list(vp._ECI_COMPANIES)
+        assert m_eci._ECI_ENTITY_OPTIONS[0] == "US best"
+        n = len(m_eci._ECI_COUNTRY_ENTITIES)
+        assert m_eci._ECI_ENTITY_OPTIONS[:n] == list(m_eci._ECI_COUNTRY_ENTITIES)
+        assert m_eci._ECI_ENTITY_OPTIONS[n:] == list(m_eci._ECI_COMPANIES)
 
     def test_slugs_round_trip(self):
         # The registry check dedupes company slugs among themselves; this one
         # also catches a company slug colliding with a country's ("us", "china").
-        for label, slug in vp._ECI_ENTITY_SLUG.items():
-            assert vp._ECI_ENTITY_FOR_SLUG[slug] == label
+        for label, slug in m_eci._ECI_ENTITY_SLUG.items():
+            assert m_eci._ECI_ENTITY_FOR_SLUG[slug] == label
 
 
 class TestEciGap:
@@ -1219,19 +1304,19 @@ class TestEciGap:
     full-window frontier."""
 
     def _fr(self, label):
-        return vp._eci_gap_frontier(label)
+        return t_eci_gap._eci_gap_frontier(label)
 
     def test_the_frontier_never_trails_itself(self):
-        ref = self._fr(vp._ECI_FRONTIER_LABEL)
-        hist = vp._eci_gap_history(ref, ref)
+        ref = self._fr(m_eci._ECI_FRONTIER_LABEL)
+        hist = t_eci_gap._eci_gap_history(ref, ref)
         assert all(p["gap_months"] < 1e-9 for p in hist)
-        assert vp._eci_gap_now(ref, hist, datetime.now())["level"]
+        assert t_eci_gap._eci_gap_now(ref, hist, datetime.now())["level"]
 
     def test_gaps_reach_back_past_the_projection_window(self):
         # The projection's Feb-2024 cutoff would date Llama 3-70B against Claude
         # 3 Opus (~1.6mo); GPT-4 had shipped above it over a year earlier.
-        ref = self._fr(vp._ECI_FRONTIER_LABEL)
-        hist = vp._eci_gap_history(ref, self._fr("Meta"))
+        ref = self._fr(m_eci._ECI_FRONTIER_LABEL)
+        hist = t_eci_gap._eci_gap_history(ref, self._fr("Meta"))
         [llama] = [p for p in hist if p["name"] == "Llama 3-70B"]
         assert llama["gap_months"] > 12
 
@@ -1239,8 +1324,8 @@ class TestEciGap:
         # Dated by interpolation, Gemini 4 Argon trailed OpenAI 2.7mo but the
         # frontier, which holds OpenAI, by 1.0mo.
         g = self._fr("Google")
-        to = lambda lab: vp._eci_gap_history(self._fr(lab), g)
-        for f, o in zip(to(vp._ECI_FRONTIER_LABEL), to("OpenAI")):
+        to = lambda lab: t_eci_gap._eci_gap_history(self._fr(lab), g)
+        for f, o in zip(to(m_eci._ECI_FRONTIER_LABEL), to("OpenAI")):
             assert o["gap_months"] <= f["gap_months"] + 1e-9, (f, o)
 
     def test_projected_gap_runs_from_the_release_gap_at_the_reference_rate(self):
@@ -1252,7 +1337,7 @@ class TestEciGap:
         # reference frontier's steps.
         paths = np.array([[150.0, 156.0, 162.0], [150.0, 150.0, 150.0],
                           [150.0, 162.0, 174.0]])
-        gap = vp._eci_projected_gap(5.0, 1.0, at, paths)
+        gap = t_eci_gap._eci_projected_gap(5.0, 1.0, at, paths)
         assert gap[0] == pytest.approx([5, 5, 5], abs=0.1)
         assert gap[1] == pytest.approx([5, 11, 17], abs=0.1)
         assert gap[2] == pytest.approx([5, -1, -7], abs=0.1)
@@ -1260,37 +1345,37 @@ class TestEciGap:
     def test_split_sampler_keeps_the_fit_as_median_and_the_ci_as_edges(self):
         np.random.seed(0)
         for dist in ("Normal", "Lognormal", "Log-log"):
-            x = vp._split_from_ci(20.0, 30.0, 22.0, 200_000, dist)
+            x = stats._split_from_ci(20.0, 30.0, 22.0, 200_000, dist)
             assert np.percentile(x, [10, 50, 90]) == pytest.approx([20, 22, 30], rel=0.01)
-        x = vp._split_from_ci(20.0, 30.0, 40.0, 200_000)  # a fit outside is held inside
+        x = stats._split_from_ci(20.0, 30.0, 40.0, 200_000)  # a fit outside is held inside
         assert np.median(x) == pytest.approx(30, rel=0.01)
 
     def test_training_finish_dates_fable_5_2_as_model_3_early(self):
         """Anthropic's models take METR's finish date, others release less a lag."""
-        ms = {m['version']: m for m in vp._eci_entity_models(
+        ms = {m['version']: m for m in m_eci._eci_entity_models(
             "US best", full_window=True, internal=False, trained=True)}
         f52 = ms["Claude Fable 5.2"]
         assert f52['date'] == datetime(2026, 8, 26)
         assert f52['released'] == datetime(2026, 11, 9)
         g = next(m for v, m in ms.items() if v.startswith("GPT-5.5"))
-        assert (g['released'] - g['date']).days == round(vp._eci_snapshot_lag_days())
+        assert (g['released'] - g['date']).days == round(m_eci._eci_snapshot_lag_days())
 
     def test_piecewise_breaks_at_the_named_model_else_at_the_best_fit(self):
         fr = [{"date": datetime(2025, m, 1), "eci_score": float(s),
                "display_name": f"M{m}"}
               for m, s in zip(range(1, 10), [100, 101, 102, 103, 104, 110, 116, 122, 128])]
-        assert vp._eci_default_break_idx(fr) == 4          # the kink
-        first, fallback = vp._ECI_DEFAULT_BREAK
+        assert m_eci._eci_default_break_idx(fr) == 4          # the kink
+        first, fallback = m_eci._ECI_DEFAULT_BREAK
         fr[5]["display_name"] = fallback
-        assert vp._eci_default_break_idx(fr) == 5          # the fallback, absent the first
+        assert m_eci._eci_default_break_idx(fr) == 5          # the fallback, absent the first
         fr[6]["display_name"] = first
-        assert vp._eci_default_break_idx(fr) == 6          # the first named wins
-        assert vp._eci_default_break_idx(fr, named=False) == 4
+        assert m_eci._eci_default_break_idx(fr) == 6          # the first named wins
+        assert m_eci._eci_default_break_idx(fr, named=False) == 4
         fr[5]["display_name"] = "M6"
         fr[6]["display_name"], fr[7]["display_name"] = "M7", first
-        assert vp._eci_default_break_idx(fr) == 4          # <3 after it: best fit
-        cn = vp._eci_entity_data("China best")[1]
-        i = vp._eci_default_break_idx(cn, vp._ECI_DEFAULT_BREAKS["China best"])
+        assert m_eci._eci_default_break_idx(fr) == 4          # <3 after it: best fit
+        cn = m_eci._eci_entity_data("China best")[1]
+        i = m_eci._eci_default_break_idx(cn, m_eci._ECI_DEFAULT_BREAKS["China best"])
         assert cn[i]["display_name"] == "GLM-5.1"
 
     def test_rate_ci_defaults_to_the_slowest_and_fastest_year_on_record(self, monkeypatch):
@@ -1302,16 +1387,16 @@ class TestEciGap:
         # Release to release, per year: Jan 25 -> Jan 26 +15; Jul 25 -> Jan 27
         # +17 over 18 months, ~11.3; Jan 26 -> Jan 27 +6.
         # Under six windows the record is too thin to bound the rate.
-        assert vp._eci_yearly_gain_range(fr) is None
-        monkeypatch.setattr(vp, "_ECI_MIN_GAIN_WINDOWS", 3)
-        assert vp._eci_yearly_gain_range(fr) == (6.0, 15.0)
+        assert m_eci._eci_yearly_gain_range(fr) is None
+        _patch_everywhere(monkeypatch, "_ECI_MIN_GAIN_WINDOWS", 3)
+        assert m_eci._eci_yearly_gain_range(fr) == (6.0, 15.0)
         monkeypatch.undo()
-        assert vp._eci_yearly_gain_range(vp._eci_entity_data("Mistral")[1]) is None
-        lo, hi = vp._eci_yearly_gain_range(vp._eci_entity_data("China best")[1])
+        assert m_eci._eci_yearly_gain_range(m_eci._eci_entity_data("Mistral")[1]) is None
+        lo, hi = m_eci._eci_yearly_gain_range(m_eci._eci_entity_data("China best")[1])
         assert lo < 14 < hi < 20  # under twice China's ~14/yr fit
 
     def test_close_edge_labels_stack_and_far_ones_stay_apart(self):
-        groups = vp._eci_edge_label_groups(
+        groups = m_eci._eci_edge_label_groups(
             [(166.4, "B", "#111"), (170.0, "C", "#222"), (166.8, "A", "#333")], 1.0)
         assert [round(y, 1) for y, _ in groups] == [170.0, 166.6]
         assert groups[1][1].index(">A<") < groups[1][1].index(">B<")
@@ -1319,22 +1404,22 @@ class TestEciGap:
     def test_neighbouring_frontier_names_sit_on_opposite_sides(self):
         d0 = datetime(2025, 1, 1)
         fr = [{'date': d0 + timedelta(days=60 * i)} for i in range(5)]
-        assert vp._eci_label_positions(fr) == [
+        assert m_eci._eci_label_positions(fr) == [
             'bottom right', 'top right', 'bottom right', 'top left', 'bottom right']
         # A model days after the one before goes above it, else each name sits
         # beside the other's point (China's DeepSeek V4.1 Flash 1017, Kimi K3.1 Pro).
         fr.append({'date': fr[-1]['date'] + timedelta(days=6)})
         fr.append({'date': fr[-1]['date'] + timedelta(days=60)})
-        assert vp._eci_label_positions(fr)[3:] == [
+        assert m_eci._eci_label_positions(fr)[3:] == [
             'top left', 'bottom right', 'top left', 'bottom right']
         fr[4]['date'] = fr[3]['date'] + timedelta(days=6)
-        assert vp._eci_label_positions(fr)[3:5] == ['bottom right', 'top left']
+        assert m_eci._eci_label_positions(fr)[3:5] == ['bottom right', 'top left']
 
     def test_a_lab_inside_the_reference_is_at_it_not_ahead_of_it(self):
-        assert vp._eci_level_word("US best", "Anthropic") == "At US best"
-        assert vp._eci_level_word("US best", "DeepSeek") == "Level or ahead"
-        assert vp._eci_level_word(vp._ECI_FRONTIER_LABEL, "DeepSeek") == "At frontier"
-        assert vp._eci_ref_name("US best") == "US best"
+        assert t_eci_gap._eci_level_word("US best", "Anthropic") == "At US best"
+        assert t_eci_gap._eci_level_word("US best", "DeepSeek") == "Level or ahead"
+        assert t_eci_gap._eci_level_word(m_eci._ECI_FRONTIER_LABEL, "DeepSeek") == "At frontier"
+        assert t_eci_gap._eci_ref_name("US best") == "US best"
 
     def test_behind_now_is_the_release_measure_taken_today(self):
         # One measure for the chart, headline and table: months since the
@@ -1344,11 +1429,11 @@ class TestEciGap:
         ref = [{"date": d(2025, 1), "eci_score": 100.0},
                {"date": d(2026, 1), "eci_score": 112.0}]
         hist = [{"date": d(2025, 12), "score": 111.0, "name": "m"}]
-        now = vp._eci_gap_now(ref, hist, d(2026, 10))
+        now = t_eci_gap._eci_gap_now(ref, hist, d(2026, 10))
         assert now["eci_gap"] == pytest.approx(1.0)
         assert now["gap_now"] == pytest.approx(9.0, abs=0.1)
         assert not now["level"]
-        lead = vp._eci_gap_now(ref, [{"date": d(2026, 1), "score": 112.0, "name": "r"}],
+        lead = t_eci_gap._eci_gap_now(ref, [{"date": d(2026, 1), "score": 112.0, "name": "r"}],
                                d(2026, 10))
         assert lead["level"] and lead["gap_now"] == 0
 
@@ -1371,40 +1456,40 @@ class TestCcForwardMatch:
 
     def _pred(self, step):
         from datetime import timedelta
-        return step[0] + timedelta(days=vp._CC_RELEASE_LAG_DAYS)
+        return step[0] + timedelta(days=m_china._CC_RELEASE_LAG_DAYS)
 
     def test_grace_is_shorter_than_the_backward_floor(self):
         # The forward grace deliberately does not open all the way to what the
         # 60d training floor would allow (30d early). At 30d several clusters
         # start claiming the same, earlier model and the forward table goes
         # degenerate — see the constant's comment.
-        slack = vp._CC_RELEASE_LAG_DAYS - vp._CC_TRAIN_FLOOR_DAYS
-        assert 0 < vp._CC_EARLY_GRACE_DAYS < slack
+        slack = m_china._CC_RELEASE_LAG_DAYS - m_china._CC_TRAIN_FLOOR_DAYS
+        assert 0 < m_china._CC_EARLY_GRACE_DAYS < slack
 
     def test_tier1_takes_first_frontier_release_in_window(self):
         step = self._step(2026, 1, 1)
         pred = self._pred(step)
         early = (pred + timedelta(days=5), 100.0, "First")
         later = (pred + timedelta(days=60), 110.0, "Second")
-        got, fb = vp._cc_forward_match(step, [early, later], [], {}, self.TODAY)
+        got, fb = m_china._cc_forward_match(step, [early, later], [], {}, self.TODAY)
         assert got[2] == "First" and fb is False
 
     def test_tier1_reaches_back_over_the_grace_window(self):
         # A model that shipped inside the grace window still belongs to the step.
         step = self._step(2026, 1, 1)
         pred = self._pred(step)
-        for early_by in (1, vp._CC_EARLY_GRACE_DAYS):
+        for early_by in (1, m_china._CC_EARLY_GRACE_DAYS):
             rel = (pred - timedelta(days=early_by), 100.0, "Fast shipper")
-            got, fb = vp._cc_forward_match(step, [rel], [], {}, self.TODAY)
+            got, fb = m_china._cc_forward_match(step, [rel], [], {}, self.TODAY)
             assert got[2] == "Fast shipper" and fb is False
 
     def test_tier1_stops_at_the_grace_window(self):
         # One day past the grace, tier 1 declines — and with no backward tie and
         # no other release, the step reports nothing at all.
         step = self._step(2026, 1, 1)
-        rel = (self._pred(step) - timedelta(days=vp._CC_EARLY_GRACE_DAYS + 1),
+        rel = (self._pred(step) - timedelta(days=m_china._CC_EARLY_GRACE_DAYS + 1),
                100.0, "Too early")
-        got, fb = vp._cc_forward_match(step, [rel], [], {}, self.TODAY)
+        got, fb = m_china._cc_forward_match(step, [rel], [], {}, self.TODAY)
         assert got is None and fb is False
 
     def test_tier2_defers_to_the_backward_match(self):
@@ -1413,7 +1498,7 @@ class TestCcForwardMatch:
         # otherwise the two tables would disagree about the same cluster.
         step = self._step(2026, 1, 1)
         rel = (self._pred(step) - timedelta(days=24), 100.0, "Shipped early")
-        got, fb = vp._cc_forward_match(step, [rel], [], {(rel[0], rel[2]): step},
+        got, fb = m_china._cc_forward_match(step, [rel], [], {(rel[0], rel[2]): step},
                                        self.TODAY)
         assert got[2] == "Shipped early" and fb is False
 
@@ -1423,14 +1508,14 @@ class TestCcForwardMatch:
         a = (pred - timedelta(days=24), 100.0, "Earlier")
         b = (pred - timedelta(days=12), 110.0, "Later")
         resp = {(a[0], a[2]): step, (b[0], b[2]): step}
-        got, _fb = vp._cc_forward_match(step, [a, b], [], resp, self.TODAY)
+        got, _fb = m_china._cc_forward_match(step, [a, b], [], resp, self.TODAY)
         assert got[2] == "Earlier"
 
     def test_tier2_ignores_releases_tied_to_a_different_step(self):
         step = self._step(2026, 1, 1, "Mine")
         other = self._step(2025, 6, 1, "Someone else's")
         rel = (self._pred(step) - timedelta(days=24), 100.0, "Not mine")
-        got, fb = vp._cc_forward_match(step, [rel], [], {(rel[0], rel[2]): other},
+        got, fb = m_china._cc_forward_match(step, [rel], [], {(rel[0], rel[2]): other},
                                        self.TODAY)
         assert got is None and fb is False
 
@@ -1438,7 +1523,7 @@ class TestCcForwardMatch:
         step = self._step(2026, 1, 1)
         pred = self._pred(step)
         other = (pred + timedelta(days=3), 90.0, "Not a record")
-        got, fb = vp._cc_forward_match(step, [], [other], {}, self.TODAY)
+        got, fb = m_china._cc_forward_match(step, [], [other], {}, self.TODAY)
         assert got[2] == "Not a record" and fb is True
 
     def test_tier3_only_fires_when_no_frontier_release_qualifies(self):
@@ -1446,7 +1531,7 @@ class TestCcForwardMatch:
         pred = self._pred(step)
         record = (pred + timedelta(days=30), 100.0, "Record")
         other = (pred + timedelta(days=3), 90.0, "Not a record")
-        got, fb = vp._cc_forward_match(step, [record], [other], {}, self.TODAY)
+        got, fb = m_china._cc_forward_match(step, [record], [other], {}, self.TODAY)
         assert got[2] == "Record" and fb is False
 
     def test_planned_cluster_never_falls_back(self):
@@ -1454,7 +1539,7 @@ class TestCcForwardMatch:
         # "still future", not borrow some unrelated model.
         step = self._step(2027, 1, 1)
         other = (self._pred(step) + timedelta(days=3), 90.0, "Not a record")
-        got, fb = vp._cc_forward_match(step, [], [other], {}, self.TODAY)
+        got, fb = m_china._cc_forward_match(step, [], [other], {}, self.TODAY)
         assert got is None and fb is False
 
 
@@ -1472,14 +1557,14 @@ class TestGapHover:
                        line=dict(shape="hv")),
             go.Scatter(x=[d(1), d(7)], y=[130, 140], name="low"),
             go.Scatter(x=[d(1)], y=[999], name="ignored")])
-        vp._gap_hover(fig, ["stepped", "later"], ["low"], ("a {gap}", "b {gap}"))
+        today_forward._gap_hover(fig, ["stepped", "later"], ["low"], ("a {gap}", "b {gap}"))
         g = fig.layout.meta["vpGap"]
         assert [list(p) for p in g["top"]] == [
             [ms(1), 140.0], [ms(3), 140.0], [ms(3), 145.0], [ms(5), 150.0], [ms(7), 160.0]]
         assert [list(p) for p in g["bottom"]] == [[ms(1), 130.0], [ms(7), 140.0]]
         assert g["v"] == ["a {gap}", "b {gap}"] and g["h"] is None
         # A point's tooltip hides the bars, so it must take a pointer on the dot.
-        assert fig.layout.hoverdistance == vp._GAP_HOVER_DISTANCE < 20
+        assert fig.layout.hoverdistance == today_forward._GAP_HOVER_DISTANCE < 20
         assert fig.layout.hoverlabel.font.size == 11
 
     def test_today_forward_gives_the_bars_today(self):
@@ -1487,9 +1572,9 @@ class TestGapHover:
         import plotly.graph_objects as go
         fig = go.Figure([go.Scatter(x=[datetime(2026, 1, 1), datetime(2028, 1, 1)],
                                     y=[1, 2], name="a")])
-        vp._gap_hover(fig, ["a"], ["a"], ("{gap}", "{gap}"), names=("A", "B"))
+        today_forward._gap_hover(fig, ["a"], ["a"], ("{gap}", "{gap}"), names=("A", "B"))
         assert "today" not in fig.layout.meta["vpGap"]
-        vp._today_forward(fig, datetime(2026, 11, 14))
+        today_forward._today_forward(fig, datetime(2026, 11, 14))
         g = fig.layout.meta["vpGap"]
         assert g["today"] == int((datetime(2026, 11, 14) - datetime(1970, 1, 1))
                                  .total_seconds()) * 1000
@@ -1506,7 +1591,7 @@ class TestTodayForward:
         return self.T + timedelta(days=days)
 
     def test_labels_count_days_to_thirty_then_calendar_units(self):
-        lab = lambda n: vp._rel_date_label(self._d(n), self.T)
+        lab = lambda n: today_forward._rel_date_label(self._d(n), self.T)
         assert lab(0) == "today"
         assert lab(1) == "1 day from today"
         assert lab(30) == "30 days from today"
@@ -1516,17 +1601,17 @@ class TestTodayForward:
 
     def test_labels_keep_two_units_and_use_calendar_months(self):
         # Sep 3 → Nov 11 two years on is 2y 2mo 8d; the days drop.
-        assert vp._rel_date_label(datetime(2028, 11, 11), self.T) == "2y 2mo from today"
+        assert today_forward._rel_date_label(datetime(2028, 11, 11), self.T) == "2y 2mo from today"
         # Calendar units: Oct 3 is 30 days (still counted in days), Nov 3 is
         # two whole months, and the day before it is one month plus October's
         # leftover.
-        assert vp._rel_date_label(datetime(2026, 10, 3), self.T) == "30 days from today"
-        assert vp._rel_date_label(datetime(2026, 11, 3), self.T) == "2mo from today"
-        assert vp._rel_date_label(datetime(2026, 11, 2), self.T) == "1mo 30d from today"
-        assert vp._rel_date_label(datetime(2027, 9, 3), self.T) == "1y from today"
+        assert today_forward._rel_date_label(datetime(2026, 10, 3), self.T) == "30 days from today"
+        assert today_forward._rel_date_label(datetime(2026, 11, 3), self.T) == "2mo from today"
+        assert today_forward._rel_date_label(datetime(2026, 11, 2), self.T) == "1mo 30d from today"
+        assert today_forward._rel_date_label(datetime(2027, 9, 3), self.T) == "1y from today"
 
     def test_relativize_rewrites_every_date_form_and_nothing_else(self):
-        got = vp._relativize_dates(
+        got = today_forward._relativize_dates(
             "Sep 03, 2026 · 2026-10-06 · Mar 2028 · ECI 5.4 · 2027-13-40", self.T)
         assert got == ("today · 1mo 3d from today · ~1y 6mo from today · ECI 5.4"
                        " · 2027-13-40")
@@ -1547,7 +1632,7 @@ class TestTodayForward:
         return fig
 
     def test_figure_opens_at_today_and_keeps_its_end(self):
-        fig = vp._today_forward(self._fig(), self.T)
+        fig = today_forward._today_forward(self._fig(), self.T)
         assert fig.layout.xaxis.range[0] == self.T
         assert fig.layout.xaxis.range[1] == self._d(500)
         # A unified hover would print the calendar date as its header.
@@ -1556,12 +1641,12 @@ class TestTodayForward:
     def test_figure_without_a_range_ends_at_its_data(self):
         fig = self._fig()
         fig.update_layout(xaxis=dict(range=None))
-        vp._today_forward(fig, self.T)
+        today_forward._today_forward(fig, self.T)
         assert fig.layout.xaxis.range[0] == self.T
         assert fig.layout.xaxis.range[1] == self._d(60)
 
     def test_hovers_go_relative(self):
-        fig = vp._today_forward(self._fig(), self.T)
+        fig = today_forward._today_forward(self._fig(), self.T)
         t0, t1, t2, t3 = fig.data
         assert t0.hovertemplate == '%{customdata}<br>v %{y}'
         assert list(t0.customdata) == ["30 days ago", "1mo 30d from today"]
@@ -1575,7 +1660,7 @@ class TestTodayForward:
         import plotly.graph_objects as go
         fig = go.Figure(go.Scatter(x=[self._d(5)], y=[1], customdata=["k"],
                                    hovertemplate='%{x|%b %Y} %{customdata}'))
-        vp._today_forward(fig, self.T)
+        today_forward._today_forward(fig, self.T)
         assert list(fig.data[0].customdata) == ["k"]
         assert fig.data[0].hovertemplate == '%{x|%b %Y} %{customdata}'
 
@@ -1592,14 +1677,14 @@ class TestTodayForward:
         # and the two-point reference level at 50 is not data.
         fig = self._ramp(lambda n: [0.1 + 0.01 * i for i in range(n)],
                          yaxis=dict(range=[-10, 60]))
-        vp._today_forward(fig, self.T)
+        today_forward._today_forward(fig, self.T)
         lo, hi = fig.layout.yaxis.range
         assert 0.35 < lo < 0.4 and 0.69 < hi < 0.75
 
     def test_log_axis_refits_in_log10(self):
         fig = self._ramp(lambda n: [10 ** (i / 20) for i in range(n)],
                          yaxis=dict(type='log', range=[-1, 4]))
-        vp._today_forward(fig, self.T)
+        today_forward._today_forward(fig, self.T)
         lo, hi = fig.layout.yaxis.range
         assert 1.4 < lo < 1.5 and 3.0 < hi < 3.1
 
@@ -1607,21 +1692,21 @@ class TestTodayForward:
         import plotly.graph_objects as go
         fig = go.Figure(go.Scatter(x=[self._d(5), self._d(9)], y=["US", "China"],
                                    mode='markers'))
-        vp._today_forward(fig, self.T)
+        today_forward._today_forward(fig, self.T)
         assert fig.layout.yaxis.range is None
 
     def test_a_range_the_data_mostly_spans_is_kept(self):
         fig = self._ramp(lambda n: list(np.linspace(-70, 90, n)),
                          yaxis=dict(range=[0, 100]))
-        vp._today_forward(fig, self.T)
+        today_forward._today_forward(fig, self.T)
         assert tuple(fig.layout.yaxis.range) == (0, 100)
 
     def test_toggle_is_url_tracked_and_reset_by_no_tab(self):
-        keys, defaults = vp._all_tracked()
-        assert vp._TODAY_FWD_KEY in keys and defaults[vp._TODAY_FWD_KEY] is False
-        for name in dir(vp):
+        keys, defaults = url_state._all_tracked()
+        assert today_forward._TODAY_FWD_KEY in keys and defaults[today_forward._TODAY_FWD_KEY] is False
+        for name, value in _app_names():
             if name.endswith("_RESET_KEYS"):
-                assert vp._TODAY_FWD_KEY not in getattr(vp, name), name
+                assert today_forward._TODAY_FWD_KEY not in value, name
 
 
 class TestCcResponsibleCluster:
@@ -1632,7 +1717,7 @@ class TestCcResponsibleCluster:
     to the rule when the site has no eligible step.
     """
 
-    FLOOR = timedelta(days=vp._CC_TRAIN_FLOOR_DAYS)
+    FLOOR = timedelta(days=m_china._CC_TRAIN_FLOOR_DAYS)
 
     def _steps(self):
         return [(datetime(2026, 1, 1), 1.0, "Small"),
@@ -1640,7 +1725,7 @@ class TestCcResponsibleCluster:
 
     def test_default_is_the_latest_eligible_step(self):
         rel = datetime(2026, 3, 1) + self.FLOOR
-        got, pinned = vp._cc_responsible_cluster(rel, "Unpinned", "Lab",
+        got, pinned = m_china._cc_responsible_cluster(rel, "Unpinned", "Lab",
                                                  self._steps())
         assert got[2] == "Big" and pinned is False
 
@@ -1650,49 +1735,49 @@ class TestCcResponsibleCluster:
         rel = datetime(2026, 6, 1)
         exact = (rel - self.FLOOR, 5.0, "Exactly one training run")
         short = (rel - self.FLOOR + timedelta(days=1), 9.0, "One day short")
-        got, pinned = vp._cc_responsible_cluster(rel, "X", "Lab", [exact, short])
+        got, pinned = m_china._cc_responsible_cluster(rel, "X", "Lab", [exact, short])
         assert got[2] == "Exactly one training run" and pinned is False
 
     def test_nothing_predates_the_release(self):
-        got, pinned = vp._cc_responsible_cluster(datetime(2025, 1, 1), "X",
+        got, pinned = m_china._cc_responsible_cluster(datetime(2025, 1, 1), "X",
                                                  "Lab", self._steps())
         assert got is None and pinned is False
 
     def test_pin_takes_the_named_site(self, monkeypatch):
-        monkeypatch.setattr(vp, "_CC_TRAINED_ON", {("Lab", "Model"): "Small"})
+        _patch_everywhere(monkeypatch, "_CC_TRAINED_ON", {("Lab", "Model"): "Small"})
         rel = datetime(2026, 3, 1) + self.FLOOR
-        got, pinned = vp._cc_responsible_cluster(rel, "Model (high)", "Lab",
+        got, pinned = m_china._cc_responsible_cluster(rel, "Model (high)", "Lab",
                                                  self._steps())
         assert got[2] == "Small" and pinned is True
 
     def test_pin_falls_back_when_the_site_has_no_eligible_step(self, monkeypatch):
         # Pinned to a site whose only step came online after the release.
-        monkeypatch.setattr(vp, "_CC_TRAINED_ON", {("Lab", "Model"): "Big"})
+        _patch_everywhere(monkeypatch, "_CC_TRAINED_ON", {("Lab", "Model"): "Big"})
         rel = datetime(2026, 1, 1) + self.FLOOR
-        got, pinned = vp._cc_responsible_cluster(rel, "Model", "Lab",
+        got, pinned = m_china._cc_responsible_cluster(rel, "Model", "Lab",
                                                  self._steps())
         assert got[2] == "Small" and pinned is False
 
     def test_pin_is_per_lab(self, monkeypatch):
-        monkeypatch.setattr(vp, "_CC_TRAINED_ON", {("Other", "Model"): "Small"})
+        _patch_everywhere(monkeypatch, "_CC_TRAINED_ON", {("Other", "Model"): "Small"})
         rel = datetime(2026, 3, 1) + self.FLOOR
-        got, pinned = vp._cc_responsible_cluster(rel, "Model", "Lab",
+        got, pinned = m_china._cc_responsible_cluster(rel, "Model", "Lab",
                                                  self._steps())
         assert got[2] == "Big" and pinned is False
 
     def test_every_pin_names_a_live_model_and_site(self):
         # A pin naming a model Epoch no longer lists, or a site outside the
         # lab's own milestone series, is dead weight — surface it on refresh.
-        attr = vp._cc_lab_attribution(mtime=vp._dc_meta_mtime())
-        rel = vp._cc_company_all_releases(mtime=vp._eci_mtime())
-        assert vp._CC_TRAINED_ON, "the pin table exists to hold pins"
-        for (lab, model), site in vp._CC_TRAINED_ON.items():
-            assert lab in vp._CC_PANEL_LABS
+        attr = m_china._cc_lab_attribution(mtime=m_datacenters._dc_meta_mtime())
+        rel = m_china._cc_company_all_releases(mtime=d_eci._eci_mtime())
+        assert m_china._CC_TRAINED_ON, "the pin table exists to hold pins"
+        for (lab, model), site in m_china._CC_TRAINED_ON.items():
+            assert lab in m_china._CC_PANEL_LABS
             hits = [t for t in rel.get(lab, []) if t[2] == model]
             assert hits, f"{model!r} is not an Epoch {lab} release"
-            ms = vp._cc_lab_dc_milestones(lab, attr, key='perf')
+            ms = m_china._cc_lab_dc_milestones(lab, attr, key='perf')
             assert any(m[2] == site for m in ms), f"{site!r} sets no {lab} record"
-            got, pinned = vp._cc_responsible_cluster(hits[0][0], model, lab, ms)
+            got, pinned = m_china._cc_responsible_cluster(hits[0][0], model, lab, ms)
             assert pinned and got[2] == site, f"pin for {model!r} does not bind"
 
 
@@ -1710,12 +1795,12 @@ class TestCcCompanyAllReleases:
                 row("GPT-X (high)", "GPT-X", "2026-01-01", "150"),
                 row("GPT-X (high)", "GPT-X", "2026-03-01", "152"),
                 row("Other", "Other", "2026-01-01", "")]
-        monkeypatch.setattr(vp, "csv",
+        _patch_everywhere(monkeypatch, "csv",
                             types.SimpleNamespace(DictReader=lambda _f: rows))
         # Under real Streamlit (an AppTest earlier on this worker) the loader is
         # cached: bypass it so the fixture is read and never cached.
-        fn = getattr(vp._cc_company_all_releases, "__wrapped__",
-                     vp._cc_company_all_releases)
+        fn = getattr(m_china._cc_company_all_releases, "__wrapped__",
+                     m_china._cc_company_all_releases)
         assert fn()["OpenAI"] == [
             (datetime(2026, 1, 1), 150.0, "GPT-X"),
             (datetime(2026, 1, 1), None, "Other"),
@@ -1726,7 +1811,7 @@ class TestCcCompanyAllReleases:
         # the frontier series has. Epoch has spelled them both as one Model
         # name and as dated names ("GPT-4o (May 2024)"), so match either.
         # Asserted as a superset — Epoch can add revisions.
-        rel = vp._cc_company_all_releases()["OpenAI"]
+        rel = m_china._cc_company_all_releases()["OpenAI"]
         gpt4o = {t[0] for t in rel
                  if t[2] == "GPT-4o" or t[2].startswith("GPT-4o (")}
         assert {datetime(2024, 5, 13), datetime(2024, 8, 6)} <= gpt4o
@@ -1736,7 +1821,7 @@ class TestCcCompanyAllReleases:
         # A step matching a shared release date should be offered the
         # flagship, not whichever row sorted first.
         groups = 0
-        for lab, rel in vp._cc_company_all_releases().items():
+        for lab, rel in m_china._cc_company_all_releases().items():
             by_date = {}
             for t in rel:
                 by_date.setdefault(t[0], []).append(t[1] or 0)
@@ -1749,8 +1834,8 @@ class TestCcCompanyAllReleases:
     def test_is_a_superset_of_the_frontier(self):
         # Every running-max release must exist in the pool on the same date, or
         # tier 3 could contradict tier 1.
-        allr = vp._cc_company_all_releases()
-        for lab, front in vp._cc_company_frontier_models().items():
+        allr = m_china._cc_company_all_releases()
+        for lab, front in m_china._cc_company_frontier_models().items():
             dates = {t[0] for t in allr[lab]}
             for d, _e, _n in front:
                 assert d in dates, f"{lab}: frontier date {d} missing from pool"
@@ -1763,8 +1848,8 @@ class TestCcDcDerivation:
         """Every site→lab mapping is explainable by the loader's own operator
         or aliased-users fields, and a fallback-labelled site never maps to a
         lab — so a spelling change Epoch makes is fixed in the loader once."""
-        attr = vp._cc_lab_attribution()
-        by_name = {dc['name']: dc for dc in vp.dc_all}
+        attr = m_china._cc_lab_attribution()
+        by_name = {dc['name']: dc for dc in datasets.dc_all()}
         assert set(attr) == set(by_name)
         mapped = 0
         for name, lab in attr.items():
@@ -1773,8 +1858,8 @@ class TestCcDcDerivation:
                 continue
             mapped += 1
             assert dc['attributed'], name
-            cands = {vp._CC_LAB_ALIASES.get(dc['operator'], dc['operator'])}
-            cands |= {vp._CC_LAB_ALIASES.get(u, u) for u in dc['users']}
+            cands = {m_china._CC_LAB_ALIASES.get(dc['operator'], dc['operator'])}
+            cands |= {m_china._CC_LAB_ALIASES.get(u, u) for u in dc['users']}
             assert any(c == lab or (lab == 'Google' and c.startswith('Google'))
                        for c in cands), (name, lab, cands)
         assert mapped > 0
@@ -1784,8 +1869,8 @@ class TestCcDcDerivation:
         rule): Colossus 2 lists Anthropic first among its users, but the
         release-timing panel credits the buildout to its builder, xAI — which
         also pins the SpaceXAI→xAI alias against the live CSV."""
-        attr = vp._cc_lab_attribution()
-        spacex = [dc['name'] for dc in vp.dc_all if dc['operator'] == 'SpaceXAI']
+        attr = m_china._cc_lab_attribution()
+        spacex = [dc['name'] for dc in datasets.dc_all() if dc['operator'] == 'SpaceXAI']
         assert spacex, "no SpaceXAI-operated site in the live CSV — retire the alias?"
         for name in spacex:
             assert attr[name] == 'xAI', name
@@ -1793,9 +1878,9 @@ class TestCcDcDerivation:
     def test_milestones_match_the_shared_envelope(self):
         """_cc_lab_dc_milestones is the DC envelope filtered to record steps:
         one milestone per date, values strictly increasing."""
-        attr = vp._cc_lab_attribution()
-        for lab in vp._CC_PANEL_LABS:
-            ms = vp._cc_lab_dc_milestones(lab, attr, key='train_flop')
+        attr = m_china._cc_lab_attribution()
+        for lab in m_china._CC_PANEL_LABS:
+            ms = m_china._cc_lab_dc_milestones(lab, attr, key='train_flop')
             dates = [d for d, _v, _n in ms]
             vals = [v for _d, v, _n in ms]
             assert dates == sorted(dates)
@@ -1808,13 +1893,13 @@ class TestCcDcDerivation:
         sidebar's Run length toggle changes levels and dates, never which
         sites make the frontier."""
         cap = datetime(2028, 12, 31)
-        fr2 = vp._cc_trainflop_frontier(vp.dc_all, cap, key='train_flop',
-                                        run_days=vp._DAYS_2MO)
-        fr6 = vp._cc_trainflop_frontier(vp.dc_all, cap, key='train_flop_6mo',
-                                        run_days=vp._DAYS_6MO)
+        fr2 = m_china._cc_trainflop_frontier(datasets.dc_all(), cap, key='train_flop',
+                                        run_days=d_datacenters._DAYS_2MO)
+        fr6 = m_china._cc_trainflop_frontier(datasets.dc_all(), cap, key='train_flop_6mo',
+                                        run_days=d_datacenters._DAYS_6MO)
         assert len(fr2) == len(fr6) > 0
-        ratio = vp._SECONDS_6MO / vp._SECONDS_2MO
-        dshift = timedelta(days=vp._DAYS_6MO - vp._DAYS_2MO)
+        ratio = d_datacenters._SECONDS_6MO / d_datacenters._SECONDS_2MO
+        dshift = timedelta(days=d_datacenters._DAYS_6MO - d_datacenters._DAYS_2MO)
         for (d2, v2), (d6, v6) in zip(fr2, fr6):
             assert d6 == d2 + dshift
             assert abs(v6 / v2 - ratio) < 1e-9
@@ -1826,14 +1911,14 @@ class TestCcDcDerivation:
         beyond twice the country fit's own pace uncertainty means one of the
         two engines drifted."""
         today = datetime.now()
-        cap = datetime(2028, 12, 31) + timedelta(days=vp._DAYS_2MO)
-        fits = vp._cc_segment_fits(vp._cc_trainflop_frontier(vp.dc_all, cap),
+        cap = datetime(2028, 12, 31) + timedelta(days=d_datacenters._DAYS_2MO)
+        fits = m_china._cc_segment_fits(m_china._cc_trainflop_frontier(datasets.dc_all(), cap),
                                    today)
         # The recent segment is the one that ends today.
-        recent = next(lab for lab, start, end in vp._CC_SEGMENTS
+        recent = next(lab for lab, start, end in m_china._CC_SEGMENTS
                       if start is not None and end is None)
         g_recent = next(f['slope_oom'] for f in fits if f['label'] == recent)
-        chk = vp._cc_country_pace_check(today)[vp._DC_CTY_US]
+        chk = m_china._cc_country_pace_check(today)[m_datacenters._DC_CTY_US]
         assert chk is not None
         assert abs(g_recent - chk['g']) < 2 * chk['sigma_g'], \
             (g_recent, chk['g'], chk['sigma_g'])
@@ -1849,13 +1934,13 @@ class TestCcCnComputeBand:
         Epoch refresh breaks this, retarget the constants deliberately (the
         catalogue slowing below the band means the judgment is now optimistic)
         rather than loosening the test."""
-        chk = vp._cc_country_pace_check(datetime.now())
-        ca, cd = chk[vp._DC_CTY_CN_ACCESS], chk[vp._DC_CTY_CN_DOMESTIC]
+        chk = m_china._cc_country_pace_check(datetime.now())
+        ca, cd = chk[m_datacenters._DC_CTY_CN_ACCESS], chk[m_datacenters._DC_CTY_CN_DOMESTIC]
         assert ca is not None and cd is not None, (
             "Epoch no longer catalogues enough Chinese sites to fit — the "
             "cross-check (and the captions quoting it) are dead weight")
-        assert vp._CC_CN_COMPUTE_HI <= ca['g'], (vp._CC_CN_COMPUTE_HI, ca['g'])
-        assert vp._CC_CN_COMPUTE_LO <= cd['g'], (vp._CC_CN_COMPUTE_LO, cd['g'])
+        assert m_datacenters._CC_CN_COMPUTE_HI <= ca['g'], (m_datacenters._CC_CN_COMPUTE_HI, ca['g'])
+        assert m_datacenters._CC_CN_COMPUTE_LO <= cd['g'], (m_datacenters._CC_CN_COMPUTE_LO, cd['g'])
 
 
 class TestCcDecomp:
@@ -1877,14 +1962,14 @@ class TestCcDecomp:
         return rows
 
     def test_recovers_known_coefficients(self):
-        d = vp._cc_decomp(self._rows())
+        d = m_china._cc_decomp(self._rows())
         assert d["n"] == 12
         assert d["a_partial"] == pytest.approx(3.0, abs=1e-6)
         assert d["b_time"] == pytest.approx(5.0, abs=1e-6)
         assert d["r2_joint"] == pytest.approx(1.0, abs=1e-9)
 
     def test_frontier_subset_growth(self):
-        d = vp._cc_decomp(self._rows())
+        d = m_china._cc_decomp(self._rows())
         assert d["n_frontier"] == 3
         assert d["frontier_compute_oom"] > 0     # FLOP rising along the frontier
         assert d["eci_frontier_slope"] > 0
@@ -1893,7 +1978,7 @@ class TestCcDecomp:
         rows = self._rows()
         for r in rows:
             r.pop("is_eci_frontier", None)
-        d = vp._cc_decomp(rows)
+        d = m_china._cc_decomp(rows)
         assert d["n_frontier"] == 0
         assert d["frontier_compute_oom"] is None
         assert d["eci_frontier_slope"] is None
@@ -1917,14 +2002,14 @@ class TestCcEfficiency:
         return rows
 
     def test_recovers_exchange_rate_and_efficiency(self):
-        e = vp._cc_efficiency(self._rows())
+        e = m_china._cc_efficiency(self._rows())
         assert e["eci_per_oom"] == pytest.approx(20.0, rel=1e-3)  # 1/alpha
         assert e["g_inv"] == pytest.approx(0.4, rel=1e-3)
         assert 0.0 < e["g_central"] < 1.0
         assert e["bands"], "the ECI-115 band should produce a fit line"
 
     def test_times_are_monotonic_and_bracketed(self):
-        e = vp._cc_efficiency(self._rows())
+        e = m_china._cc_efficiency(self._rows())
         t2, t5, t10 = e["times"][2], e["times"][5], e["times"][10]
         # More compute reduction → more months to match capability.
         assert 0 < t2["central"] < t5["central"] < t10["central"]
@@ -1951,16 +2036,16 @@ class TestCcIsoCompute:
         return rows
 
     def test_recovers_capability_rate(self):
-        r = vp._cc_iso_compute(self._rows())
+        r = m_china._cc_iso_compute(self._rows())
         assert r["eci_per_yr"] == pytest.approx(10.0, rel=1e-2)
         assert r["lo"] <= r["eci_per_yr"] <= r["hi"]
 
 
 @pytest.mark.parametrize("fn, rows", [
-    (lambda r: vp._cc_decomp(r), lambda: TestCcDecomp()._rows()),
-    (lambda r: vp._cc_efficiency(r), lambda: TestCcEfficiency()._rows()),
-    (lambda r: vp._cc_iso_compute(r), lambda: TestCcIsoCompute()._rows()),
-    (lambda r: vp._cc_pooled_decomp(r)[0], lambda: TestCcPooledDecomp()._rows()),
+    (lambda r: m_china._cc_decomp(r), lambda: TestCcDecomp()._rows()),
+    (lambda r: m_china._cc_efficiency(r), lambda: TestCcEfficiency()._rows()),
+    (lambda r: m_china._cc_iso_compute(r), lambda: TestCcIsoCompute()._rows()),
+    (lambda r: m_china._cc_pooled_decomp(r)[0], lambda: TestCcPooledDecomp()._rows()),
 ], ids=["decomp", "efficiency", "iso_compute", "pooled_decomp"])
 def test_cc_fits_decline_under_ten_rows(fn, rows):
     """Each model-level CC fit returns nothing on fewer than ten rows."""
@@ -1982,7 +2067,7 @@ class TestCcIsoComputeRate:
         return rows
 
     def test_returns_rate_for_dense_country(self):
-        rate, n, med = vp._cc_iso_compute_rate(self._rows(), "China")
+        rate, n, med = m_china._cc_iso_compute_rate(self._rows(), "China")
         assert rate == pytest.approx(8.0, rel=1e-2)
         assert n == 8
         assert med == pytest.approx(24.6, abs=0.11)
@@ -1990,7 +2075,7 @@ class TestCcIsoComputeRate:
     @pytest.mark.parametrize("n, country", [(5, "China"), (8, "Narnia")],
                              ids=["sparse", "unknown"])
     def test_too_few_rows_for_the_country_returns_none(self, n, country):
-        rate, got_n, med = vp._cc_iso_compute_rate(self._rows(n=n), country)
+        rate, got_n, med = m_china._cc_iso_compute_rate(self._rows(n=n), country)
         assert rate is None and got_n == 0 and med is None
 
 
@@ -1998,16 +2083,16 @@ class TestCcQuarterEnds:
     """_cc_quarter_ends: quarter-end dates strictly after start, through end."""
 
     def test_full_year(self):
-        out = vp._cc_quarter_ends(datetime(2026, 1, 15), datetime(2026, 12, 31))
+        out = m_china._cc_quarter_ends(datetime(2026, 1, 15), datetime(2026, 12, 31))
         assert out == [datetime(2026, 3, 31), datetime(2026, 6, 30),
                        datetime(2026, 9, 30), datetime(2026, 12, 31)]
 
     def test_start_on_quarter_end_is_exclusive(self):
-        out = vp._cc_quarter_ends(datetime(2026, 3, 31), datetime(2026, 9, 30))
+        out = m_china._cc_quarter_ends(datetime(2026, 3, 31), datetime(2026, 9, 30))
         assert out == [datetime(2026, 6, 30), datetime(2026, 9, 30)]
 
     def test_empty_when_no_quarter_in_range(self):
-        assert vp._cc_quarter_ends(datetime(2026, 4, 1), datetime(2026, 5, 1)) == []
+        assert m_china._cc_quarter_ends(datetime(2026, 4, 1), datetime(2026, 5, 1)) == []
 
 
 class TestCcCountryFrontier:
@@ -2026,7 +2111,7 @@ class TestCcCountryFrontier:
         ]
 
     def test_running_max_and_country_filter(self):
-        fr = vp._cc_country_frontier(self._models(), "US")
+        fr = m_china._cc_country_frontier(self._models(), "US")
         assert [s for _, s, _ in fr] == [100, 120]
         assert [n for _, _, n in fr] == ["a", "c"]
 
@@ -2041,13 +2126,13 @@ class TestCcCountryComputeFrontier:
             _ccrow(base + timedelta(days=365), 23.5, 105, country="US", name="dip"),
             _ccrow(base + timedelta(days=730), 25.0, 120, country="US", name="m2"),
         ]
-        pts, g = vp._cc_country_compute_frontier(rows, "US")
+        pts, g = m_china._cc_country_compute_frontier(rows, "US")
         assert [round(lf, 2) for _, lf, _, _ in pts] == [24.0, 25.0]  # dip skipped
         assert g == pytest.approx(0.5, rel=0.02)  # +1 dex over ~2 yr
 
     def test_single_point_has_no_slope(self):
         rows = [_ccrow(datetime(2023, 1, 1), 24.0, 100, country="US", name="m0")]
-        pts, g = vp._cc_country_compute_frontier(rows, "US")
+        pts, g = m_china._cc_country_compute_frontier(rows, "US")
         assert len(pts) == 1 and g is None
 
 
@@ -2062,11 +2147,11 @@ class TestCcFrontierEciSlope:
         ]
 
     def test_slope_from_cutoff(self):
-        s = vp._cc_frontier_eci_slope(self._fr(), datetime(2023, 1, 1))
+        s = m_china._cc_frontier_eci_slope(self._fr(), datetime(2023, 1, 1))
         assert s == pytest.approx(10.0, rel=0.01)  # +10 ECI/yr
 
     def test_none_when_cutoff_leaves_under_two(self):
-        assert vp._cc_frontier_eci_slope(self._fr(), datetime(2025, 6, 1)) is None
+        assert m_china._cc_frontier_eci_slope(self._fr(), datetime(2025, 6, 1)) is None
 
 
 class TestCcPooledDecomp:
@@ -2086,7 +2171,7 @@ class TestCcPooledDecomp:
         return rows
 
     def test_recovers_coefficients(self):
-        a, b = vp._cc_pooled_decomp(self._rows())
+        a, b = m_china._cc_pooled_decomp(self._rows())
         assert a == pytest.approx(3.0, abs=1e-6)
         assert b == pytest.approx(5.0, abs=1e-6)
 
@@ -2094,7 +2179,7 @@ class TestCcPooledDecomp:
         rows = self._rows()
         for r in rows:
             r["country"] = "France"       # none in {US, China} → too few
-        a, b = vp._cc_pooled_decomp(rows)
+        a, b = m_china._cc_pooled_decomp(rows)
         assert a is None and b is None
 
 
@@ -2117,15 +2202,15 @@ class TestCcCnTargetYears:
     def test_central_case_is_gap_over_rate(self):
         # Every range is degenerate here, so this also covers the padding that
         # keeps np.random.triangular from raising on lo == hi.
-        y, r = vp._cc_cn_target_years(pace_lo=1.0, pace_hi=1.0, n=2000, **self._ARGS)
+        y, r = m_china._cc_cn_target_years(pace_lo=1.0, pace_hi=1.0, n=2000, **self._ARGS)
         assert np.all(np.isfinite(y)) and np.all(r > 0)
         assert np.median(r) == pytest.approx(12.0, rel=0.02)
         assert np.median(y) == pytest.approx(1.0, rel=0.05)
 
     def test_wider_pace_widens_the_band_both_ways(self):
-        narrow, _ = vp._cc_cn_target_years(pace_lo=0.95, pace_hi=1.05, n=4000,
+        narrow, _ = m_china._cc_cn_target_years(pace_lo=0.95, pace_hi=1.05, n=4000,
                                            **self._ARGS)
-        wide, _ = vp._cc_cn_target_years(pace_lo=0.6, pace_hi=1.4, n=4000,
+        wide, _ = m_china._cc_cn_target_years(pace_lo=0.6, pace_hi=1.4, n=4000,
                                          **self._ARGS)
         spread = lambda a: np.percentile(a, 90) - np.percentile(a, 10)
         assert spread(wide) > spread(narrow)
@@ -2133,9 +2218,9 @@ class TestCcCnTargetYears:
         assert np.percentile(wide, 90) > np.percentile(narrow, 90)
 
     def test_release_wait_only_pushes_dates_later(self):
-        base, _ = vp._cc_cn_target_years(pace_lo=1.0, pace_hi=1.0, n=4000,
+        base, _ = m_china._cc_cn_target_years(pace_lo=1.0, pace_hi=1.0, n=4000,
                                          **self._ARGS)
-        waited, _ = vp._cc_cn_target_years(pace_lo=1.0, pace_hi=1.0, n=4000,
+        waited, _ = m_china._cc_cn_target_years(pace_lo=1.0, pace_hi=1.0, n=4000,
                                            release_gap_days=60.0, **self._ARGS)
         # Exponential(60d) adds ~0.16 yr on average, and can never subtract.
         assert np.median(waited) > np.median(base)
@@ -2143,14 +2228,14 @@ class TestCcCnTargetYears:
 
     def test_faster_compute_growth_pulls_the_date_in(self):
         args = dict(self._ARGS, g_lo=0.4, g_hi=0.4)
-        fast, _ = vp._cc_cn_target_years(pace_lo=1.0, pace_hi=1.0, n=2000, **args)
-        slow, _ = vp._cc_cn_target_years(pace_lo=1.0, pace_hi=1.0, n=2000,
+        fast, _ = m_china._cc_cn_target_years(pace_lo=1.0, pace_hi=1.0, n=2000, **args)
+        slow, _ = m_china._cc_cn_target_years(pace_lo=1.0, pace_hi=1.0, n=2000,
                                          **self._ARGS)
         assert np.median(fast) < np.median(slow)
 
     def test_algo_mode_outside_range_is_clamped(self):
         args = dict(self._ARGS, algo_lo=8.0, algo_mid=99.0, algo_hi=12.0)
-        _, r = vp._cc_cn_target_years(pace_lo=1.0, pace_hi=1.0, n=4000, **args)
+        _, r = m_china._cc_cn_target_years(pace_lo=1.0, pace_hi=1.0, n=4000, **args)
         # Mode clamps to algo_hi=12, so no sample can exceed the envelope — the
         # widest algo, compute, and pace draws, each including the ±pad the helper
         # adds to the degenerate g and pace ranges.
@@ -2161,14 +2246,14 @@ class TestCcCnTargetYears:
 
 class TestCcInnovationAlgoBand:
     def test_band_is_ordered_and_below_the_measured_central(self):
-        cc = vp.load_eci_compute()
-        band = vp._cc_innovation_algo_band(cc)
+        cc = d_eci.load_eci_compute()
+        band = m_china._cc_innovation_algo_band(cc)
         assert band is not None
         lo, hi = band
         assert 0 < lo < hi
         # The indigenous band sits at or below the distillation-inclusive
         # central rate — the premise of the correction.
-        assert hi <= vp._cc_iso_compute(cc)['eci_per_yr'] + 1.0
+        assert hi <= m_china._cc_iso_compute(cc)['eci_per_yr'] + 1.0
 
 
 class TestCcFrontierGradeAlgo:
@@ -2179,13 +2264,13 @@ class TestCcFrontierGradeAlgo:
         teacher, the frontier cannot. No assertion on a_partial rising: the
         old two-way gradient was an artifact of the ECI tab's Feb-2024
         cutoff auto-admitting every earlier model as near-frontier."""
-        cc = vp.load_eci_compute()
-        eci = vp.load_eci_frontier(full_window=True)
-        dec = vp._cc_decomp(cc)
-        r = vp._cc_frontier_grade_algo(cc, eci, margin=5.0)
+        cc = d_eci.load_eci_compute()
+        eci = d_eci.load_eci_frontier(full_window=True)
+        dec = m_china._cc_decomp(cc)
+        r = m_china._cc_frontier_grade_algo(cc, eci, margin=5.0)
         assert r is not None, "margin 5 too thin to fit"
         assert r['b_time'] < dec['b_time']
-        pure = vp._cc_pure_innovation_band(cc, eci)
+        pure = m_china._cc_pure_innovation_band(cc, eci)
         assert pure is not None and pure[0] < pure[1], "pure-innovation band collapsed"
 
     def test_flop_screen_drops_the_low_compute_distillers(self):
@@ -2193,10 +2278,10 @@ class TestCcFrontierGradeAlgo:
         models nearest the frontier at the least compute — the heaviest
         distillers — and its time coefficient drifts up toward the pooled
         fit's. The screen must both admit extra rows and slow the fit."""
-        cc = vp.load_eci_compute()
-        eci = vp.load_eci_frontier(full_window=True)
-        tight = vp._cc_frontier_grade_algo(cc, eci, margin=5.0)
-        loose = vp._cc_frontier_grade_algo(cc, eci, margin=5.0, flop_margin=99.0)
+        cc = d_eci.load_eci_compute()
+        eci = d_eci.load_eci_frontier(full_window=True)
+        tight = m_china._cc_frontier_grade_algo(cc, eci, margin=5.0)
+        loose = m_china._cc_frontier_grade_algo(cc, eci, margin=5.0, flop_margin=99.0)
         assert tight is not None and loose is not None
         assert loose['n'] > tight['n']
         assert loose['b_time'] > tight['b_time']
@@ -2212,7 +2297,7 @@ class TestCcFrontierGradeAlgo:
                  'log10_flop': 25.0 + 0.05 * i} for i in range(12)]
         early = [{'date': base - timedelta(days=600 - 30 * i), 'eci': 50.0,
                   'log10_flop': 24.0} for i in range(12)]
-        r = vp._cc_frontier_grade_algo(early + good, eci, margin=5.0)
+        r = m_china._cc_frontier_grade_algo(early + good, eci, margin=5.0)
         assert r is not None and r['n'] == len(good)
 
 
@@ -2220,24 +2305,24 @@ class TestCcRateCalibration:
     def test_scales_a_build_up_rate_to_the_observed_slope(self):
         """A calibrated rate reproduces the frontier's own since-2024 slope,
         so a projected line fits its history; no data leaves it unscaled."""
-        base = vp._CC_CALIB_SINCE
+        base = m_china._CC_CALIB_SINCE
         fr = [(base + timedelta(days=90 * i), 140.0 + 15.0 * 90 * i / 365.25, "m")
               for i in range(8)]
-        k = vp._cc_rate_calibration(fr, 12.0)
+        k = m_china._cc_rate_calibration(fr, 12.0)
         assert k * 12.0 == pytest.approx(15.0, rel=1e-6)
-        assert vp._cc_rate_calibration(fr[:1], 12.0) == 1.0
-        assert vp._cc_rate_calibration(fr, 0.0) == 1.0
+        assert m_china._cc_rate_calibration(fr[:1], 12.0) == 1.0
+        assert m_china._cc_rate_calibration(fr, 0.0) == 1.0
 
     def test_live_us_build_up_under_runs_its_frontier(self):
         """The case the calibration exists for: on live data the US build-up
         rate falls short of the observed slope. Retarget if a refresh flips it."""
-        eci_all = vp.load_eci_frontier(mtime=vp._eci_mtime())
-        us_fr = vp._cc_country_frontier(eci_all, 'United States of America')
-        rows = vp.load_eci_compute(mtime=vp._eci_mtime())
-        fgm = vp._cc_frontier_grade_algo(
-            rows, vp.load_eci_frontier(mtime=vp._eci_mtime(), full_window=True))
-        _, lo, hi = vp._cc_us_compute_band(datetime.now(), datetime(2029, 12, 31))
-        k = vp._cc_rate_calibration(
+        eci_all = d_eci.load_eci_frontier(mtime=d_eci._eci_mtime())
+        us_fr = m_china._cc_country_frontier(eci_all, 'United States of America')
+        rows = d_eci.load_eci_compute(mtime=d_eci._eci_mtime())
+        fgm = m_china._cc_frontier_grade_algo(
+            rows, d_eci.load_eci_frontier(mtime=d_eci._eci_mtime(), full_window=True))
+        _, lo, hi = m_china._cc_us_compute_band(datetime.now(), datetime(2029, 12, 31))
+        k = m_china._cc_rate_calibration(
             us_fr, fgm['b_time'] + fgm['a_partial'] * 0.5 * (lo + hi))
         assert k > 1.0
 
@@ -2248,14 +2333,14 @@ class TestCcComputeVsUs:
 
     def test_rows_are_the_mix_and_pacings_us(self):
         today = datetime(2026, 11, 11)
-        rows = vp._cc_compute_vs_us(today)
-        data = vp.load_china_compute_sources(vp._cn_src_mtime())
-        stock = {**data["stock"], **vp._cn_src_projection(data)["stock"]}
+        rows = m_china._cc_compute_vs_us(today)
+        data = m_china_sources.load_china_compute_sources(m_china_sources._cn_src_mtime())
+        stock = {**data["stock"], **m_china_sources._cn_src_projection(data)["stock"]}
         assert [r[0] for r in rows] == list(stock)
         for y, cn, us in rows:
-            assert cn == {k: stock[y][k][0] for k, _l, _c in vp._CN_SOURCES}
+            assert cn == {k: stock[y][k][0] for k, _l, _c in m_china_sources._CN_SOURCES}
             t = (datetime(int(y), 12, 31) - today).days / 365.25
-            assert us == pytest.approx(float(vp._pc_us_installed(today, np.array([t]))[0]))
+            assert us == pytest.approx(float(m_china._pc_us_installed(today, np.array([t]))[0]))
             assert us > sum(cn.values())
 
 
@@ -2281,11 +2366,11 @@ class TestCcCnDrivers:
 
     def test_parts_add_up_and_compute_splits_by_channel(self):
         today = datetime(2026, 11, 11)
-        rows = vp._cc_cn_drivers(self._cn(), today, [datetime(2027, 12, 31),
+        rows = m_china._cc_cn_drivers(self._cn(), today, [datetime(2027, 12, 31),
                                                      datetime(2035, 12, 31)])
         assert [r[0] for r in rows][1:] == ["Today–end-2027 (takeoff)"]
-        chans = [k for k, _l, _c in vp._CN_SOURCES]
-        t = (today - vp._CC_CALIB_SINCE).days / 365.25
+        chans = [k for k, _l, _c in m_china_sources._CN_SOURCES]
+        t = (today - m_china._CC_CALIB_SINCE).days / 365.25
         for i, (_lab, d, tot) in enumerate(rows):
             assert sum(d.values()) == pytest.approx(tot, rel=1e-9)
             assert all(d[k] > 0 for k in chans)
@@ -2301,11 +2386,11 @@ class TestCcCnDrivers:
         clock time, so a rerun hits `_cn_tk_simulate`'s cache."""
         years = np.linspace(0.0, 4.0, 49)
         run = {"result": {"workflow_progress": {"years": years}}}
-        monkeypatch.setattr(vp, "_cn_tk_run", lambda today, run, pacing: pacing)
+        _patch_everywhere(monkeypatch, "_cn_tk_run", lambda today, run, pacing: pacing)
         oom = np.array([0.5, 0.25])
         seen = []
         for hour in (9, 17):
-            pc = vp._cc_cn_chip_counterfactual(datetime(2026, 11, 11, hour, 3, 7), run,
+            pc = t_china_takeoff._cc_cn_chip_counterfactual(datetime(2026, 11, 11, hour, 3, 7), run,
                                                {"smug_cut": 1.0})
             seen.append((pc["experiment_offset"], pc["compute_rate"](years, oom)))
         assert np.array_equal(seen[0][0], seen[1][0])
@@ -2315,7 +2400,7 @@ class TestCcCnDrivers:
     def test_a_lost_stock_stalls_training_growth_until_made_up(self):
         years = np.linspace(0.0, 4.0, 49)
         log_r = np.where(years >= 0.5, np.log(0.1), 0.0)     # lose 1 OOM at 6 months
-        g = vp._cc_cn_setback_rate(years, log_r)(years, np.array([0.5, 0.25]))
+        g = m_china._cc_cn_setback_rate(years, log_r)(years, np.array([0.5, 0.25]))
         assert g[0, 2] == pytest.approx(0.5) and g[1, 2] == pytest.approx(0.25)
         stalled = (years > 0.6) & (years < 2.4)     # 0.5 OOM/yr takes 2 years
         assert np.all(g[0, stalled] < 1e-9) and g[0, -1] == pytest.approx(0.5)
@@ -2323,11 +2408,11 @@ class TestCcCnDrivers:
         assert np.all(g >= 0)
 
     def test_chips_added_spread_each_years_flow_over_it(self):
-        a = vp._cc_cn_chips_added(datetime(2025, 1, 1), datetime(2026, 1, 1))
-        flow = vp.load_china_compute_sources(vp._cn_src_mtime())["flow"]["2025"]
+        a = m_china._cc_cn_chips_added(datetime(2025, 1, 1), datetime(2026, 1, 1))
+        flow = m_china_sources.load_china_compute_sources(m_china_sources._cn_src_mtime())["flow"]["2025"]
         for k, v in a.items():
             assert v == pytest.approx(flow[k][0], rel=1e-9)
-        half = vp._cc_cn_chips_added(datetime(2025, 1, 1), datetime(2025, 7, 2))
+        half = m_china._cc_cn_chips_added(datetime(2025, 1, 1), datetime(2025, 7, 2))
         assert half["domestic"] == pytest.approx(0.5 * flow["domestic"][0], rel=0.01)
 
 
@@ -2336,20 +2421,20 @@ class TestCcCnChannels:
         """The China tab and the Pacing sim share one split of China's
         growth: the channels add to its observed slope, and the sim's
         bands, re-centred on them, start China at that slope."""
-        rows = vp.load_eci_compute(mtime=vp._eci_mtime())
-        eci_all = vp.load_eci_frontier(mtime=vp._eci_mtime())
-        cn_fr = vp._cc_country_frontier(eci_all, 'China')
-        fgm = vp._cc_frontier_grade_algo(
-            rows, vp.load_eci_frontier(mtime=vp._eci_mtime(), full_window=True))
-        ch = vp._cc_cn_channels(rows, cn_fr, fgm['a_partial'])
+        rows = d_eci.load_eci_compute(mtime=d_eci._eci_mtime())
+        eci_all = d_eci.load_eci_frontier(mtime=d_eci._eci_mtime())
+        cn_fr = m_china._cc_country_frontier(eci_all, 'China')
+        fgm = m_china._cc_frontier_grade_algo(
+            rows, d_eci.load_eci_frontier(mtime=d_eci._eci_mtime(), full_window=True))
+        ch = m_china._cc_cn_channels(rows, cn_fr, fgm['a_partial'])
         parts = (ch['compute'] + ch['innovation'] + ch['diffusion']
                  + ch['distillation'])
         assert parts == pytest.approx(ch['obs'], abs=1e-9)
         assert ch['distillation'] > 0 and ch['diffusion'] > 0
         np.random.seed(0)
-        _, grid, traj = vp._cc_cn_crossing_sim(
+        _, grid, traj = m_china._cc_cn_crossing_sim(
             150.0, 1e9, us_anchor=1e6, us_rate=0.0, a_partial=fgm['a_partial'],
-            g_lo=vp._CC_CN_COMPUTE_LO, g_hi=vp._CC_CN_COMPUTE_HI,
+            g_lo=m_datacenters._CC_CN_COMPUTE_LO, g_hi=m_datacenters._CC_CN_COMPUTE_HI,
             algo_lo=ch['algo'][0], algo_mid=ch['algo'][1], algo_hi=ch['algo'][2],
             inno_lo=ch['inno'][0], inno_hi=ch['inno'][1],
             pure_lo=ch['pure'][0], pure_hi=ch['pure'][1],
@@ -2367,21 +2452,21 @@ class TestCcCrossingBacktest:
         """Rolling origins over China's 2025-26 releases: the crossing sim's
         paths cover about 80% of later releases inside their 80% band with
         `_cc_frontier_level_sd`, and far fewer from the rate spread alone."""
-        rows = vp.load_eci_compute(mtime=vp._eci_mtime())
-        eci_all = vp.load_eci_frontier(mtime=vp._eci_mtime())
-        cn_fr = vp._cc_country_frontier(eci_all, 'China')
-        us_fr = vp._cc_country_frontier(eci_all, 'United States of America')
-        fgm = vp._cc_frontier_grade_algo(
-            rows, vp.load_eci_frontier(mtime=vp._eci_mtime(), full_window=True))
-        us_algo, _, _ = vp._cc_iso_compute_rate(rows, 'United States of America')
-        cn_algo, _, _ = vp._cc_iso_compute_rate(rows, 'China')
-        inno = vp._cc_innovation_algo_band(rows)
-        a, g_lo, g_hi = fgm['a_partial'], vp._CC_CN_COMPUTE_LO, vp._CC_CN_COMPUTE_HI
-        _, ug_lo, ug_hi = vp._cc_us_compute_band(datetime.now(), datetime(2029, 12, 31))
-        us_rate = (vp._cc_rate_calibration(us_fr, fgm['b_time'] + a * 0.5 * (ug_lo + ug_hi))
+        rows = d_eci.load_eci_compute(mtime=d_eci._eci_mtime())
+        eci_all = d_eci.load_eci_frontier(mtime=d_eci._eci_mtime())
+        cn_fr = m_china._cc_country_frontier(eci_all, 'China')
+        us_fr = m_china._cc_country_frontier(eci_all, 'United States of America')
+        fgm = m_china._cc_frontier_grade_algo(
+            rows, d_eci.load_eci_frontier(mtime=d_eci._eci_mtime(), full_window=True))
+        us_algo, _, _ = m_china._cc_iso_compute_rate(rows, 'United States of America')
+        cn_algo, _, _ = m_china._cc_iso_compute_rate(rows, 'China')
+        inno = m_china._cc_innovation_algo_band(rows)
+        a, g_lo, g_hi = fgm['a_partial'], m_datacenters._CC_CN_COMPUTE_LO, m_datacenters._CC_CN_COMPUTE_HI
+        _, ug_lo, ug_hi = m_china._cc_us_compute_band(datetime.now(), datetime(2029, 12, 31))
+        us_rate = (m_china._cc_rate_calibration(us_fr, fgm['b_time'] + a * 0.5 * (ug_lo + ug_hi))
                    * (fgm['b_time'] + a * 0.5 * (ug_lo + ug_hi)))
-        pace_lo, pace_hi, _ = vp._cc_cn_pace_band(cn_fr, cn_algo + a * 0.5 * (g_lo + g_hi))
-        gap_d = vp._cc_release_gap_days(cn_fr, since=datetime.now() - timedelta(days=730))
+        pace_lo, pace_hi, _ = m_china._cc_cn_pace_band(cn_fr, cn_algo + a * 0.5 * (g_lo + g_hi))
+        gap_d = m_china._cc_release_gap_days(cn_fr, since=datetime.now() - timedelta(days=730))
 
         def best_at(fr, d):
             return max(s for dd, s, n in fr if dd <= d)
@@ -2392,7 +2477,7 @@ class TestCcCrossingBacktest:
                                                 if d.year >= 2025][:-2]
             for d0 in origins:
                 np.random.seed(0)
-                _, grid, traj = vp._cc_cn_crossing_sim(
+                _, grid, traj = m_china._cc_cn_crossing_sim(
                     best_at(cn_fr, d0), 1e9, us_anchor=best_at(us_fr, d0),
                     us_rate=us_rate, a_partial=a, g_lo=g_lo, g_hi=g_hi,
                     algo_lo=min(us_algo, cn_algo), algo_mid=cn_algo,
@@ -2409,7 +2494,7 @@ class TestCcCrossingBacktest:
             return inside / total
 
         assert coverage(0.0) < 0.4
-        assert 0.65 <= coverage(vp._cc_frontier_level_sd(cn_fr)) <= 0.95
+        assert 0.65 <= coverage(m_china._cc_frontier_level_sd(cn_fr)) <= 0.95
 
         # Dates, as the catch-up card reports them: from each origin, the
         # date China first reached each later release's level should land
@@ -2424,7 +2509,7 @@ class TestCcCrossingBacktest:
                 for d_hit, target in [(d, s) for d, s, n in cn_fr
                                       if d > d0 and s > c0]:
                     np.random.seed(0)
-                    yrs, _, _ = vp._cc_cn_crossing_sim(
+                    yrs, _, _ = m_china._cc_cn_crossing_sim(
                         c0, target, us_anchor=best_at(us_fr, d0),
                         us_rate=us_rate, a_partial=a, g_lo=g_lo, g_hi=g_hi,
                         algo_lo=min(us_algo, cn_algo), algo_mid=cn_algo,
@@ -2432,7 +2517,7 @@ class TestCcCrossingBacktest:
                         inno_hi=inno[1], pace_lo=pace_lo, pace_hi=pace_hi,
                         horizon_yrs=3.0, n=800,
                         release_gap_days=gap_d if wait else None,
-                        level_sd=vp._cc_frontier_level_sd(cn_fr),
+                        level_sd=m_china._cc_frontier_level_sd(cn_fr),
                         level_ramp_yrs=gap_d / 365.25)
                     lo, hi = np.percentile(yrs[np.isfinite(yrs)], [10, 90])
                     t = (d_hit - d0).days / 365.25
@@ -2460,7 +2545,7 @@ class TestCcCnLevelOffset:
             rows.append({'date': d, 'country': 'China',
                          'eci': 106.0 + 12.0 * (d - base).days / 365.25,
                          'log10_flop': fl})
-        off, n = vp._cc_cn_level_offset(rows)
+        off, n = m_china._cc_cn_level_offset(rows)
         assert n == 24
         assert off == pytest.approx(6.0, abs=0.2)
 
@@ -2469,7 +2554,7 @@ class TestCcCnLevelOffset:
         and the Pacing distillation checkbox: China sits a few ECI above US
         models at matched compute and date. If an Epoch refresh pushes it
         out of this range, re-check the captions before loosening."""
-        lvl = vp._cc_cn_level_offset(vp.load_eci_compute())
+        lvl = m_china._cc_cn_level_offset(d_eci.load_eci_compute())
         assert lvl is not None
         off, n = lvl
         assert n >= 20
@@ -2478,7 +2563,7 @@ class TestCcCnLevelOffset:
 
 class TestCcCnPaceBand:
     def test_degenerate_input_falls_back(self):
-        lo, hi, obs = vp._cc_cn_pace_band([], 14.0)
+        lo, hi, obs = m_china._cc_cn_pace_band([], 14.0)
         assert (lo, hi, obs) == (0.85, 1.15, None)
 
 
@@ -2494,8 +2579,8 @@ class TestCcFrontierAnchor:
         # 1 ECI a month on trend, then a record a hair above the last.
         fr = self._fr((1, 150.0), (3, 152.0), (5, 154.0), (6, 155.0),
                       (9, 155.5))
-        d, mid, half, name = vp._cc_frontier_anchor(fr)
-        rate = vp._cc_frontier_eci_slope(fr, vp._CC_CALIB_SINCE)
+        d, mid, half, name = m_china._cc_frontier_anchor(fr)
+        rate = m_china._cc_frontier_eci_slope(fr, m_china._CC_CALIB_SINCE)
         carried = 155.0 + rate * (fr[-1][0] - fr[-2][0]).days / 365.25
         assert (d, name) == (fr[-1][0], "m9")
         assert mid == pytest.approx(0.5 * (155.5 + carried))
@@ -2504,11 +2589,11 @@ class TestCcFrontierAnchor:
 
     def test_a_jump_above_trend_is_pulled_back_halfway(self):
         fr = self._fr((1, 150.0), (3, 152.0), (5, 154.0), (6, 160.0))
-        _, mid, half, _ = vp._cc_frontier_anchor(fr)
+        _, mid, half, _ = m_china._cc_frontier_anchor(fr)
         assert mid < 160.0 and mid + half == pytest.approx(160.0)
 
     def test_one_record_is_its_own_anchor(self):
-        assert vp._cc_frontier_anchor(self._fr((1, 150.0))) == (
+        assert m_china._cc_frontier_anchor(self._fr((1, 150.0))) == (
             datetime(2026, 1, 1), 150.0, 0.0, "m1")
 
 
@@ -2527,10 +2612,10 @@ class TestCcCnCrossingSim:
     def test_distil_saturated_matches_constant_rate(self):
         # With the US pulling away (gap/gap0 >= 1 throughout) the decay never
         # binds and the sim reduces to the constant-rate sampler.
-        y_sim, _, _ = vp._cc_cn_crossing_sim(
+        y_sim, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 160.0, us_anchor=165.0, us_rate=25.0,
             inno_lo=3.0, inno_hi=4.0, **self.KW)
-        y_const, _ = vp._cc_cn_target_years(
+        y_const, _ = m_china._cc_cn_target_years(
             150.0, 160.0, 11.0, 12.5, 13.0, 8.0, 0.15, 0.30,
             pace_lo=0.9, pace_hi=1.1, n=4000)
         assert abs(np.nanmedian(y_sim) - np.nanmedian(y_const)) < 0.15
@@ -2538,23 +2623,23 @@ class TestCcCnCrossingSim:
     def test_pause_is_slower_for_the_same_bar(self):
         # Frozen US: the gap dries up en route, distillation decays to the
         # indigenous rate, and the same bar takes longer to cross.
-        y_pause, _, _ = vp._cc_cn_crossing_sim(
+        y_pause, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 160.0, us_anchor=160.0, us_rate=0.0,
             inno_lo=3.0, inno_hi=4.0, **self.KW)
-        y_move, _, _ = vp._cc_cn_crossing_sim(
+        y_move, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 160.0, us_anchor=160.0, us_rate=15.0,
             inno_lo=3.0, inno_hi=4.0, **self.KW)
         assert np.nanmedian(y_pause) > np.nanmedian(y_move)
 
     def test_already_there_crosses_immediately(self):
-        y, _, _ = vp._cc_cn_crossing_sim(
+        y, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 149.0, us_anchor=160.0, us_rate=0.0,
             inno_lo=3.0, inno_hi=4.0, **self.KW)
         assert np.nanmedian(y) <= 1.0 / 12.0 + 1e-9
 
     def test_anchor_spread_widens_the_start_and_keeps_channels_summing(self):
         chan = {}
-        _, _, traj = vp._cc_cn_crossing_sim(
+        _, _, traj = m_china._cc_cn_crossing_sim(
             150.0, 170.0, us_anchor=165.0, us_rate=15.0, inno_lo=3.0,
             inno_hi=4.0, anchor_spread=1.5, channels=chan, **self.KW)
         assert traj[:, 0].min() >= 148.5 and traj[:, 0].max() <= 151.5
@@ -2566,29 +2651,29 @@ class TestCcCnCrossingSim:
         """The tab-level ordering on live data: the Pacing tab's pause panel (frozen
         US best, distillation drying up) must cross later than the CC section's
         161 bar (US moving, distillation active) — same anchor, same pace band."""
-        cc = vp.load_eci_compute()
-        eci = vp.load_eci_frontier()
-        us_fr = vp._cc_country_frontier(eci, 'United States of America')
-        cn_fr = vp._cc_country_frontier(eci, 'China')
+        cc = d_eci.load_eci_compute()
+        eci = d_eci.load_eci_frontier()
+        us_fr = m_china._cc_country_frontier(eci, 'United States of America')
+        cn_fr = m_china._cc_country_frontier(eci, 'China')
         us_best = max(us_fr, key=lambda x: x[1])
         cn_best = max(cn_fr, key=lambda x: x[1])
         target = us_best[1] - 1.0     # about where the US frontier is now
         assert cn_best[1] < target, "China already past today's US frontier"
-        a_partial, b_algo = vp._cc_pooled_decomp(cc)
-        us_algo, _, _ = vp._cc_iso_compute_rate(cc, 'United States of America')
-        cn_algo, _, _ = vp._cc_iso_compute_rate(cc, 'China')
-        inno = vp._cc_innovation_algo_band(cc)
+        a_partial, b_algo = m_china._cc_pooled_decomp(cc)
+        us_algo, _, _ = m_china._cc_iso_compute_rate(cc, 'United States of America')
+        cn_algo, _, _ = m_china._cc_iso_compute_rate(cc, 'China')
+        inno = m_china._cc_innovation_algo_band(cc)
         a_lo, a_hi = min(us_algo, cn_algo), max(us_algo, cn_algo)
-        g_mid = 0.5 * (vp._CC_CN_COMPUTE_LO + vp._CC_CN_COMPUTE_HI)
-        pace_lo, pace_hi, _ = vp._cc_cn_pace_band(cn_fr, cn_algo + a_partial * g_mid)
-        kw = dict(a_partial=a_partial, g_lo=vp._CC_CN_COMPUTE_LO,
-                  g_hi=vp._CC_CN_COMPUTE_HI, algo_lo=a_lo, algo_mid=cn_algo,
+        g_mid = 0.5 * (m_datacenters._CC_CN_COMPUTE_LO + m_datacenters._CC_CN_COMPUTE_HI)
+        pace_lo, pace_hi, _ = m_china._cc_cn_pace_band(cn_fr, cn_algo + a_partial * g_mid)
+        kw = dict(a_partial=a_partial, g_lo=m_datacenters._CC_CN_COMPUTE_LO,
+                  g_hi=m_datacenters._CC_CN_COMPUTE_HI, algo_lo=a_lo, algo_mid=cn_algo,
                   algo_hi=a_hi, inno_lo=inno[0], inno_hi=inno[1],
                   pace_lo=pace_lo, pace_hi=pace_hi, n=4000)
-        y_cc, _, _ = vp._cc_cn_crossing_sim(
+        y_cc, _, _ = m_china._cc_cn_crossing_sim(
             cn_best[1], target, us_anchor=us_best[1],
             us_rate=15.0, **kw)
-        y_pause, _, _ = vp._cc_cn_crossing_sim(
+        y_pause, _, _ = m_china._cc_cn_crossing_sim(
             cn_best[1], us_best[1], us_anchor=us_best[1], us_rate=0.0, **kw)
         assert np.nanmedian(y_pause) >= np.nanmedian(y_cc)
 
@@ -2597,9 +2682,9 @@ class TestCcCnCrossingSim:
         (drying up on the publication clock) and innovation makes the same
         crossing later than treating it all as never-decaying."""
         common = dict(self.KW, inno_lo=8.0, inno_hi=10.0)
-        y_two, _, _ = vp._cc_cn_crossing_sim(
+        y_two, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 160.0, us_anchor=160.0, us_rate=0.0, **common)
-        y_three, _, _ = vp._cc_cn_crossing_sim(
+        y_three, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 160.0, us_anchor=160.0, us_rate=0.0,
             pure_lo=3.0, pure_hi=4.0, t_pause=0.0, **common)
         assert np.nanmedian(y_three) > np.nanmedian(y_two)
@@ -2608,9 +2693,9 @@ class TestCcCnCrossingSim:
         """t_pause=None keeps D(t)=1, so the three-channel law reduces to the
         two-channel one whatever the pure band says."""
         common = dict(self.KW, inno_lo=8.0, inno_hi=10.0)
-        y_two, _, _ = vp._cc_cn_crossing_sim(
+        y_two, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 160.0, us_anchor=165.0, us_rate=15.0, **common)
-        y_three, _, _ = vp._cc_cn_crossing_sim(
+        y_three, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 160.0, us_anchor=165.0, us_rate=15.0,
             pure_lo=3.0, pure_hi=4.0, **common)
         assert abs(np.nanmedian(y_three) - np.nanmedian(y_two)) < 0.06
@@ -2618,16 +2703,16 @@ class TestCcCnCrossingSim:
     def test_crossing_is_later_for_a_higher_pause_bar(self):
         """us_pause_level: the US climbs to the bar then freezes; a higher
         bar means a longer climb and a later Chinese crossing."""
-        y_lo, _, _ = vp._cc_cn_crossing_sim(
+        y_lo, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 158.0, us_anchor=158.0, us_rate=15.0, us_pause_level=158.0,
             inno_lo=3.0, inno_hi=4.0, **self.KW)
-        y_hi, _, _ = vp._cc_cn_crossing_sim(
+        y_hi, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 165.0, us_anchor=158.0, us_rate=15.0, us_pause_level=165.0,
             inno_lo=3.0, inno_hi=4.0, **self.KW)
         assert np.nanmedian(y_hi) > np.nanmedian(y_lo)
 
     def test_traj_is_nondecreasing(self):
-        _, grid, traj = vp._cc_cn_crossing_sim(
+        _, grid, traj = m_china._cc_cn_crossing_sim(
             150.0, 160.0, us_anchor=160.0, us_rate=0.0,
             inno_lo=3.0, inno_hi=4.0, **self.KW)
         assert traj.shape == (self.KW['n'], len(grid))
@@ -2644,8 +2729,8 @@ class TestCcCnCrossingSim:
     def test_lever_slows_the_crossing(self, lever):
         common = dict(self.KW, inno_lo=8.0, inno_hi=10.0,
                       us_anchor=165.0, us_rate=25.0)
-        y_on, _, _ = vp._cc_cn_crossing_sim(150.0, 160.0, **common)
-        y_off, _, _ = vp._cc_cn_crossing_sim(150.0, 160.0, **lever, **common)
+        y_on, _, _ = m_china._cc_cn_crossing_sim(150.0, 160.0, **common)
+        y_off, _, _ = m_china._cc_cn_crossing_sim(150.0, 160.0, **lever, **common)
         assert np.nanmedian(y_off) > np.nanmedian(y_on)
 
     # The same levers dated past the horizon, or a teacher above the US level.
@@ -2656,8 +2741,8 @@ class TestCcCnCrossingSim:
     def test_lever_out_of_reach_is_inert(self, lever):
         common = dict(self.KW, inno_lo=8.0, inno_hi=10.0,
                       us_anchor=165.0, us_rate=25.0)
-        y_none, _, _ = vp._cc_cn_crossing_sim(150.0, 160.0, **common)
-        y_far, _, _ = vp._cc_cn_crossing_sim(150.0, 160.0, **lever, **common)
+        y_none, _, _ = m_china._cc_cn_crossing_sim(150.0, 160.0, **common)
+        y_far, _, _ = m_china._cc_cn_crossing_sim(150.0, 160.0, **lever, **common)
         assert abs(np.nanmedian(y_far) - np.nanmedian(y_none)) < 0.06
 
     def test_defense_schedule_only_ever_slows_china(self):
@@ -2668,12 +2753,12 @@ class TestCcCnCrossingSim:
 
         def run(sched):
             np.random.seed(0)
-            return vp._cc_cn_crossing_sim(150.0, 160.0, dist_sched=sched,
+            return m_china._cc_cn_crossing_sim(150.0, 160.0, dist_sched=sched,
                                           **common)[0]
         none = run(None)
         np.testing.assert_array_equal(run(lambda t: 1.0), none)
-        slow = run(lambda t: vp._pc_sec_keep(t, 0.0, 0.5, 2.0))
-        fast = run(lambda t: vp._pc_sec_keep(t, 0.0, 0.5, 0.5))
+        slow = run(lambda t: m_pacing._pc_sec_keep(t, 0.0, 0.5, 2.0))
+        fast = run(lambda t: m_pacing._pc_sec_keep(t, 0.0, 0.5, 0.5))
         assert (np.nan_to_num(slow, nan=99) >= np.nan_to_num(none, nan=99)
                 - 1e-12).all()
         assert (np.nan_to_num(fast, nan=99) >= np.nan_to_num(slow, nan=99)
@@ -2690,7 +2775,7 @@ class TestCcCnCrossingSim:
 
         def run(**kw):
             np.random.seed(0)
-            return vp._cc_cn_crossing_sim(150.0, 160.0, **kw, **common)
+            return m_china._cc_cn_crossing_sim(150.0, 160.0, **kw, **common)
         none = run()[0]
         np.testing.assert_array_equal(
             run(theft_soft=(0.0, 0.0, 5.0, 0.0, 0.5))[0], none)
@@ -2711,12 +2796,12 @@ class TestCcCnCrossingSim:
 
         def run(*sched):
             np.random.seed(0)
-            return vp._cc_cn_crossing_sim(150.0, 160.0,
+            return m_china._cc_cn_crossing_sim(150.0, 160.0,
                                           theft_soft=theft + sched,
                                           **common)[0]
         bare = run()
         np.testing.assert_array_equal(run(lambda t: 1.0), bare)
-        held = run(lambda t: vp._pc_sec_keep(t, 0.0, 0.5, 0.5))
+        held = run(lambda t: m_pacing._pc_sec_keep(t, 0.0, 0.5, 0.5))
         assert (np.nan_to_num(held, nan=99)
                 >= np.nan_to_num(bare, nan=99) - 1e-12).all()
         assert np.nanmedian(held) > np.nanmedian(bare)
@@ -2734,7 +2819,7 @@ class TestCcCnCrossingSim:
                                       "theft_weights": (2.0, False)})):
             chan = {}
             np.random.seed(0)
-            _, _, traj = vp._cc_cn_crossing_sim(150.0, 160.0, channels=chan,
+            _, _, traj = m_china._cc_cn_crossing_sim(150.0, 160.0, channels=chan,
                                                 **extra, **kw)
             total = sum(chan[k] for k in chan if k != 'compute_domestic')
             np.testing.assert_allclose(total, traj - 150.0, atol=1e-9)
@@ -2751,14 +2836,14 @@ class TestCcCnCrossingSim:
         common = dict(self.KW, inno_lo=8.0, inno_hi=10.0,
                       us_anchor=165.0, us_rate=25.0)
         slow = np.full(self.KW['n'], self.KW['a_partial'] * 0.05)
-        y_none, _, _ = vp._cc_cn_crossing_sim(150.0, 160.0, **common)
-        y_now, _, _ = vp._cc_cn_crossing_sim(
+        y_none, _, _ = m_china._cc_cn_crossing_sim(150.0, 160.0, **common)
+        y_now, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 160.0, comp_slow=(0.0, slow), **common)
-        y_late, _, _ = vp._cc_cn_crossing_sim(
+        y_late, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 160.0, comp_slow=(50.0, slow), **common)
         assert np.nanmedian(y_now) > np.nanmedian(y_none)
         assert abs(np.nanmedian(y_late) - np.nanmedian(y_none)) < 0.06
-        y_mid, _, _ = vp._cc_cn_crossing_sim(
+        y_mid, _, _ = m_china._cc_cn_crossing_sim(
             150.0, 160.0, comp_slow=(0.5, slow), **common)
         assert np.nanmedian(y_none) <= np.nanmedian(y_mid) + 0.06
         assert np.nanmedian(y_mid) <= np.nanmedian(y_now) + 0.06
@@ -2773,15 +2858,15 @@ class TestCcReleaseGapDays:
                 for i, d in enumerate((0, 30, 60, 120))]   # gaps 30, 30, 60
 
     def test_median_gap(self):
-        assert vp._cc_release_gap_days(self._fr()) == pytest.approx(30.0)
+        assert m_china._cc_release_gap_days(self._fr()) == pytest.approx(30.0)
 
     def test_since_filters_old_releases(self):
         # Keeps only the last two points → a single 60-day gap, but that is under
         # the three-point floor, so it declines to guess.
-        assert vp._cc_release_gap_days(self._fr(), since=datetime(2025, 3, 1)) is None
+        assert m_china._cc_release_gap_days(self._fr(), since=datetime(2025, 3, 1)) is None
 
     def test_too_few_points(self):
-        assert vp._cc_release_gap_days(self._fr()[:2]) is None
+        assert m_china._cc_release_gap_days(self._fr()[:2]) is None
 
 
 class TestEciMonthsBehind:
@@ -2792,37 +2877,37 @@ class TestEciMonthsBehind:
         us_fr = [(base, 100, "a"),
                  (base + timedelta(days=365), 110, "b")]  # +10 ECI/yr
         # Score 100 evaluated a year after the US hit it → ~12 months behind.
-        months = vp._eci_months_behind(us_fr, 100, base + timedelta(days=365))
+        months = m_china._eci_months_behind(us_fr, 100, base + timedelta(days=365))
         assert months == pytest.approx(12.0, rel=0.02)
 
     def test_declining_trend_is_nan(self):
         # A flat-or-declining US trend has no forward crossing → NaN.
         base = datetime(2023, 1, 1)
         declining = [(base, 110, "a"), (base + timedelta(days=365), 100, "b")]
-        assert np.isnan(vp._eci_months_behind(declining, 100, base))
+        assert np.isnan(m_china._eci_months_behind(declining, 100, base))
 
 
 class TestLoadUkCyber:
     """AISI narrow cyber tasks (digitized from the published figure)."""
 
     def test_sorted_by_date(self):
-        data = vp.load_ukcyber()
+        data = d_ukcyber.load_ukcyber()
         dates = [m['date'] for m in data]
         assert dates == sorted(dates)
 
     def test_scores_are_percentages(self):
-        for m in vp.load_ukcyber():
+        for m in d_ukcyber.load_ukcyber():
             assert 0 <= m['cyber_score'] <= 100, f"{m['name']}: {m['cyber_score']}"
 
     def test_comment_lines_are_skipped(self):
         """The CSV carries a provenance header of '#' comment lines."""
-        names = [m['name'] for m in vp.load_ukcyber()]
+        names = [m['name'] for m in d_ukcyber.load_ukcyber()]
         assert not any(n.startswith('#') for n in names)
         assert "GLM-5.2" in names
 
     @pytest.mark.parametrize("load", [
-        vp.load_ukcyber,
-        lambda: vp.load_ukcyber_tlo(vp._ukc_tlo_mtime()),
+        d_ukcyber.load_ukcyber,
+        lambda: d_ukcyber.load_ukcyber_tlo(d_ukcyber._ukc_tlo_mtime()),
     ], ids=["narrow", "tlo"])
     def test_frontier_is_the_closed_weight_running_max(self, load):
         """Open-weight models are the subject measured against the frontier,
@@ -2848,32 +2933,32 @@ class TestUkCyberLag:
 
     def test_bracketing_models_are_identified(self):
         fr = self._frontier()
-        assert vp._ukc_frontier_match_for_score(fr, 55.0)['name'] == 'B'
-        assert vp._ukc_frontier_below_for_score(fr, 55.0)['name'] == 'A'
-        assert vp._ukc_frontier_below_for_score(fr, 50.0) is None
+        assert d_ukcyber._ukc_frontier_match_for_score(fr, 55.0)['name'] == 'B'
+        assert d_ukcyber._ukc_frontier_below_for_score(fr, 55.0)['name'] == 'A'
+        assert d_ukcyber._ukc_frontier_below_for_score(fr, 50.0) is None
 
     def test_crossing_is_interpolated_between_bracketing_models(self):
         """A score midway between two frontier models crosses midway in time."""
         fr = self._frontier()
-        crossing, below, above = vp._ukc_frontier_crossing(fr, 55.0)
+        crossing, below, above = d_ukcyber._ukc_frontier_crossing(fr, 55.0)
         assert below['name'] == 'A' and above['name'] == 'B'
         # 55 is halfway from 50 to 60, so ~50 days into the 100-day gap.
         assert (crossing - fr[0]['date']).days == pytest.approx(50, abs=1)
 
     def test_crossing_snaps_when_no_lower_bracket(self):
         fr = self._frontier()
-        crossing, below, above = vp._ukc_frontier_crossing(fr, 50.0)
+        crossing, below, above = d_ukcyber._ukc_frontier_crossing(fr, 50.0)
         assert below is None and crossing == fr[0]['date']
 
     def test_score_beyond_frontier_is_unmatched(self):
-        assert vp._ukc_frontier_match_for_score(self._frontier(), 99.0) is None
-        assert vp._ukc_frontier_crossing(self._frontier(), 99.0)[0] is None
+        assert d_ukcyber._ukc_frontier_match_for_score(self._frontier(), 99.0) is None
+        assert d_ukcyber._ukc_frontier_crossing(self._frontier(), 99.0)[0] is None
 
     def test_empty_frontier_is_unmatched(self):
-        assert vp._ukc_frontier_match_for_score([], 50.0) is None
+        assert d_ukcyber._ukc_frontier_match_for_score([], 50.0) is None
 
     def test_lag_rows_only_cover_open_weight_models(self):
-        rows = vp.ukc_lag_rows(vp.ukc_all, vp.ukc_frontier_all)
+        rows = d_ukcyber.ukc_lag_rows(datasets.ukc_all(), datasets.ukc_frontier_all())
         assert rows, "expected at least one open-weight model"
         for r in rows:
             assert r['weights'] == 'open'
@@ -2881,32 +2966,32 @@ class TestUkCyberLag:
     def test_model_ahead_of_frontier_reports_no_lag(self):
         models = [{'name': 'X', 'date': datetime(2025, 6, 1), 'cyber_score': 99.0,
                    'weights': 'open', 'country': 'China', 'organization': 'Org'}]
-        row = vp.ukc_lag_rows(models, self._frontier())[0]
+        row = d_ukcyber.ukc_lag_rows(models, self._frontier())[0]
         assert row['lag_months'] is None and row['match_date'] is None
 
     def test_optimistic_bracket_reproduces_aisi_published_lags(self):
         """AISI's figure prints 5.0mo for DeepSeek-V4-Pro and 4.3mo for GLM-5.2,
         measured against the next model up. That is our lag_lo bound, and it
         remains the calibration check that the digitization matches the source."""
-        by_name = {r['name']: r for r in vp.ukc_lag_rows(vp.ukc_all, vp.ukc_frontier_all)}
+        by_name = {r['name']: r for r in d_ukcyber.ukc_lag_rows(datasets.ukc_all(), datasets.ukc_frontier_all())}
         assert by_name['DeepSeek-V4-Pro']['lag_lo'] == pytest.approx(5.0, abs=0.15)
         assert by_name['GLM-5.2']['lag_lo'] == pytest.approx(4.3, abs=0.15)
 
     def test_reproduces_aisi_comparison_models(self):
         """AISI drew its annotations against these specific models."""
-        by_name = {r['name']: r for r in vp.ukc_lag_rows(vp.ukc_all, vp.ukc_frontier_all)}
+        by_name = {r['name']: r for r in d_ukcyber.ukc_lag_rows(datasets.ukc_all(), datasets.ukc_frontier_all())}
         assert by_name['DeepSeek-V4-Pro']['above_name'] == 'Opus 4.5'
         assert by_name['GLM-5.2']['above_name'] == 'Claude Opus 4.6'
 
     def test_point_estimate_sits_inside_the_bracket(self):
         """Interpolated lag must fall between the optimistic and pessimistic ends."""
-        for r in vp.ukc_lag_rows(vp.ukc_all, vp.ukc_frontier_all):
+        for r in d_ukcyber.ukc_lag_rows(datasets.ukc_all(), datasets.ukc_frontier_all()):
             assert r['lag_lo'] <= r['lag_months'] <= r['lag_hi'], r['name']
 
     def test_interpolation_does_not_equate_distant_scores(self):
         """The point of interpolating: DeepSeek (55.7%) must not be credited with
         Opus 4.5's 62.6%, which would understate its lag."""
-        by_name = {r['name']: r for r in vp.ukc_lag_rows(vp.ukc_all, vp.ukc_frontier_all)}
+        by_name = {r['name']: r for r in d_ukcyber.ukc_lag_rows(datasets.ukc_all(), datasets.ukc_frontier_all())}
         ds = by_name['DeepSeek-V4-Pro']
         assert ds['below_name'] == 'GPT-5' and ds['above_name'] == 'Opus 4.5'
         assert ds['lag_months'] > ds['lag_lo'] + 1.0
@@ -2914,7 +2999,7 @@ class TestUkCyberLag:
 
     def test_digitized_dates_match_known_releases(self):
         """Dates are inferred from marker x-positions, so guard the calibration."""
-        by_name = {m['name']: m for m in vp.ukc_all}
+        by_name = {m['name']: m for m in datasets.ukc_all()}
         assert abs((by_name['GPT-5']['date'] - datetime(2025, 8, 7)).days) <= 3
         assert abs((by_name['Opus 3']['date'] - datetime(2024, 3, 4)).days) <= 3
 
@@ -2923,7 +3008,7 @@ class TestUkCyberTargetEta:
     """When open-weight models reach the 90% target."""
 
     def test_eta_is_frontier_crossing_plus_lag(self):
-        eta = vp.ukc_target_eta(vp.ukc_all, vp.ukc_frontier_all, 90.0)
+        eta = d_ukcyber.ukc_target_eta(datasets.ukc_all(), datasets.ukc_frontier_all(), 90.0)
         assert eta is not None
         # 90% falls between Mythos Preview (88.8%) and Claude Mythos 5 (90.3%).
         assert eta['frontier_between'] == ('Mythos Preview', 'Claude Mythos 5')
@@ -2935,22 +3020,22 @@ class TestUkCyberTargetEta:
         for edge in ('lo', 'hi'):
             days = (eta[f'date_{edge}'] - eta['frontier_date']).days
             assert days == pytest.approx(
-                eta[f'lag_{edge}'] * vp._UKC_DAYS_PER_MONTH, abs=1)
+                eta[f'lag_{edge}'] * d_ukcyber._UKC_DAYS_PER_MONTH, abs=1)
 
     def test_unreachable_target_returns_none(self):
-        assert vp.ukc_target_eta(vp.ukc_all, vp.ukc_frontier_all, 99.9) is None
+        assert d_ukcyber.ukc_target_eta(datasets.ukc_all(), datasets.ukc_frontier_all(), 99.9) is None
 
     def test_direct_extrapolation_is_a_sanity_check(self):
         """Two-point fit is fragile but should land in the same rough season as
         the lag-based estimate, not years away."""
-        eta = vp.ukc_target_eta(vp.ukc_all, vp.ukc_frontier_all, 90.0)
-        direct = vp.ukc_target_eta_direct(vp.ukc_all, 90.0)
+        eta = d_ukcyber.ukc_target_eta(datasets.ukc_all(), datasets.ukc_frontier_all(), 90.0)
+        direct = d_ukcyber.ukc_target_eta_direct(datasets.ukc_all(), 90.0)
         assert direct is not None
         assert abs((direct - eta['date_lo']).days) < 180
 
     def test_direct_needs_two_open_models(self):
-        one = [m for m in vp.ukc_all if m['weights'] == 'open'][:1]
-        assert vp.ukc_target_eta_direct(one, 90.0) is None
+        one = [m for m in datasets.ukc_all() if m['weights'] == 'open'][:1]
+        assert d_ukcyber.ukc_target_eta_direct(one, 90.0) is None
 
 
 class TestTabChips:
@@ -2958,29 +3043,29 @@ class TestTabChips:
     nth-child cutoff must sit one past `_TAB_MAIN_N`."""
 
     def test_css_cutoff_matches_main_count(self):
-        src = open(vp.__file__).read()
-        assert f':nth-child(n+{vp._TAB_MAIN_N + 1})' in src
-        assert "METR Horizon" in vp._TAB_OPTIONS[vp._TAB_MAIN_N:]
+        src = _app_source()
+        assert f':nth-child(n+{tab_names._TAB_MAIN_N + 1})' in src
+        assert "METR Horizon" in tab_names._TAB_OPTIONS[tab_names._TAB_MAIN_N:]
 
 
 class TestRsi:
     """CoBench, the RSI tab's only feed."""
 
     def test_slugs_round_trip(self):
-        assert vp._TAB_OPTIONS[vp._TAB_SLUG["takeoff"]] == "Takeoff"
-        assert "RSI" not in vp._TAB_OPTIONS
-        assert set(vp._TAB_SLUG) == set(vp._SLUG_FOR_TAB.values())
+        assert tab_names._TAB_OPTIONS[tab_names._TAB_SLUG["takeoff"]] == "Takeoff"
+        assert "RSI" not in tab_names._TAB_OPTIONS
+        assert set(tab_names._TAB_SLUG) == set(tab_names._SLUG_FOR_TAB.values())
 
     def test_defaults_and_url_tracking_cover_the_widgets(self):
-        keys, defaults = vp._all_tracked()
-        for k in vp._RSI_RESET_KEYS:
+        keys, defaults = url_state._all_tracked()
+        for k in m_rsi_evidence._RSI_RESET_KEYS:
             assert k in keys
-        assert set(vp._RSI_DEFAULTS) <= set(vp._RSI_RESET_KEYS)
-        for k, v in vp._RSI_DEFAULTS.items():
+        assert set(m_rsi_evidence._RSI_DEFAULTS) <= set(m_rsi_evidence._RSI_RESET_KEYS)
+        for k, v in m_rsi_evidence._RSI_DEFAULTS.items():
             assert defaults[k] == v
 
     def test_loader_sorts_and_flags_running_max(self):
-        rows = vp.load_rsi_data()
+        rows = d_rsi.load_rsi_data()
         assert [m['name'] for m in rows] == [
             "Claude Opus 4.6", "Claude Mythos Preview",
             "Claude Mythos 5", "Model 2 (internal)",
@@ -2992,37 +3077,37 @@ class TestRsi:
             best = max(best, m['cobench'])
 
     def test_unknown_dates_render_with_a_tilde(self):
-        by_name = {m['name']: m for m in vp.load_rsi_data()}
-        assert vp._rsi_date_label(by_name["Claude Opus 4.6"]) == "Feb 05, 2026"
-        assert vp._rsi_date_label(by_name["Claude Mythos 5"]) == "Jun 09, 2026"
-        assert vp._rsi_date_label(by_name["Claude Mythos Preview"]) == "~Apr 07, 2026"
-        assert vp._rsi_date_label(by_name["Model 2 (internal)"], '%b %Y') == "~Jul 2026"
+        by_name = {m['name']: m for m in d_rsi.load_rsi_data()}
+        assert d_rsi._rsi_date_label(by_name["Claude Opus 4.6"]) == "Feb 05, 2026"
+        assert d_rsi._rsi_date_label(by_name["Claude Mythos 5"]) == "Jun 09, 2026"
+        assert d_rsi._rsi_date_label(by_name["Claude Mythos Preview"]) == "~Apr 07, 2026"
+        assert d_rsi._rsi_date_label(by_name["Model 2 (internal)"], '%b %Y') == "~Jul 2026"
 
     def test_dt_ci_default_spans_both_segment_rates(self):
         """Three points whose segments disagree ~8x: the conventional
         fit/2..fit*2 interval must widen, never narrow."""
-        fr = [m for m in vp.load_rsi_data() if m['is_frontier']]
-        _, _, slope = vp._rsi_fit(fr)
+        fr = [m for m in d_rsi.load_rsi_data() if m['is_frontier']]
+        _, _, slope = m_rsi_evidence._rsi_fit(fr)
         fit_dt = np.log(2) / slope
-        lo, hi = vp._rsi_dt_ci(fr, fit_dt)
+        lo, hi = m_rsi_evidence._rsi_dt_ci(fr, fit_dt)
         assert lo <= max(5.0, fit_dt / 2) and hi >= fit_dt * 2
         for a, b in zip(fr, fr[1:]):
             seg = np.log(2) * (b['date'] - a['date']).days / (
-                vp._logit(b['cobench'] / 100) - vp._logit(a['cobench'] / 100))
+                stats._logit(b['cobench'] / 100) - stats._logit(a['cobench'] / 100))
             assert lo <= round(seg) <= hi
 
     def test_dt_t_interval_reflects_sample_size(self):
         """A perfect line collapses to the fit, under 3 points there is no
         interval, and one residual dof with a flat segment reaches the cap."""
         days = np.arange(0, 500, 50, dtype=float)
-        lo, hi = vp._dt_t_interval(days, 0.01 * days, 0.0, 0.01)
+        lo, hi = stats._dt_t_interval(days, 0.01 * days, 0.0, 0.01)
         assert abs(lo - np.log(2) / 0.01) < 1 and abs(hi - np.log(2) / 0.01) < 1
-        assert vp._dt_t_interval([0.0, 50.0], [0.0, 0.5], 0.0, 0.01) is None
+        assert stats._dt_t_interval([0.0, 50.0], [0.0, 0.5], 0.0, 0.01) is None
         days3 = np.array([0.0, 73.0, 134.0])
         ys3 = np.log(np.array([2.0, 2.0, 4.0]))
-        icpt, slope = vp.fit_line(days3, ys3)
-        lo3, hi3 = vp._dt_t_interval(days3, ys3, icpt, slope)
-        assert hi3 == vp._DT_CAP_DAYS
+        icpt, slope = stats.fit_line(days3, ys3)
+        lo3, hi3 = stats._dt_t_interval(days3, ys3, icpt, slope)
+        assert hi3 == stats._DT_CAP_DAYS
         assert lo3 < np.log(2) / slope
 
     def test_small_sample_ci_widens_both_rsi_fits(self):
@@ -3031,31 +3116,31 @@ class TestRsi:
         survey's eight rounds (METR's readings added) no longer need widening:
         its interval is the convention, never narrower. If a new round moves
         either, update this."""
-        fr = [m for m in vp.load_rsi_data() if m['is_frontier']]
-        _, _, slope = vp._rsi_fit(fr)
+        fr = [m for m in d_rsi.load_rsi_data() if m['is_frontier']]
+        _, _, slope = m_rsi_evidence._rsi_fit(fr)
         dt = np.log(2) / slope
-        assert round(dt * 2) < vp._rsi_dt_ci(fr, dt)[1] < vp._DT_CAP_DAYS
-        rows = vp.load_rsi_survey()
-        _, _, sslope = vp._rsi_survey_fit(rows)
+        assert round(dt * 2) < m_rsi_evidence._rsi_dt_ci(fr, dt)[1] < stats._DT_CAP_DAYS
+        rows = d_rsi.load_rsi_survey()
+        _, _, sslope = m_rsi_evidence._rsi_survey_fit(rows)
         sdt = np.log(2) / sslope
-        slo, shi = vp._rsi_survey_dt_ci(rows, sdt)
-        assert round(sdt * 2) <= shi < vp._DT_CAP_DAYS
+        slo, shi = m_rsi_evidence._rsi_survey_dt_ci(rows, sdt)
+        assert round(sdt * 2) <= shi < stats._DT_CAP_DAYS
         assert slo <= round(sdt / 2)
 
     def test_survey_eta_fits_every_round_metrs_included(self, monkeypatch):
         """The card fits and anchors on every round the tab fits, METR's
         digitized Slack-poll readings included; the latest is Model 4's."""
-        rows = vp.load_rsi_survey()
+        rows = d_rsi.load_rsi_survey()
         assert rows[-1]['name'] == "Model 4 (internal)" and rows[-1].get('metr')
         assert not any(r.get('estimated') for r in rows)
         seen = []
-        real = vp._rsi_survey_dt_ci
-        monkeypatch.setattr(vp, '_rsi_survey_dt_ci',
+        real = m_rsi_evidence._rsi_survey_dt_ci
+        _patch_everywhere(monkeypatch, '_rsi_survey_dt_ci',
                             lambda r, dt: seen.append(dt) or real(r, dt))
-        anchor, _days = vp._pc_rsi_survey_eta(rows, samples=True)
+        anchor, _days = m_pacing._pc_rsi_survey_eta(rows, samples=True)
         assert anchor == rows[-1]['date']
 
-        assert seen == [pytest.approx(np.log(2) / vp._rsi_survey_fit(rows)[2])]
+        assert seen == [pytest.approx(np.log(2) / m_rsi_evidence._rsi_survey_fit(rows)[2])]
 
     def test_survey_fits_the_gain_over_no_ai(self):
         """The one survey fit is OLS on log(multiple - 1): a series whose gain
@@ -3066,21 +3151,21 @@ class TestRsi:
         t0 = datetime(2025, 1, 1)
         rows = [{'date': t0 + timedelta(days=d), 'uplift': 1 + 0.2 * 2 ** (d / 100)}
                 for d in (0, 100, 200, 300, 400)]
-        base, icpt, slope = vp._rsi_survey_fit(rows)
+        base, icpt, slope = m_rsi_evidence._rsi_survey_fit(rows)
         assert base == t0 and np.exp(icpt) == pytest.approx(0.2)
         assert np.log(2) / slope == pytest.approx(100)
         ex = [{'date': t0}, {'date': t0 + timedelta(days=365.25)}]
         yearly = 2 ** 3.6525
-        assert vp._tk_survey_coding(rows, ex, yearly ** 2) == pytest.approx(0.5, abs=0.005)
-        assert vp._tk_survey_coding(rows, ex, yearly ** 2, copies_yearly=yearly) \
-            == vp.takeoff.DEFAULTS["coding_slope"]
+        assert m_takeoff._tk_survey_coding(rows, ex, yearly ** 2) == pytest.approx(0.5, abs=0.005)
+        assert m_takeoff._tk_survey_coding(rows, ex, yearly ** 2, copies_yearly=yearly) \
+            == takeoff_model.DEFAULTS["coding_slope"]
 
 
 class TestRsiDirection:
     """Anthropic's Claude Code detour study, the RSI tab's third series."""
 
     def test_loader_sorts_and_flags_running_max(self):
-        rows = vp.load_rsi_direction()
+        rows = d_rsi.load_rsi_direction()
         assert [r['date'] for r in rows] == sorted(r['date'] for r in rows)
         best = -float('inf')
         for r in rows:
@@ -3100,14 +3185,14 @@ class TestRsiDirection:
         dates are checkable — the calibration guard on the digitization. Only
         Mythos Preview, which has no release record, is carried over."""
         eci = {m['display_name'].split(' (')[0]: m['date']
-               for m in vp.load_eci_frontier(orgs=["Anthropic"],
+               for m in d_eci.load_eci_frontier(orgs=["Anthropic"],
                                              full_window=True)}
         checked = 0
-        for r in vp.load_rsi_direction():
+        for r in d_rsi.load_rsi_direction():
             if not r['date_known']:
                 assert r['name'] == "Claude Mythos Preview"
                 # Same unpublished date the CoBench series carries.
-                assert r['date'] == next(m['date'] for m in vp.load_rsi_data()
+                assert r['date'] == next(m['date'] for m in d_rsi.load_rsi_data()
                                          if m['name'] == r['name'])
                 continue
             match = [d for name, d in eci.items() if name in r['name']
@@ -3121,24 +3206,24 @@ class TestRsiDirection:
         """A bounded win rate, so the trend runs on the log-odds like CoBench's
         — and the bar is the figure's own annotated practical ceiling, the only
         threshold the source names."""
-        fr = vp.rsi_dir_frontier_all
-        base, icpt, slope = vp._rsi_dir_fit(fr)
+        fr = datasets.rsi_dir_frontier_all()
+        base, icpt, slope = m_rsi_evidence._rsi_dir_fit(fr)
         assert slope > 0
         days = np.array([(r['date'] - base).days for r in fr], dtype=float)
-        want = vp.fit_line(days,
-                           vp._logit(np.array([r['better'] for r in fr]) / 100))
+        want = stats.fit_line(days,
+                           stats._logit(np.array([r['better'] for r in fr]) / 100))
         assert (icpt, slope) == pytest.approx(tuple(want))
         # Every frontier point sits under the bar, so the crossing is ahead.
-        assert max(r['better'] for r in fr) < vp._RSI_DIR_TARGET
+        assert max(r['better'] for r in fr) < d_rsi._RSI_DIR_TARGET
 
 class TestRsiExperiments:
     def test_research_pace_uses_2025_units_and_rebases_draws_before_quantiles(self):
-        params = dict(years=1, **vp.takeoff.POINT_ESTIMATE)
+        params = dict(years=1, **takeoff_model.POINT_ESTIMATE)
         onset = np.ones(20)
         starts = np.linspace(np.log(1.5), np.log(2.5), 20)
         slopes = np.full(20, np.log(2))
-        a = vp._tk_simulate(params, onset, "2025-test", starts, slopes)
-        b = vp._tk_simulate(params, onset, "2025-test", starts, slopes, baseline_yield=2)
+        a = m_takeoff._tk_simulate(params, onset, "2025-test", starts, slopes)
+        b = m_takeoff._tk_simulate(params, onset, "2025-test", starts, slopes, baseline_yield=2)
         h = a['workflow_progress']
         for key in ['pace_2025_quantiles', 'reference_2025_quantiles']:
             np.testing.assert_allclose(h[key][0], np.quantile(np.exp(starts), [.1, .5, .9]))
@@ -3146,7 +3231,7 @@ class TestRsiExperiments:
         for key in ['pace_2025_quantiles', 'reference_2025_quantiles', 'cumulative_2025_quantiles']:
             np.testing.assert_allclose(b['workflow_progress'][key], 2 * h[key])
         np.testing.assert_array_equal(h['cumulative_2025_quantiles'][0], 0)
-        raw = vp.takeoff.simulate(params, n=20, onset_years=onset,
+        raw = takeoff_model.simulate(params, n=20, onset_years=onset,
                                   experiment_slopes=slopes)['workflow_progress']
         for key, sample_key in [('pace_2025_quantiles', 'pace'),
                                 ('reference_2025_quantiles', 'reference_pace'),
@@ -3161,8 +3246,8 @@ class TestRsiExperiments:
         at the net pace and runs above it."""
         params = dict(years=3)
         onset, starts, slopes = np.ones(40), np.full(40, np.log(1.7)), np.full(40, 0.3)
-        wp = vp._tk_simulate(params, onset, "cap-test", starts, slopes)['workflow_progress']
-        f = vp.takeoff.simulate(params, n=40, onset_years=onset,
+        wp = m_takeoff._tk_simulate(params, onset, "cap-test", starts, slopes)['workflow_progress']
+        f = takeoff_model.simulate(params, n=40, onset_years=onset,
                                 experiment_slopes=slopes)['workflow_progress']['pace_factors']
         moved = (f["ai"] - f["ai"][:, :1]) + (f["judgment"] - f["judgment"][:, :1])
         pace0 = f["resources"][:, :1] + f["judgment"][:, :1] - f["difficulty"][:, :1]
@@ -3173,21 +3258,21 @@ class TestRsiExperiments:
         assert cap[-1, 1] > pace[-1, 1]
 
     def test_takeoff_inherits_the_same_activity_paths_without_changing_global_rng(self):
-        rows = vp.load_rsi_experiments()
+        rows = d_rsi.load_rsi_experiments()
         before = np.random.get_state()
-        starts, daily = vp._rsi_experiment_draws(rows, n=20)
+        starts, daily = m_rsi_evidence._rsi_experiment_draws(rows, n=20)
         after = np.random.get_state()
         np.testing.assert_array_equal(before[1], after[1])
         assert before[2:] == after[2:]
         today = datetime(2026, 9, 7)
-        current, annual = vp._tk_rsi_activity(rows, today, 20)
+        current, annual = m_takeoff._tk_rsi_activity(rows, today, 20)
         days = (today - rows[-1]['date']).days
         np.testing.assert_array_equal(current, starts + daily * days)
         np.testing.assert_array_equal(annual, daily * 365.25)
-        params = dict(years=1, **vp.takeoff.POINT_ESTIMATE)
+        params = dict(years=1, **takeoff_model.POINT_ESTIMATE)
         onset = np.ones(20)
-        a = vp._tk_simulate(params, onset, "test", current, annual)
-        b = vp._tk_simulate(params, onset, "test", current + np.log(2), annual)
+        a = m_takeoff._tk_simulate(params, onset, "test", current, annual)
+        b = m_takeoff._tk_simulate(params, onset, "test", current + np.log(2), annual)
         # Relative growth informs dynamics; a different historical activity
         # normalization must not multiply today's productivity a second time.
         np.testing.assert_array_equal(a['software_log'], b['software_log'])
@@ -3197,23 +3282,23 @@ class TestRsiExperiments:
                                    np.quantile(expected, [.1, .5, .9], axis=0).T)
 
     def test_source_rows_are_consecutive_weeks(self):
-        rows = vp.load_rsi_experiments()
+        rows = d_rsi.load_rsi_experiments()
         assert all((b['date'] - a['date']).days == 7 for a, b in zip(rows, rows[1:]))
 
     def test_threshold_dates_use_the_same_draws_as_the_fan(self, monkeypatch):
-        rows = vp.load_rsi_experiments()
+        rows = d_rsi.load_rsi_experiments()
         # At a fixed 100-day doubling time, 1.25x reaches 10x in 300 days.
-        monkeypatch.setattr(vp, '_rsi_experiment_draws',
+        _patch_everywhere(monkeypatch, '_rsi_experiment_draws',
                             lambda rows, n=None: (np.full(20, np.log(1.25)),
                                                    np.full(20, np.log(2) / 100)))
-        anchor, days = vp._pc_rsi_experiment_eta(rows, samples=True)
+        anchor, days = m_pacing._pc_rsi_experiment_eta(rows, samples=True)
         assert anchor == rows[-1]['date']
         assert days == pytest.approx(np.full(20, 300.0))
 
     def test_declining_series_has_no_future_crossing(self):
         rows = [{'date': datetime(2026, 1, 5), 'mult': 2.0},
                 {'date': datetime(2026, 1, 12), 'mult': 1.0}]
-        assert vp._pc_rsi_experiment_eta(rows) is None
+        assert m_pacing._pc_rsi_experiment_eta(rows) is None
 
 
 class TestRsiHorizon:
@@ -3221,7 +3306,7 @@ class TestRsiHorizon:
     zero-intervention success rates."""
 
     def test_each_month_fits_a_horizon_inside_its_envelope(self):
-        rows = vp.load_rsi_horizon()
+        rows = d_rsi.load_rsi_horizon()
         assert len(rows) == 8
         assert [round(r['h50_min']) for r in rows] == [36, 41, 45, 67, 87, 89, 97, 133]
         assert all(r['lo_min'] < r['h50_min'] < r['hi_min'] for r in rows)
@@ -3231,56 +3316,56 @@ class TestRsiHorizon:
     def test_the_horizon_is_where_the_fitted_curve_crosses_half(self):
         mid = np.array([10.0, 20.0, 40.0, 80.0])
         # log-odds falling one per doubling, zero at 40 min.
-        p = 100 * vp._inv_logit(np.log2(40.0 / mid))
-        assert vp._rsi_horizon_of(mid, p) == pytest.approx(40.0)
-        assert vp._rsi_horizon_of(mid, p[::-1]) == float('inf')
+        p = 100 * stats._inv_logit(np.log2(40.0 / mid))
+        assert d_rsi._rsi_horizon_of(mid, p) == pytest.approx(40.0)
+        assert d_rsi._rsi_horizon_of(mid, p[::-1]) == float('inf')
 
     def test_the_card_reads_the_fans_draws_without_touching_global_rng(self, monkeypatch):
-        rows = vp.load_rsi_horizon()
+        rows = d_rsi.load_rsi_horizon()
         before = np.random.get_state()
-        vp._rsi_horizon_draws(rows, n=20)
+        d_rsi._rsi_horizon_draws(rows, n=20)
         after = np.random.get_state()
         np.testing.assert_array_equal(before[1], after[1])
         # 60 min doubling every 100 days reaches 40h (2400 min) in 100*log2(40) days.
-        monkeypatch.setattr(vp, '_rsi_horizon_draws',
+        _patch_everywhere(monkeypatch, '_rsi_horizon_draws',
                             lambda rows, n=None: (np.full(20, np.log(60.0)),
                                                    np.full(20, np.log(2) / 100)))
-        anchor, days = vp._pc_rsi_horizon_eta(rows, samples=True)
+        anchor, days = m_pacing._pc_rsi_horizon_eta(rows, samples=True)
         assert anchor == rows[-1]['date']
         assert days == pytest.approx(np.full(20, 100 * np.log2(40)))
 
     def test_the_card_joins_the_coder_blend_at_equal_weight(self):
-        assert vp._PC_RSI_WEIGHTS["oai_horizon_40h"] == vp._PC_RSI_WEIGHTS["experiments_10x"]
-        assert "oai_horizon_40h" not in vp._PC_RSI_CARD_ONLY
+        assert m_pacing._PC_RSI_WEIGHTS["oai_horizon_40h"] == m_pacing._PC_RSI_WEIGHTS["experiments_10x"]
+        assert "oai_horizon_40h" not in m_pacing._PC_RSI_CARD_ONLY
 
     def test_declining_series_has_no_future_crossing(self):
         rows = [{'date': datetime(2026, 3, 15), 'h50_min': 60.0, 'lo_min': 40.0, 'hi_min': 90.0},
                 {'date': datetime(2026, 4, 15), 'h50_min': 30.0, 'lo_min': 20.0, 'hi_min': 45.0}]
-        assert vp._pc_rsi_horizon_eta(rows) is None
+        assert m_pacing._pc_rsi_horizon_eta(rows) is None
 
 
 class TestRsiCode:
     """Merged code per Anthropic contributor, the RSI tab's fourth series."""
 
     def test_loader_dates_each_quarter_at_its_midpoint(self):
-        rows = vp.load_rsi_code()
-        assert len(rows) == len(vp._RSI_CODE_RAW)
+        rows = d_rsi.load_rsi_code()
+        assert len(rows) == len(d_rsi._RSI_CODE_RAW)
         assert [r['date'] for r in rows] == sorted(r['date'] for r in rows)
-        assert vp._rsi_code_mid("2026Q2") == datetime(2026, 5, 16, 12)
-        assert vp._rsi_code_mid("2025Q4") == datetime(2025, 11, 16)
-        assert [r['q'] for r in rows if r['partial']] == [vp._RSI_CODE_PARTIAL]
+        assert d_rsi._rsi_code_mid("2026Q2") == datetime(2026, 5, 16, 12)
+        assert d_rsi._rsi_code_mid("2025Q4") == datetime(2025, 11, 16)
+        assert [r['q'] for r in rows if r['partial']] == [d_rsi._RSI_CODE_PARTIAL]
         partial = next(r for r in rows if r['partial'])
         assert partial['mult'] == 8.0
         # The S-1's Q3 2026 reading sits after it, fitted, and labelled as such.
         assert rows[-1]['q'] == "2026Q3" and rows[-1]['other'] and rows[-1]['fitted']
         for r in rows:
-            assert r['fitted'] == (r['date'] >= vp._RSI_CODE_FIT_FROM)
+            assert r['fitted'] == (r['date'] >= d_rsi._RSI_CODE_FIT_FROM)
 
     def test_pre_2025_bars_average_to_the_baseline_they_define(self):
         """The calibration guard on the digitization: the unlabelled bars are
         the average the whole series is a multiple of, so they must come back
         out at ~1 — and they are charted, not fitted, for that reason."""
-        pre = [r['mult'] for r in vp.load_rsi_code() if not r['fitted']]
+        pre = [r['mult'] for r in d_rsi.load_rsi_code() if not r['fitted']]
         assert len(pre) == 15
         assert abs(np.mean(pre) - 1.0) < 0.05
         assert max(pre) < 1.5
@@ -3289,24 +3374,24 @@ class TestRsiCode:
         """The flat quarters before 2024 only stretch the axis, so the chart
         opens there — but every bar stays in the data: their mean is the
         calibration guard, and no fitted bar may fall off the left edge."""
-        rows = vp.load_rsi_code()
-        assert any(r['date'] < vp._RSI_CODE_CHART_FROM for r in rows)
-        assert all(r['date'] >= vp._RSI_CODE_CHART_FROM
+        rows = d_rsi.load_rsi_code()
+        assert any(r['date'] < d_rsi._RSI_CODE_CHART_FROM for r in rows)
+        assert all(r['date'] >= d_rsi._RSI_CODE_CHART_FROM
                    for r in rows if r['fitted'])
 
     def test_fit_runs_on_the_2025_bars_only(self):
         """A flat baseline in the fit would halve the slope, and the baseline
         carries no trend by construction."""
-        rows = vp.load_rsi_code()
+        rows = d_rsi.load_rsi_code()
         fitted = [r for r in rows if r['fitted']]
-        base, icpt, slope = vp._rsi_code_fit(rows)
+        base, icpt, slope = m_rsi_evidence._rsi_code_fit(rows)
         assert base == fitted[0]['date'] and slope > 0
         days = np.array([(r['date'] - base).days for r in fitted], dtype=float)
-        want = vp.fit_line(days, np.log([r['mult'] for r in fitted]))
+        want = stats.fit_line(days, np.log([r['mult'] for r in fitted]))
         assert (icpt, slope) == pytest.approx(tuple(want))
         all_days = np.array([(r['date'] - rows[0]['date']).days for r in rows],
                             dtype=float)
-        pooled = vp.fit_line(all_days, np.log([r['mult'] for r in rows]))[1]
+        pooled = stats.fit_line(all_days, np.log([r['mult'] for r in rows]))[1]
         assert pooled < slope / 2
 
     def test_openai_line_sits_on_its_own_baseline_outside_the_fit(self):
@@ -3315,30 +3400,30 @@ class TestRsiCode:
         days must average ~1, it must match the post's Q2 2026 level, and the
         chart must thin it weekly without dropping the latest reading. The fit
         reads Anthropic's rows alone."""
-        rows = vp.load_rsi_openai_code()
+        rows = d_rsi.load_rsi_openai_code()
         pre = [r['mult'] for r in rows if r['date'] < datetime(2025, 1, 1)]
         assert abs(np.mean(pre) - 1.0) < 0.02
         q2 = [r['mult'] for r in rows
               if datetime(2026, 4, 1) <= r['date'] < datetime(2026, 7, 1)]
         assert np.mean(q2) == pytest.approx(4.16, abs=0.01)
         assert rows[-1] == {'date': datetime(2026, 10, 18), 'mult': 6.69}
-        shown = vp._rsi_openai_code_shown()
+        shown = d_rsi._rsi_openai_code_shown()
         assert shown[-1] == rows[-1]
-        assert shown[0]['date'] >= vp._RSI_CODE_CHART_FROM
+        assert shown[0]['date'] >= d_rsi._RSI_CODE_CHART_FROM
         assert {(b['date'] - a['date']).days for a, b in zip(shown, shown[1:])} == {7}
-        base, icpt, slope = vp._rsi_code_fit(vp.load_rsi_code())
-        fitted = [r for r in vp.load_rsi_code() if r['fitted']]
+        base, icpt, slope = m_rsi_evidence._rsi_code_fit(d_rsi.load_rsi_code())
+        fitted = [r for r in d_rsi.load_rsi_code() if r['fitted']]
         days = np.array([(r['date'] - base).days for r in fitted], dtype=float)
         assert (icpt, slope) == pytest.approx(
-            tuple(vp.fit_line(days, np.log([r['mult'] for r in fitted]))))
+            tuple(stats.fit_line(days, np.log([r['mult'] for r in fitted]))))
 
     def test_fan_start_is_the_fit_and_reaches_the_reading(self):
         """The S-1's 41.7x against a ~20x fit: the fan starts on the fit and
         its 80% band still reaches the reading."""
         fitted, observed = np.log(20.0), np.log(41.7)
-        centre, sigma = vp._fan_start_on_trend(fitted, observed, np.log(1.3) / 1.282)
+        centre, sigma = d_rsi._fan_start_on_trend(fitted, observed, np.log(1.3) / 1.282)
         assert centre == fitted and observed <= centre + 1.282 * sigma
-        assert vp._fan_start_on_trend(fitted, fitted, 0.2) == pytest.approx((fitted, 0.2))
+        assert d_rsi._fan_start_on_trend(fitted, fitted, 0.2) == pytest.approx((fitted, 0.2))
 
 
 class TestRsiAutomation:
@@ -3351,7 +3436,7 @@ class TestRsiAutomation:
     """
 
     def test_loader_dates_each_month_at_its_midpoint(self):
-        rows = vp.load_rsi_automation()
+        rows = d_rsi.load_rsi_automation()
         assert len(rows) == 13
         assert [r['date'] for r in rows] == sorted(r['date'] for r in rows)
         assert rows[0]['date'] == datetime(2025, 8, 15)
@@ -3362,7 +3447,7 @@ class TestRsiAutomation:
     def test_every_interval_brackets_its_printed_label(self):
         """The calibration guard: the labels are transcribed and the whiskers
         digitized, so a whisker that misses its own label is a bad read."""
-        fitted = [r for r in vp.load_rsi_automation() if r['fitted']]
+        fitted = [r for r in d_rsi.load_rsi_automation() if r['fitted']]
         assert len(fitted) == 6
         for r in fitted:
             assert r['lo'] < r['al4'] < r['hi'], r['month']
@@ -3372,86 +3457,86 @@ class TestRsiAutomation:
     def test_unlabelled_months_are_charted_but_never_fitted(self):
         """A logit fit cannot take 0, and the figure prints no value for them
         — the post says only that February 2026 was "under 1%"."""
-        rows = vp.load_rsi_automation()
+        rows = d_rsi.load_rsi_automation()
         unfit = [r for r in rows if not r['fitted']]
         assert len(unfit) == 7
         assert all(r['al4'] == 0.0 for r in unfit)
         assert all(r['lo'] is None and r['hi'] is None for r in unfit)
         assert all(r['date'] < datetime(2026, 3, 1) for r in unfit)
-        base, _icpt, _slope = vp._rsi_auto_fit(rows)
+        base, _icpt, _slope = d_rsi._rsi_auto_fit(rows)
         assert base == datetime(2026, 3, 15)
 
     def test_fit_is_logit_space_over_the_labelled_months(self):
         """A bounded share, fitted on the log-odds like CoBench and the
         detour study — a score-space line runs through 100%."""
-        rows = vp.load_rsi_automation()
+        rows = d_rsi.load_rsi_automation()
         fitted = [r for r in rows if r['fitted']]
-        base, icpt, slope = vp._rsi_auto_fit(rows)
+        base, icpt, slope = d_rsi._rsi_auto_fit(rows)
         assert slope > 0
         days = np.array([(r['date'] - base).days for r in fitted], dtype=float)
-        want = vp.fit_line(days, vp._logit(
+        want = stats.fit_line(days, stats._logit(
             np.array([r['al4'] for r in fitted]) / 100))
         assert (icpt, slope) == pytest.approx(tuple(want))
 
     def test_rate_ci_is_the_shared_widener_stretched_slow(self):
         """The fast edge is the shared t-widened rule's; only the slow edge
         may move, and only outward."""
-        rows = vp.load_rsi_automation()
-        dt = np.log(2) / vp._rsi_auto_fit(rows)[2]
-        lo, hi = vp._rsi_auto_dt_ci(rows, round(dt))
+        rows = d_rsi.load_rsi_automation()
+        dt = np.log(2) / d_rsi._rsi_auto_fit(rows)[2]
+        lo, hi = d_rsi._rsi_auto_dt_ci(rows, round(dt))
         fitted = [r for r in rows if r['fitted']]
-        full = vp._dt_ci_t_widened(
+        full = stats._dt_ci_t_widened(
             [(r['date'] - fitted[0]['date']).days for r in fitted],
-            vp._logit(np.array([r['al4'] for r in fitted]) / 100), round(dt))
+            stats._logit(np.array([r['al4'] for r in fitted]) / 100), round(dt))
         assert lo == full[0] and hi >= full[1]
 
     def test_rate_ci_reaches_the_recent_months_slow_edge(self):
         """The slow edge holds the climb since the bend, not just the full
         fit's: it is at least the recent months' own fitted doubling time."""
-        rows = vp.load_rsi_automation()
-        recent = vp._rsi_auto_points(vp._rsi_auto_recent_rows(rows), 'al4')
-        assert len(recent) == vp._RSI_AUTO_RECENT_N
+        rows = d_rsi.load_rsi_automation()
+        recent = d_rsi._rsi_auto_points(d_rsi._rsi_auto_recent_rows(rows), 'al4')
+        assert len(recent) == d_rsi._RSI_AUTO_RECENT_N
         x = np.array([(r['date'] - recent[0]['date']).days for r in recent], float)
-        _icpt, slope = vp.fit_line(x, vp._logit(
+        _icpt, slope = stats.fit_line(x, stats._logit(
             np.array([r['al4'] for r in recent]) / 100))
-        dt = np.log(2) / vp._rsi_auto_fit(rows)[2]
-        assert vp._rsi_auto_dt_ci(rows, round(dt))[1] >= np.log(2) / slope
+        dt = np.log(2) / d_rsi._rsi_auto_fit(rows)[2]
+        assert d_rsi._rsi_auto_dt_ci(rows, round(dt))[1] >= np.log(2) / slope
 
     def test_start_is_the_fit_and_reaches_the_latest_reading(self):
         """The projection starts on the fitted line, and its 80% band
         reaches the latest month."""
-        rows = vp.load_rsi_automation()
-        cur, centre, sigma = vp._rsi_auto_start(rows)
-        base, icpt, slope = vp._rsi_auto_fit(rows)
+        rows = d_rsi.load_rsi_automation()
+        cur, centre, sigma = d_rsi._rsi_auto_start(rows)
+        base, icpt, slope = d_rsi._rsi_auto_fit(rows)
         fitted = icpt + slope * (cur['date'] - base).days
-        observed = vp._logit(cur['al4'] / 100)
+        observed = stats._logit(cur['al4'] / 100)
         assert centre == pytest.approx(fitted)
-        assert sigma >= vp._rsi_auto_pos_sigma(cur)
+        assert sigma >= d_rsi._rsi_auto_pos_sigma(cur)
         assert 1.282 * sigma >= abs(fitted - observed) - 1e-12
 
     def test_unlabelled_month_has_no_position_interval(self):
         """The figure prints no whisker for it, so there is nothing to read
         and nothing to crash on."""
-        assert vp._rsi_auto_pos_sigma(
+        assert d_rsi._rsi_auto_pos_sigma(
             {'al4': 0.0, 'lo': None, 'hi': None}) == 0.0
 
     def test_target_is_above_what_the_fit_already_reached(self):
         """A bar the trend has passed dates nothing — the low ECI card's
         lesson. The fitted share today is already a majority, which is why
         the bar is 90% and not 50%."""
-        rows = vp.load_rsi_automation()
-        base, icpt, slope = vp._rsi_auto_fit(rows)
-        today = vp._inv_logit(
+        rows = d_rsi.load_rsi_automation()
+        base, icpt, slope = d_rsi._rsi_auto_fit(rows)
+        today = stats._inv_logit(
             icpt + slope * (datetime(2026, 10, 1) - base).days) * 100
         assert today > 50.0
-        assert vp._RSI_AUTO_TARGET > today
+        assert d_rsi._RSI_AUTO_TARGET > today
 
     def test_declining_series_has_no_future_crossing(self):
         rows = [{'date': datetime(2026, 3, 15), 'al4': 20.0, 'lo': 15.0,
                  'hi': 25.0, 'fitted': True},
                 {'date': datetime(2026, 4, 15), 'al4': 10.0, 'lo': 5.0,
                  'hi': 15.0, 'fitted': True}]
-        assert vp._pc_rsi_auto_eta(rows) is None
+        assert m_pacing._pc_rsi_auto_eta(rows) is None
 
 
 class TestRsiAutomationLadder:
@@ -3465,7 +3550,7 @@ class TestRsiAutomationLadder:
     def test_digitised_al4_reproduces_the_printed_labels(self):
         """The guard: the same pixel method that produced AL2+ and AL3+,
         applied to the one band whose truth is printed."""
-        rows = [r for r in vp.load_rsi_automation() if r['fitted']]
+        rows = [r for r in d_rsi.load_rsi_automation() if r['fitted']]
         assert len(rows) == 6
         errs = [abs(r['al4_dig'] - r['al4']) for r in rows]
         assert max(errs) < 0.7, errs
@@ -3474,11 +3559,11 @@ class TestRsiAutomationLadder:
     def test_levels_are_cumulative_and_nest(self):
         """al1 >= al2 >= al3 >= al4 at every month, all inside [0, 100].
         A cumulative share cannot be exceeded by a stricter one."""
-        for r in vp.load_rsi_automation():
+        for r in d_rsi.load_rsi_automation():
             assert 100.0 >= r['al1'] >= r['al2'] >= r['al3'] >= r['al4'] >= 0.0, r
 
     def test_every_level_climbs_monotonically(self):
-        rows = vp.load_rsi_automation()
+        rows = d_rsi.load_rsi_automation()
         for key in ('al1', 'al2', 'al3'):
             vals = [r[key] for r in rows]
             assert vals == sorted(vals), key
@@ -3486,40 +3571,40 @@ class TestRsiAutomationLadder:
     def test_saturated_and_floor_months_are_dropped_before_fitting(self):
         """A share pinned against 100 carries no rate — one pixel moves its
         log-odds further than a month of progress does."""
-        rows = vp.load_rsi_automation()
+        rows = d_rsi.load_rsi_automation()
         for key in ('al1', 'al2', 'al3', 'al4'):
-            for r in vp._rsi_auto_points(rows, key):
-                assert vp._RSI_AUTO_FLOOR < r[key] < vp._RSI_AUTO_SAT_HI
+            for r in d_rsi._rsi_auto_points(rows, key):
+                assert d_rsi._RSI_AUTO_FLOOR < r[key] < d_rsi._RSI_AUTO_SAT_HI
         # AL2 saturates partway through; AL3 is the one full climb.
-        assert len(vp._rsi_auto_points(rows, 'al2')) < len(rows)
-        assert len(vp._rsi_auto_points(rows, 'al3')) == len(rows)
+        assert len(d_rsi._rsi_auto_points(rows, 'al2')) < len(rows)
+        assert len(d_rsi._rsi_auto_points(rows, 'al3')) == len(rows)
         # AL4 is additionally restricted to the months the figure labels.
-        assert all(r['fitted'] for r in vp._rsi_auto_points(rows, 'al4'))
+        assert all(r['fitted'] for r in d_rsi._rsi_auto_points(rows, 'al4'))
 
     def test_al1_is_not_a_rung(self):
         """It is already at 95% in the first rated month and pinned at 100
         from December, so it never shows a climb to measure."""
-        assert 'al1' not in vp._RSI_AUTO_LADDER
-        rows = vp.load_rsi_automation()
-        assert all(r['al1'] > 95.0 for r in vp._rsi_auto_points(rows, 'al1'))
+        assert 'al1' not in d_rsi._RSI_AUTO_LADDER
+        rows = d_rsi.load_rsi_automation()
+        assert all(r['al1'] > 95.0 for r in d_rsi._rsi_auto_points(rows, 'al1'))
 
     def test_the_rungs_are_near_parallel_in_log_odds(self):
         """What licenses treating each level as the one below it shifted in
         time. If this stops holding the lag stops being well defined, and the
         AL5 projection loses its basis."""
-        rows = vp.load_rsi_automation()
-        dts = [np.log(2) / vp._rsi_auto_level_fit(rows, k)[2]
-               for k in vp._RSI_AUTO_LADDER]
+        rows = d_rsi.load_rsi_automation()
+        dts = [np.log(2) / d_rsi._rsi_auto_level_fit(rows, k)[2]
+               for k in d_rsi._RSI_AUTO_LADDER]
         assert all(d > 0 for d in dts)
         assert max(dts) / min(dts) < 1.5, dts
 
     def test_lag_is_positive_ordered_and_only_mildly_reference_dependent(self):
-        rows = vp.load_rsi_automation()
-        steps = vp._rsi_auto_ladder(rows)
+        rows = d_rsi.load_rsi_automation()
+        steps = d_rsi._rsi_auto_ladder(rows)
         assert [s[:2] for s in steps] == [('al2', 'al3'), ('al3', 'al4')]
         assert all(s[2] > 0 for s in steps)
         for lo, hi, days in steps:
-            spread = vp._rsi_auto_lag_spread(rows, lo, hi)
+            spread = d_rsi._rsi_auto_lag_spread(rows, lo, hi)
             assert spread[0] <= days <= spread[1]
             # Near-parallel, so where the gap is read moves it by well under
             # the gap itself.
@@ -3532,51 +3617,51 @@ class TestRsiAl5:
     def test_al5_has_no_column_at_all(self):
         """The whole point of the section's warning. If a refresh ever adds
         AL5 data this test should fail and the section be rebuilt on it."""
-        rows = vp.load_rsi_automation()
+        rows = d_rsi.load_rsi_automation()
         assert all('al5' not in r for r in rows)
         with open('anthropic_rd_automation.csv') as f:
             header = next(l for l in f if not l.startswith('#'))
         assert 'al5' not in header
 
     def test_ladder_extrapolation_continues_the_measured_step(self):
-        rows = vp.load_rsi_automation()
-        steps = [s[2] for s in vp._rsi_auto_ladder(rows)]
-        lag = vp._rsi_al5_lag(rows)
+        rows = d_rsi.load_rsi_automation()
+        steps = [s[2] for s in d_rsi._rsi_auto_ladder(rows)]
+        lag = d_rsi._rsi_al5_lag(rows)
         assert lag['ladder'] == pytest.approx(steps[-1] + (steps[-1] - steps[-2]))
 
     def test_the_absent_al5_band_censors_the_lag_from_below(self):
         """The zeros are evidence, not nothing: at a shorter lag AL5 would
         already be a visible band in the last rated month, and it is not. So
         the censoring bound binds, and the projection uses it."""
-        rows = vp.load_rsi_automation()
-        lag = vp._rsi_al5_lag(rows)
+        rows = d_rsi.load_rsi_automation()
+        lag = d_rsi._rsi_al5_lag(rows)
         assert lag['censor'] > lag['ladder']
         assert lag['lag'] == lag['censor']
         # At exactly the censoring lag, AL5 sits on the figure's floor.
-        base, icpt, slope = vp._rsi_auto_fit(rows)
+        base, icpt, slope = d_rsi._rsi_auto_fit(rows)
         at_last = ((rows[-1]['date'] - base).days - lag['censor'])
-        assert vp._inv_logit(icpt + slope * at_last) * 100 == pytest.approx(
-            vp._RSI_AUTO_FLOOR, rel=0.05)
+        assert stats._inv_logit(icpt + slope * at_last) * 100 == pytest.approx(
+            d_rsi._RSI_AUTO_FLOOR, rel=0.05)
         # And the extrapolated lag alone would have made it visible.
         at_ladder = ((rows[-1]['date'] - base).days - lag['ladder'])
-        assert vp._inv_logit(icpt + slope * at_ladder) * 100 > vp._RSI_AUTO_FLOOR
+        assert stats._inv_logit(icpt + slope * at_ladder) * 100 > d_rsi._RSI_AUTO_FLOOR
 
     def test_al5_is_the_al4_curve_shifted(self):
         """Not a second fit: same rung, plus a lag. A zero lag must reproduce
         the AL4 card at the same bar."""
-        rows = vp.load_rsi_automation()
-        anchor4, d4 = vp._pc_rsi_auto_eta(rows, vp._RSI_AL5_TARGET, n=6000,
+        rows = d_rsi.load_rsi_automation()
+        anchor4, d4 = m_pacing._pc_rsi_auto_eta(rows, d_rsi._RSI_AL5_TARGET, n=6000,
                                           samples=True)
-        anchor5, d5 = vp._pc_rsi_al5_eta(rows, lag_days=1e-9, n=6000,
+        anchor5, d5 = m_pacing._pc_rsi_al5_eta(rows, lag_days=1e-9, n=6000,
                                          samples=True)
         assert anchor5 == anchor4
         assert np.median(d5) == pytest.approx(np.median(d4), rel=0.1)
 
     def test_a_longer_assumed_lag_only_moves_it_later(self):
-        rows = vp.load_rsi_automation()
+        rows = d_rsi.load_rsi_automation()
         med = []
         for mo in (6, 12, 24):
-            _a, d = vp._pc_rsi_al5_eta(rows, lag_days=mo * 30.44, n=6000,
+            _a, d = m_pacing._pc_rsi_al5_eta(rows, lag_days=mo * 30.44, n=6000,
                                        samples=True)
             med.append(np.median(d))
         assert med == sorted(med)
@@ -3587,45 +3672,45 @@ class TestRsiAl5:
         """The slower AL4 climb since the bend puts AL4 further behind AL3
         and its floor crossing earlier, so the lag read off those months is
         longer, and the band's slow edge is set off it."""
-        lag = vp._rsi_al5_lag(vp.load_rsi_automation())
+        lag = d_rsi._rsi_al5_lag(d_rsi.load_rsi_automation())
         assert lag['slow'] > lag['lag']
-        draws = vp._rsi_al5_tau_draws(lag['lag'], 20000, lag['slow'], lag['floor'])
+        draws = d_rsi._rsi_al5_tau_draws(lag['lag'], 20000, lag['slow'], lag['floor'])
         assert np.percentile(draws, 90) == pytest.approx(max(
-            lag['slow'] * vp._RSI_AL5_TAU_HI_MULT, vp._RSI_AL5_TAU_HI_MIN_DAYS), rel=0.05)
+            lag['slow'] * d_rsi._RSI_AL5_TAU_HI_MULT, d_rsi._RSI_AL5_TAU_HI_MIN_DAYS), rel=0.05)
 
     def test_lag_tail_is_at_least_four_years(self):
         """The 90th percentile never falls under `_RSI_AL5_TAU_HI_MIN_DAYS` (a
         judgment), and a lag set long enough to imply a longer tail still sets it."""
-        lag = vp._rsi_al5_lag(vp.load_rsi_automation())
-        assert lag['slow'] * vp._RSI_AL5_TAU_HI_MULT < vp._RSI_AL5_TAU_HI_MIN_DAYS == 1461
-        floor, mu, sigma = vp._rsi_al5_gap_shape(lag['lag'], lag['slow'], lag['floor'])
+        lag = d_rsi._rsi_al5_lag(d_rsi.load_rsi_automation())
+        assert lag['slow'] * d_rsi._RSI_AL5_TAU_HI_MULT < d_rsi._RSI_AL5_TAU_HI_MIN_DAYS == 1461
+        floor, mu, sigma = d_rsi._rsi_al5_gap_shape(lag['lag'], lag['slow'], lag['floor'])
         assert floor + np.exp(mu + 1.282 * sigma) == pytest.approx(1461)
         assert floor + np.exp(mu) == pytest.approx(lag['lag'])
-        floor, mu, sigma = vp._rsi_al5_gap_shape(1000.0, None, lag['floor'])
+        floor, mu, sigma = d_rsi._rsi_al5_gap_shape(1000.0, None, lag['floor'])
         assert floor + np.exp(mu + 1.282 * sigma) == pytest.approx(2000)
 
     def test_lag_band_is_a_long_tail_above_the_shortest_measured_step(self):
         """Median on the censored lag, no draw below the shortest step any
         two rungs show over the reference sweep, and the tail on the slow
         side only."""
-        rows = vp.load_rsi_automation()
-        lag = vp._rsi_al5_lag(rows)
-        steps = [vp._rsi_auto_lag_spread(rows, lo, hi)[0]
-                 for lo, hi, _ in vp._rsi_auto_ladder(rows)]
+        rows = d_rsi.load_rsi_automation()
+        lag = d_rsi._rsi_al5_lag(rows)
+        steps = [d_rsi._rsi_auto_lag_spread(rows, lo, hi)[0]
+                 for lo, hi, _ in d_rsi._rsi_auto_ladder(rows)]
         assert lag['floor'] == pytest.approx(min(steps)) and lag['floor'] < lag['lag']
-        draws = vp._rsi_al5_tau_draws(lag['lag'], 20000, lag['slow'], lag['floor'])
+        draws = d_rsi._rsi_al5_tau_draws(lag['lag'], 20000, lag['slow'], lag['floor'])
         assert draws.min() >= lag['floor']
         assert np.median(draws) == pytest.approx(lag['lag'], rel=0.03)
         assert (np.percentile(draws, 90) - lag['lag']
                 > 5 * (lag['lag'] - np.percentile(draws, 10)))
         # A lag set by hand below the floor still draws around itself.
-        low = vp._rsi_al5_tau_draws(lag['floor'] / 2, 20000, None, lag['floor'])
+        low = d_rsi._rsi_al5_tau_draws(lag['floor'] / 2, 20000, None, lag['floor'])
         assert np.median(low) == pytest.approx(lag['floor'] / 2, rel=0.03)
 
     def test_both_rungs_are_dated_against_the_same_bar(self):
         """One level, two crossings: the gap between them is the ladder's own
         step. If these diverge the chart's single bar starts lying."""
-        assert vp._RSI_AL5_TARGET == vp._RSI_AUTO_TARGET
+        assert d_rsi._RSI_AL5_TARGET == d_rsi._RSI_AUTO_TARGET
 
 
 class TestRsiMilestoneCards:
@@ -3635,19 +3720,19 @@ class TestRsiMilestoneCards:
     @staticmethod
     def _case(which):
         if which == 'nextstep':
-            rows = vp.rsi_dir_frontier_all
-            return (rows[-1]['date'], vp._rsi_dir_fit(rows),
-                    vp._logit(vp._RSI_DIR_TARGET / 100),
-                    vp._pc_nextstep_eta(rows, n=4000, samples=True))
+            rows = datasets.rsi_dir_frontier_all()
+            return (rows[-1]['date'], m_rsi_evidence._rsi_dir_fit(rows),
+                    stats._logit(d_rsi._RSI_DIR_TARGET / 100),
+                    m_pacing._pc_nextstep_eta(rows, n=4000, samples=True))
         if which == 'code':
-            rows = vp.load_rsi_code()
-            return (rows[-1]['date'], vp._rsi_code_fit(rows),
-                    np.log(vp._RSI_CODE_TARGET),
-                    vp._pc_rsi_code_eta(rows, n=4000, samples=True))
-        rows = vp.load_rsi_automation()
+            rows = d_rsi.load_rsi_code()
+            return (rows[-1]['date'], m_rsi_evidence._rsi_code_fit(rows),
+                    np.log(d_rsi._RSI_CODE_TARGET),
+                    m_pacing._pc_rsi_code_eta(rows, n=4000, samples=True))
+        rows = d_rsi.load_rsi_automation()
         return ([r for r in rows if r['fitted']][-1]['date'],
-                vp._rsi_auto_fit(rows), vp._logit(vp._RSI_AUTO_TARGET / 100),
-                vp._pc_rsi_auto_eta(rows, n=4000, samples=True))
+                d_rsi._rsi_auto_fit(rows), stats._logit(d_rsi._RSI_AUTO_TARGET / 100),
+                m_pacing._pc_rsi_auto_eta(rows, n=4000, samples=True))
 
     @pytest.mark.parametrize("which", ["nextstep", "code", "rdauto"])
     def test_eta_reproduces_the_section_defaults(self, which):
@@ -3663,26 +3748,26 @@ class TestRsiMilestoneCards:
     def test_milestone_cards_are_weighted_in_the_blend(self):
         """Weights are keyed by slugs built from the target constants, so a
         retargeted bar must still find its weight."""
-        slugs = [f"nextstep_{vp._RSI_DIR_TARGET:.0f}",
-                 f"code_{vp._RSI_CODE_TARGET:.0f}x",
-                 f"rdauto_{vp._RSI_AUTO_TARGET:.0f}"]
+        slugs = [f"nextstep_{d_rsi._RSI_DIR_TARGET:.0f}",
+                 f"code_{d_rsi._RSI_CODE_TARGET:.0f}x",
+                 f"rdauto_{d_rsi._RSI_AUTO_TARGET:.0f}"]
         for slug in slugs:
-            assert vp._PC_RSI_WEIGHTS.get(slug, 0) > 0, slug
+            assert m_pacing._PC_RSI_WEIGHTS.get(slug, 0) > 0, slug
         # AL5 and TasteVal's experiment prediction are cards only: no
         # weight, no row in the projection.
-        for only in (f"al5_{vp._RSI_AL5_TARGET:.0f}",
-                     f"tasteval_predict_{vp._TASTEVAL_PREDICT_TARGET:.0f}"):
-            assert only in vp._PC_RSI_CARD_ONLY and only not in vp._PC_RSI_WEIGHTS
+        for only in (f"al5_{d_rsi._RSI_AL5_TARGET:.0f}",
+                     f"tasteval_predict_{d_rsi._TASTEVAL_PREDICT_TARGET:.0f}"):
+            assert only in m_pacing._PC_RSI_CARD_ONLY and only not in m_pacing._PC_RSI_WEIGHTS
 
     def test_tasteval_prediction_card_reproduces_the_papers_dates(self):
         """The card is the refit's crossing (`_TASTEVAL_PREDICT_DATES`), its 95%
         interval read as an 80% band, drawn off a quantile grid so it
         never touches the seeded stream the other cards share."""
         state = np.random.get_state()
-        early, med, late = vp._pc_tasteval_predict_eta(n=2000)
+        early, med, late = m_pacing._pc_tasteval_predict_eta(n=2000)
         assert np.random.get_state()[1].tolist() == state[1].tolist()
         lo, mid, hi = (datetime.strptime(d, '%Y-%m-%d')
-                       for d in vp._TASTEVAL_PREDICT_DATES)
+                       for d in d_rsi._TASTEVAL_PREDICT_DATES)
         assert abs((med - mid).days) < 3
         assert abs((early - lo).days) < 45 and abs((late - hi).days) < 45
         assert early < med < late
@@ -3693,7 +3778,7 @@ class TestTasteVal:
     its vector path."""
 
     def test_table_reproduces_the_papers_quoted_values(self):
-        rows = {r['name']: r for r in vp.load_tasteval()}
+        rows = {r['name']: r for r in d_rsi.load_tasteval()}
         assert (rows["Claude Opus 5.5"]['mult'], rows["Claude Opus 5.5"]['lo'],
                 rows["Claude Opus 5.5"]['hi']) == (2.30, 1.15, 4.37)
         assert rows["o1"]['mult'] == 0.07
@@ -3704,27 +3789,27 @@ class TestTasteVal:
     def test_fit_reproduces_the_papers_doubling_times(self):
         """The calibration guard on the transcription and the frontier set:
         14.0 months a doubling before GPT-5.2, 3.0 from it."""
-        (_, _, _, before), (_, _, _, after) = vp._tasteval_fit(vp.load_tasteval())
+        (_, _, _, before), (_, _, _, after) = d_rsi._tasteval_fit(d_rsi.load_tasteval())
         assert abs(12 / before - 14.0) < 1.0
         assert abs(12 / after - 3.0) < 0.15
 
     def test_unscored_models_are_estimated_from_eci(self):
         """Fable 5.2 reads ~4× off the post-break ECI line, inside its 80%
         range, and drops out once a measured row for it lands."""
-        rows = vp.load_tasteval()
-        (est,) = vp._tasteval_eci_estimate(rows)
+        rows = d_rsi.load_tasteval()
+        (est,) = d_rsi._tasteval_eci_estimate(rows)
         assert est['name'] == "Claude Fable 5.2"
         assert 3.0 < est['mult'] < 5.5 and est['lo'] < est['mult'] < est['hi']
         assert 4.0 < est['per_doubling'] < 6.0
         scored = rows + [{**rows[-1], 'name': "Claude Fable 5.2"}]
-        assert vp._tasteval_eci_estimate(scored) == []
+        assert d_rsi._tasteval_eci_estimate(scored) == []
 
     def test_dates_are_epochs_release_dates(self):
-        with open(os.path.join(os.path.dirname(vp.__file__),
+        with open(os.path.join(_APP_DIR,
                                "epoch_capabilities_index.csv")) as f:
             epoch = {r['Model version']: r['Release date'] for r in csv.DictReader(f)}
         missing = []
-        for r in vp.load_tasteval():
+        for r in d_rsi.load_tasteval():
             if r['name'] in epoch:
                 assert epoch[r['name']] == r['date'].strftime('%Y-%m-%d'), r['name']
             else:
@@ -3742,7 +3827,7 @@ class TestTasteVal:
     def _refit(pts):
         """1/CI-weighted least-squares logistic (midpoint, rate per year)
         between the paper's fixed baseline and floor, on a grid."""
-        b, f = vp._TASTEVAL_PREDICT_BASELINE, vp._TASTEVAL_PREDICT_FLOOR
+        b, f = d_rsi._TASTEVAL_PREDICT_BASELINE, d_rsi._TASTEVAL_PREDICT_FLOOR
         ref = datetime(2026, 1, 1)
         yr = np.array([(datetime.strptime(d, '%Y-%m-%d') - ref).days / 365.25
                        for d, _, _ in pts])
@@ -3761,24 +3846,24 @@ class TestTasteVal:
         midpoint and rate the app uses."""
         mid, rate = self._refit(self._FIG7)
         assert abs((mid - datetime(2026, 7, 9)).days) < 10 and abs(rate - 0.509) < 0.015
-        held = [(d, m, (hi - lo) / 2) for _, d, m, lo, hi in vp._TASTEVAL_PREDICT_HELDOUT]
+        held = [(d, m, (hi - lo) / 2) for _, d, m, lo, hi in d_rsi._TASTEVAL_PREDICT_HELDOUT]
         mid, rate = self._refit(self._FIG7 + held)
-        want = datetime.strptime(vp._TASTEVAL_PREDICT_MID, '%Y-%m-%d')
-        assert abs((mid - want).days) < 4 and abs(rate - vp._TASTEVAL_PREDICT_RATE) < 0.003
+        want = datetime.strptime(d_rsi._TASTEVAL_PREDICT_MID, '%Y-%m-%d')
+        assert abs((mid - want).days) < 4 and abs(rate - d_rsi._TASTEVAL_PREDICT_RATE) < 0.003
 
     def test_prediction_curve_crosses_where_the_card_dates(self):
         """The sigmoid closes 90% of the gap within a month of the card's
         median, and half of it before the paper went up."""
         days = [datetime(2026, 1, 1) + timedelta(days=k) for k in range(2500)]
-        mase = vp._tasteval_predict_mase(days)
-        gap = vp._TASTEVAL_PREDICT_BASELINE - vp._TASTEVAL_PREDICT_FLOOR
-        bar = vp._TASTEVAL_PREDICT_BASELINE - vp._TASTEVAL_PREDICT_TARGET / 100 * gap
+        mase = d_rsi._tasteval_predict_mase(days)
+        gap = d_rsi._TASTEVAL_PREDICT_BASELINE - d_rsi._TASTEVAL_PREDICT_FLOOR
+        bar = d_rsi._TASTEVAL_PREDICT_BASELINE - d_rsi._TASTEVAL_PREDICT_TARGET / 100 * gap
         crossed = next(d for d, m in zip(days, mase) if m <= bar)
-        printed = datetime.strptime(vp._TASTEVAL_PREDICT_DATES[1], '%Y-%m-%d')
+        printed = datetime.strptime(d_rsi._TASTEVAL_PREDICT_DATES[1], '%Y-%m-%d')
         assert abs((crossed - printed).days) < 31
         half = next(d for d, m in zip(days, mase)
-                    if m <= vp._TASTEVAL_PREDICT_BASELINE - gap / 2)
-        assert half < datetime.strptime(vp._TASTEVAL_PREDICT_PUBLISHED, '%Y-%m-%d')
+                    if m <= d_rsi._TASTEVAL_PREDICT_BASELINE - gap / 2)
+        assert half < datetime.strptime(d_rsi._TASTEVAL_PREDICT_PUBLISHED, '%Y-%m-%d')
 
 
 class TestUkCyberTlo:
@@ -3790,12 +3875,12 @@ class TestUkCyberTlo:
     """
 
     def _tlo(self):
-        return vp.load_ukcyber_tlo(vp._ukc_tlo_mtime())
+        return d_ukcyber.load_ukcyber_tlo(d_ukcyber._ukc_tlo_mtime())
 
     def _lags(self):
         tlo = self._tlo()
         return {r['name']: r for r in
-                vp.ukc_lag_rows(tlo, [m for m in tlo if m['is_frontier']])}
+                d_ukcyber.ukc_lag_rows(tlo, [m for m in tlo if m['is_frontier']])}
 
     def test_loads_all_models(self):
         tlo = self._tlo()
@@ -3805,7 +3890,7 @@ class TestUkCyberTlo:
 
     def test_scores_are_steps_not_percent(self):
         for m in self._tlo():
-            assert 0 <= m['cyber_score'] <= vp._UKC_TLO_STEPS
+            assert 0 <= m['cyber_score'] <= d_ukcyber._UKC_TLO_STEPS
             assert m['steps'] == m['cyber_score']
 
     def test_glm52_endpoint_matches_published_value(self):
@@ -3856,7 +3941,7 @@ class TestUkCyberTlo:
         """
         tlo = self._lags()
         narrow = {r['name']: r for r in
-                  vp.ukc_lag_rows(vp.ukc_all, vp.ukc_frontier_all)}
+                  d_ukcyber.ukc_lag_rows(datasets.ukc_all(), datasets.ukc_frontier_all())}
         for name in ('GLM-5.2', 'DeepSeek-V4-Pro'):
             assert tlo[name]['lag_lo'] > narrow[name]['lag_lo'], name
 
@@ -3864,7 +3949,7 @@ class TestUkCyberTlo:
         """Figure 1: "4-5 months prior". Figure 2: "7 months prior"."""
         tlo = self._lags()
         narrow = {r['name']: r for r in
-                  vp.ukc_lag_rows(vp.ukc_all, vp.ukc_frontier_all)}
+                  d_ukcyber.ukc_lag_rows(datasets.ukc_all(), datasets.ukc_frontier_all())}
         pair = ('GLM-5.2', 'DeepSeek-V4-Pro')
         nar = [narrow[n]['lag_lo'] for n in pair]
         rng = [tlo[n]['lag_lo'] for n in pair]
@@ -3889,13 +3974,13 @@ class TestUkCyberOpenOnlyOnTlo:
     """
 
     def _rows(self):
-        narrow = vp.ukc_lag_rows(vp.ukc_all, vp.ukc_frontier_all)
-        _, tlo = vp.ukc_tlo_lag_rows()
+        narrow = d_ukcyber.ukc_lag_rows(datasets.ukc_all(), datasets.ukc_frontier_all())
+        _, tlo = d_ukcyber.ukc_tlo_lag_rows()
         return narrow, tlo
 
     def test_surfaces_kimi_k3(self):
         narrow, tlo = self._rows()
-        r = vp.ukc_open_only_on_tlo(narrow, tlo)
+        r = d_ukcyber.ukc_open_only_on_tlo(narrow, tlo)
         assert r is not None and r['name'] == 'Kimi K3'
         assert r['name'] not in {n['name'] for n in narrow}
 
@@ -3903,7 +3988,7 @@ class TestUkCyberOpenOnlyOnTlo:
         """The tab renders lag_lo-lag_hi here; TLO's sparse frontier makes the
         interpolated point estimate a poor single number to headline."""
         narrow, tlo = self._rows()
-        r = vp.ukc_open_only_on_tlo(narrow, tlo)
+        r = d_ukcyber.ukc_open_only_on_tlo(narrow, tlo)
         assert r['lag_lo'] is not None and r['lag_hi'] is not None
         assert r['lag_lo'] < r['lag_months'] < r['lag_hi']
         assert (r['above_name'], r['below_name']) == ('Mythos Preview', 'Claude Opus 4.6')
@@ -3913,18 +3998,18 @@ class TestUkCyberOpenOnlyOnTlo:
         the 70-task suite on Kimi K3, the callout must stop rendering."""
         narrow, tlo = self._rows()
         kimi = next(r for r in tlo if r['name'] == 'Kimi K3')
-        assert vp.ukc_open_only_on_tlo(narrow + [dict(kimi)], tlo) is None
+        assert d_ukcyber.ukc_open_only_on_tlo(narrow + [dict(kimi)], tlo) is None
 
     def test_ignores_older_gaps_in_tlo_coverage(self):
         """Only a model newer than every open-weight point on the chart means
         the chart is out of date; an older gap is a curiosity."""
         _, tlo = self._rows()
         newer_narrow = [{**r, 'date': datetime(2027, 1, 1)} for r in tlo[:1]]
-        assert vp.ukc_open_only_on_tlo(newer_narrow, tlo) is None
+        assert d_ukcyber.ukc_open_only_on_tlo(newer_narrow, tlo) is None
 
     def test_returns_none_when_suites_agree(self):
         _, tlo = self._rows()
-        assert vp.ukc_open_only_on_tlo([dict(r) for r in tlo], tlo) is None
+        assert d_ukcyber.ukc_open_only_on_tlo([dict(r) for r in tlo], tlo) is None
 
 
 class TestDcAxisTicks:
@@ -3942,38 +4027,38 @@ class TestDcAxisTicks:
         return [re.sub(r"<[^>]+>", "", t) for t in texts]
 
     def test_log_ticks_label_the_value_they_sit_at(self):
-        vals, text = vp._dc_log_ticks([5.0, 7.0], 'h100')
+        vals, text = m_datacenters._dc_log_ticks([5.0, 7.0], 'h100')
         plain = self._plain(text)
         assert vals[0] == 1e5 and plain[0] == "100k"
         assert plain[vals.index(1e6)] == "1M"
         assert plain[vals.index(2e6)] == "2M"   # trimmed, not "2.00M"
 
     def test_log_ticks_label_one_two_five(self):
-        vals, text = vp._dc_log_ticks([5.0, 7.0], 'h100')
+        vals, text = m_datacenters._dc_log_ticks([5.0, 7.0], 'h100')
         plain = dict(zip(vals, self._plain(text)))
         assert plain[5e5] == "500k" and plain[2e6] == "2M"
         assert plain[3e6] == plain[7e6] == plain[9e5] == ""
         assert 7e6 in vals   # the tick (and its gridline) stays
 
     def test_log_ticks_stay_plain_for_other_kinds(self):
-        _, text = vp._dc_log_ticks([5.0, 6.0])
+        _, text = m_datacenters._dc_log_ticks([5.0, 6.0])
         assert self._plain(text)[0] == "100000"
 
     def test_linear_ticks_are_round_and_suffixed(self):
-        vals, text = vp._dc_linear_ticks([0, 5.5e6], 'h100')
+        vals, text = m_datacenters._dc_linear_ticks([0, 5.5e6], 'h100')
         assert text == ["0", "1M", "2M", "3M", "4M", "5M"]
         assert vals[-1] == 5e6
 
     def test_linear_ticks_absent_where_plotly_reads_fine(self):
-        assert vp._dc_linear_ticks([0, 5e6], 'mw') is None
-        assert vp._dc_linear_ticks(None, 'h100') is None
-        assert vp._dc_linear_ticks([3.0, 3.0], 'h100') is None
+        assert m_datacenters._dc_linear_ticks([0, 5e6], 'mw') is None
+        assert m_datacenters._dc_linear_ticks(None, 'h100') is None
+        assert m_datacenters._dc_linear_ticks([3.0, 3.0], 'h100') is None
 
     def test_a_tick_and_a_value_agree_at_the_same_number(self):
         """The invariant the old divisor broke, stated directly."""
         for v in (11470.0, 768769.0, 1111673.0):
-            tick = vp._dc_tick_label(v, 'h100')
-            val = vp._dc_fmt_value(v, 'h100')
+            tick = m_datacenters._dc_tick_label(v, 'h100')
+            val = m_datacenters._dc_fmt_value(v, 'h100')
             # Same number at the precision each prints, so a bar's text
             # can't contradict its axis.
             assert tick[-1] in "kM" and val[-1] in "kM"
@@ -3982,11 +4067,11 @@ class TestDcAxisTicks:
             assert float(val[:-1]) * scale[val[-1]] == pytest.approx(v, rel=0.05)
 
     def test_layout_labels_both_axis_types(self):
-        log = vp._dc_layout(True, "Compute (H100-equiv)",
+        log = m_datacenters._dc_layout(True, "Compute (H100-equiv)",
                             datetime(2024, 1, 1), datetime(2028, 1, 1),
                             y_range=[5.0, 7.0], kind='h100')
         assert self._plain(log['yaxis']['ticktext'])[0] == "100k"
-        lin = vp._dc_layout(False, "Compute (H100-equiv)",
+        lin = m_datacenters._dc_layout(False, "Compute (H100-equiv)",
                             datetime(2024, 1, 1), datetime(2028, 1, 1),
                             y_range=[0, 5.5e6], kind='h100')
         assert lin['yaxis']['ticktext'] == ["0", "1M", "2M", "3M", "4M", "5M"]
@@ -3996,19 +4081,19 @@ class TestDcAxisTicks:
         so the dispatcher — not `_dc_layout` — is what keeps it in step. It used
         to hand-roll the same branching and had no 'flop' case, printing raw
         operation counts under bars labelled in log OP."""
-        assert self._plain(vp._dc_axis_ticks([27.0, 28.5], True, 'flop')[1])[0] \
+        assert self._plain(m_datacenters._dc_axis_ticks([27.0, 28.5], True, 'flop')[1])[0] \
             == "27"
-        assert "month" in vp._dc_axis_ticks([0.0, 2.0], True, 'traintime')[1][0]
-        assert self._plain(vp._dc_axis_ticks([4.0, 7.0], True, 'h100')[1])[0] \
+        assert "month" in m_datacenters._dc_axis_ticks([0.0, 2.0], True, 'traintime')[1][0]
+        assert self._plain(m_datacenters._dc_axis_ticks([4.0, 7.0], True, 'h100')[1])[0] \
             == "10k"
-        assert vp._dc_axis_ticks(None, False, 'h100') is None
+        assert m_datacenters._dc_axis_ticks(None, False, 'h100') is None
 
     def test_values_and_hovers_stay_raw_counts(self):
         """Nothing downstream is rescaled — _dc_fmt_value still takes raw
         counts, so the hovers and _cc_company_buildout keep working."""
-        assert vp._dc_fmt_value(1824153.6, 'h100') == "1.82M"
-        assert vp._dc_fmt_value(816321, 'h100') == "816k"
-        ser = vp._dc_series_for_metric(vp.dc_all, 'h100')
+        assert m_datacenters._dc_fmt_value(1824153.6, 'h100') == "1.82M"
+        assert m_datacenters._dc_fmt_value(816321, 'h100') == "816k"
+        ser = m_datacenters._dc_series_for_metric(datasets.dc_all(), 'h100')
         biggest = max(v for d in ser.values() for _, v in d['pts'])
         assert biggest > 1e6, "series must still hold raw H100 counts"
 
@@ -4026,21 +4111,21 @@ class TestDcCompanyAliases:
 
     def _dc_meta_rows(self):
         return list(csv.DictReader(open(
-            os.path.join(os.path.dirname(vp.__file__), "data_centers.csv"))))
+            os.path.join(_APP_DIR, "data_centers.csv"))))
 
     def test_no_aliased_label_survives_into_company_labels(self):
-        labels = {dc['company'] for dc in vp.dc_all}
-        for alias, target in vp._DC_COMPANY_ALIASES.items():
+        labels = {dc['company'] for dc in datasets.dc_all()}
+        for alias, target in d_datacenters._DC_COMPANY_ALIASES.items():
             assert alias not in labels, f"{alias!r} was not merged into {target!r}"
             assert target in labels, f"alias target {target!r} matches no site"
 
     def test_every_google_owned_site_is_one_company(self):
         """Against the live CSV, so a refresh that tags (or untags) a site's
         Users cell can't re-split the fleet."""
-        by_name = {dc['name']: dc['company'] for dc in vp.dc_all}
+        by_name = {dc['name']: dc['company'] for dc in datasets.dc_all()}
         owned = {(r.get('Name') or '').strip()
                  for r in self._dc_meta_rows()
-                 if vp._dc_clean_owner(r.get('Owner', '')).startswith('Google')}
+                 if d_datacenters._dc_clean_owner(r.get('Owner', '')).startswith('Google')}
         assert len(owned) > 1
         labelled = {by_name[n] for n in owned if n in by_name}
         assert labelled == {'Google'}, labelled
@@ -4048,15 +4133,15 @@ class TestDcCompanyAliases:
     def test_merge_is_load_bearing(self):
         """Both spellings are actually present upstream — if Epoch ever stops
         emitting the DeepMind tag the map is dead weight and can go."""
-        users = {vp._dc_clean_owner((r.get('Users', '') or '').split(',')[0])
+        users = {d_datacenters._dc_clean_owner((r.get('Users', '') or '').split(',')[0])
                  for r in self._dc_meta_rows()}
         assert 'Google DeepMind' in users
-        assert 'Google' in {vp._dc_clean_owner(r.get('Owner', ''))
+        assert 'Google' in {d_datacenters._dc_clean_owner(r.get('Owner', ''))
                             for r in self._dc_meta_rows()}
 
     def test_no_company_label_is_a_qualified_form_of_another(self):
         """Catches the next "Meta AI" vs "Meta" style split before it ships."""
-        labels = {dc['company'] for dc in vp.dc_all}
+        labels = {dc['company'] for dc in datasets.dc_all()}
         for a in labels:
             for b in labels:
                 if a != b and b.startswith(a + ' '):
@@ -4066,24 +4151,24 @@ class TestDcCompanyAliases:
     def test_alias_targets_keep_their_brand_colour(self):
         """The merged label is the one that draws, so it's the one that needs
         the colour — under the split, Google blue went to the smaller line."""
-        for target in set(vp._DC_COMPANY_ALIASES.values()):
-            assert target in vp._DC_COLORS
+        for target in set(d_datacenters._DC_COMPANY_ALIASES.values()):
+            assert target in m_datacenters._DC_COLORS
 
     def test_headline_companies_resolve_without_aliasing(self):
         """_dc_company_series() keys are the merged labels; the quarterly table
         that used to sit on the tab carried its own alias tuple and silently
         picked the minority Google series, which is the failure guarded here."""
         series = {n: v for n, v in
-                  vp._dc_series_for_metric(vp.dc_all, 'h100').items()
-                  if v['company'] not in vp._DC_EXCLUDE_COMPANIES}
-        comp = vp._dc_company_series(series)
+                  m_datacenters._dc_series_for_metric(datasets.dc_all(), 'h100').items()
+                  if v['company'] not in m_datacenters._DC_EXCLUDE_COMPANIES}
+        comp = m_datacenters._dc_company_series(series)
         assert comp.get("Google"), "Google has no series"
         # Compared against every Google-*owned* site in the CSV, not just the
         # ones currently labelled Google, so the column can't quietly fall back
         # to a subset of the fleet the way the old alias tuple did.
         owned = {(r.get('Name') or '').strip()
                  for r in self._dc_meta_rows()
-                 if vp._dc_clean_owner(r.get('Owner', '')).startswith('Google')}
+                 if d_datacenters._dc_clean_owner(r.get('Owner', '')).startswith('Google')}
         pts = [val for n in owned if n in series
                for _d, val in series[n]['pts']]
         assert max(v for _d, v, _n in comp['Google']) == max(pts)
@@ -4097,30 +4182,30 @@ class TestDcHiddenCompanies:
     of their sites is the largest."""
 
     def _peak(self, co, cap=None):
-        return vp._dc_company_peak_h100(vp.dc_all, cap_date=cap).get(co, 0.0)
+        return m_datacenters._dc_company_peak_h100(datasets.dc_all(), cap_date=cap).get(co, 0.0)
 
     def test_hidden_is_a_subset_of_the_exclude_list(self):
         """The size gate only ever un-hides — it must never drop an AI lab."""
-        hidden = vp._dc_hidden_companies(vp.dc_all)
-        assert hidden <= vp._DC_EXCLUDE_COMPANIES
+        hidden = m_datacenters._dc_hidden_companies(datasets.dc_all())
+        assert hidden <= m_datacenters._DC_EXCLUDE_COMPANIES
 
     def test_a_big_host_is_charted_and_a_small_one_is_not(self):
-        hidden = vp._dc_hidden_companies(vp.dc_all)
-        cap = datetime.now() + timedelta(days=vp._DC_EXCLUDE_HORIZON_DAYS)
-        for co in vp._DC_EXCLUDE_COMPANIES:
-            big = self._peak(co, cap) >= vp._DC_EXCLUDE_MIN_H100
+        hidden = m_datacenters._dc_hidden_companies(datasets.dc_all())
+        cap = datetime.now() + timedelta(days=m_datacenters._DC_EXCLUDE_HORIZON_DAYS)
+        for co in m_datacenters._DC_EXCLUDE_COMPANIES:
+            big = self._peak(co, cap) >= m_datacenters._DC_EXCLUDE_MIN_H100
             assert (co not in hidden) == big, (
                 f"{co!r} peak {self._peak(co, cap):,.0f} vs threshold "
-                f"{vp._DC_EXCLUDE_MIN_H100:,}")
+                f"{m_datacenters._DC_EXCLUDE_MIN_H100:,}")
 
     def test_the_largest_site_in_the_data_is_actually_charted(self):
         """The bug that motivated the change: whoever owns the biggest site,
         the envelope has to end on it."""
         series = {n: v for n, v in
-                  vp._dc_series_for_metric(vp.dc_all, 'h100').items()
-                  if v['company'] not in vp._dc_hidden_companies(vp.dc_all)}
-        env = vp._dc_envelope(series)
-        biggest = max((p['h100'], dc['name']) for dc in vp.dc_all
+                  m_datacenters._dc_series_for_metric(datasets.dc_all(), 'h100').items()
+                  if v['company'] not in m_datacenters._dc_hidden_companies(datasets.dc_all())}
+        env = m_datacenters._dc_envelope(series)
+        biggest = max((p['h100'], dc['name']) for dc in datasets.dc_all()
                       for p in dc['points'] if p.get('h100') is not None)
         assert max(v for _d, v, _n, _c in env) == biggest[0]
         assert biggest[1] in {n for _d, _v, n, _c in env}
@@ -4140,8 +4225,8 @@ class TestDcHiddenCompanies:
         fails, retarget deliberately (accept the joiner, or move
         _DC_EXCLUDE_MIN_H100 / _DC_EXCLUDE_HORIZON_DAYS) rather than
         loosening it."""
-        charted = vp._DC_EXCLUDE_COMPANIES - vp._dc_hidden_companies(
-            vp.dc_all, now=self._ROSTER_ASOF)
+        charted = m_datacenters._DC_EXCLUDE_COMPANIES - m_datacenters._dc_hidden_companies(
+            datasets.dc_all(), now=self._ROSTER_ASOF)
         assert charted == {'QTS', 'Microsoft', 'Vantage', 'DayOne'}, charted
 
     _ROSTER_ASOF = datetime(2026, 10, 12)
@@ -4153,9 +4238,9 @@ class TestDcHiddenCompanies:
         now = datetime.now()
         prev = None
         for off in (-365, -183, 0, 183, 365):
-            charted = (vp._DC_EXCLUDE_COMPANIES
-                       - vp._dc_hidden_companies(
-                           vp.dc_all, now=now + timedelta(days=off)))
+            charted = (m_datacenters._DC_EXCLUDE_COMPANIES
+                       - m_datacenters._dc_hidden_companies(
+                           datasets.dc_all(), now=now + timedelta(days=off)))
             if prev is not None:
                 assert prev <= charted, (off, prev, charted)
             prev = charted
@@ -4166,96 +4251,96 @@ class TestDcHiddenCompanies:
         end year past the horizon leaves the roster alone; an uncapped peak
         would not (STACK clears the bar only on its post-horizon plan)."""
         now = self._ROSTER_ASOF
-        roster = vp._dc_hidden_companies(vp.dc_all, now=now)
-        horizon = now + timedelta(days=vp._DC_EXCLUDE_HORIZON_DAYS)
-        for year in vp._DC_END_YEARS:
+        roster = m_datacenters._dc_hidden_companies(datasets.dc_all(), now=now)
+        horizon = now + timedelta(days=m_datacenters._DC_EXCLUDE_HORIZON_DAYS)
+        for year in m_datacenters._DC_END_YEARS:
             cut = max(datetime(year, 12, 31), horizon)
             dcs = [dict(dc, points=[p for p in dc['points'] if p['date'] <= cut])
-                   for dc in vp.dc_all]
-            assert vp._dc_hidden_companies(dcs, now=now) == roster, year
+                   for dc in datasets.dc_all()]
+            assert m_datacenters._dc_hidden_companies(dcs, now=now) == roster, year
         # And the function takes no metric/window argument that could vary it.
         import inspect
-        params = set(inspect.signature(vp._dc_hidden_companies).parameters)
+        params = set(inspect.signature(m_datacenters._dc_hidden_companies).parameters)
         assert params == {'dcs', 'now'}
 
     def test_uncapped_peaks_would_defeat_the_exclusion(self):
         """Why the horizon exists: on buildout announced for 2028+, nearly
         every listed host clears the bar and the list stops meaning anything."""
-        uncapped = vp._dc_company_peak_h100(vp.dc_all)
-        clears = {co for co in vp._DC_EXCLUDE_COMPANIES
-                  if uncapped.get(co, 0.0) >= vp._DC_EXCLUDE_MIN_H100}
-        assert clears > (vp._DC_EXCLUDE_COMPANIES
-                         - vp._dc_hidden_companies(vp.dc_all))
+        uncapped = m_datacenters._dc_company_peak_h100(datasets.dc_all())
+        clears = {co for co in m_datacenters._DC_EXCLUDE_COMPANIES
+                  if uncapped.get(co, 0.0) >= m_datacenters._DC_EXCLUDE_MIN_H100}
+        assert clears > (m_datacenters._DC_EXCLUDE_COMPANIES
+                         - m_datacenters._dc_hidden_companies(datasets.dc_all()))
 
     def test_compute_capabilities_frontier_stays_lab_only(self):
         """The two tabs differ on purpose: a compute-vs-capability frontier
         needs every point attributable to a lab that ships models, so it keeps
         the unconditional exclusion even for the hosts the DC tab now charts."""
         cap = datetime.now() + timedelta(days=365)
-        front = vp._cc_trainflop_frontier(vp.dc_all, cap, with_names=True)
-        by_name = {dc['name']: dc['company'] for dc in vp.dc_all}
+        front = m_china._cc_trainflop_frontier(datasets.dc_all(), cap, with_names=True)
+        by_name = {dc['name']: dc['company'] for dc in datasets.dc_all()}
         leaders = {name for _d, _v, name, _sd in front}
         assert leaders
         for site in leaders:
-            assert by_name.get(site) not in vp._DC_EXCLUDE_COMPANIES, site
+            assert by_name.get(site) not in m_datacenters._DC_EXCLUDE_COMPANIES, site
         # A host site ten times the biggest lab site leads the DC tab's
         # envelope and still never enters this frontier — otherwise the half
         # above could pass only because no host happens to lead.
-        host = sorted(vp._DC_EXCLUDE_COMPANIES)[0]
-        big = max(vp.dc_all, key=lambda dc: max(
+        host = sorted(m_datacenters._DC_EXCLUDE_COMPANIES)[0]
+        big = max(datasets.dc_all(), key=lambda dc: max(
             (p.get('h100') or 0) for p in dc['points'] if p['date'] <= cap))
         fake = dict(big, name='Synthetic host site', company=host,
                     tenant=host, operator=host, users=[], attributed=False,
                     points=[{k: (v * 10 if isinstance(v, float) else v)
                              for k, v in p.items()} for p in big['points']])
-        dcs = vp.dc_all + [fake]
-        front = vp._cc_trainflop_frontier(dcs, cap, with_names=True)
+        dcs = datasets.dc_all() + [fake]
+        front = m_china._cc_trainflop_frontier(dcs, cap, with_names=True)
         assert fake['name'] not in {name for _d, _v, name, _sd in front}
         series = {n: v for n, v in
-                  vp._dc_series_for_metric(dcs, 'h100', cap_date=cap).items()
-                  if v['company'] not in vp._dc_hidden_companies(dcs)}
-        assert fake['name'] in {n for _d, _v, n, _c in vp._dc_envelope(series)}
+                  m_datacenters._dc_series_for_metric(dcs, 'h100', cap_date=cap).items()
+                  if v['company'] not in m_datacenters._dc_hidden_companies(dcs)}
+        assert fake['name'] in {n for _d, _v, n, _c in m_datacenters._dc_envelope(series)}
 
 
 class TestDcUnattributedCompanies:
     """The † mark: capacity Epoch records no tenant for."""
 
     def test_marks_exactly_the_name_token_fallbacks(self):
-        un = vp._dc_unattributed_companies(vp.dc_all)
-        for dc in vp.dc_all:
+        un = m_datacenters._dc_unattributed_companies(datasets.dc_all())
+        for dc in datasets.dc_all():
             if dc['company'] in un:
                 assert not dc['attributed'], (
                     f"{dc['name']} has a recorded user/owner but its company "
                     f"{dc['company']!r} is marked unattributed")
         # And the converse: a company with no attributed site is marked.
-        attributed = {dc['company'] for dc in vp.dc_all if dc['attributed']}
-        assert {dc['company'] for dc in vp.dc_all} - attributed == un
+        attributed = {dc['company'] for dc in datasets.dc_all() if dc['attributed']}
+        assert {dc['company'] for dc in datasets.dc_all()} - attributed == un
 
     def test_one_attributed_site_clears_the_whole_company(self):
         """Microsoft is listed as its own sites' user, so it is charted plain
         even though it shares the exclude list with the landlords."""
-        un = vp._dc_unattributed_companies(vp.dc_all)
+        un = m_datacenters._dc_unattributed_companies(datasets.dc_all())
         assert 'Microsoft' not in un
-        assert vp._dc_co_label('Microsoft', un) == 'Microsoft'
+        assert m_datacenters._dc_co_label('Microsoft', un) == 'Microsoft'
 
     def test_landlord_labels_carry_the_mark(self):
-        un = vp._dc_unattributed_companies(vp.dc_all)
-        charted = vp._DC_EXCLUDE_COMPANIES - vp._dc_hidden_companies(vp.dc_all)
+        un = m_datacenters._dc_unattributed_companies(datasets.dc_all())
+        charted = m_datacenters._DC_EXCLUDE_COMPANIES - m_datacenters._dc_hidden_companies(datasets.dc_all())
         marked = [c for c in charted if c in un]
         assert marked, "no charted host is unattributed — is the mark dead?"
         for co in marked:
-            assert vp._dc_co_label(co, un) == co + vp._DC_UNATTRIBUTED_MARK
+            assert m_datacenters._dc_co_label(co, un) == co + m_datacenters._DC_UNATTRIBUTED_MARK
 
     def test_labs_are_never_marked(self):
-        un = vp._dc_unattributed_companies(vp.dc_all)
+        un = m_datacenters._dc_unattributed_companies(datasets.dc_all())
         for co in ["OpenAI", "Anthropic", "Google", "Meta"]:
             assert co not in un
 
     def test_and_list_reads_as_prose(self):
-        assert vp._and_list([]) == ""
-        assert vp._and_list(["a"]) == "a"
-        assert vp._and_list(["a", "b"]) == "a and b"
-        assert vp._and_list(["a", "b", "c"]) == "a, b and c"
+        assert fmt._and_list([]) == ""
+        assert fmt._and_list(["a"]) == "a"
+        assert fmt._and_list(["a", "b"]) == "a and b"
+        assert fmt._and_list(["a", "b", "c"]) == "a, b and c"
 
 
 class TestDcNetworkClusters:
@@ -4264,24 +4349,24 @@ class TestDcNetworkClusters:
     def test_every_clustered_site_exists_in_the_live_csv(self):
         """The registry is hand-written, so a data refresh that renames a site
         must fail here rather than silently drop it out of its cluster."""
-        known = {dc['name'] for dc in vp.dc_all}
-        for label, _basis, names in vp._DC_NETWORK_CLUSTERS:
+        known = {dc['name'] for dc in datasets.dc_all()}
+        for label, _basis, names in m_datacenters._DC_NETWORK_CLUSTERS:
             for name in names:
                 assert name in known, f"{label}: unknown site {name!r}"
 
     def test_registry_is_well_formed(self):
         labels = set()
-        for label, basis, names in vp._DC_NETWORK_CLUSTERS:
-            assert basis in vp._DC_NETWORK_LEVELS, label
+        for label, basis, names in m_datacenters._DC_NETWORK_CLUSTERS:
+            assert basis in m_datacenters._DC_NETWORK_LEVELS, label
             assert len(names) >= 2, f"{label} is not a cluster"
             assert len(set(names)) == len(names), label
             assert label not in labels, f"{label} is used twice"
             labels.add(label)
         # Within one basis a site may belong to at most one cluster, or
         # "largest group" would depend on dict ordering.
-        for basis in vp._DC_NETWORK_LEVELS:
+        for basis in m_datacenters._DC_NETWORK_LEVELS:
             seen = set()
-            for label, b, names in vp._DC_NETWORK_CLUSTERS:
+            for label, b, names in m_datacenters._DC_NETWORK_CLUSTERS:
                 if b != basis:
                     continue
                 for name in names:
@@ -4293,11 +4378,11 @@ class TestDcNetworkClusters:
         names *some* of a metro cluster's sites would re-cut that cluster rather
         than widen it — and the wider setting could then show less capacity."""
         by_basis = {}
-        for label, basis, names in vp._DC_NETWORK_CLUSTERS:
+        for label, basis, names in m_datacenters._DC_NETWORK_CLUSTERS:
             by_basis.setdefault(basis, []).append((label, set(names)))
-        for i, basis in enumerate(vp._DC_NETWORK_LEVELS):
+        for i, basis in enumerate(m_datacenters._DC_NETWORK_LEVELS):
             for label, names in by_basis.get(basis, []):
-                for lower in vp._DC_NETWORK_LEVELS[:i]:
+                for lower in m_datacenters._DC_NETWORK_LEVELS[:i]:
                     for lo_label, lo_names in by_basis.get(lower, []):
                         if names & lo_names:
                             assert lo_names <= names, (
@@ -4305,11 +4390,11 @@ class TestDcNetworkClusters:
                                 f"{sorted(lo_names - names)}")
 
     def test_each_level_is_a_superset_of_the_one_before(self):
-        prox = vp._dc_network_site_clusters('proximity')
-        fab = vp._dc_network_site_clusters('fabric')
-        plaus = vp._dc_network_site_clusters('plausible')
+        prox = m_datacenters._dc_network_site_clusters('proximity')
+        fab = m_datacenters._dc_network_site_clusters('fabric')
+        plaus = m_datacenters._dc_network_site_clusters('plausible')
         assert set(prox) < set(fab) < set(plaus)
-        assert vp._dc_network_site_clusters() == fab, "default is 'fabric'"
+        assert m_datacenters._dc_network_site_clusters() == fab, "default is 'fabric'"
         assert "Microsoft Fairwater Wisconsin" in fab
         assert "Microsoft Fairwater Wisconsin" not in prox
         # A proximity cluster keeps its own label until a wider basis absorbs
@@ -4321,20 +4406,20 @@ class TestDcNetworkClusters:
     def test_every_plausible_region_pools_something(self):
         """A region where every site belongs to a different company pools
         nothing — the speculative level lists only groups that act."""
-        companies = {dc['name']: dc['company'] for dc in vp.dc_all}
-        for label, basis, names in vp._DC_NETWORK_CLUSTERS:
+        companies = {dc['name']: dc['company'] for dc in datasets.dc_all()}
+        for label, basis, names in m_datacenters._DC_NETWORK_CLUSTERS:
             if basis != 'plausible':
                 continue
             cos = [companies[n] for n in names]
             assert len(cos) > len(set(cos)), f"{label} pools nothing"
 
     def test_network_options_registry_is_well_formed(self):
-        assert vp._DC_DEFAULTS["dc_pool_n"] in vp._DC_NETWORK_OPTIONS
-        assert vp._DC_DEFAULTS["dc_pool_n"] == "Nearby + announced fabric"
-        assert "dc_pool_n" in vp._DC_RESET_KEYS
-        assert set(vp._DC_NETWORK_OPTIONS.values()) == {
+        assert m_datacenters._DC_DEFAULTS["dc_pool_n"] in m_datacenters._DC_NETWORK_OPTIONS
+        assert m_datacenters._DC_DEFAULTS["dc_pool_n"] == "Nearby + announced fabric"
+        assert "dc_pool_n" in m_datacenters._DC_RESET_KEYS
+        assert set(m_datacenters._DC_NETWORK_OPTIONS.values()) == {
             'fabric', 'plausible', 'proximity', 'none', 'all'}
-        assert set(vp._DC_NETWORK_LEVELS) <= set(vp._DC_NETWORK_OPTIONS.values())
+        assert set(m_datacenters._DC_NETWORK_LEVELS) <= set(m_datacenters._DC_NETWORK_OPTIONS.values())
 
 
 class TestDcCompanyNetworkedSeries:
@@ -4358,15 +4443,15 @@ class TestDcCompanyNetworkedSeries:
         """cluster_of={} must be the chart directly above this one, exactly —
         the two sit together and would look broken if they drifted."""
         ser = self._series()
-        net = vp._dc_company_networked_series(ser, {})
-        single = vp._dc_company_series(ser)
+        net = m_datacenters._dc_company_networked_series(ser, {})
+        single = m_datacenters._dc_company_series(ser)
         assert set(net) == set(single)
         for co in single:
             assert ([(d, v) for d, v, _, _ in net[co]]
                     == [(d, v) for d, v, _ in single[co]])
 
     def test_pools_only_within_a_cluster(self):
-        steps = vp._dc_company_networked_series(self._series(),
+        steps = m_datacenters._dc_company_networked_series(self._series(),
                                                 self._CLUSTERS)["LabA"]
         by_date = {d: (v, names, label) for d, v, names, label in steps}
         # Jan 2025: only NearA exists — a lone site, so no cluster label.
@@ -4382,12 +4467,12 @@ class TestDcCompanyNetworkedSeries:
         """The biggest *group* wins, which is sometimes a single building."""
         ser = self._series()
         ser["Far"]["pts"] = [(datetime(2025, 6, 1), 500.0)]
-        steps = vp._dc_company_networked_series(ser, self._CLUSTERS)["LabA"]
+        steps = m_datacenters._dc_company_networked_series(ser, self._CLUSTERS)["LabA"]
         last = steps[-1]
         assert last[1] == 500.0 and last[2] == ("Far",) and last[3] is None
 
     def test_unrestricted_pools_the_whole_fleet(self):
-        steps = vp._dc_company_networked_series(self._series(), None)["LabA"]
+        steps = m_datacenters._dc_company_networked_series(self._series(), None)["LabA"]
         _d, val, names, label = steps[-1]
         assert val == 40.0 + 20.0 + 25.0
         assert names == ("NearA", "Far", "NearB") and label == "all sites"
@@ -4395,15 +4480,15 @@ class TestDcCompanyNetworkedSeries:
     def test_clustering_never_reduces_capacity_on_live_data(self):
         """Every basis is a superset of the one below it, so the lines can only
         rise as networking is allowed."""
-        ser = vp._dc_series_for_metric(vp.dc_all, 'h100')
+        ser = m_datacenters._dc_series_for_metric(datasets.dc_all(), 'h100')
         ser = {n: d for n, d in ser.items()
-               if d['company'] not in vp._DC_EXCLUDE_COMPANIES}
+               if d['company'] not in m_datacenters._DC_EXCLUDE_COMPANIES}
         runs = [
-            vp._dc_company_networked_series(ser, {}),
-            *[vp._dc_company_networked_series(
-                ser, vp._dc_network_site_clusters(level))
-              for level in vp._DC_NETWORK_LEVELS],
-            vp._dc_company_networked_series(ser, None),
+            m_datacenters._dc_company_networked_series(ser, {}),
+            *[m_datacenters._dc_company_networked_series(
+                ser, m_datacenters._dc_network_site_clusters(level))
+              for level in m_datacenters._DC_NETWORK_LEVELS],
+            m_datacenters._dc_company_networked_series(ser, None),
         ]
         at = datetime(2027, 6, 30)
 
@@ -4417,12 +4502,12 @@ class TestDcCompanyNetworkedSeries:
 
     def test_clusters_actually_change_a_real_company(self):
         """Guards against a registry that silently matches nothing."""
-        ser = vp._dc_series_for_metric(vp.dc_all, 'h100')
+        ser = m_datacenters._dc_series_for_metric(datasets.dc_all(), 'h100')
         ser = {n: d for n, d in ser.items()
-               if d['company'] not in vp._DC_EXCLUDE_COMPANIES}
-        plain = vp._dc_company_networked_series(ser, {})
-        clustered = vp._dc_company_networked_series(
-            ser, vp._dc_network_site_clusters())
+               if d['company'] not in m_datacenters._DC_EXCLUDE_COMPANIES}
+        plain = m_datacenters._dc_company_networked_series(ser, {})
+        clustered = m_datacenters._dc_company_networked_series(
+            ser, m_datacenters._dc_network_site_clusters())
         at = datetime(2027, 6, 30)
 
         def val(steps):
@@ -4436,12 +4521,12 @@ class TestDcCompanyNetworkedSeries:
         """'Capacity' metrics store runs-per-2mo, so networking sites adds runs
         (and therefore shortens the displayed time to train one model): a pooled
         step is exactly its sites' runs added, and beats the largest site."""
-        ser = vp._dc_series_for_metric(vp.dc_all, 'mythos')
+        ser = m_datacenters._dc_series_for_metric(datasets.dc_all(), 'mythos')
         ser = {n: d for n, d in ser.items()
-               if d['company'] not in vp._DC_EXCLUDE_COMPANIES}
-        one = vp._dc_company_networked_series(ser, {})
-        net = vp._dc_company_networked_series(ser,
-                                              vp._dc_network_site_clusters())
+               if d['company'] not in m_datacenters._DC_EXCLUDE_COMPANIES}
+        one = m_datacenters._dc_company_networked_series(ser, {})
+        net = m_datacenters._dc_company_networked_series(ser,
+                                              m_datacenters._dc_network_site_clusters())
         at = datetime(2027, 6, 30)
         pooled_cos = set()
         for co, steps in net.items():
@@ -4449,7 +4534,7 @@ class TestDcCompanyNetworkedSeries:
             if not cur or len(cur[-1][2]) < 2:
                 continue
             d, v, names, _label = cur[-1]
-            assert v == pytest.approx(sum(vp._dc_val_at(ser[n]['pts'], d)
+            assert v == pytest.approx(sum(m_datacenters._dc_val_at(ser[n]['pts'], d)
                                           for n in names)), co
             single = [s for s in one[co] if s[0] <= at][-1][1]
             assert v > single, co
@@ -4461,15 +4546,15 @@ class TestDcProjectionRange:
     """The Data Centers tab's chart window is a sidebar range, URL-tracked."""
 
     def test_projection_range_registry_is_well_formed(self):
-        assert vp._DC_DEFAULTS["dc_start_year"] in vp._DC_START_YEARS
-        assert vp._DC_DEFAULTS["dc_end_year"] in vp._DC_END_YEARS
+        assert m_datacenters._DC_DEFAULTS["dc_start_year"] in m_datacenters._DC_START_YEARS
+        assert m_datacenters._DC_DEFAULTS["dc_end_year"] in m_datacenters._DC_END_YEARS
         # No allowed pairing can invert the window.
-        assert max(vp._DC_START_YEARS) <= min(vp._DC_END_YEARS)
-        keys, defaults = vp._all_tracked()
+        assert max(m_datacenters._DC_START_YEARS) <= min(m_datacenters._DC_END_YEARS)
+        keys, defaults = url_state._all_tracked()
         for k in ("dc_start_year", "dc_end_year"):
-            assert k in vp._DC_RESET_KEYS       # reset button clears it
+            assert k in m_datacenters._DC_RESET_KEYS       # reset button clears it
             assert k in keys                    # and it round-trips through the URL
-            assert defaults[k] == vp._DC_DEFAULTS[k]
+            assert defaults[k] == m_datacenters._DC_DEFAULTS[k]
 
 
 class TestDcTrainFlopWindows:
@@ -4477,7 +4562,7 @@ class TestDcTrainFlopWindows:
 
     def test_six_month_flop_is_three_times_the_two_month_flop(self):
         """And a point with no performance figure carries neither."""
-        pts = [p for dc in vp.load_data_centers() for p in dc['points']]
+        pts = [p for dc in d_datacenters.load_data_centers() for p in dc['points']]
         assert any(p['perf'] is not None for p in pts)
         for p in pts:
             if p['perf'] is None:
@@ -4488,17 +4573,17 @@ class TestDcTrainFlopWindows:
     # label → (stored key, kind, run_days); every other metric has no run
     # length and is neither a FLOP nor a train-time metric.
     _RUN_METRICS = {
-        "2mo train log OP": ("train_flop", "flop", vp._DAYS_2MO),
-        "6mo train log OP": ("train_flop_6mo", "flop", vp._DAYS_6MO),
+        "2mo train log OP": ("train_flop", "flop", d_datacenters._DAYS_2MO),
+        "6mo train log OP": ("train_flop_6mo", "flop", d_datacenters._DAYS_6MO),
         "Capacity (time to GPT-5)": ("gpt5s", "traintime", None),
         "Capacity (time to Mythos)": ("mythos", "traintime", None),
     }
 
-    @pytest.mark.parametrize("label", list(vp._DC_METRICS))
+    @pytest.mark.parametrize("label", list(m_datacenters._DC_METRICS))
     def test_metric_registry_row(self, label):
         """Only the train-OP metrics carry a run length, which the hover
         milestones and timing shifts read."""
-        cfg = vp._DC_METRICS[label]
+        cfg = m_datacenters._DC_METRICS[label]
         if label in self._RUN_METRICS:
             key, kind, run_days = self._RUN_METRICS[label]
             assert (cfg["key"], cfg["kind"]) == (key, kind)
@@ -4510,39 +4595,39 @@ class TestDcTrainFlopWindows:
     def test_timing_shift_follows_the_metric_run_length(self):
         # Construction is the site's own date; the other two milestones are one
         # training run (and, for release, the trained-to-release lag) later.
-        lag = vp._SHIP_LAG_DEFAULTS["us_ship_lag"]
-        assert vp._dc_timing_shift("Data center construction", vp._DAYS_6MO) == 0
-        assert vp._dc_timing_shift("Training run finished") == vp._DAYS_2MO
-        assert vp._dc_timing_shift("Training run finished", vp._DAYS_6MO) == vp._DAYS_6MO
-        assert vp._dc_timing_shift("Model release") == vp._DAYS_2MO + lag
-        assert (vp._dc_timing_shift("Model release", vp._DAYS_6MO)
-                == vp._DAYS_6MO + lag)
-        assert vp._DC_DEFAULTS["dc_timing"] in vp._DC_TIMING_OPTIONS
+        lag = ship_lag._SHIP_LAG_DEFAULTS["us_ship_lag"]
+        assert m_datacenters._dc_timing_shift("Data center construction", d_datacenters._DAYS_6MO) == 0
+        assert m_datacenters._dc_timing_shift("Training run finished") == d_datacenters._DAYS_2MO
+        assert m_datacenters._dc_timing_shift("Training run finished", d_datacenters._DAYS_6MO) == d_datacenters._DAYS_6MO
+        assert m_datacenters._dc_timing_shift("Model release") == d_datacenters._DAYS_2MO + lag
+        assert (m_datacenters._dc_timing_shift("Model release", d_datacenters._DAYS_6MO)
+                == d_datacenters._DAYS_6MO + lag)
+        assert m_datacenters._DC_DEFAULTS["dc_timing"] in m_datacenters._DC_TIMING_OPTIONS
         # Chinese sites, at home or abroad, release on China's lag.
-        cn = vp._SHIP_LAG_DEFAULTS["cn_ship_lag"]
-        assert vp._dc_release_lag(country=vp._DC_CTY_CN) == cn
-        assert vp._dc_release_lag(country=vp._DC_CTY_CN_ACCESS) == cn
-        assert vp._dc_release_lag(vp._DC_CN_ACCESS_ABROAD[0], "Malaysia") == cn
-        assert vp._dc_release_lag("Any US site", vp._DC_CTY_US) == lag
-        assert (vp._dc_timing_shift("Model release", vp._DAYS_2MO, cn)
-                == vp._DAYS_2MO + cn)
+        cn = ship_lag._SHIP_LAG_DEFAULTS["cn_ship_lag"]
+        assert m_datacenters._dc_release_lag(country=m_datacenters._DC_CTY_CN) == cn
+        assert m_datacenters._dc_release_lag(country=m_datacenters._DC_CTY_CN_ACCESS) == cn
+        assert m_datacenters._dc_release_lag(m_datacenters._DC_CN_ACCESS_ABROAD[0], "Malaysia") == cn
+        assert m_datacenters._dc_release_lag("Any US site", m_datacenters._DC_CTY_US) == lag
+        assert (m_datacenters._dc_timing_shift("Model release", d_datacenters._DAYS_2MO, cn)
+                == d_datacenters._DAYS_2MO + cn)
 
     def test_value_reads_as_log10_operations(self):
-        assert vp._dc_fmt_value(1e28, 'flop') == "28 log OP"
-        assert vp._dc_fmt_value(2e28, 'flop') == "28.3 log OP"
-        assert vp._dc_fmt_value(3.16e26, 'flop') == "26.5 log OP"
-        assert vp._dc_fmt_value(0, 'flop') == "—"
-        assert vp._dc_fmt_value(None, 'flop') == "—"
+        assert m_datacenters._dc_fmt_value(1e28, 'flop') == "28 log OP"
+        assert m_datacenters._dc_fmt_value(2e28, 'flop') == "28.3 log OP"
+        assert m_datacenters._dc_fmt_value(3.16e26, 'flop') == "26.5 log OP"
+        assert m_datacenters._dc_fmt_value(0, 'flop') == "—"
+        assert m_datacenters._dc_fmt_value(None, 'flop') == "—"
 
     def test_stored_values_stay_raw_counts(self):
         # Only the display is logged — pooling several sites is still a plain
         # sum of operation counts, which logging would silently break.
-        dcs = vp.load_data_centers()
+        dcs = d_datacenters.load_data_centers()
         pts = [p for dc in dcs for p in dc['points'] if p['train_flop']]
         assert max(p['train_flop'] for p in pts) > 1e20
 
     def test_axis_ticks_are_round_log_values(self):
-        vals, text = vp._dc_logop_ticks([27.0, 28.3], log_scale=True)
+        vals, text = m_datacenters._dc_logop_ticks([27.0, 28.3], log_scale=True)
         plain = [re.sub(r'<[^>]+>', '', t) for t in text]
         assert plain == ["27", "27.2", "27.4", "27.6", "27.8", "28", "28.2"]
         assert vals == pytest.approx([10.0 ** float(t) for t in plain])
@@ -4552,17 +4637,17 @@ class TestDcTrainFlopWindows:
     def test_axis_ticks_never_repeat_a_label(self):
         for rng, log in (([24.0, 29.0], True), ([27.9, 28.05], True),
                          ([1e27, 3e27], False), ([0, 3e27], False)):
-            out = vp._dc_logop_ticks(rng, log_scale=log)
+            out = m_datacenters._dc_logop_ticks(rng, log_scale=log)
             plain = [re.sub(r'<[^>]+>', '', t) for t in out[1]]
             assert plain == sorted(plain, key=float)
             assert len(set(plain)) == len(plain)
 
     def test_axis_ticks_none_without_a_usable_range(self):
-        assert vp._dc_logop_ticks(None, log_scale=True) is None
-        assert vp._dc_logop_ticks([0.0, 0.0], log_scale=False) is None
+        assert m_datacenters._dc_logop_ticks(None, log_scale=True) is None
+        assert m_datacenters._dc_logop_ticks([0.0, 0.0], log_scale=False) is None
 
     def test_layout_labels_the_flop_axis_in_log_ops(self):
-        lay = vp._dc_layout(True, "6mo train log OP",
+        lay = m_datacenters._dc_layout(True, "6mo train log OP",
                             datetime(2024, 1, 1), datetime(2028, 1, 1),
                             y_range=[27.0, 28.3], kind='flop')
         assert lay['yaxis']['tickmode'] == 'array'
@@ -4576,48 +4661,48 @@ class TestDcTrainTime:
     """The two 'Capacity' metrics store runs-per-2mo but display time-to-train."""
 
     def test_duration_units_scale_with_magnitude(self):
-        assert vp._fmt_duration_days(0.02) == "~29 min"
-        assert vp._fmt_duration_days(0.25) == "~6 hours"
-        assert vp._fmt_duration_days(1) == "~1 day"
-        assert vp._fmt_duration_days(7) == "~1 week"
-        assert vp._fmt_duration_days(30.4375) == "~1 month"
-        assert vp._fmt_duration_days(365.25) == "~1 year"
+        assert fmt._fmt_duration_days(0.02) == "~29 min"
+        assert fmt._fmt_duration_days(0.25) == "~6 hours"
+        assert fmt._fmt_duration_days(1) == "~1 day"
+        assert fmt._fmt_duration_days(7) == "~1 week"
+        assert fmt._fmt_duration_days(30.4375) == "~1 month"
+        assert fmt._fmt_duration_days(365.25) == "~1 year"
 
     def test_duration_rejects_nonpositive_and_missing(self):
         for bad in (None, 0, -3, float('nan'), float('inf')):
-            assert vp._fmt_duration_days(bad) == "—"
+            assert fmt._fmt_duration_days(bad) == "—"
 
     def test_value_is_the_time_for_one_run(self):
         # v = runs the site fits in the 2-month window, so 1 run == 2 months
         # and 60 runs == one day each.
-        assert vp._dc_fmt_value(1.0, 'traintime') == "~2 months"
-        assert vp._dc_fmt_value(60.0, 'traintime') == "~1 day"
-        assert vp._dc_fmt_value(0.0, 'traintime') == "—"
-        assert vp._dc_fmt_value(None, 'traintime') == "—"
+        assert m_datacenters._dc_fmt_value(1.0, 'traintime') == "~2 months"
+        assert m_datacenters._dc_fmt_value(60.0, 'traintime') == "~1 day"
+        assert m_datacenters._dc_fmt_value(0.0, 'traintime') == "—"
+        assert m_datacenters._dc_fmt_value(None, 'traintime') == "—"
         # A bigger stored value (more runs) reads as less time.
-        assert [vp._dc_fmt_value(v, 'traintime') for v in (0.5, 5.0, 50.0)] \
+        assert [m_datacenters._dc_fmt_value(v, 'traintime') for v in (0.5, 5.0, 50.0)] \
             == ["~3.9 months", "~1.7 weeks", "~1.2 days"]
 
     def test_axis_ticks_are_round_durations_inside_the_range(self):
-        vals, text = vp._dc_duration_ticks([0.0, 2.0], log_scale=True)
+        vals, text = m_datacenters._dc_duration_ticks([0.0, 2.0], log_scale=True)
         assert all(1.0 <= v <= 100.0 for v in vals)
-        assert text == [vp._dc_fmt_value(v, 'traintime') for v in vals]
+        assert text == [m_datacenters._dc_fmt_value(v, 'traintime') for v in vals]
         assert "~1 day" in text and "~2 months" in text
         # Strictly increasing positions == strictly decreasing durations.
         assert vals == sorted(vals)
 
     def test_axis_ticks_none_without_a_range(self):
-        assert vp._dc_duration_ticks(None, log_scale=True) is None
-        assert vp._dc_duration_ticks([6.0, 8.0], log_scale=True) is None
+        assert m_datacenters._dc_duration_ticks(None, log_scale=True) is None
+        assert m_datacenters._dc_duration_ticks([6.0, 8.0], log_scale=True) is None
 
     def test_layout_labels_the_axis_in_durations(self):
-        lay = vp._dc_layout(True, "Capacity (time to Mythos)",
+        lay = m_datacenters._dc_layout(True, "Capacity (time to Mythos)",
                             datetime(2024, 1, 1), datetime(2028, 1, 1),
                             y_range=[0.0, 2.0], kind='traintime')
         assert lay['yaxis']['tickmode'] == 'array'
         assert "~1 day" in lay['yaxis']['ticktext']
         # Other kinds keep the plain numeric log ticks.
-        plain = vp._dc_layout(True, "2mo train log OP",
+        plain = m_datacenters._dc_layout(True, "2mo train log OP",
                               datetime(2024, 1, 1), datetime(2028, 1, 1),
                               y_range=[0.0, 2.0])
         assert "~1 day" not in plain['yaxis']['ticktext']
@@ -4627,13 +4712,13 @@ class TestDcByCountry:
     """The by-country panel at the bottom of the Data Centers tab."""
 
     def _series(self, key='h100', cap=datetime(2027, 12, 31)):
-        return vp._dc_series_for_metric(vp.dc_all, key, cap_date=cap)
+        return m_datacenters._dc_series_for_metric(datasets.dc_all(), key, cap_date=cap)
 
     def _country_of(self):
-        return {dc['name']: vp._dc_site_country(dc) for dc in vp.dc_all}
+        return {dc['name']: m_datacenters._dc_site_country(dc) for dc in datasets.dc_all()}
 
     def test_loader_carries_country(self):
-        by = {dc['name']: dc['country'] for dc in vp.dc_all}
+        by = {dc['name']: dc['country'] for dc in datasets.dc_all()}
         assert by["VNET Bayin Ulanqab"] == "China"
         assert by["OpenAI Stargate Abilene"] == "United States"
 
@@ -4641,24 +4726,24 @@ class TestDcByCountry:
         """The fallback exists for timeline-only names with no metadata row. A
         refresh that gives them a row (or renames them) should retire it, and
         a new blank needs one: the two sets are equal (both empty today)."""
-        blank = {dc['name'] for dc in vp.dc_all if not dc['country']}
-        assert set(vp._DC_COUNTRY_FALLBACK) == blank
-        assert all(vp._dc_site_country(dc) for dc in vp.dc_all), \
+        blank = {dc['name'] for dc in datasets.dc_all() if not dc['country']}
+        assert set(m_datacenters._DC_COUNTRY_FALLBACK) == blank
+        assert all(m_datacenters._dc_site_country(dc) for dc in datasets.dc_all()), \
             "a site has no country even after the fallback"
 
     def test_china_abroad_sites_exist_and_are_not_in_china(self):
-        by = {dc['name']: vp._dc_site_country(dc) for dc in vp.dc_all}
-        for name in vp._DC_CN_ACCESS_ABROAD:
+        by = {dc['name']: m_datacenters._dc_site_country(dc) for dc in datasets.dc_all()}
+        for name in m_datacenters._DC_CN_ACCESS_ABROAD:
             assert name in by, name
-            assert by[name] != vp._DC_CTY_CN, name
+            assert by[name] != m_datacenters._DC_CTY_CN, name
 
     def test_abroad_scope_moves_sites_rather_than_copying_them(self):
         series = self._series()
-        dom = vp._dc_country_groups(series, self._country_of(), 'domestic')
-        abroad = vp._dc_country_groups(series, self._country_of(), 'abroad')
-        assert set(dom[vp._DC_CTY_CN]) < set(abroad[vp._DC_CTY_CN_ACCESS])
-        moved = set(abroad[vp._DC_CTY_CN_ACCESS]) - set(dom[vp._DC_CTY_CN])
-        assert moved == set(vp._DC_CN_ACCESS_ABROAD)
+        dom = m_datacenters._dc_country_groups(series, self._country_of(), 'domestic')
+        abroad = m_datacenters._dc_country_groups(series, self._country_of(), 'abroad')
+        assert set(dom[m_datacenters._DC_CTY_CN]) < set(abroad[m_datacenters._DC_CTY_CN_ACCESS])
+        moved = set(abroad[m_datacenters._DC_CTY_CN_ACCESS]) - set(dom[m_datacenters._DC_CTY_CN])
+        assert moved == set(m_datacenters._DC_CN_ACCESS_ABROAD)
         # Nothing is counted twice: every site lands in exactly one group.
         for groups in (dom, abroad):
             names = [n for g in groups.values() for n in g]
@@ -4667,76 +4752,76 @@ class TestDcByCountry:
         # Only the tuple moves: every other Malaysian site stays in Malaysia.
         my = {n for n, c in self._country_of().items()
               if c == "Malaysia" and n in series}
-        assert set(abroad.get("Malaysia", ())) == my - set(vp._DC_CN_ACCESS_ABROAD)
-        assert vp._DC_CTY_CN not in abroad
+        assert set(abroad.get("Malaysia", ())) == my - set(m_datacenters._DC_CN_ACCESS_ABROAD)
+        assert m_datacenters._DC_CTY_CN not in abroad
 
     def test_sites_abroad_pool_as_one_party_only_on_a_hypothetical_link(self):
         """China-accessible pools its sites abroad as one tenant, but only a
         'plausible' cluster joins them, and the detail says the link is
         hypothetical."""
         series = self._series()
-        names = vp._dc_country_groups(series, self._country_of(),
-                                      'abroad')[vp._DC_CTY_CN_ACCESS]
-        abroad = [n for n in vp._DC_CN_ACCESS_ABROAD if n in series]
+        names = m_datacenters._dc_country_groups(series, self._country_of(),
+                                      'abroad')[m_datacenters._DC_CTY_CN_ACCESS]
+        abroad = [n for n in m_datacenters._DC_CN_ACCESS_ABROAD if n in series]
         assert len(abroad) >= 2
 
         def last(level):
-            return vp._dc_country_steps(series, names, 'company',
-                                        vp._dc_network_site_clusters(level))[-1]
+            return m_datacenters._dc_country_steps(series, names, 'company',
+                                        m_datacenters._dc_network_site_clusters(level))[-1]
         _, v_fab, det_fab = last('fabric')
         _, v_pl, det_pl = last('plausible')
         assert "hypothetical" not in det_fab
         assert v_pl > v_fab
-        assert det_pl.startswith(vp._DC_CN_ABROAD_PARTY)
+        assert det_pl.startswith(m_datacenters._DC_CN_ABROAD_PARTY)
         assert det_pl.endswith("(hypothetical link)")
 
     def test_pooling_modes_nest(self):
         """Single site ≤ per-company networked group ≤ whole country, at every
         date, for the US with the default clusters."""
         series = self._series()
-        groups = vp._dc_country_groups(series, self._country_of(), 'abroad')
-        cl = vp._dc_network_site_clusters('fabric')
-        us = groups[vp._DC_CTY_US]
-        site = vp._dc_country_steps(series, us, 'site', cl)
-        comp = vp._dc_country_steps(series, us, 'company', cl)
-        whole = vp._dc_country_steps(series, us, 'country', cl)
+        groups = m_datacenters._dc_country_groups(series, self._country_of(), 'abroad')
+        cl = m_datacenters._dc_network_site_clusters('fabric')
+        us = groups[m_datacenters._DC_CTY_US]
+        site = m_datacenters._dc_country_steps(series, us, 'site', cl)
+        comp = m_datacenters._dc_country_steps(series, us, 'company', cl)
+        whole = m_datacenters._dc_country_steps(series, us, 'country', cl)
         assert site and comp and whole
         for d in (datetime(2025, 6, 1), datetime(2026, 6, 1), datetime(2027, 12, 1)):
-            s = vp._dc_val_at([(x[0], x[1]) for x in site], d)
-            c = vp._dc_val_at([(x[0], x[1]) for x in comp], d)
-            w = vp._dc_val_at([(x[0], x[1]) for x in whole], d)
+            s = m_datacenters._dc_val_at([(x[0], x[1]) for x in site], d)
+            c = m_datacenters._dc_val_at([(x[0], x[1]) for x in comp], d)
+            w = m_datacenters._dc_val_at([(x[0], x[1]) for x in whole], d)
             assert s <= c <= w, (d, s, c, w)
         # Single site per company is the plain envelope, redrawn.
-        comp_none = vp._dc_country_steps(series, us, 'company', {})
+        comp_none = m_datacenters._dc_country_steps(series, us, 'company', {})
         assert [(x[0], x[1]) for x in comp_none] == [(x[0], x[1]) for x in site]
 
     def test_fit_anchors_on_last_recorded_step(self):
         series = self._series()
-        groups = vp._dc_country_groups(series, self._country_of(), 'abroad')
-        cl = vp._dc_network_site_clusters('fabric')
-        steps = vp._dc_country_steps(series, groups[vp._DC_CTY_US], 'site', cl)
-        fit = vp._dc_cty_fit(steps, since=2024)
+        groups = m_datacenters._dc_country_groups(series, self._country_of(), 'abroad')
+        cl = m_datacenters._dc_network_site_clusters('fabric')
+        steps = m_datacenters._dc_country_steps(series, groups[m_datacenters._DC_CTY_US], 'site', cl)
+        fit = m_datacenters._dc_cty_fit(steps, since=2024)
         assert fit['t0'] == steps[-1][0] and fit['v0'] == steps[-1][1]
         assert 0.3 < fit['g'] < 0.7, "US largest-site pace left ×2–5/yr"
-        assert fit['sigma_g'] >= vp._DC_CTY_SIGMA_G_FLOOR
+        assert fit['sigma_g'] >= m_datacenters._DC_CTY_SIGMA_G_FLOOR
         assert fit['sigma_g'] >= fit['se']
 
     def test_fit_refuses_a_short_history(self):
         steps = [(datetime(2027, 1, 1), 1e5, 'x'), (datetime(2027, 3, 1), 2e5, 'x')]
-        assert vp._dc_cty_fit(steps) is None
-        assert vp._dc_cty_fit([]) is None
-        assert vp._dc_cty_fit([(datetime(2027, 1, 1), 0.0, 'x')]) is None
+        assert m_datacenters._dc_cty_fit(steps) is None
+        assert m_datacenters._dc_cty_fit([]) is None
+        assert m_datacenters._dc_cty_fit([(datetime(2027, 1, 1), 0.0, 'x')]) is None
 
     def test_trajectories_reproduce_the_record_then_fan_out(self):
         steps = [(datetime(2024, 1, 1) + timedelta(days=30 * i), 1e4 * 2 ** i, 'x')
                  for i in range(24)]
-        grid = vp._dc_cty_month_grid(datetime(2024, 1, 1), datetime(2028, 12, 1))
-        fit = vp._dc_cty_fit(steps)
-        traj = vp._dc_cty_trajectories(steps, fit, grid, 200)
+        grid = m_datacenters._dc_cty_month_grid(datetime(2024, 1, 1), datetime(2028, 12, 1))
+        fit = m_datacenters._dc_cty_fit(steps)
+        traj = m_datacenters._dc_cty_trajectories(steps, fit, grid, 200)
         assert traj.shape == (200, len(grid))
         for j, d in enumerate(grid):
             if d <= fit['t0']:
-                v = vp._dc_val_at([(s[0], s[1]) for s in steps], d)
+                v = m_datacenters._dc_val_at([(s[0], s[1]) for s in steps], d)
                 assert (traj[:, j] == v).all(), d
         last = traj[:, -1]
         assert last.std() > 0 and (last > fit['v0']).mean() > 0.9
@@ -4745,16 +4830,16 @@ class TestDcByCountry:
         spread = lambda col: np.log10(np.percentile(col, 90) / np.percentile(col, 10))
         assert spread(traj[:, -1]) > spread(traj[:, j1])
         # Without a fit there is no extrapolation, only the record.
-        bare = vp._dc_cty_trajectories(steps, None, grid, 3)
+        bare = m_datacenters._dc_cty_trajectories(steps, None, grid, 3)
         assert np.isnan(bare[:, -1]).all()
 
     def test_borrowed_pace_reanchors(self):
         steps = [(datetime(2024, 1, 1) + timedelta(days=30 * i), 1e4 * 2 ** i, 'x')
                  for i in range(24)]
         other = [(datetime(2026, 1, 1), 5e4, 'y'), (datetime(2027, 1, 1), 7e4, 'y')]
-        grid = vp._dc_cty_month_grid(datetime(2024, 1, 1), datetime(2028, 12, 1))
-        fit = vp._dc_cty_fit(steps)
-        traj = vp._dc_cty_trajectories(other, dict(fit, t0=other[-1][0],
+        grid = m_datacenters._dc_cty_month_grid(datetime(2024, 1, 1), datetime(2028, 12, 1))
+        fit = m_datacenters._dc_cty_fit(steps)
+        traj = m_datacenters._dc_cty_trajectories(other, dict(fit, t0=other[-1][0],
                                                    v0=other[-1][1]), grid, 100,
                                        pace=fit)
         j = grid.index(datetime(2027, 1, 1))
@@ -4762,12 +4847,12 @@ class TestDcByCountry:
         assert np.median(traj[:, -1]) > 7e4
 
     def test_lag_months(self):
-        grid = vp._dc_cty_month_grid(datetime(2025, 1, 1), datetime(2025, 12, 1))
+        grid = m_datacenters._dc_cty_month_grid(datetime(2025, 1, 1), datetime(2025, 12, 1))
         leader = np.array([[10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]],
                           dtype=float)
         follower = np.array([[np.nan, 10, 10, 20, 45, 200, 200, 200, 200, 200,
                               200, 200]], dtype=float)
-        lag, unresolved = vp._dc_cty_lag_months(follower, leader, grid)
+        lag, unresolved = m_datacenters._dc_cty_lag_months(follower, leader, grid)
         assert np.isnan(lag[0, 0]) and not unresolved[0, 0]
         assert lag[0, 1] == 1 and lag[0, 2] == 2      # 10 reached at month 0
         assert lag[0, 3] == 2                          # 20 reached at month 1
@@ -4778,13 +4863,13 @@ class TestDcByCountry:
 
     def test_defaults_and_reset_keys(self):
         for k in ("dc_cty_pace", "dc_cty_since", "dc_cty_cones"):
-            assert k in vp._DC_RESET_KEYS and k in vp._DC_DEFAULTS
-        assert vp._DC_DEFAULTS["dc_cty_pace"] in vp._DC_CTY_PACE_OPTIONS
-        assert vp._DC_DEFAULTS["dc_cty_since"] in vp._DC_CTY_SINCE_YEARS
+            assert k in m_datacenters._DC_RESET_KEYS and k in m_datacenters._DC_DEFAULTS
+        assert m_datacenters._DC_DEFAULTS["dc_cty_pace"] in m_datacenters._DC_CTY_PACE_OPTIONS
+        assert m_datacenters._DC_DEFAULTS["dc_cty_since"] in m_datacenters._DC_CTY_SINCE_YEARS
         # The selectboxes have no index= so their first option must be the
         # default, and China-on-the-band is the default on purpose.
-        assert list(vp._DC_CTY_PACE_OPTIONS)[0] == vp._DC_DEFAULTS["dc_cty_pace"]
-        assert vp._DC_CTY_PACE_OPTIONS[vp._DC_DEFAULTS["dc_cty_pace"]] == 'band'
+        assert list(m_datacenters._DC_CTY_PACE_OPTIONS)[0] == m_datacenters._DC_DEFAULTS["dc_cty_pace"]
+        assert m_datacenters._DC_CTY_PACE_OPTIONS[m_datacenters._DC_DEFAULTS["dc_cty_pace"]] == 'band'
 
     def test_china_extrapolates_on_the_export_control_band(self):
         """Past its plans mainland China runs on _CC_CN_COMPUTE_LO/HI, the
@@ -4795,22 +4880,22 @@ class TestDcByCountry:
         and below the US's own pace (CHINA_COMPUTE_JUDGMENTS.md)."""
         us = {'g': 0.49, 'sigma_g': 0.10, 't0': datetime(2028, 1, 1)}
         own = {'g': 0.40, 'sigma_g': 0.12}
-        dom = (vp._CC_CN_COMPUTE_LO + vp._CC_CN_COMPUTE_HI) / 2
-        acc = sum(vp._DC_CTY_CN_ACCESS_PACE) / 2
-        assert vp._CC_CN_COMPUTE_LO < vp._DC_CTY_CN_ACCESS_PACE[0] < acc
-        assert dom < acc < vp._DC_CTY_CN_ACCESS_PACE[1] < us['g']
-        for label in vp._DC_CTY_CN_LABELS:
-            mid = acc if label == vp._DC_CTY_CN_ACCESS else dom
-            pace, src = vp._dc_cty_pace(label, own, us)
+        dom = (m_datacenters._CC_CN_COMPUTE_LO + m_datacenters._CC_CN_COMPUTE_HI) / 2
+        acc = sum(m_datacenters._DC_CTY_CN_ACCESS_PACE) / 2
+        assert m_datacenters._CC_CN_COMPUTE_LO < m_datacenters._DC_CTY_CN_ACCESS_PACE[0] < acc
+        assert dom < acc < m_datacenters._DC_CTY_CN_ACCESS_PACE[1] < us['g']
+        for label in m_datacenters._DC_CTY_CN_LABELS:
+            mid = acc if label == m_datacenters._DC_CTY_CN_ACCESS else dom
+            pace, src = m_datacenters._dc_cty_pace(label, own, us)
             assert src == 'band' and pace['g'] == pytest.approx(mid)
             assert mid + 1.282 * pace['sigma_g'] >= own['g'] - 1e-12
-            assert vp._dc_cty_pace(label, None, us)[0]['g'] == \
+            assert m_datacenters._dc_cty_pace(label, None, us)[0]['g'] == \
                 pytest.approx(mid)
-            assert vp._dc_cty_pace(label, own, us, 'us')[1] == 'us'
-            assert vp._dc_cty_pace(label, own, us, 'own') == (own, 'own')
-        assert vp._dc_cty_pace("Norway", own, us) == \
+            assert m_datacenters._dc_cty_pace(label, own, us, 'us')[1] == 'us'
+            assert m_datacenters._dc_cty_pace(label, own, us, 'own') == (own, 'own')
+        assert m_datacenters._dc_cty_pace("Norway", own, us) == \
             (dict(us, sigma_g=0.10), 'us')
-        assert vp._dc_cty_pace(vp._DC_CTY_US, us, us) == (us, 'own')
+        assert m_datacenters._dc_cty_pace(m_datacenters._DC_CTY_US, us, us) == (us, 'own')
 
     def test_china_largest_site_stays_inside_the_named_plans(self):
         """China's median largest site at end-2029, in facility MW, stays
@@ -4818,49 +4903,49 @@ class TestDcByCountry:
         names for its biggest campuses (ByteDance's Ulanqab and Horinger,
         ~1 GW planned each through 2029, 2–3 GW upside). If a refresh moves it
         out, re-check against newer reporting rather than loosening the range."""
-        series = vp._dc_series_for_metric(vp.dc_all, 'power')
-        country_of = {dc['name']: vp._dc_site_country(dc) for dc in vp.dc_all}
+        series = m_datacenters._dc_series_for_metric(datasets.dc_all(), 'power')
+        country_of = {dc['name']: m_datacenters._dc_site_country(dc) for dc in datasets.dc_all()}
         rows = []
-        for label, country in ((vp._DC_CTY_US, vp._DC_CTY_US),
-                               (vp._DC_CTY_CN_DOMESTIC, vp._DC_CTY_CN)):
+        for label, country in ((m_datacenters._DC_CTY_US, m_datacenters._DC_CTY_US),
+                               (m_datacenters._DC_CTY_CN_DOMESTIC, m_datacenters._DC_CTY_CN)):
             names = [n for n in series if country_of.get(n) == country]
             rows.append((label, 'country',
-                         vp._dc_country_steps(series, names, 'site', {}), names))
-        grid, traj = vp._pc_projection(
-            rows, vp.dc_all, datetime(2026, 9, 27),
-            since=vp._DC_DEFAULTS["dc_cty_since"],
+                         m_datacenters._dc_country_steps(series, names, 'site', {}), names))
+        grid, traj = m_datacenters._pc_projection(
+            rows, datasets.dc_all(), datetime(2026, 9, 27),
+            since=m_datacenters._DC_DEFAULTS["dc_cty_since"],
             horizon=datetime(2029, 12, 31))
         j = grid.index(datetime(2029, 12, 1))
-        assert 1000 < np.nanmedian(traj[vp._DC_CTY_CN_DOMESTIC][:, j]) < 3000
+        assert 1000 < np.nanmedian(traj[m_datacenters._DC_CTY_CN_DOMESTIC][:, j]) < 3000
 
     def test_us_pace_is_above_the_offshore_band_on_live_data(self):
         """The offshore band is capped below the US's own largest-site pace:
         Chinese tenants abroad build on US-supplied chips in someone else's
         halls, so they should not outrun the leader's own buildout."""
-        series = vp._dc_series_for_metric(vp.dc_all, 'train_flop')
-        country_of = {dc['name']: vp._dc_site_country(dc) for dc in vp.dc_all}
-        us = [n for n in series if country_of.get(n) == vp._DC_CTY_US]
-        fit = vp._dc_cty_fit(vp._dc_country_steps(series, us, 'site', {}),
-                             since=vp._DC_DEFAULTS["dc_cty_since"],
+        series = m_datacenters._dc_series_for_metric(datasets.dc_all(), 'train_flop')
+        country_of = {dc['name']: m_datacenters._dc_site_country(dc) for dc in datasets.dc_all()}
+        us = [n for n in series if country_of.get(n) == m_datacenters._DC_CTY_US]
+        fit = m_datacenters._dc_cty_fit(m_datacenters._dc_country_steps(series, us, 'site', {}),
+                             since=m_datacenters._DC_DEFAULTS["dc_cty_since"],
                              t_end=datetime(2026, 9, 27) + timedelta(
-                                 days=vp._DC_CTY_PLAN_HORIZON_DAYS))
-        assert vp._DC_CTY_CN_ACCESS_PACE[1] < fit['g']
+                                 days=m_datacenters._DC_CTY_PLAN_HORIZON_DAYS))
+        assert m_datacenters._DC_CTY_CN_ACCESS_PACE[1] < fit['g']
 
 
 class TestDcRegionShare:
     """The region buckets (`_DC_REGIONS`) the world-share charts use."""
 
     def _series(self, key='h100', cap=datetime(2028, 12, 31)):
-        return vp._dc_series_for_metric(vp.dc_all, key, cap_date=cap)
+        return m_datacenters._dc_series_for_metric(datasets.dc_all(), key, cap_date=cap)
 
     def _country_of(self):
-        return {dc['name']: vp._dc_site_country(dc) for dc in vp.dc_all}
+        return {dc['name']: m_datacenters._dc_site_country(dc) for dc in datasets.dc_all()}
 
     def _grid(self):
-        return vp._dc_cty_month_grid(datetime(2022, 1, 1), datetime(2028, 12, 31))
+        return m_datacenters._dc_cty_month_grid(datetime(2022, 1, 1), datetime(2028, 12, 31))
 
     def test_regions_match_the_labels_the_chart_promises(self):
-        assert [lab for lab, _ in vp._DC_REGIONS] == \
+        assert [lab for lab, _ in m_datacenters._DC_REGIONS] == \
             ["US domestic", "China domestic", "SEA", "Europe/UK", "UAE"]
         for country, region in (("United States", "US domestic"),
                                 ("China", "China domestic"),
@@ -4871,7 +4956,7 @@ class TestDcRegionShare:
                                 ("Norway", "Europe/UK"),
                                 ("United Arab Emirates", "UAE"),
                                 ("Australia", "Other"), ("", "Other")):
-            assert vp._dc_region_of(country) == region, country
+            assert m_datacenters._dc_region_of(country) == region, country
 
     def test_every_catalogued_country_is_placed_deliberately(self):
         """A share chart drops nothing, so an unnamed country lands in Other.
@@ -4882,14 +4967,14 @@ class TestDcRegionShare:
             totals = _dc_region_totals(series, country_of, [d])
             whole = sum(v[0] for v in totals.values())
             assert whole > 0, d
-            other = totals.get(vp._DC_REGION_OTHER, [0.0])[0]
+            other = totals.get(m_datacenters._DC_REGION_OTHER, [0.0])[0]
             residual = sorted({c for c in country_of.values()
-                               if vp._dc_region_of(c) == vp._DC_REGION_OTHER})
+                               if m_datacenters._dc_region_of(c) == m_datacenters._DC_REGION_OTHER})
             assert other / whole < 0.05, (d, other / whole, residual)
 
     def test_no_country_falls_in_two_regions(self):
         seen = set()
-        for _, members in vp._DC_REGIONS:
+        for _, members in m_datacenters._DC_REGIONS:
             assert not (members & seen)
             seen |= members
 
@@ -4904,7 +4989,7 @@ class TestNoDuplicateDefinitions:
 
     def test_every_top_level_name_is_defined_once(self):
         import ast as _ast
-        tree = _ast.parse(open(vp.__file__).read())
+        tree = _app_tree()
         names = [n.name for n in tree.body
                  if isinstance(n, (_ast.FunctionDef, _ast.ClassDef))]
         dupes = sorted({n for n in names if names.count(n) > 1})
@@ -4916,18 +5001,18 @@ class TestChinaComputeSources:
     hatched-estimate rows are exactly the ones with no published number."""
 
     def _data(self):
-        return vp.load_china_compute_sources(vp._cn_src_mtime())
+        return m_china_sources.load_china_compute_sources(m_china_sources._cn_src_mtime())
 
     def test_every_period_has_every_source_and_a_valid_interval(self):
         d = self._data()
-        keys = {k for k, *_ in vp._CN_SOURCES}
+        keys = {k for k, *_ in m_china_sources._CN_SOURCES}
         assert list(d["flow"]) == list(d["stock"])
         for kind in ("flow", "stock"):
             for p, rows in d[kind].items():
                 assert set(rows) == keys, (kind, p)
                 for s, (v, lo, hi, basis) in rows.items():
                     assert lo <= v <= hi, (kind, p, s)
-                    assert basis in vp._CN_SRC_BASIS
+                    assert basis in m_china_sources._CN_SRC_BASIS
 
     def test_stocks_are_the_running_sum_of_flows(self):
         """Except smuggling, whose stock is Epoch's own cumulative row."""
@@ -4949,19 +5034,19 @@ class TestChinaComputeSources:
 
     def test_projection_follows_its_stated_rules(self):
         d = self._data()
-        p = vp._cn_src_projection(d)
-        assert list(p["flow"]) == [str(y) for y in vp._CN_SRC_PROJ_YEARS]
-        duv = vp.load_duv_production(vp._duv_mtime())
+        p = m_china_sources._cn_src_projection(d)
+        assert list(p["flow"]) == [str(y) for y in m_china_sources._CN_SRC_PROJ_YEARS]
+        duv = m_china_sources.load_duv_production(m_china_sources._duv_mtime())
         cap = {y: m * 1e6 for y, _l, m, _h in duv["continue_trend"]}
         f27 = d["flow"]["2027"]
         run = {k: d["stock"]["2027"][k][0] for k in f27}
-        hw = vp._CN_SRC_CHIP_PERF_GROWTH
-        for y in vp._CN_SRC_PROJ_YEARS:
+        hw = m_china_sources._CN_SRC_CHIP_PERF_GROWTH
+        for y in m_china_sources._CN_SRC_PROJ_YEARS:
             f = p["flow"][str(y)]
             # More chips each year, each chip better; smuggling keeps
             # 2027's range.
-            gl = ((1 + vp._CN_SRC_LEGAL_COUNT_GROWTH) * hw) ** (y - 2027)
-            gs = ((1 + vp._CN_SRC_SMUGGLED_COUNT_GROWTH) * hw) ** (y - 2027)
+            gl = ((1 + m_china_sources._CN_SRC_LEGAL_COUNT_GROWTH) * hw) ** (y - 2027)
+            gs = ((1 + m_china_sources._CN_SRC_SMUGGLED_COUNT_GROWTH) * hw) ** (y - 2027)
             assert f["legal"][0] == pytest.approx(f27["legal"][0] * gl)
             for i in range(3):
                 assert f["smuggled"][i] == pytest.approx(
@@ -4969,9 +5054,9 @@ class TestChinaComputeSources:
             assert f["domestic"][0] <= cap[y]
             assert f["domestic"][1] <= f["domestic"][0] <= f["domestic"][2]
             # Low, central and high each grow from 2027's own value.
-            rates = (vp._DUV_CN_OUTPUT_GROWTH,
-                     vp._DUV_CN_OUTPUT_GROWTH / vp._DUV_CN_OUTPUT_SPREAD,
-                     vp._DUV_CN_OUTPUT_GROWTH * vp._DUV_CN_OUTPUT_SPREAD)
+            rates = (m_china_sources._DUV_CN_OUTPUT_GROWTH,
+                     m_china_sources._DUV_CN_OUTPUT_GROWTH / m_china_sources._DUV_CN_OUTPUT_SPREAD,
+                     m_china_sources._DUV_CN_OUTPUT_GROWTH * m_china_sources._DUV_CN_OUTPUT_SPREAD)
             for i in range(3):
                 assert f["domestic"][i] == pytest.approx(
                     min(f27["domestic"][i] * rates[i] ** (y - 2027), cap[y]))
@@ -4981,7 +5066,7 @@ class TestChinaComputeSources:
             for k in f:
                 run[k] += f[k][0]
                 gone = sum(flows[q][k][0] for q in flows
-                           if int(q) <= y - vp._CHIP_LIFE_YEARS)
+                           if int(q) <= y - m_china_sources._CHIP_LIFE_YEARS)
                 assert p["stock"][str(y)][k][0] == pytest.approx(
                     run[k] - gone)
         # Offshore leasing flattens after 2027, so remote additions fall.
@@ -4993,19 +5078,19 @@ class TestChinaComputeSources:
         in China, ~26.5M with remote); 0% smuggling growth holds 2027's
         count, and each rate moves only its own channel."""
         d = self._data()
-        s30 = vp._cn_src_projection(d)["stock"]["2030"]
+        s30 = m_china_sources._cn_src_projection(d)["stock"]["2030"]
         assert s30["legal"][0] == pytest.approx(4.57e6, rel=0.01)
         assert s30["smuggled"][0] == pytest.approx(5.02e6, rel=0.01)
         in_cn = sum(s30[k][0] for k in ("domestic", "legal", "smuggled"))
         assert in_cn == pytest.approx(22.6e6, rel=0.01)
         assert in_cn + s30["remote"][0] == pytest.approx(26.5e6, rel=0.01)
-        held = vp._cn_src_projection(d, smug_growth=0.0)["flow"]
+        held = m_china_sources._cn_src_projection(d, smug_growth=0.0)["flow"]
         f27 = d["flow"]["2027"]["smuggled"]
-        for y in vp._CN_SRC_PROJ_YEARS:
-            g = vp._CN_SRC_CHIP_PERF_GROWTH ** (y - 2027)
+        for y in m_china_sources._CN_SRC_PROJ_YEARS:
+            g = m_china_sources._CN_SRC_CHIP_PERF_GROWTH ** (y - 2027)
             assert held[str(y)]["smuggled"][0] == pytest.approx(f27[0] * g)
-        base = vp._cn_src_projection(d)["flow"]["2030"]
-        fast = vp._cn_src_projection(d, legal_growth=0.3)["flow"]["2030"]
+        base = m_china_sources._cn_src_projection(d)["flow"]["2030"]
+        fast = m_china_sources._cn_src_projection(d, legal_growth=0.3)["flow"]["2030"]
         assert fast["legal"][0] > base["legal"][0]
         for k in ("domestic", "smuggled", "remote"):
             assert fast[k] == base[k]
@@ -5014,7 +5099,7 @@ class TestChinaComputeSources:
         """Legal sales, smuggling and remote access each project low and high
         at the same ratio to central as IFP's 2027 flow."""
         d = self._data()
-        f27, f30 = d["flow"]["2027"], vp._cn_src_projection(d)["flow"]["2030"]
+        f27, f30 = d["flow"]["2027"], m_china_sources._cn_src_projection(d)["flow"]["2030"]
         for k in ("legal", "smuggled", "remote"):
             for i in (1, 2):
                 assert f30[k][i] / f30[k][0] == pytest.approx(
@@ -5024,30 +5109,30 @@ class TestChinaComputeSources:
     def test_compute_payoff_default_is_the_mean_of_ours_and_ifps(self):
         """IFP's 10.8 months per 10x at the US's 15.7 ECI/yr is ~14 ECI;
         the default sits halfway between it and our fit."""
-        f = vp._pc_compute_payoff
+        f = m_pacing._pc_compute_payoff
         assert f(6.3, 15.7, "fit") == 6.3
         assert f(6.3, 15.7, "ifp") == pytest.approx(14.13, abs=0.01)
         assert f(6.3, 15.7, "average") == pytest.approx((6.3 + 14.13) / 2,
                                                        abs=0.01)
-        assert vp._PC_PAYOFF_OPTIONS[vp._PC_DEFAULTS["pc_payoff"]] == "average"
+        assert m_pacing._PC_PAYOFF_OPTIONS[m_pacing._PC_DEFAULTS["pc_payoff"]] == "average"
 
     def test_distillation_keeps_a_quarter_less_per_tenfold_data_cut(self):
         """IFP: ~25% of distilled capability per 10x less harvested data,
         so 90% keeps 75%, 99% keeps 50%, and only a total cut stops it."""
-        k = vp._pc_dist_keep
+        k = m_pacing._pc_dist_keep
         assert k(90) == pytest.approx(0.75)
         assert k(99) == pytest.approx(0.50)
         assert k(100) == 0.0
-        opts = vp._PC_DIST_CUT_OPTIONS
+        opts = m_pacing._PC_DIST_CUT_OPTIONS
         assert [k(c) for c in opts] == sorted((k(c) for c in opts),
                                               reverse=True)
-        assert vp._pc_dist_cut_label(99) == "99% \u00b7 keeps 50% (30\u201360%)"
+        assert m_pacing._pc_dist_cut_label(99) == "99% \u00b7 keeps 50% (30\u201360%)"
 
     def test_defenses_sprint_then_halve(self):
         """The schedule leaves the whole channel before its start, removes
         the sprint's share over six months, then halves every period; an
         infinite halving time holds it at the sprint's level."""
-        k = vp._pc_sec_keep
+        k = m_pacing._pc_sec_keep
         np.testing.assert_allclose(k([-1.0, 0.0, 0.25, 0.5, 1.5, 2.5],
                                      0.0, 0.5, 1.0),
                                    [1.0, 1.0, 0.75, 0.5, 0.25, 0.125])
@@ -5059,7 +5144,7 @@ class TestChinaComputeSources:
         growth: none for no cut or an empty window, more for a deeper cut,
         and stopping two channels removes more than either."""
         s, e = datetime(2027, 7, 1), datetime(2031, 12, 31)
-        cut = vp._cn_src_channel_cut
+        cut = m_china_sources._cn_src_channel_cut
         assert cut(s, e, {"smuggled": 0.0}) == 0.0
         assert cut(e, s, {"smuggled": 1.0}) == 0.0
         half, full = cut(s, e, {"smuggled": 0.5}), cut(s, e, {"smuggled": 1.0})
@@ -5071,12 +5156,12 @@ class TestChinaComputeSources:
     def test_policy_mix_only_removes_and_matches_baseline_without_levers(self):
         today, start = datetime(2026, 10, 19), datetime(2029, 1, 1)
         d = self._data()
-        base = vp._cn_src_with_policy(today, data=d)
-        proj = vp._cn_src_projection(d)
+        base = m_china_sources._cn_src_with_policy(today, data=d)
+        proj = m_china_sources._cn_src_projection(d)
         for p, rows in {**d["stock"], **proj["stock"]}.items():
             for k, r in rows.items():
                 assert base["stock"][p][k][0] == pytest.approx(r[0])
-        pol = vp._cn_src_with_policy(today, smug_start=start, smug_cut=0.5,
+        pol = m_china_sources._cn_src_with_policy(today, smug_start=start, smug_cut=0.5,
                                      legal_start=start,
                                      stop_legal=True, remote_cut=today,
                                      dom_cut=0.4, data=d)
@@ -5098,8 +5183,8 @@ class TestChinaComputeSources:
         today, start = datetime(2026, 10, 19), datetime(2028, 1, 1)
         d = self._data()
         grow = dict(legal_growth=0.3, smug_growth=0.3)
-        base = vp._cn_src_with_policy(today, data=d, **grow)
-        pol = vp._cn_src_with_policy(today, smug_start=start, smug_cut=0.5,
+        base = m_china_sources._cn_src_with_policy(today, data=d, **grow)
+        pol = m_china_sources._cn_src_with_policy(today, smug_start=start, smug_cut=0.5,
                                      legal_start=start, stop_legal=True,
                                      data=d, **grow)
         for y in ("2029", "2030"):
@@ -5108,17 +5193,17 @@ class TestChinaComputeSources:
             assert pol["flow"][y]["legal"][0] == 0.0
         e = datetime(2031, 12, 31)
         for ch in ({"smuggled": 1.0}, {"legal": 1.0}):
-            assert (vp._cn_src_channel_cut(start, e, ch, **grow)
-                    > vp._cn_src_channel_cut(start, e, ch))
+            assert (m_china_sources._cn_src_channel_cut(start, e, ch, **grow)
+                    > m_china_sources._cn_src_channel_cut(start, e, ch))
 
     def test_compute_ratio_is_one_without_levers_and_scales_with_power(self):
         today = datetime(2026, 10, 19)
-        none = vp._cn_src_compute_ratio(today, today, {}, 0.5)
+        none = m_china_sources._cn_src_compute_ratio(today, today, {}, 0.5)
         assert none(0.0) == pytest.approx(1.0)
         assert none(3.0) == pytest.approx(1.0)
         mix = dict(remote_cut=today, dom_cut=0.4)
-        half = vp._cn_src_compute_ratio(today, today, mix, 0.5)
-        full = vp._cn_src_compute_ratio(today, today, mix, 1.0)
+        half = m_china_sources._cn_src_compute_ratio(today, today, mix, 0.5)
+        full = m_china_sources._cn_src_compute_ratio(today, today, mix, 1.0)
         assert half(0.0) == pytest.approx(1.0)
         assert 0 < full(3.0) < half(3.0) < 1
         assert half(3.0) == pytest.approx(full(3.0) ** 0.5)
@@ -5126,10 +5211,10 @@ class TestChinaComputeSources:
     def test_hbm_controls_remove_their_share_of_domestic_output_only(self):
         today = datetime(2026, 10, 19)
         d = self._data()
-        base = vp._cn_src_with_policy(today, data=d)
-        hbm = vp._cn_src_with_policy(today, hbm_cut=vp._PC_HBM_CUT, data=d)
+        base = m_china_sources._cn_src_with_policy(today, data=d)
+        hbm = m_china_sources._cn_src_with_policy(today, hbm_cut=m_pacing._PC_HBM_CUT, data=d)
         assert hbm["flow"]["2029"]["domestic"][0] == pytest.approx(
-            (1 - vp._PC_HBM_CUT) * base["flow"]["2029"]["domestic"][0])
+            (1 - m_pacing._PC_HBM_CUT) * base["flow"]["2029"]["domestic"][0])
         assert hbm["flow"]["2025"] == base["flow"]["2025"]
         for k in ("legal", "smuggled", "remote"):
             assert hbm["flow"]["2029"][k] == base["flow"]["2029"][k]
@@ -5138,22 +5223,22 @@ class TestChinaComputeSources:
         """No levers, no cut; the DUVi bans' cut is small while China's
         HBM-limited output sits under the ceiling and grows after."""
         today = datetime(2026, 10, 19)
-        none = vp._cn_src_supply_cut(today, today, {})
+        none = m_china_sources._cn_src_supply_cut(today, today, {})
         assert none(0.5) == 0.0 and none(3.0) == 0.0
-        path = vp._duv_cut_path(range(2027, 2031), True, 0.15,
-                                vp._DUV_CN_OUTPUT_GROWTH, wafer=0.0,
+        path = m_china_sources._duv_cut_path(range(2027, 2031), True, 0.15,
+                                m_china_sources._DUV_CN_OUTPUT_GROWTH, wafer=0.0,
                                 wafer_now=0.0)
         assert path["2027"] < 0.02 < path["2030"]
-        cut = vp._cn_src_supply_cut(today, today, dict(dom_cut_path=path))
+        cut = m_china_sources._cn_src_supply_cut(today, today, dict(dom_cut_path=path))
         assert cut(0.5) < cut(3.5)
         # Smuggling from 2027: nothing removed in 2026.
-        smug = vp._cn_src_supply_cut(
+        smug = m_china_sources._cn_src_supply_cut(
             today, today, dict(smug_cut=0.5, smug_start=datetime(2027, 1, 1)))
         assert smug(0.1) == 0.0 < smug(1.0)
 
     def test_slower_domestic_growth_shrinks_only_domestic(self):
         d = self._data()
-        hi, lo = vp._cn_src_projection(d), vp._cn_src_projection(d, growth=1.3)
+        hi, lo = m_china_sources._cn_src_projection(d), m_china_sources._cn_src_projection(d, growth=1.3)
         assert lo["flow"]["2030"]["domestic"][0] < hi["flow"]["2030"]["domestic"][0]
         for k in ("legal", "smuggled", "remote"):
             assert lo["flow"]["2030"][k] == hi["flow"]["2030"][k]
@@ -5163,23 +5248,23 @@ class TestDcCnUsable:
     def test_china_accessible_reads_the_usable_share_of_johor(self):
         """The China-accessible group counts DayOne Nusajaya at the share
         Chinese labs could use as one run; a share of 1 gives the site."""
-        series = vp._dc_series_for_metric(vp.dc_all, 'train_flop')
+        series = m_datacenters._dc_series_for_metric(datasets.dc_all(), 'train_flop')
         name = "DayOne Nusajaya"
-        full = vp._dc_country_steps(series, [name], 'site', {}, 1.0)
-        med = vp._dc_country_steps(series, [name], 'site', {})
+        full = m_datacenters._dc_country_steps(series, [name], 'site', {}, 1.0)
+        med = m_datacenters._dc_country_steps(series, [name], 'site', {})
         assert full and med
         assert med[-1][1] == pytest.approx(
-            vp._DC_CN_USABLE[name] * full[-1][1])
+            m_datacenters._DC_CN_USABLE[name] * full[-1][1])
         other = "Bridge Data Centres MY06"
-        assert (vp._dc_country_steps(series, [other], 'site', {})[-1][1]
-                == vp._dc_country_steps(series, [other], 'site', {}, 1.0)[-1][1])
+        assert (m_datacenters._dc_country_steps(series, [other], 'site', {})[-1][1]
+                == m_datacenters._dc_country_steps(series, [other], 'site', {}, 1.0)[-1][1])
 
 
 class TestDuvProduction:
     """The CTS lithography table and the ban ratio the Pacing lever reads."""
 
     def _data(self):
-        return vp.load_duv_production(vp._duv_mtime())
+        return m_china_sources.load_duv_production(m_china_sources._duv_mtime())
 
     def test_transcription_matches_the_reports_own_2035_labels(self):
         """The figure's aria-labels state the 2035 values in prose; the
@@ -5196,13 +5281,13 @@ class TestDuvProduction:
     def test_table_is_complete_and_ordered(self):
         d = self._data()
         assert set(d) == {"us"} | {f"{i}_{a}" for i in ("continue", "banned")
-                                   for a, _ in vp._DUV_ALLOCS}
+                                   for a, _ in m_china_sources._DUV_ALLOCS}
         for key, rows in d.items():
             assert [r[0] for r in rows] == list(range(2026, 2036)), key
             for y, lo, mid, hi in rows:
                 assert lo <= mid <= hi, (key, y)
         # A ban never raises the ceiling, and bites only from 2027.
-        for a, _ in vp._DUV_ALLOCS:
+        for a, _ in m_china_sources._DUV_ALLOCS:
             c, b = d[f"continue_{a}"], d[f"banned_{a}"]
             assert c[0] == b[0]
             assert all(bb[2] <= cc[2] for cc, bb in zip(c, b))
@@ -5211,39 +5296,39 @@ class TestDuvProduction:
         """China's real output is far under the banned ceiling, so an import
         ban alone barely moves growth this decade and bites later."""
         t0 = datetime(2026, 10, 1)
-        near = vp._duv_policy_cut(t0, datetime(2031, 12, 31))
-        far = vp._duv_policy_cut(t0, datetime(2035, 12, 31))
+        near = m_china_sources._duv_policy_cut(t0, datetime(2031, 12, 31))
+        far = m_china_sources._duv_policy_cut(t0, datetime(2035, 12, 31))
         assert 0.0 <= near < 0.08
         assert far > near + 0.04
-        assert vp._duv_policy_cut(t0, t0) is None
-        assert vp._duv_policy_cut(t0, datetime(2031, 12, 31),
+        assert m_china_sources._duv_policy_cut(t0, t0) is None
+        assert m_china_sources._duv_policy_cut(t0, datetime(2031, 12, 31),
                                   ban_imports=False) == 0.0
 
     def test_faster_output_growth_reaches_the_ceiling_sooner(self):
         """The import-ban cut is driven by how fast China's real output
         grows into the banned ceiling, so it rises with that rate."""
         t0, t1 = datetime(2026, 10, 1), datetime(2031, 12, 31)
-        lo, hi = vp._DUV_CN_OUTPUT_GROWTH_RANGE
-        cuts = [vp._duv_policy_cut(t0, t1, growth=g)
-                for g in (lo, vp._DUV_CN_OUTPUT_GROWTH, hi)]
+        lo, hi = m_china_sources._DUV_CN_OUTPUT_GROWTH_RANGE
+        cuts = [m_china_sources._duv_policy_cut(t0, t1, growth=g)
+                for g in (lo, m_china_sources._DUV_CN_OUTPUT_GROWTH, hi)]
         assert cuts == sorted(cuts) and cuts[-1] > cuts[0] + 0.05
 
     def test_servicing_ban_waits_for_the_fleet_to_fall_to_hbm_output(self):
         """HBM-limited output loses nothing to a shrinking fleet until it
         falls below that output; then the cut rises with the decay rate."""
         t0 = datetime(2026, 10, 1)
-        near = vp._duv_policy_cut(t0, datetime(2028, 12, 31),
+        near = m_china_sources._duv_policy_cut(t0, datetime(2028, 12, 31),
                                   ban_imports=False, decay=0.15, wafer=0.0,
                                   wafer_now=0.0)
         assert near < 0.01
         t1 = datetime(2035, 12, 31)
-        cuts = [vp._duv_policy_cut(t0, t1, ban_imports=False, decay=d,
+        cuts = [m_china_sources._duv_policy_cut(t0, t1, ban_imports=False, decay=d,
                                    wafer=0.0, wafer_now=0.0)
                 for d in (0.05, 0.15, 0.30)]
         assert cuts[0] < cuts[1] < cuts[2] <= 1.0 and cuts[1] > 0.05
         # Stacking the import ban on top never helps China.
-        both = vp._duv_policy_cut(t0, datetime(2035, 12, 31), decay=0.15)
-        svc = vp._duv_policy_cut(t0, datetime(2035, 12, 31),
+        both = m_china_sources._duv_policy_cut(t0, datetime(2035, 12, 31), decay=0.15)
+        svc = m_china_sources._duv_policy_cut(t0, datetime(2035, 12, 31),
                                  ban_imports=False, decay=0.15)
         assert both >= svc
 
@@ -5251,34 +5336,34 @@ class TestDuvProduction:
         """The wafer-bound share loses output from 2027, before the eroded
         ceiling reaches the HBM-limited rest; all of it bound gives the
         decay itself, and no servicing ban gives no cut."""
-        g = vp._DUV_CN_OUTPUT_GROWTH
-        path = {w: vp._duv_cut_path((2027, 2028), False, 0.15, g,
+        g = m_china_sources._DUV_CN_OUTPUT_GROWTH
+        path = {w: m_china_sources._duv_cut_path((2027, 2028), False, 0.15, g,
                                     wafer=w, wafer_now=w)
                 for w in (0.0, 0.3, 1.0)}
         assert path[0.0]["2028"] < 0.01 < path[0.3]["2028"] < path[1.0]["2028"]
         # Fully wafer-bound: output falls 15%/yr against its own growth.
         assert path[1.0]["2028"] == pytest.approx(0.40, abs=0.05)
-        assert vp._duv_cut_path((2028,), False, 0.0, 1.6, wafer=1.0) == {}
+        assert m_china_sources._duv_cut_path((2028,), False, 0.0, 1.6, wafer=1.0) == {}
 
     def test_wafer_bound_share_rises_to_the_slider_by_its_year(self):
         """The share runs from today's to the slider's by _DUV_WAFER_BY and
         holds; a higher end share cuts more once the ramp is done."""
-        now = vp._DUV_WAFER_SHARE_NOW
-        assert vp._duv_wafer_share(vp._DUV_WAFER_FROM, 0.5) == now
-        assert vp._duv_wafer_share(vp._DUV_WAFER_BY, 0.5) == 0.5
-        assert vp._duv_wafer_share(2033.0, 0.5) == 0.5
-        assert now < vp._duv_wafer_share(2027.5, 0.5) < 0.5
-        g = vp._DUV_CN_OUTPUT_GROWTH
-        flat = vp._duv_cut_path((2029,), False, 0.15, g, wafer=now)
-        rise = vp._duv_cut_path((2029,), False, 0.15, g, wafer=0.5)
+        now = m_china_sources._DUV_WAFER_SHARE_NOW
+        assert m_china_sources._duv_wafer_share(m_china_sources._DUV_WAFER_FROM, 0.5) == now
+        assert m_china_sources._duv_wafer_share(m_china_sources._DUV_WAFER_BY, 0.5) == 0.5
+        assert m_china_sources._duv_wafer_share(2033.0, 0.5) == 0.5
+        assert now < m_china_sources._duv_wafer_share(2027.5, 0.5) < 0.5
+        g = m_china_sources._DUV_CN_OUTPUT_GROWTH
+        flat = m_china_sources._duv_cut_path((2029,), False, 0.15, g, wafer=now)
+        rise = m_china_sources._duv_cut_path((2029,), False, 0.15, g, wafer=0.5)
         assert rise["2029"] > flat["2029"] + 0.03
 
     def test_realized_start_is_the_reports_ifp_range(self):
         """The 2026 grid centres on IFP's domestic output, the same 2026
         flow the compute-by-source chart draws."""
-        lv = sorted({a for a, _b in vp._duv_realized_grid()})
+        lv = sorted({a for a, _b in m_china_sources._duv_realized_grid()})
         mid = 10 ** lv[len(lv) // 2]
-        dom = vp.load_china_compute_sources(vp._cn_src_mtime())
+        dom = m_china_sources.load_china_compute_sources(m_china_sources._cn_src_mtime())
         assert mid * 1e6 == pytest.approx(
             dom["flow"]["2026"]["domestic"][0], rel=0.05)
 
@@ -5291,18 +5376,18 @@ class TestCcWorldShares:
     def test_priors_are_a_coherent_set(self):
         """China is computed, so it has no prior; the regions outside it carry
         published shares (only their ratios are used) and growth rates."""
-        assert list(vp._WC_LABELS) == ["US domestic", "China domestic", "SEA",
+        assert list(m_world_compute._WC_LABELS) == ["US domestic", "China domestic", "SEA",
                                        "UAE", "Europe/UK", "Other"]
-        labs = [lab for lab, *_ in vp._WC_REGIONS]
-        assert vp._WC_CN not in labs
-        assert set(labs) | {vp._WC_CN} == set(vp._WC_LABELS)
-        for lab, mid, lo, hi in vp._WC_REGIONS:
+        labs = [lab for lab, *_ in m_world_compute._WC_REGIONS]
+        assert m_world_compute._WC_CN not in labs
+        assert set(labs) | {m_world_compute._WC_CN} == set(m_world_compute._WC_LABELS)
+        for lab, mid, lo, hi in m_world_compute._WC_REGIONS:
             assert 0 < lo < mid < hi, lab
-        for lab in vp._WC_LABELS:
-            assert lab in vp._WC_NOTES and vp._WC_NOTES[lab], lab
-        assert [lab for lab, *_ in vp._WC_GROWTH] == labs
-        assert set(vp._WC_COMMON_LOAD) == set(labs)
-        for lab, mid, lo, hi in vp._WC_GROWTH:
+        for lab in m_world_compute._WC_LABELS:
+            assert lab in m_world_compute._WC_NOTES and m_world_compute._WC_NOTES[lab], lab
+        assert [lab for lab, *_ in m_world_compute._WC_GROWTH] == labs
+        assert set(m_world_compute._WC_COMMON_LOAD) == set(labs)
+        for lab, mid, lo, hi in m_world_compute._WC_GROWTH:
             assert 1.0 < lo < mid < hi, lab
 
     def test_regions_are_the_data_centers_tab_s(self):
@@ -5310,13 +5395,13 @@ class TestCcWorldShares:
         the two charts is comparing like with like."""
         for country in ("United States", "United Kingdom", "Norway", "China",
                         "Malaysia", "United Arab Emirates", "Australia", ""):
-            assert vp._wc_region_of(country) == vp._dc_region_of(country)
+            assert m_world_compute._wc_region_of(country) == m_datacenters._dc_region_of(country)
 
     def test_split_samples_recover_their_centrals_and_spreads(self):
-        sh = vp._wc_sample_split(20000)
-        tot = sum(m for _, m, _, _ in vp._WC_REGIONS)
+        sh = m_world_compute._wc_sample_split(20000)
+        tot = sum(m for _, m, _, _ in m_world_compute._WC_REGIONS)
         assert np.allclose(sum(sh.values()), 1.0)
-        for lab, mid, lo, hi in vp._WC_REGIONS:
+        for lab, mid, lo, hi in m_world_compute._WC_REGIONS:
             med = 100 * float(np.percentile(sh[lab], 50))
             want = 100 * mid / tot
             # Renormalizing pulls the medians a little off the inputs.
@@ -5327,9 +5412,9 @@ class TestCcWorldShares:
         both sides: China's 2027 stock is the stored one less 2022's flow,
         and the world less China's domestic stock is the US-and-allied
         chips made by year-end less those made by five years before."""
-        assert vp._CHIP_LIFE_YEARS == 5
-        d = vp.load_china_compute_sources(vp._cn_src_mtime())
-        st27 = vp._cn_src_projection(d)["stock"]["2027"]
+        assert m_china_sources._CHIP_LIFE_YEARS == 5
+        d = m_china_sources.load_china_compute_sources(m_china_sources._cn_src_mtime())
+        st27 = m_china_sources._cn_src_projection(d)["stock"]["2027"]
         for k in ("domestic", "legal", "smuggled", "remote"):
             assert st27[k][0] == pytest.approx(
                 d["stock"]["2027"][k][0] - d["flow"]["2022"][k][0]), k
@@ -5338,16 +5423,16 @@ class TestCcWorldShares:
         t = [(datetime(y, 12, 31) - self._T).days / 365.25 for y in ys]
 
         def allied():
-            w, _ = vp._wc_stocks(self._T, t, lag=0.0)
-            st = vp._cn_src_projection(d)["stock"]
+            w, _ = m_world_compute._wc_stocks(self._T, t, lag=0.0)
+            st = m_china_sources._cn_src_projection(d)["stock"]
             return {y: float(w[i, 0]) - st[str(y)]["domestic"][0]
                     for i, y in enumerate(ys)}
         ret = allied()
-        monkeypatch.setattr(vp, "_CHIP_LIFE_YEARS", 100)
+        _patch_everywhere(monkeypatch, "_CHIP_LIFE_YEARS", 100)
         made = allied()
         tb = [(datetime(y - 5, 12, 31) - self._T).days / 365.25 for y in ys]
-        w_back, _ = vp._wc_stocks(self._T, tb, lag=0.0)
-        st = vp._cn_src_projection(d)["stock"]
+        w_back, _ = m_world_compute._wc_stocks(self._T, tb, lag=0.0)
+        st = m_china_sources._cn_src_projection(d)["stock"]
         for i, y in enumerate(ys):
             dom = st[str(y - 5)]["domestic"][0]
             made_back = float(w_back[i, 0]) - dom
@@ -5358,28 +5443,28 @@ class TestCcWorldShares:
         """China's share is the mix's in-China stock over the world total;
         the others split the remainder, so every sample sums to 100."""
         years = [-1.0, 0.0, 1.0, 3.0]
-        world, china = vp._wc_stocks(self._T, years)
-        c = vp._wc_central_shares(self._T, years)
+        world, china = m_world_compute._wc_stocks(self._T, years)
+        c = m_world_compute._wc_central_shares(self._T, years)
         assert np.allclose(sum(v for v in c.values()), 100.0)
-        assert np.allclose(c[vp._WC_CN], 100 * china[:, 0] / world[:, 0])
-        split = vp._wc_central_split(years)
-        for lab, *_ in vp._WC_REGIONS:
-            assert np.allclose(c[lab], (100 - c[vp._WC_CN]) * split[lab]), lab
-        paths = vp._wc_share_paths(self._T, years, 4000)
-        assert set(paths) == set(vp._WC_LABELS)
+        assert np.allclose(c[m_world_compute._WC_CN], 100 * china[:, 0] / world[:, 0])
+        split = m_world_compute._wc_central_split(years)
+        for lab, *_ in m_world_compute._WC_REGIONS:
+            assert np.allclose(c[lab], (100 - c[m_world_compute._WC_CN]) * split[lab]), lab
+        paths = m_world_compute._wc_share_paths(self._T, years, 4000)
+        assert set(paths) == set(m_world_compute._WC_LABELS)
         for i in range(len(years)):
             assert np.allclose(sum(p[i] for p in paths.values()), 100.0)
         # Today's split outside China keeps the published ratios.
-        us, eu = vp._WC_REGIONS[0], vp._WC_REGIONS[3]
-        today = vp._wc_central_shares(self._T, [0.0])
+        us, eu = m_world_compute._WC_REGIONS[0], m_world_compute._WC_REGIONS[3]
+        today = m_world_compute._wc_central_shares(self._T, [0.0])
         assert today[us[0]][0] / today[eu[0]][0] == pytest.approx(us[1] / eu[1])
 
     def test_china_in_china_is_the_mix_s_stock_at_each_year_end(self):
-        st = vp._cn_src_with_policy(self._T)["stock"]
+        st = m_china_sources._cn_src_with_policy(self._T)["stock"]
         for y in (2025, 2027, 2030):
             t = (datetime(y, 12, 31) - self._T).days / 365.25
-            _w, cn = vp._wc_stocks(self._T, [t])
-            want = sum(st[str(y)][k][0] for k in vp._CN_SRC_IN_CHINA)
+            _w, cn = m_world_compute._wc_stocks(self._T, [t])
+            want = sum(st[str(y)][k][0] for k in m_china_sources._CN_SRC_IN_CHINA)
             assert float(cn[0, 0]) == pytest.approx(want), y
 
     def test_the_band_draws_cts_scenarios_and_the_mix_s_ranges(
@@ -5391,31 +5476,31 @@ class TestCcWorldShares:
         percentiles: 5th-95th for Epoch's years, 10th-90th from IFP's."""
         t = (datetime(2027, 12, 31) - self._T).days / 365.25
         us = {y: (lo, c, hi) for y, lo, c, hi
-              in vp.load_duv_production(vp._duv_mtime())["us"]}
+              in m_china_sources.load_duv_production(m_china_sources._duv_mtime())["us"]}
         # 2026 keeps CTS's range; 2027's low is AI-2027's, its high CTS's.
-        assert vp._WC_US_WIDE_FROM == 2027
+        assert m_world_compute._WC_US_WIDE_FROM == 2027
         c27 = us[2027][1]
-        assert c27 * vp._WC_US_LOW_RATIO == pytest.approx(60)
-        assert us[2027][0] > c27 * vp._WC_US_LOW_RATIO
-        assert us[2027][2] > c27 * vp._WC_US_HIGH_RATIO
-        us[2027] = (c27 * vp._WC_US_LOW_RATIO, c27, us[2027][2])
+        assert c27 * m_world_compute._WC_US_LOW_RATIO == pytest.approx(60)
+        assert us[2027][0] > c27 * m_world_compute._WC_US_LOW_RATIO
+        assert us[2027][2] > c27 * m_world_compute._WC_US_HIGH_RATIO
+        us[2027] = (c27 * m_world_compute._WC_US_LOW_RATIO, c27, us[2027][2])
         # Chip life off, so the gap is the band's alone (the pre-2025
         # cohorts' backcast moves with the 2026 draw).
-        monkeypatch.setattr(vp, "_CHIP_LIFE_YEARS", 100)
-        w0, _ = vp._wc_stocks(self._T, [t], lag=0.0)
-        lo, _ = vp._wc_stocks(self._T, [t], z_us=-1.2816, lag=0.0)
-        hi, _ = vp._wc_stocks(self._T, [t], z_us=1.2816, lag=0.0)
-        add = lambda w: (w[0, 0] - vp._WC_WORLD_END2025) / 1e6
+        _patch_everywhere(monkeypatch, "_CHIP_LIFE_YEARS", 100)
+        w0, _ = m_world_compute._wc_stocks(self._T, [t], lag=0.0)
+        lo, _ = m_world_compute._wc_stocks(self._T, [t], z_us=-1.2816, lag=0.0)
+        hi, _ = m_world_compute._wc_stocks(self._T, [t], z_us=1.2816, lag=0.0)
+        add = lambda w: (w[0, 0] - m_world_compute._WC_WORLD_END2025) / 1e6
         # Domestic adds are the same at every z_us, so the gap is the band's.
         assert add(w0) - add(lo) == pytest.approx(
             sum(us[y][1] - us[y][0] for y in (2026, 2027)), rel=1e-6)
         assert add(hi) - add(w0) == pytest.approx(
             sum(us[y][2] - us[y][1] for y in (2026, 2027)), rel=1e-6)
-        st = vp._cn_src_with_policy(self._T)["stock"]["2027"]
-        assert vp._cn_src_range_z(2025) == 1.6449
-        q = vp._cn_src_range_z(2027)
+        st = m_china_sources._cn_src_with_policy(self._T)["stock"]["2027"]
+        assert m_china_sources._cn_src_range_z(2025) == 1.6449
+        q = m_china_sources._cn_src_range_z(2027)
         assert q == 1.2816
-        _, c_hi = vp._wc_stocks(self._T, [t], z_dom=q, z_smug=q)
+        _, c_hi = m_world_compute._wc_stocks(self._T, [t], z_dom=q, z_smug=q)
         assert float(c_hi[0, 0]) == pytest.approx(
             st["domestic"][2] + st["legal"][0] + st["smuggled"][2])
 
@@ -5424,16 +5509,16 @@ class TestCcWorldShares:
         region's own rate spread — only the joint — so every stated band
         stays as documented. Pinning "Other" to a fixed rate makes each
         sample's share growth relative to it that region's own rate."""
-        assert all(0.0 <= x <= 1.0 for x in vp._WC_COMMON_LOAD.values())
+        assert all(0.0 <= x <= 1.0 for x in m_world_compute._WC_COMMON_LOAD.values())
         ref = "Other"
-        rows = {lab: (mid, lo, hi) for lab, mid, lo, hi in vp._WC_GROWTH}
+        rows = {lab: (mid, lo, hi) for lab, mid, lo, hi in m_world_compute._WC_GROWTH}
         g_ref = rows[ref][0]
-        monkeypatch.setattr(vp, "_WC_GROWTH", tuple(
+        _patch_everywhere(monkeypatch, "_WC_GROWTH", tuple(
             (lab, g_ref, g_ref, g_ref) if lab == ref else (lab, *rows[lab])
             for lab in rows))
 
         def rates(common):
-            p = vp._wc_split_paths([0.0, 1.0], 40000, common=common)
+            p = m_world_compute._wc_split_paths([0.0, 1.0], 40000, common=common)
             rel = lambda lab: p[lab][1] / p[lab][0]
             return {lab: g_ref * rel(lab) / rel(ref)
                     for lab in rows if lab != ref}
@@ -5450,8 +5535,8 @@ class TestCcWorldShares:
     def test_sharing_the_shock_damps_the_share_bands(self):
         """The shared part cancels in the renormalization, so correlated
         rates give tighter shares than independent ones."""
-        wide = vp._wc_split_paths([3.3], 20000, common=0.0)
-        tight = vp._wc_split_paths([3.3], 20000)
+        wide = m_world_compute._wc_split_paths([3.3], 20000, common=0.0)
+        tight = m_world_compute._wc_split_paths([3.3], 20000)
         for lab in ("US domestic", "UAE"):
             w = np.percentile(wide[lab][0], 90) - np.percentile(wide[lab][0], 10)
             t = np.percentile(tight[lab][0], 90) - np.percentile(tight[lab][0], 10)
@@ -5462,11 +5547,11 @@ class TestCcWorldShares:
     def test_the_uae_share_holds_rather_than_compounding(self):
         """The UAE grows at Other's central rate (little more chip supply
         given Iran), so its central share stays under 2% through 2035."""
-        rates = {lab: mid for lab, mid, _, _ in vp._WC_GROWTH}
+        rates = {lab: mid for lab, mid, _, _ in m_world_compute._WC_GROWTH}
         assert rates["UAE"] == rates["Other"]
         years = [(datetime(y, 12, 31) - self._T).days / 365.25
                  for y in range(2026, 2036)]
-        uae = vp._wc_central_shares(self._T, years)["UAE"]
+        uae = m_world_compute._wc_central_shares(self._T, years)["UAE"]
         assert float(np.max(uae)) < 2.0
 
     def test_a_low_us_split_is_a_slow_world_not_a_handover(self):
@@ -5481,27 +5566,27 @@ class TestCcWorldShares:
             tot = sum(gain.values())
             return {l: g / tot for l, g in gain.items()}
         np.random.seed(0)
-        indep = absorbed(vp._wc_split_paths([3.3], 40000, common=0.0))
-        shared = absorbed(vp._wc_split_paths([3.3], 40000))
+        indep = absorbed(m_world_compute._wc_split_paths([3.3], 40000, common=0.0))
+        shared = absorbed(m_world_compute._wc_split_paths([3.3], 40000))
         # Seeded: at 40k draws the gap is ~0.07 with a spread of ~0.01.
         assert shared["Europe/UK"] < indep["Europe/UK"] - 0.03
 
     def test_the_correction_is_the_point_of_the_section(self):
         """The tracked sites alone say the US holds nearly everything; the
         published estimates give the US less and China more."""
-        cat = vp._wc_catalogued_shares(vp.dc_all, datetime.now())
+        cat = m_world_compute._wc_catalogued_shares(datasets.dc_all(), datetime.now())
         assert abs(sum(cat.values()) - 100.0) < 1e-6
-        c = vp._wc_central_shares(datetime.now(), [0.0])
+        c = m_world_compute._wc_central_shares(datetime.now(), [0.0])
         assert float(c["US domestic"][0]) < cat["US domestic"]
         assert float(c["China domestic"][0]) > cat["China domestic"]
 
     def test_the_us_holds_chip_imports_share_of_the_world_outside_china(self):
         """Today's central split gives the US 19.8M of the 24.75M H100e
         Epoch's chip imports explorer has arrived outside China."""
-        c = vp._wc_central_shares(datetime(2026, 11, 14), [0.0])
+        c = m_world_compute._wc_central_shares(datetime(2026, 11, 14), [0.0])
         us = float(c["US domestic"][0])
-        rest = 100 - float(c[vp._WC_CN][0])
-        split = vp._wc_central_split([0.0])["US domestic"][0]
+        rest = 100 - float(c[m_world_compute._WC_CN][0])
+        split = m_world_compute._wc_central_split([0.0])["US domestic"][0]
         assert split == pytest.approx(19.8 / (27.39 - 2.637), abs=1e-9)
         assert us / rest == pytest.approx(split)
 
@@ -5509,12 +5594,12 @@ class TestCcWorldShares:
         """Epoch's chip imports explorer is the check on China's share; a
         refresh that moves ours more than 2 points off it needs a look. The
         GPU-clusters sample is not a source."""
-        d, share, _cn, _world = vp._WC_CHIP_IMPORTS_CHINA
+        d, share, _cn, _world = m_world_compute._WC_CHIP_IMPORTS_CHINA
         today = datetime(2026, 11, 14)
-        ours = float(vp._wc_central_shares(
-            today, [(d - today).days / 365.25])[vp._WC_CN][0])
+        ours = float(m_world_compute._wc_central_shares(
+            today, [(d - today).days / 365.25])[m_world_compute._WC_CN][0])
         assert abs(ours - share) < 2.0, ours
-        src = open(vp.__file__).read()
+        src = _app_source()
         assert "ai-supercomputers" not in src and "gpu-clusters" not in src
 
 
@@ -5523,12 +5608,12 @@ class TestCcCompanies:
     users, China split three ways, each view adding to China's one total."""
 
     def _cn_total(self):
-        stock = vp.load_china_compute_sources(vp._cn_src_mtime())["stock"]["2025"]
+        stock = m_china_sources.load_china_compute_sources(m_china_sources._cn_src_mtime())["stock"]["2025"]
         return sum(v[0] for v in stock.values())
 
-    @pytest.mark.parametrize("view", vp._CC_CO_VIEWS)
+    @pytest.mark.parametrize("view", m_china._CC_CO_VIEWS)
     def test_every_view_adds_to_chinas_total(self, view):
-        rows = vp._cc_companies(view)
+        rows = m_china._cc_companies(view)
         cn = sum(r['total'] for r in rows if r['kind'] != 'lab')
         assert cn == pytest.approx(self._cn_total(), rel=1e-9)
         assert [r['total'] for r in rows] == sorted(
@@ -5539,13 +5624,13 @@ class TestCcCompanies:
     def test_sourced_names_only_published_numbers(self):
         """ByteDance = The Substrate's rentals abroad plus its Epoch-catalogued
         site in China; the unnamed rest is what no source attributes."""
-        rows = {r['name']: r for r in vp._cc_companies("Published numbers only")}
+        rows = {r['name']: r for r in m_china._cc_companies("Published numbers only")}
         bd = rows["ByteDance"]
         assert bd['abroad'] == 611000
-        sites = vp._cc_cn_catalogue_sites(vp.dc_all)
+        sites = m_china._cc_cn_catalogue_sites(datasets.dc_all())
         assert bd['home'] == pytest.approx(sites["ByteDance"])
         assert "Huawei" in rows and rows["China Mobile"]['home'] == 93500
-        assert rows[vp._CC_CN_UNNAMED]['total'] > 0
+        assert rows[m_china._CC_CN_UNNAMED]['total'] > 0
         assert all(r['rng'] is None for r in rows.values() if r['kind'] != 'lab')
 
     def test_catalogue_sites_skip_abroad_and_unattributed(self):
@@ -5557,28 +5642,28 @@ class TestCcCompanies:
                     points=[dict(date=d(2025, 6, 1), h100=5.0)]),
                dict(company="C", country="China", attributed=False,
                     points=[dict(date=d(2025, 6, 1), h100=7.0)])]
-        assert vp._cc_cn_catalogue_sites(dcs) == {"A": 10.0}
+        assert m_china._cc_cn_catalogue_sites(dcs) == {"A": 10.0}
 
     def test_estimate_splits_by_the_judged_shares(self):
-        stock = vp.load_china_compute_sources(vp._cn_src_mtime())["stock"]["2025"]
-        in_cn = sum(stock[k][0] for k in vp._CN_SRC_IN_CHINA)
-        rows = {r['name']: r for r in vp._cc_companies("Best guess by company")}
-        for name, lo, mid, hi in vp._CC_CN_CO_SHARES:
+        stock = m_china_sources.load_china_compute_sources(m_china_sources._cn_src_mtime())["stock"]["2025"]
+        in_cn = sum(stock[k][0] for k in m_china_sources._CN_SRC_IN_CHINA)
+        rows = {r['name']: r for r in m_china._cc_companies("Best guess by company")}
+        for name, lo, mid, hi in m_china._CC_CN_CO_SHARES:
             r = rows[name]
             assert r['home'] == pytest.approx(mid * in_cn)
             assert r['rng'][0] <= r['total'] <= r['rng'][1]
-        assert sum(m for _n, _l, m, _h in vp._CC_CN_CO_SHARES) < 1
+        assert sum(m for _n, _l, m, _h in m_china._CC_CN_CO_SHARES) < 1
         # Remote access goes by the reported rentals: ByteDance's 611k of 662k.
         assert rows["ByteDance"]['abroad'] == pytest.approx(
             stock["remote"][0] * 611 / 662)
 
     def test_us_only_keeps_china_whole(self):
-        rows = vp._cc_companies("China as one country")
-        assert [r['name'] for r in rows if r['kind'] != 'lab'] == [vp._CC_CN_ALL]
+        rows = m_china._cc_companies("China as one country")
+        assert [r['name'] for r in rows if r['kind'] != 'lab'] == [m_china._CC_CN_ALL]
 
-    @pytest.mark.parametrize("view", vp._CC_CO_VIEWS)
+    @pytest.mark.parametrize("view", m_china._CC_CO_VIEWS)
     def test_lead_reads_the_rows(self, view):
-        text = vp._cc_companies_lead(view, vp._cc_companies(view))
+        text = m_china._cc_companies_lead(view, m_china._cc_companies(view))
         assert "OpenAI" in text and "M**" in text
 
 
@@ -5598,26 +5683,26 @@ class TestCcLargestSites:
                dict(name="Later", company="C", operator="C", attributed=True,
                     users=[], country="CN",
                     points=[dict(date=d(2027, 1, 1), h100=500.0)])]
-        big = vp._cc_largest_sites(dcs, d(2025, 12, 31))
+        big = m_china._cc_largest_sites(dcs, d(2025, 12, 31))
         assert big == {"A": (100.0, "Shared", "US"), "B": (100.0, "Shared", "US")}
 
     def test_every_company_in_the_chart_gets_a_row(self):
         today = datetime(2026, 11, 23)
-        cos = vp._cc_site_companies(today)
+        cos = m_china._cc_site_companies(today)
         names = [n for n, _u in cos]
         assert "OpenAI" in names and "Moonshot" in names
         assert "State telecoms" not in names
-        big = vp._cc_largest_sites(vp.dc_all, today)
+        big = m_china._cc_largest_sites(datasets.dc_all(), today)
         assert big["ByteDance"][2] == "Malaysia"   # its largest is abroad
 
     def test_caption_gap_never_credits_a_shared_site_to_one_lab(self):
         """The US side is the largest site a lab has to itself; Johor, with
         no recorded tenant, is quoted apart as the smaller-gap case."""
-        us, cn, johor = vp._cc_site_gap(datetime(2026, 11, 23))
-        users = {dc['name']: dc.get('users') or [] for dc in vp.dc_all}
+        us, cn, johor = m_china._cc_site_gap(datetime(2026, 11, 23))
+        users = {dc['name']: dc.get('users') or [] for dc in datasets.dc_all()}
         assert len(users[us[1]]) <= 1
         assert cn[3] == "ByteDance"
-        assert johor[1] in vp._DC_CN_ACCESS_ABROAD and not users[johor[1]]
+        assert johor[1] in m_datacenters._DC_CN_ACCESS_ABROAD and not users[johor[1]]
 
 
 class TestCcHeadline:
@@ -5629,33 +5714,33 @@ class TestCcHeadline:
         today = datetime(2026, 10, 23)
         np.random.seed(7)
         before = np.random.get_state()[1].copy()
-        h = vp._cc_headline(today, n=2000)
+        h = m_china._cc_headline(today, n=2000)
         assert (np.random.get_state()[1] == before).all()
         assert h["share"] == pytest.approx(float(
-            vp._wc_central_shares(today, [0.0])[vp._WC_CN][0]), rel=1e-12)
-        world, china = vp._wc_stocks(today, [0.0])
+            m_world_compute._wc_central_shares(today, [0.0])[m_world_compute._WC_CN][0]), rel=1e-12)
+        world, china = m_world_compute._wc_stocks(today, [0.0])
         assert h["share"] == pytest.approx(
             100 * float(china[0, 0] / world[0, 0]), rel=1e-12)
         assert h["total"] == pytest.approx(
-            float(vp._pc_cn_installed(today, {}, [0.0])[0]), rel=1e-12)
+            float(m_china._pc_cn_installed(today, {}, [0.0])[0]), rel=1e-12)
         assert h["ratio"] == pytest.approx(
-            float(vp._pc_us_installed(today, 0.0)) / h["total"], rel=1e-12)
-        assert h["ratio_80"] == vp._pc_lead_band_at(today, 0.0, n=2000)
+            float(m_china._pc_us_installed(today, 0.0)) / h["total"], rel=1e-12)
+        assert h["ratio_80"] == m_china._pc_lead_band_at(today, 0.0, n=2000)
         assert h["china_80"][0] < h["china"] < h["china_80"][1]
         assert h["total_80"][0] < h["total"] < h["total_80"][1]
         assert h["ratio_80"][0] < h["ratio"] < h["ratio_80"][1]
         lo, hi = np.percentile(h["share_draws"], [10, 90])
         assert lo < h["share"] < hi
-        assert vp._cc_headline(today, n=2000)["china_80"] == h["china_80"]
+        assert m_china._cc_headline(today, n=2000)["china_80"] == h["china_80"]
 
     def test_the_lead_band_is_the_pacing_cards_at_any_date(self, monkeypatch):
         """`_pc_compute_lead_band` is `_pc_lead_band_at` at the lead's date,
         so Pacing's card and China's headline share one range function."""
         today, when = datetime(2026, 10, 23), datetime(2031, 12, 31)
-        monkeypatch.setattr(vp, "_pc_compute_lead",
+        _patch_everywhere(monkeypatch, "_pc_compute_lead",
                             lambda ci: (1.0, when, False))
-        assert vp._pc_compute_lead_band({"today": today, "mix": {}}, n=500) \
-            == vp._pc_lead_band_at(today, (when - today).days / 365.25,
+        assert m_pacing._pc_compute_lead_band({"today": today, "mix": {}}, n=500) \
+            == m_china._pc_lead_band_at(today, (when - today).days / 365.25,
                                    {}, n=500)
 
 
@@ -5664,28 +5749,28 @@ class TestDcMilestoneDates:
     and then the run length that metric assumes."""
 
     def test_no_run_without_a_train_metric(self):
-        text = vp._dc_milestone_dates(datetime(2026, 3, 1))
+        text = m_datacenters._dc_milestone_dates(datetime(2026, 3, 1))
         assert text == "DC online ~Mar 01, 2026"
         assert "Training done" not in text and "Model out" not in text
 
     def test_run_length_follows_the_metric(self):
         base = datetime(2026, 3, 1)
-        two = vp._dc_milestone_dates(base, 0, vp._DAYS_2MO)
-        six = vp._dc_milestone_dates(base, 0, vp._DAYS_6MO)
+        two = m_datacenters._dc_milestone_dates(base, 0, d_datacenters._DAYS_2MO)
+        six = m_datacenters._dc_milestone_dates(base, 0, d_datacenters._DAYS_6MO)
         assert "Training done (2mo run)" in two and "Training done (6mo run)" in six
-        assert f"~{base + timedelta(days=vp._DAYS_2MO):%b %d, %Y}" in two
-        assert f"~{base + timedelta(days=vp._DAYS_6MO):%b %d, %Y}" in six
-        done = base + timedelta(days=vp._DAYS_6MO)
-        lag = vp._SHIP_LAG_DEFAULTS["us_ship_lag"]
+        assert f"~{base + timedelta(days=d_datacenters._DAYS_2MO):%b %d, %Y}" in two
+        assert f"~{base + timedelta(days=d_datacenters._DAYS_6MO):%b %d, %Y}" in six
+        done = base + timedelta(days=d_datacenters._DAYS_6MO)
+        lag = ship_lag._SHIP_LAG_DEFAULTS["us_ship_lag"]
         assert f"Model out ~{done + timedelta(days=lag):%b %d, %Y}" in six
-        china = vp._dc_milestone_dates(base, 0, vp._DAYS_6MO, release_lag=21)
+        china = m_datacenters._dc_milestone_dates(base, 0, d_datacenters._DAYS_6MO, release_lag=21)
         assert f"Model out ~{done + timedelta(days=21):%b %d, %Y}" in china
 
     def test_shift_is_undone_before_expanding(self):
         base = datetime(2026, 3, 1)
-        shifted = base + timedelta(days=vp._DAYS_6MO)
-        assert vp._dc_milestone_dates(shifted, vp._DAYS_6MO, vp._DAYS_6MO) == \
-            vp._dc_milestone_dates(base, 0, vp._DAYS_6MO)
+        shifted = base + timedelta(days=d_datacenters._DAYS_6MO)
+        assert m_datacenters._dc_milestone_dates(shifted, d_datacenters._DAYS_6MO, d_datacenters._DAYS_6MO) == \
+            m_datacenters._dc_milestone_dates(base, 0, d_datacenters._DAYS_6MO)
 
 
 class TestDcCtyPlanSlip:
@@ -5700,11 +5785,11 @@ class TestDcCtyPlanSlip:
     def test_plan_centres_the_band_and_spread_grows_with_lead(self):
         steps = self._plan()
         today = datetime(2026, 6, 1)
-        grid = vp._dc_cty_month_grid(datetime(2026, 1, 1), datetime(2028, 6, 1))
-        traj = vp._dc_cty_trajectories(steps, None, grid, 2000, today=today,
+        grid = m_datacenters._dc_cty_month_grid(datetime(2026, 1, 1), datetime(2028, 6, 1))
+        traj = m_datacenters._dc_cty_trajectories(steps, None, grid, 2000, today=today,
                                        slip_sigma=0.3)
         pts = [(s[0], s[1]) for s in steps]
-        plan = lambda d: vp._dc_val_at(pts, d)
+        plan = lambda d: m_datacenters._dc_val_at(pts, d)
         for j, d in enumerate(grid):
             if d <= today:
                 assert (traj[:, j] == plan(d)).all()
@@ -5723,29 +5808,29 @@ class TestDcCtyPlanSlip:
 
     def test_no_slip_without_today(self):
         steps = self._plan()
-        grid = vp._dc_cty_month_grid(datetime(2026, 1, 1), datetime(2028, 6, 1))
-        traj = vp._dc_cty_trajectories(steps, None, grid, 20)
+        grid = m_datacenters._dc_cty_month_grid(datetime(2026, 1, 1), datetime(2028, 6, 1))
+        traj = m_datacenters._dc_cty_trajectories(steps, None, grid, 20)
         pts = [(s[0], s[1]) for s in steps]
-        assert all((traj[:, j] == vp._dc_val_at(pts, d)).all()
+        assert all((traj[:, j] == m_datacenters._dc_val_at(pts, d)).all()
                    for j, d in enumerate(grid))
 
     def test_fit_anchors_at_the_plan_horizon_and_plan_floors_the_trend(self):
         steps = self._plan()
         t_end = datetime(2027, 1, 1)
-        fit = vp._dc_cty_fit(steps, since=2024, t_end=t_end)
+        fit = m_datacenters._dc_cty_fit(steps, since=2024, t_end=t_end)
         pts = [(s[0], s[1]) for s in steps]
-        assert fit['t0'] == t_end and fit['v0'] == vp._dc_val_at(pts, t_end)
-        grid = vp._dc_cty_month_grid(datetime(2026, 1, 1), datetime(2029, 6, 1))
+        assert fit['t0'] == t_end and fit['v0'] == m_datacenters._dc_val_at(pts, t_end)
+        grid = m_datacenters._dc_cty_month_grid(datetime(2026, 1, 1), datetime(2029, 6, 1))
         slow = dict(fit, g=0.01, sigma_g=0.0, sigma_res=0.0)
-        traj = vp._dc_cty_trajectories(steps, slow, grid, 400, today=datetime(2026, 6, 1),
+        traj = m_datacenters._dc_cty_trajectories(steps, slow, grid, 400, today=datetime(2026, 6, 1),
                                        slip_sigma=0.0001)
         # A near-flat trend cannot pull the line under the catalogued plan
         # (up to the plan's own level uncertainty, which is symmetric)…
         j = grid.index(datetime(2028, 6, 1))
-        plan = vp._dc_val_at(pts, grid[j])
+        plan = m_datacenters._dc_val_at(pts, grid[j])
         assert np.median(traj[:, j]) >= plan * 0.93
         lead_yr = (grid[j] - datetime(2026, 6, 1)).days / 365.25
-        assert (traj[:, j] >= plan * 10 ** (-4 * vp._DC_CTY_PLAN_LEVEL_SIGMA * lead_yr)).all()
+        assert (traj[:, j] >= plan * 10 ** (-4 * m_datacenters._DC_CTY_PLAN_LEVEL_SIGMA * lead_yr)).all()
         # …and past the catalogue the trend alone carries on.
         assert (traj[:, -1] >= traj[:, j]).all()
 
@@ -5756,17 +5841,17 @@ class TestDcCtyPlanSlip:
             {'date': datetime(2027, 1, 1), 'status': 'Per the [filing](http://x).'},
             {'date': datetime(2027, 6, 1), 'status': 'Estimated by analogy.'},
         ]}]
-        assert vp._dc_plan_quality(dcs, ['a'], today) == 0.5
-        assert vp._dc_plan_quality(dcs, ['b'], today) is None
-        assert vp._dc_plan_quality(dcs, ['a'], datetime(2028, 1, 1)) is None
-        lo, hi = vp._DC_CTY_SLIP_SIGMA_Q['sourced'], vp._DC_CTY_SLIP_SIGMA_Q['estimate']
-        assert vp._dc_cty_slip_sigma(1.0) == lo
-        assert vp._dc_cty_slip_sigma(0.0) == hi == vp._dc_cty_slip_sigma(None)
-        assert lo < vp._dc_cty_slip_sigma(0.5) < hi
+        assert m_datacenters._dc_plan_quality(dcs, ['a'], today) == 0.5
+        assert m_datacenters._dc_plan_quality(dcs, ['b'], today) is None
+        assert m_datacenters._dc_plan_quality(dcs, ['a'], datetime(2028, 1, 1)) is None
+        lo, hi = m_datacenters._DC_CTY_SLIP_SIGMA_Q['sourced'], m_datacenters._DC_CTY_SLIP_SIGMA_Q['estimate']
+        assert m_datacenters._dc_cty_slip_sigma(1.0) == lo
+        assert m_datacenters._dc_cty_slip_sigma(0.0) == hi == m_datacenters._dc_cty_slip_sigma(None)
+        assert lo < m_datacenters._dc_cty_slip_sigma(0.5) < hi
 
     def test_live_catalogue_has_both_kinds_of_plan(self):
         """The heuristic has to split Epoch's future rows, or it is dead weight."""
-        q = vp._dc_plan_quality(vp.dc_all, [dc['name'] for dc in vp.dc_all],
+        q = m_datacenters._dc_plan_quality(datasets.dc_all(), [dc['name'] for dc in datasets.dc_all()],
                                 datetime.now())
         assert q is not None and 0.1 < q < 0.9
 
@@ -5779,17 +5864,17 @@ class TestPacing:
         each year-end, log-linear between them per series, on at the last
         year's growth after, the remote stock dropped from a remote cut."""
         today = datetime(2026, 10, 23)
-        st = vp._cn_src_with_policy(today)["stock"]
-        ins = sum(st["2030"][k][0] for k in vp._CN_SRC_IN_CHINA)
+        st = m_china_sources._cn_src_with_policy(today)["stock"]
+        ins = sum(st["2030"][k][0] for k in m_china_sources._CN_SRC_IN_CHINA)
         rem = st["2030"]["remote"][0]
         t30 = (datetime(2030, 12, 31) - today).days / 365.25
         t29 = (datetime(2029, 12, 31) - today).days / 365.25
-        cn = vp._pc_cn_installed
+        cn = m_china._pc_cn_installed
         assert cn(today, {}, t30) == pytest.approx(ins + rem)
         assert ins + rem == pytest.approx(26.5e6, rel=0.01)
         # Between year-ends each series is geometric; after, it keeps its
         # 2029->30 growth.
-        ins29 = sum(st["2029"][k][0] for k in vp._CN_SRC_IN_CHINA)
+        ins29 = sum(st["2029"][k][0] for k in m_china_sources._CN_SRC_IN_CHINA)
         rem29 = st["2029"]["remote"][0]
         mid = 0.5 * (t29 + t30)
         assert cn(today, {}, mid) == pytest.approx(
@@ -5811,21 +5896,21 @@ class TestPacing:
         today = datetime(2026, 10, 23)
         when = datetime(2031, 12, 31)
         t = [(when - today).days / 365.25]
-        r = float(vp._pc_us_installed(today, t)[0]
-                  / vp._pc_cn_installed(today, {}, t)[0])
-        monkeypatch.setattr(vp, "_pc_compute_lead",
+        r = float(m_china._pc_us_installed(today, t)[0]
+                  / m_china._pc_cn_installed(today, {}, t)[0])
+        _patch_everywhere(monkeypatch, "_pc_compute_lead",
                             lambda ci: (r, when, False))
         ci = {"today": today, "mix": {}}
         np.random.seed(7)
         before = np.random.get_state()[1].copy()
-        lo, hi = vp._pc_compute_lead_band(ci, n=2000)
+        lo, hi = m_pacing._pc_compute_lead_band(ci, n=2000)
         assert (np.random.get_state()[1] == before).all()
         assert lo < r < hi
-        assert vp._pc_compute_lead_band(ci, n=2000) == (lo, hi)
+        assert m_pacing._pc_compute_lead_band(ci, n=2000) == (lo, hi)
         # Inputs at their centres: the range collapses onto the card.
-        monkeypatch.setattr(vp.np.random, "normal",
+        monkeypatch.setattr(np.random, "normal",
                             lambda m, s, size: np.zeros(size))
-        clo, chi = vp._pc_compute_lead_band(ci, n=50)
+        clo, chi = m_pacing._pc_compute_lead_band(ci, n=50)
         assert clo == pytest.approx(r, rel=1e-9)
         assert chi == pytest.approx(r, rel=1e-9)
 
@@ -5836,26 +5921,26 @@ class TestPacing:
         China, so the US gains its share of them."""
         today = datetime(2026, 10, 23)
         t = (datetime(2030, 12, 31) - today).days / 365.25
-        base = vp._pc_cn_installed(today, {}, t)
+        base = m_china._pc_cn_installed(today, {}, t)
         for m in (dict(smug_cut=0.5), dict(stop_legal=True),
                   dict(remote_cut=today), dict(dom_cut=0.3),
-                  dict(hbm_cut=vp._PC_HBM_CUT),
+                  dict(hbm_cut=m_pacing._PC_HBM_CUT),
                   dict(dom_cut_path={"2028": 0.3, "2029": 0.3, "2030": 0.3}),
                   dict(smug_growth=0.0), dict(legal_growth=0.0)):
-            assert vp._pc_cn_installed(today, m, t) < base, m
-        assert vp._pc_cn_installed(today, dict(legal_growth=0.3), t) > base
-        us = vp._pc_us_installed(today, t)
-        assert vp._pc_us_installed(today, t, dict(dom_cut=0.3)) == \
+            assert m_china._pc_cn_installed(today, m, t) < base, m
+        assert m_china._pc_cn_installed(today, dict(legal_growth=0.3), t) > base
+        us = m_china._pc_us_installed(today, t)
+        assert m_china._pc_us_installed(today, t, dict(dom_cut=0.3)) == \
             pytest.approx(us)
         for m in (dict(smug_cut=0.5), dict(stop_legal=True)):
-            assert vp._pc_us_installed(today, t, m) > us, m
+            assert m_china._pc_us_installed(today, t, m) > us, m
 
     def test_race_bar_is_the_us_median_run_at_the_pause(self):
-        caps = {vp._DC_CTY_US: (1e26, 3e26, 9e26),
-                vp._DC_CTY_CN_ACCESS: (1e25, 2e25, 4e25)}
-        assert vp._pc_race_threshold(caps) == 3e26
-        assert vp._pc_race_threshold({vp._DC_CTY_CN_ACCESS: (1, 2, 3)}) == \
-            vp._PC_FALLBACK_THRESHOLD
+        caps = {m_datacenters._DC_CTY_US: (1e26, 3e26, 9e26),
+                m_datacenters._DC_CTY_CN_ACCESS: (1e25, 2e25, 4e25)}
+        assert m_pacing._pc_race_threshold(caps) == 3e26
+        assert m_pacing._pc_race_threshold({m_datacenters._DC_CTY_CN_ACCESS: (1, 2, 3)}) == \
+            m_pacing._PC_FALLBACK_THRESHOLD
 
     def test_a_cut_reads_back_the_pacing_plan_that_makes_its_path(self):
         """`_pc_cut_equivalent` recovers a plan from the path it produces: a
@@ -5864,22 +5949,22 @@ class TestPacing:
         years = np.arange(0, 8 + 1e-9, 1 / 12)
         base = {"years": years, "ultra": 400.0,
                 "paths": np.tile(150 + 12 * years + years ** 2, (5, 1))}
-        clock = vp._pc_paced_clock(years, 1.0, 1.0, [(1.0, 2.5, 0.4)])
+        clock = m_pacing._pc_paced_clock(years, 1.0, 1.0, [(1.0, 2.5, 0.4)])
         cut = dict(base, paths=np.tile(150 + 12 * clock + clock ** 2, (5, 1)))
-        assert vp._pc_cut_equivalent(base, cut, 1.0) == (40, 18)
-        assert vp._pc_cut_equivalent(base, cut, 7.9) is None
+        assert m_pacing._pc_cut_equivalent(base, cut, 1.0) == (40, 18)
+        assert m_pacing._pc_cut_equivalent(base, cut, 7.9) is None
 
     def test_a_cut_schedule_gives_each_use_its_own_path(self):
         """`_tk_cut_path` on a schedule: spans cutting every use alike are the
         plain cut's single path, overlapping spans multiply, compute moved
         into a use is a negative log, and a schedule of 100%s is no cut."""
-        plain = vp._tk_cut_path((2.0, 1.0, 3.0), 5.0)
-        _, same = vp._tk_cut_path(((1.0, 3.0, (0.5, 0.5, 0.5)),), 5.0)
+        plain = m_takeoff._tk_cut_path((2.0, 1.0, 3.0), 5.0)
+        _, same = m_takeoff._tk_cut_path(((1.0, 3.0, (0.5, 0.5, 0.5)),), 5.0)
         np.testing.assert_allclose(same, plain[1])
-        assert vp._tk_cut_path(((1.0, None, (1.0, 1.0, 1.0)),), 5.0) is None
+        assert m_takeoff._tk_cut_path(((1.0, None, (1.0, 1.0, 1.0)),), 5.0) is None
         sched = ((1.0, None, (0.5, 1.5, 1.0)), (2.0, 3.0, (0.5, 1.0, 1.0)))
-        years, logs = vp._tk_cut_path(sched, 5.0)
-        assert tuple(logs) == vp.takeoff.COMPUTE_USES
+        years, logs = m_takeoff._tk_cut_path(sched, 5.0)
+        assert tuple(logs) == takeoff_model.COMPUTE_USES
 
         def at(use, t):
             return float(np.interp(t, years, logs[use]))
@@ -5887,7 +5972,7 @@ class TestPacing:
             [0.0, np.log(2), np.log(4), np.log(2)])
         assert at("experiments", 2.5) == pytest.approx(-np.log(1.5))
         assert at("agents", 2.5) == 0.0
-        assert vp._tk_cut_start(sched) == 1.0 == vp._tk_cut_start((2.0, 1.0, 3.0))
+        assert m_takeoff._tk_cut_start(sched) == 1.0 == m_takeoff._tk_cut_start((2.0, 1.0, 3.0))
 
     def test_plan_phases_carry_pace_and_compute_into_the_schedule(self, monkeypatch):
         """A phase is a pacing window plus a compute span when it moves
@@ -5901,97 +5986,97 @@ class TestPacing:
         state = {"pc_win_n": 2, "pc_win1_pace": 0, "pc_win1_start": 6, "pc_win1_end": 18,
                  "pc_win2_kind": "realloc", "pc_win2_pace": 0, "pc_win2_start": 18,
                  "pc_win2_end": 30, "pc_win2_train": 50, "pc_win2_exp": 150}
-        monkeypatch.setattr(vp.st, "session_state", state)
+        monkeypatch.setattr(_fake_st, "session_state", state)
         today = datetime(2026, 1, 1)
-        phases = vp._pc_plan_phases(today)
+        phases = m_pacing._pc_plan_phases(today)
         assert [p[2:] for p in phases] == [(0.0, (1.0, 1.0, 1.0), 0), (1.0, (0.5, 1.5, 1.0), 0)]
-        assert vp._pc_pace_plan(today) == (1.0, [phases[0][:3]])   # only its kind's fields count
-        assert vp._pc_cut_spans(today) == [(phases[1][0], phases[1][1], (0.5, 1.5, 1.0))]
-        (span,) = vp._pc_cut_schedule(today, today)
+        assert m_pacing._pc_pace_plan(today) == (1.0, [phases[0][:3]])   # only its kind's fields count
+        assert m_pacing._pc_cut_spans(today) == [(phases[1][0], phases[1][1], (0.5, 1.5, 1.0))]
+        (span,) = m_pacing._pc_cut_schedule(today, today)
         assert span[0] == pytest.approx(1.5, abs=0.01) and span[1] == pytest.approx(2.5, abs=0.01)
         assert span[2] == (0.5, 1.5, 1.0)
-        assert vp._pc_ban_rule(today) is None
+        assert m_pacing._pc_ban_rule(today) is None
         state.update(pc_win1_ban=3, pc_win2_kind="ban", pc_win2_ban=2)
-        assert vp._pc_ban_rule(today) == (phases[1][0], phases[1][1], 2)
+        assert m_pacing._pc_ban_rule(today) == (phases[1][0], phases[1][1], 2)
         state.update(pc_win2_kind="cut", pc_win2_cut=6)
-        assert vp._pc_cut_spans(today) == [(phases[1][0], phases[1][1], (1 / 6,) * 3)]
+        assert m_pacing._pc_cut_spans(today) == [(phases[1][0], phases[1][1], (1 / 6,) * 3)]
         state.update(pc_win2_kind="ban", pc_win1_kind="ban")
-        assert vp._pc_ban_rule(today) == (phases[0][0], phases[1][1], 3)
+        assert m_pacing._pc_ban_rule(today) == (phases[0][0], phases[1][1], 3)
         # A ban on AI in AI R&D: one rule over its phases, at the strictest level.
-        assert vp._pc_ai_rule(today) is None
+        assert m_pacing._pc_ai_rule(today) is None
         state.update(pc_win1_kind="noai", pc_win1_ai=180, pc_win2_kind="noai", pc_win2_ai=160)
-        assert vp._pc_ai_rule(today) == (phases[0][0], phases[1][1], 160)
-        assert vp._pc_ban_rule(today) is None and vp._pc_cut_spans(today) == []
+        assert m_pacing._pc_ai_rule(today) == (phases[0][0], phases[1][1], 160)
+        assert m_pacing._pc_ban_rule(today) is None and m_pacing._pc_cut_spans(today) == []
         state["pc_win2_ai"] = 0
-        assert vp._pc_ai_rule(today)[2] is None
+        assert m_pacing._pc_ai_rule(today)[2] is None
         # A training freeze: a compute span with no shares, which the cut path
         # leaves out and the Takeoff rerun takes as one hold over its phases.
         state.update(pc_win1_kind="hold", pc_win2_kind="hold")
-        assert [s[2] for s in vp._pc_cut_spans(today)] == [vp._PC_HOLD] * 2
-        sched = vp._pc_cut_schedule(today, today)
-        assert vp._tk_cut_path(sched, 5.0) is None
-        assert vp._tk_cut_hold(sched) == (sched[0][0], sched[1][1])
-        assert vp._tk_cut_hold((6.0, 1.0, None)) is None and vp._tk_cut_hold(None) is None
-        assert vp._pc_uses_label(vp._PC_HOLD) == "training compute frozen"
+        assert [s[2] for s in m_pacing._pc_cut_spans(today)] == [m_takeoff._PC_HOLD] * 2
+        sched = m_pacing._pc_cut_schedule(today, today)
+        assert m_takeoff._tk_cut_path(sched, 5.0) is None
+        assert m_takeoff._tk_cut_hold(sched) == (sched[0][0], sched[1][1])
+        assert m_takeoff._tk_cut_hold((6.0, 1.0, None)) is None and m_takeoff._tk_cut_hold(None) is None
+        assert m_pacing._pc_uses_label(m_takeoff._PC_HOLD) == "training compute frozen"
         # A capability cap: one rule over its phases, at the lowest level,
         # and nothing else.
-        assert vp._pc_cap_rule(today) is None
+        assert m_pacing._pc_cap_rule(today) is None
         state.update(pc_win1_kind="cap", pc_win1_capeci=200, pc_win2_kind="cap", pc_win2_capeci=185)
-        assert vp._pc_cap_rule(today) == (phases[0][0], phases[1][1], 185, 0)
+        assert m_pacing._pc_cap_rule(today) == (phases[0][0], phases[1][1], 185, 0)
         state.update(pc_win1_lift=2, pc_win2_lift=1)       # the slowest lift
-        assert vp._pc_cap_rule(today)[3] == 1
+        assert m_pacing._pc_cap_rule(today)[3] == 1
         state.update(pc_win2_lift=0)
-        assert vp._pc_cap_rule(today)[3] == 2
-        assert vp._pc_ai_rule(today) is None and vp._pc_cut_spans(today) == []
-        assert vp._pc_pace_plan(today) == (1.0, [])
+        assert m_pacing._pc_cap_rule(today)[3] == 2
+        assert m_pacing._pc_ai_rule(today) is None and m_pacing._pc_cut_spans(today) == []
+        assert m_pacing._pc_pace_plan(today) == (1.0, [])
         state.update(pc_win1_kind="pace", pc_win2_kind="ban")
-        assert vp._pc_uses_label((0.25, 0.5, 0.5)) == "training 25%, experiments 50%, AI researchers 50%"
+        assert m_pacing._pc_uses_label((0.25, 0.5, 0.5)) == "training 25%, experiments 50%, AI researchers 50%"
 
-        state.update(pc_win_n=1, pc_win1_end=vp._PC_PAUSE_MO_MAX)
-        assert vp._pc_pace_plan(today) == (0.0, [])
+        state.update(pc_win_n=1, pc_win1_end=m_pacing._PC_PAUSE_MO_MAX)
+        assert m_pacing._pc_pace_plan(today) == (0.0, [])
         state["pc_win1_kind"] = "ban"
-        assert vp._pc_ban_rule(today)[1] is None and vp._pc_pace_plan(today) == (1.0, [])
+        assert m_pacing._pc_ban_rule(today)[1] is None and m_pacing._pc_pace_plan(today) == (1.0, [])
         state["pc_win_n"] = 0
-        assert vp._pc_cut_schedule(today, today) is None
-        assert vp._pc_uses_label((0.5, 0.5, 0.5)) == "R&D compute ÷2"
-        assert [vp._pc_uses_label((k,) * 3) for k in (0.17, 0.33, 0.67)] == [
+        assert m_pacing._pc_cut_schedule(today, today) is None
+        assert m_pacing._pc_uses_label((0.5, 0.5, 0.5)) == "R&D compute ÷2"
+        assert [m_pacing._pc_uses_label((k,) * 3) for k in (0.17, 0.33, 0.67)] == [
             "R&D compute ÷6", "R&D compute ÷3", "R&D compute ÷1.5"]
-        assert [vp._pc_uses_label((1 / k,) * 3) for k in vp._PC_CUT_OPTIONS[-2:]] == [
+        assert [m_pacing._pc_uses_label((1 / k,) * 3) for k in m_pacing._PC_CUT_OPTIONS[-2:]] == [
             "R&D compute ÷12", "R&D compute ÷30"]
 
-        presets = vp._pc_plan_presets(today)
-        assert all(set(ph) == set(vp._PC_PHASE_FIELDS)
+        presets = m_pacing._pc_plan_presets(today)
+        assert all(set(ph) == set(m_pacing._PC_PHASE_FIELDS)
                    for phases in presets.values() for ph in phases)
         state.clear()
-        vp._pc_apply_preset(presets["No AI in AI R&D, compute ÷30"])   # both levers, for good
-        assert vp._pc_ai_rule(today)[1:] == (None, None)
-        assert vp._pc_cut_spans(today)[0][2] == pytest.approx((1 / 30,) * 3)
+        m_pacing._pc_apply_preset(presets["No AI in AI R&D, compute ÷30"])   # both levers, for good
+        assert m_pacing._pc_ai_rule(today)[1:] == (None, None)
+        assert m_pacing._pc_cut_spans(today)[0][2] == pytest.approx((1 / 30,) * 3)
         state.clear()
-        vp._pc_apply_preset(presets["No AI in AI R&D, training compute frozen"])
-        assert vp._pc_ai_rule(today)[1:] == (None, None)
-        assert vp._pc_cut_spans(today)[0][2] == vp._PC_HOLD
+        m_pacing._pc_apply_preset(presets["No AI in AI R&D, training compute frozen"])
+        assert m_pacing._pc_ai_rule(today)[1:] == (None, None)
+        assert m_pacing._pc_cut_spans(today)[0][2] == m_takeoff._PC_HOLD
         state.clear()
-        vp._pc_apply_preset(presets["Cap capability at ECI 185 for two years"])
-        a, b, level, lift = vp._pc_cap_rule(today)
+        m_pacing._pc_apply_preset(presets["Cap capability at ECI 185 for two years"])
+        a, b, level, lift = m_pacing._pc_cap_rule(today)
         assert level == 185 and lift == 0 and (b - a).days == pytest.approx(730, abs=2)
         # The kinds of pause: each runs two years from now, each has its help,
         # and the training pauses cap at today's frontier.
         kinds = [n for n in presets if n.endswith(", 2 years")]
-        assert kinds == list(vp._PC_PRESET_HELP)
+        assert kinds == list(m_pacing._PC_PRESET_HELP)
         for name in kinds:
             assert all(ph["start"] == 0 and ph["end"] == 24 for ph in presets[name])
             assert name == "Full stop, 2 years" or {"kind": "cap", "capeci": 0}.items() <= \
                 next(ph for ph in presets[name] if ph["kind"] == "cap").items()
         state.clear()
-        vp._pc_apply_preset(presets["Full stop a year, then half speed"])
-        vp._pc_add_phase("realloc")      # training compute to experiments
+        m_pacing._pc_apply_preset(presets["Full stop a year, then half speed"])
+        m_pacing._pc_add_phase("realloc")      # training compute to experiments
         assert state["pc_win_n"] == 3 and state["pc_win2_pace"] == 50
         assert state["pc_win3_kind"] == "realloc"
-        assert vp._pc_compute_total(vp._pc_plan_phases(today)[2][3]) == pytest.approx(1.0, abs=0.005)
-        monkeypatch.setattr(vp, "_PC_WIN_MAX", 5)
-        vp._pc_apply_preset(presets["Step down: 75%, 50%, 25%"])   # only two rows left
+        assert m_pacing._pc_compute_total(m_pacing._pc_plan_phases(today)[2][3]) == pytest.approx(1.0, abs=0.005)
+        _patch_everywhere(monkeypatch, "_PC_WIN_MAX", 5)
+        m_pacing._pc_apply_preset(presets["Step down: 75%, 50%, 25%"])   # only two rows left
         assert state["pc_win_n"] == 5
-        vp._pc_apply_preset(presets["Clear plan"])
+        m_pacing._pc_apply_preset(presets["Clear plan"])
         assert state["pc_win_n"] == 0
 
     def test_a_cut_moves_coding_dates_to_the_same_capability(self):
@@ -6005,22 +6090,22 @@ class TestPacing:
             return {"result": {"workflow_progress": {"years": years}},
                     "eci": {"model": np.tile(150 + 10 * scale * years, (5, 1))}}
         onset = np.array([0.5, 2.0, 3.5, np.inf, 9.0])
-        out = vp._tk_cut_onset(onset, run(1.0), run(0.5), 1.0)
+        out = m_takeoff._tk_cut_onset(onset, run(1.0), run(0.5), 1.0)
         np.testing.assert_allclose(out[:2], [0.5, 4.0], atol=1e-9)
         assert np.isinf(out[2]) and np.isinf(out[3]) and out[4] == 9.0
-        np.testing.assert_allclose(vp._tk_cut_onset(onset, run(1.0), run(2.0), 1.0), onset)
+        np.testing.assert_allclose(m_takeoff._tk_cut_onset(onset, run(1.0), run(2.0), 1.0), onset)
 
     def test_an_rd_compute_cut_delays_every_us_milestone(self, monkeypatch):
         """Pacing's US under a cut (`_pc_takeoff_us(cut=...)`): a factor of 1
         is the uncut run, a lasting cut puts every milestone's median later,
         a cut that ends later by less, and coding dates move with it."""
-        monkeypatch.setattr(vp.st, "session_state", {})
-        today = vp._today()
-        base = vp._pc_takeoff_us(today)
-        assert vp._tk_cut_path((1.0, 0.5, None), 5.0) is None
+        monkeypatch.setattr(_fake_st, "session_state", {})
+        today = tr_dates._today()
+        base = m_pacing_plan._pc_takeoff_us(today)
+        assert m_takeoff._tk_cut_path((1.0, 0.5, None), 5.0) is None
 
         def delays(cut):
-            tk = vp._pc_takeoff_us(today, cut)
+            tk = m_pacing_plan._pc_takeoff_us(today, cut)
             assert tk["run"] is not None and base["run"] is None
             out = []
             for k, v in base["when"].items():
@@ -6036,10 +6121,10 @@ class TestPacing:
         """`_tk_run_cut(years=...)`: the months the shortened run has are the
         full cut run's exactly (ECI paths, and every coding and RSI date
         inside them), and it stops on one of the full run's months."""
-        monkeypatch.setattr(vp.st, "session_state", {})
-        run = vp._tk_run_seeded(vp._today().replace(hour=0, minute=0, second=0, microsecond=0))
+        monkeypatch.setattr(_fake_st, "session_state", {})
+        run = m_takeoff_runs._tk_run_seeded(tr_dates._today().replace(hour=0, minute=0, second=0, microsecond=0))
         cut = (6.0, 0.5, None)
-        full, short = vp._tk_run_cut(run, cut), vp._tk_run_cut(run, cut, 4.05)
+        full, short = m_takeoff_runs._tk_run_cut(run, cut), m_takeoff_runs._tk_run_cut(run, cut, 4.05)
         years = short["result"]["workflow_progress"]["years"]
         k = len(years)
         assert k < len(full["result"]["workflow_progress"]["years"]) and years[-1] >= 4.05
@@ -6058,12 +6143,12 @@ class TestPacing:
         ultraintelligence's median comes later, and later still with longer
         reviews; nothing comes sooner; stacked on a cut it is later than
         the cut alone."""
-        monkeypatch.setattr(vp.st, "session_state", {})
-        today = vp._today()
-        base = vp._pc_takeoff_us(today)
+        monkeypatch.setattr(_fake_st, "session_state", {})
+        today = tr_dates._today()
+        base = m_pacing_plan._pc_takeoff_us(today)
 
         def delay(cut=None, review=None, k="ultraintelligence"):
-            tk = vp._pc_takeoff_us(today, cut, review=review)
+            tk = m_pacing_plan._pc_takeoff_us(today, cut, review=review)
             assert tk["run"] is not None
             v = base["when"][k]
             ok = np.isfinite(v) & (v > 0.5)
@@ -6088,12 +6173,12 @@ class TestPacing:
                   "coding_at": np.array([0.5, 2.0]),
                   "events": {"RSI": np.array([np.inf, 1.8])}}
         eci = {"paths": paths, "model": paths - 1, "ultra_level": 190.0}
-        res, out = vp._tk_cap(result, eci, 1.0, 15.0, 3.0)
+        res, out = m_takeoff._tk_cap(result, eci, 1.0, 15.0, 3.0)
         held = out["paths"]
         assert held[0, 12:36].max() == pytest.approx(165.0)     # 150 + 15
         assert held[1, 12:36].max() == pytest.approx(185.0)
         # A draw already past its cap at the start holds where it stood.
-        assert vp._tk_cap(result, eci, 1.0, 5.0, 3.0)[1]["paths"][0, 12:36].max() == \
+        assert m_takeoff._tk_cap(result, eci, 1.0, 5.0, 3.0)[1]["paths"][0, 12:36].max() == \
             pytest.approx(160.0)
         np.testing.assert_array_equal(held[:, 36:], paths[:, 36:])
         np.testing.assert_array_equal(held[:, :12], paths[:, :12])
@@ -6103,26 +6188,26 @@ class TestPacing:
         assert res["events"]["RSI"][1] == pytest.approx(3.0, abs=1 / 12)
         assert np.isinf(res["events"]["RSI"][0])
         assert out["ultra"][1] == pytest.approx(3.0, abs=1 / 12) and np.isinf(out["ultra"][0])
-        assert vp._tk_merge_limits(None, (1.0, 5.0, 3.0)) == (1.0, 5.0, 3.0)
-        assert vp._tk_merge_limits((0.5, None, 2.0), (1.0, 5.0, 3.0)) == (0.5, None, 3.0)
-        assert vp._tk_merge_limits((0.5, 8.0, None), (1.0, 5.0, 3.0)) == (0.5, 5.0, None)
+        assert m_takeoff._tk_merge_limits(None, (1.0, 5.0, 3.0)) == (1.0, 5.0, 3.0)
+        assert m_takeoff._tk_merge_limits((0.5, None, 2.0), (1.0, 5.0, 3.0)) == (0.5, None, 3.0)
+        assert m_takeoff._tk_merge_limits((0.5, 8.0, None), (1.0, 5.0, 3.0)) == (0.5, 5.0, None)
         # A rising lift: from the lift the cap climbs at the rate, never past
         # the run's own path.
-        rise = vp._tk_cap(result, eci, 1.0, 15.0, 3.0, rate=12.0)[1]["paths"]
+        rise = m_takeoff._tk_cap(result, eci, 1.0, 15.0, 3.0, rate=12.0)[1]["paths"]
         assert rise[1, 36] == pytest.approx(185.0) and rise[1, 42] == pytest.approx(191.0)
         assert np.all(rise <= paths + 1e-9) and np.all(np.diff(rise, axis=1) >= -1e-9)
         prm = {"training_months": 3, "validation_months": 1}
-        assert vp._tk_cap_lift((0.0, 5.0, 2.0), prm) == pytest.approx(2 + 4 / 12)
-        assert np.isinf(vp._tk_cap_lift((0.0, 5.0, None), prm))
+        assert m_takeoff._tk_cap_lift((0.0, 5.0, 2.0), prm) == pytest.approx(2 + 4 / 12)
+        assert np.isinf(m_takeoff._tk_cap_lift((0.0, 5.0, None), prm))
 
     def test_a_capability_cap_holds_the_us_then_it_jumps(self, monkeypatch):
         """Pacing's US under a two-year cap (`_pc_takeoff_us(cap=...)`): the
         median path stays at the cap until the lift, then jumps past it;
         every milestone's median comes later, none sooner."""
-        monkeypatch.setattr(vp.st, "session_state", {})
-        today = vp._today()
-        base = vp._pc_takeoff_us(today)
-        tk = vp._pc_takeoff_us(today, cap=(0.0, 5.0, 2.0))
+        monkeypatch.setattr(_fake_st, "session_state", {})
+        today = tr_dates._today()
+        base = m_pacing_plan._pc_takeoff_us(today)
+        tk = m_pacing_plan._pc_takeoff_us(today, cap=(0.0, 5.0, 2.0))
         years, m = tk["years"], np.median(tk["paths"], axis=0)
         level = np.median(base["paths"][:, 0]) + 5.0
         # The lift is training plus validation's internal share past the cap's end.
@@ -6145,32 +6230,32 @@ class TestPacing:
         inf = np.inf
         base = np.array([1.0, 2.0, 3.0, inf])
         plan = np.array([1.5, 4.0, inf, inf])
-        r = vp._pc_time_bought(base, plan, 2.5)
+        r = m_pacing._pc_time_bought(base, plan, 2.5)
         assert r["base"] == 2.5 and r["plan"] == inf
         assert r["bought"][1] == 2.0 and r["bought"][2] == inf
         assert r["p_base"] == 0.5 and r["p_plan"] == 0.75
         d = [datetime(2027, 1, 1), datetime(2027, 3, 1), datetime(2027, 5, 1)]
-        when, edge = vp._pc_even_odds_start(d, [0.7, 0.5, 0.3])
+        when, edge = m_pacing._pc_even_odds_start(d, [0.7, 0.5, 0.3])
         assert edge is None and when == datetime(2027, 3, 1)
-        when, _ = vp._pc_even_odds_start(d, [0.7, 0.6, 0.4])
+        when, _ = m_pacing._pc_even_odds_start(d, [0.7, 0.6, 0.4])
         assert when == datetime(2027, 3, 31, 12)
-        assert vp._pc_even_odds_start(d, [0.9, 0.8, 0.7]) == (None, "all")
-        assert vp._pc_even_odds_start(d, [0.4, 0.3, 0.2]) == (None, "none")
+        assert m_pacing._pc_even_odds_start(d, [0.9, 0.8, 0.7]) == (None, "all")
+        assert m_pacing._pc_even_odds_start(d, [0.4, 0.3, 0.2]) == (None, "none")
 
     def test_defaults_cover_reset_keys_and_url_tracking(self):
         """Every Pacing default is reset and URL-tracked, as are the RSI
         blend's weights and its not-yet conditioning. Phase dates are ints of
         months-from-today rather than a month label, so a bookmarked value
         can never go stale the way the cut-off sliders' options can."""
-        assert set(vp._PC_DEFAULTS) == set(vp._PC_RESET_KEYS)
-        assert vp._PC_DEFAULTS["pc_run"] in vp._PC_RUN_OPTIONS
-        keys, defaults = vp._all_tracked()
-        for k, v in vp._PC_DEFAULTS.items():
+        assert set(m_pacing._PC_DEFAULTS) == set(m_pacing._PC_RESET_KEYS)
+        assert m_pacing._PC_DEFAULTS["pc_run"] in m_pacing._PC_RUN_OPTIONS
+        keys, defaults = url_state._all_tracked()
+        for k, v in m_pacing._PC_DEFAULTS.items():
             assert k in keys and defaults[k] == v, k
-        for slug, w in vp._PC_RSI_WEIGHTS.items():
-            assert defaults[vp._PC_RSI_W_KEY + slug] == w, slug
-        assert sum(vp._PC_RSI_WEIGHTS.values()) == 100      # ten research cards
-        assert 0 <= defaults["pc_win1_start"] < vp._PC_PAUSE_MO_MAX
+        for slug, w in m_pacing._PC_RSI_WEIGHTS.items():
+            assert defaults[m_pacing._PC_RSI_W_KEY + slug] == w, slug
+        assert sum(m_pacing._PC_RSI_WEIGHTS.values()) == 100      # ten research cards
+        assert 0 <= defaults["pc_win1_start"] < m_pacing._PC_PAUSE_MO_MAX
         assert isinstance(defaults["pc_win1_start"], int)
         assert "rsi_notyet" in keys and defaults["rsi_notyet"] is True
         assert "rsi_notyet_ramp" in keys
@@ -6187,40 +6272,40 @@ class TestPacing:
         first lines); the identity is read with the chip life off."""
         today = datetime(2026, 11, 10)
         yt = lambda d: (d - today).days / 365.25
-        d26 = yt(vp._WC_WORLD_MID2026[0])
-        made_ret, _ = vp._wc_stocks(today, [d26], lag=0.0)
-        arr_ret, _ = vp._wc_stocks(today, [d26])
+        d26 = yt(m_world_compute._WC_WORLD_MID2026[0])
+        made_ret, _ = m_world_compute._wc_stocks(today, [d26], lag=0.0)
+        arr_ret, _ = m_world_compute._wc_stocks(today, [d26])
         assert float(made_ret[0, 0]) == pytest.approx(
-            vp._WC_WORLD_MID2026[1], rel=0.01)
-        assert (vp._WC_WORLD_ARRIVED_MID2026[2] < float(arr_ret[0, 0])
-                < vp._WC_WORLD_ARRIVED_MID2026[3])
-        monkeypatch.setattr(vp, "_CHIP_LIFE_YEARS", 100)
+            m_world_compute._WC_WORLD_MID2026[1], rel=0.01)
+        assert (m_world_compute._WC_WORLD_ARRIVED_MID2026[2] < float(arr_ret[0, 0])
+                < m_world_compute._WC_WORLD_ARRIVED_MID2026[3])
+        _patch_everywhere(monkeypatch, "_CHIP_LIFE_YEARS", 100)
         ends = [yt(datetime(y, 12, 31)) for y in (2025, 2026, 2027)]
-        world, _ = vp._wc_stocks(today, ends, lag=0.0)
+        world, _ = m_world_compute._wc_stocks(today, ends, lag=0.0)
         w = world[:, 0]
-        assert w[0] == pytest.approx(vp._WC_WORLD_END2025)
+        assert w[0] == pytest.approx(m_world_compute._WC_WORLD_END2025)
         us = {y: c for y, _lo, c, _hi
-              in vp.load_duv_production(vp._duv_mtime())["us"]}
-        dom = vp._cn_src_with_policy(today)["stock"]
+              in m_china_sources.load_duv_production(m_china_sources._duv_mtime())["us"]}
+        dom = m_china_sources._cn_src_with_policy(today)["stock"]
         for k, y in ((1, 2026), (2, 2027)):
             assert w[k] - w[k - 1] == pytest.approx(
                 us[y] * 1e6 + dom[str(y)]["domestic"][0]
                 - dom[str(y - 1)]["domestic"][0]), y
-        d, mid, _lo, _hi = vp._WC_WORLD_MID2026
-        mid26, _ = vp._wc_stocks(today, [yt(d)], lag=0.0)
+        d, mid, _lo, _hi = m_world_compute._WC_WORLD_MID2026
+        mid26, _ = m_world_compute._wc_stocks(today, [yt(d)], lag=0.0)
         assert float(mid26[0, 0]) == pytest.approx(mid, rel=1e-3)
-        d, _mid, lo, hi = vp._WC_WORLD_ARRIVED_MID2026
-        arr, _ = vp._wc_stocks(today, [yt(d)])
+        d, _mid, lo, hi = m_world_compute._WC_WORLD_ARRIVED_MID2026
+        arr, _ = m_world_compute._wc_stocks(today, [yt(d)])
         assert lo < float(arr[0, 0]) < hi
         assert float(arr[0, 0]) < float(mid26[0, 0])
         # The lag reads the US-and-allied part earlier; China's domestic
         # stock and China's in-China stock are as made.
-        lag = vp._WC_ARRIVAL_LAG_YEARS
+        lag = m_world_compute._WC_ARRIVAL_LAG_YEARS
         t0, t1 = yt(datetime(2026, 12, 31)), yt(datetime(2027, 12, 31))
-        _w0, c0 = vp._wc_stocks(today, [t1], lag=0.0)
-        w1, c1 = vp._wc_stocks(today, [t1])
+        _w0, c0 = m_world_compute._wc_stocks(today, [t1], lag=0.0)
+        w1, c1 = m_world_compute._wc_stocks(today, [t1])
         assert float(c1[0, 0]) == pytest.approx(float(c0[0, 0]))
-        w_ends, _ = vp._wc_stocks(today, [t0, t1], lag=0.0)
+        w_ends, _ = m_world_compute._wc_stocks(today, [t0, t1], lag=0.0)
         a0, a1 = (float(w_ends[k, 0]) - dom[y]["domestic"][0]
                   for k, y in ((0, "2026"), (1, "2027")))
         a_back = a0 * (a1 / a0) ** ((t1 - lag - t0) / (t1 - t0))
@@ -6233,66 +6318,66 @@ class TestPacing:
         cutting smuggling hands the chips to the world outside China."""
         today = datetime(2026, 11, 10)
         t = (datetime(2030, 12, 31) - today).days / 365.25
-        world, china = vp._wc_stocks(today, [t])
-        us = float(vp._pc_us_installed(today, t))
-        c = vp._wc_central_shares(today, [t])
+        world, china = m_world_compute._wc_stocks(today, [t])
+        us = float(m_china._pc_us_installed(today, t))
+        c = m_world_compute._wc_central_shares(today, [t])
         assert us == pytest.approx(
-            float(world[0, 0]) * c[vp._WC_LABELS[0]][0] / 100)
+            float(world[0, 0]) * c[m_world_compute._WC_LABELS[0]][0] / 100)
         assert us < float(world[0, 0] - china[0, 0])
         cut = dict(smug_cut=0.5)
-        assert float(vp._pc_us_installed(today, t, cut)) > us
-        w_cut, _ = vp._wc_stocks(today, [t], cut)
+        assert float(m_china._pc_us_installed(today, t, cut)) > us
+        w_cut, _ = m_world_compute._wc_stocks(today, [t], cut)
         assert float(w_cut[0, 0]) == pytest.approx(float(world[0, 0]))
 
     def test_spans_past_two_years_read_in_years(self):
-        assert vp._pc_span(11.6) == "11.6 mo"
-        assert vp._pc_span(15.5) == "15.5 mo"
-        assert vp._pc_span(-18, 0, sign=True) == "-18 mo"
-        assert vp._pc_span(-30, 0, sign=True) == "-2.5 yr"
-        assert vp._pc_span(5, 0, sign=True) == "+5 mo"
+        assert fmt._pc_span(11.6) == "11.6 mo"
+        assert fmt._pc_span(15.5) == "15.5 mo"
+        assert fmt._pc_span(-18, 0, sign=True) == "-18 mo"
+        assert fmt._pc_span(-30, 0, sign=True) == "-2.5 yr"
+        assert fmt._pc_span(5, 0, sign=True) == "+5 mo"
 
     def test_paced_clock_runs_the_us_at_its_pace_from_the_start(self):
         """Before the pacing date the US runs on its own clock; after it,
         `pace` years of progress a year: 0 freezes it, 1 changes nothing."""
         t = np.array([0.0, 1.0, 2.0, 3.0])
-        assert list(vp._pc_paced_clock(t, 1.0, 0.0)) == [0.0, 1.0, 1.0, 1.0]
-        assert list(vp._pc_paced_clock(t, 1.0, 1.0)) == list(t)
-        assert list(vp._pc_paced_clock(t, 1.0, 0.5)) == [0.0, 1.0, 1.5, 2.0]
+        assert list(m_pacing._pc_paced_clock(t, 1.0, 0.0)) == [0.0, 1.0, 1.0, 1.0]
+        assert list(m_pacing._pc_paced_clock(t, 1.0, 1.0)) == list(t)
+        assert list(m_pacing._pc_paced_clock(t, 1.0, 0.5)) == [0.0, 1.0, 1.5, 2.0]
 
     def test_pace_changes_list_each_new_pace_once(self):
         """The chart's rules: one per change in the effective pace, none
         where a window leaves the pace as it was."""
         d = [datetime(2027, m, 1) for m in range(1, 7)]
-        assert vp._pc_pace_changes(d[0], 1.0, []) == []
-        assert vp._pc_pace_changes(d[0], 0.5, [(d[1], d[3], 0.0)]) == [
+        assert m_pacing._pc_pace_changes(d[0], 1.0, []) == []
+        assert m_pacing._pc_pace_changes(d[0], 0.5, [(d[1], d[3], 0.0)]) == [
             (d[0], 0.5), (d[1], 0.0), (d[3], 0.5)]
-        assert vp._pc_pace_changes(d[0], 0.0, [(d[2], d[4], 0.5)]) == [
+        assert m_pacing._pc_pace_changes(d[0], 0.0, [(d[2], d[4], 0.5)]) == [
             (d[0], 0.0), (d[2], 0.5), (d[4], 0.0)]
-        assert vp._pc_pace_changes(d[5], 1.0, [(d[1], d[2], 0.55),
+        assert m_pacing._pc_pace_changes(d[5], 1.0, [(d[1], d[2], 0.55),
                                                (d[2], d[3], 0.55)]) == [
             (d[1], 0.55), (d[3], 1.0)]
 
     def test_pace_rules_say_pause_or_how_many_times_slower(self):
-        assert vp._pc_pace_rule_label(0.0) == "pause"
-        assert vp._pc_pace_rule_label(1.0) == "no pacing"
-        assert vp._pc_pace_rule_label(0.5) == "2\u00d7 slower"
-        assert vp._pc_pace_rule_label(0.55) == "1.8\u00d7 slower"
+        assert m_pacing._pc_pace_rule_label(0.0) == "pause"
+        assert m_pacing._pc_pace_rule_label(1.0) == "no pacing"
+        assert m_pacing._pc_pace_rule_label(0.5) == "2\u00d7 slower"
+        assert m_pacing._pc_pace_rule_label(0.55) == "1.8\u00d7 slower"
 
     def test_pacing_windows_slow_the_us_then_return_it_to_normal(self):
         """A window runs the US at its own pace whatever the main lever says
         and hands it back after; where windows overlap, the slowest wins."""
         t = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
         # A pause from 1 to 2, unpaced around it: one year lost for good.
-        assert list(vp._pc_paced_clock(t, 9.0, 1.0, [(1.0, 2.0, 0.0)])) == \
+        assert list(m_pacing._pc_paced_clock(t, 9.0, 1.0, [(1.0, 2.0, 0.0)])) == \
             [0.0, 1.0, 1.0, 2.0, 3.0]
         # Half pace from 1 to 3 under a 0.5 main lever from 2: 0.5 throughout.
-        assert list(vp._pc_paced_clock(t, 2.0, 0.5, [(1.0, 3.0, 0.5)])) == \
+        assert list(m_pacing._pc_paced_clock(t, 2.0, 0.5, [(1.0, 3.0, 0.5)])) == \
             [0.0, 1.0, 1.5, 2.0, 2.5]
         # A window restarts a paused US at half speed, then it pauses again.
-        assert list(vp._pc_paced_clock(t, 1.0, 0.0, [(2.0, 3.0, 0.5)])) == \
+        assert list(m_pacing._pc_paced_clock(t, 1.0, 0.0, [(2.0, 3.0, 0.5)])) == \
             [0.0, 1.0, 1.0, 1.5, 1.5]
         # Overlapping windows: the pause wins where the two meet.
-        assert list(vp._pc_paced_clock(
+        assert list(m_pacing._pc_paced_clock(
             t, 9.0, 1.0, [(1.0, 3.0, 0.5), (2.0, 3.0, 0.0)])) == \
             [0.0, 1.0, 1.5, 1.5, 2.5]
 
@@ -6305,14 +6390,14 @@ class TestPacing:
                   inno_lo=10.0, inno_hi=10.0, pace_lo=1.0, pace_hi=1.0,
                   n=50, horizon_yrs=5.0)
         np.random.seed(0)
-        base, _, _ = vp._cc_cn_crossing_sim(100.0, 120.0, **kw)
+        base, _, _ = m_china._cc_cn_crossing_sim(100.0, 120.0, **kw)
         chan = {}
         np.random.seed(0)
-        fast, grid, traj = vp._cc_cn_crossing_sim(
+        fast, grid, traj = m_china._cc_cn_crossing_sim(
             100.0, 120.0, channels=chan, speedup=lambda e: np.full(50, 2.0),
             **kw)
         assert np.nanmedian(fast) == pytest.approx(np.nanmedian(base) / 2, rel=0.1)
-        total = sum(chan[k] for k in vp._CC_CHANNELS) + chan['speedup']
+        total = sum(chan[k] for k in m_china._CC_CHANNELS) + chan['speedup']
         assert total == pytest.approx(traj - 100.0)
         assert chan['speedup'][:, -1].min() > 0
 
@@ -6327,7 +6412,7 @@ class TestPacing:
         for scale in (None, lambda t: 0.5):
             chan = {}
             np.random.seed(0)
-            vp._cc_cn_crossing_sim(100.0, 200.0, channels=chan,
+            m_china._cc_cn_crossing_sim(100.0, 200.0, channels=chan,
                                    speedup=lambda e: np.full(20, 2.0),
                                    speedup_scale=scale, **kw)
             out[scale is None] = chan
@@ -6335,7 +6420,7 @@ class TestPacing:
         # Within 10%: a slower path shifts the gap-driven channels a little.
         assert half['speedup'][:, -1] == pytest.approx(
             0.5 * full['speedup'][:, -1], rel=0.1)
-        for k in vp._CC_CHANNELS:
+        for k in m_china._CC_CHANNELS:
             assert half[k][:, -1] == pytest.approx(full[k][:, -1], rel=0.1)
 
     def test_comp_cut_comes_off_the_compute_term_only(self):
@@ -6347,7 +6432,7 @@ class TestPacing:
         for cut in (None, lambda t: 1.0):
             chan = {}
             np.random.seed(0)
-            vp._cc_cn_crossing_sim(100.0, 200.0, channels=chan, comp_cut=cut,
+            m_china._cc_cn_crossing_sim(100.0, 200.0, channels=chan, comp_cut=cut,
                                    **kw)
             out.append(chan)
         full, less = out
@@ -6366,7 +6451,7 @@ class TestPacing:
                   n=20, horizon_yrs=1.0, channels=None)
         for w, want in ((1.0, 5.0 + 20.0), (0.0, 5.0 * 2)):
             np.random.seed(0)
-            _, grid, traj = vp._cc_cn_crossing_sim(
+            _, grid, traj = m_china._cc_cn_crossing_sim(
                 100.0, 1e9, speedup=lambda e: np.full(20, 2.0),
                 speedup_follow=(w, 20.0), **kw)
             assert ((traj[:, -1] - 100.0) / grid[-1]).mean() == pytest.approx(want, rel=0.02)
@@ -6377,25 +6462,25 @@ class TestPacing:
         grid = np.arange(5.0)
         traj = np.array([[0.0, 2.0, 4.0, 6.0, 8.0]])
         bar = np.array([[3.0, 4.0, 5.0, 6.0, 7.0]])   # gap closes at 3.0
-        assert vp._pc_cross_years(traj, grid, bar)[0] == pytest.approx(3.0)
-        assert np.isnan(vp._pc_cross_years(traj, grid, bar + 10)[0])
+        assert m_pacing._pc_cross_years(traj, grid, bar)[0] == pytest.approx(3.0)
+        assert np.isnan(m_pacing._pc_cross_years(traj, grid, bar + 10)[0])
 
     def test_add_months_gives_one_distinct_label_per_step(self):
         """The pause slider labels each position with its date, so the steps
         must be whole calendar months — distinct, ordered, and clamped into
         short months rather than spilling into the next one."""
         start = datetime(2026, 8, 24)
-        got = [vp._pc_add_months(start, m)
-               for m in range(vp._PC_PAUSE_MO_MAX + 1)]
+        got = [tr_dates._pc_add_months(start, m)
+               for m in range(m_pacing._PC_PAUSE_MO_MAX + 1)]
         assert got[0] == start
         assert got == sorted(got)
         labels = [f"{d:%b %Y}" for d in got]
         assert len(set(labels)) == len(labels)
         assert labels[1] == "Sep 2026" and labels[18] == "Feb 2028"
         # Day clamped to the target month, never rolled forward.
-        assert vp._pc_add_months(datetime(2026, 1, 31), 1) == \
+        assert tr_dates._pc_add_months(datetime(2026, 1, 31), 1) == \
             datetime(2026, 2, 28)
-        assert vp._pc_add_months(datetime(2028, 1, 31), 1) == \
+        assert tr_dates._pc_add_months(datetime(2028, 1, 31), 1) == \
             datetime(2028, 2, 29)          # leap year
 
     def test_capacity_at_reads_the_race_projection(self):
@@ -6404,67 +6489,67 @@ class TestPacing:
         smaller later."""
         today = datetime(2026, 8, 1)
         rows = [r for r in self._rows(party='country')
-                if r[0] in (vp._DC_CTY_US, vp._DC_CTY_CN_ACCESS)]
+                if r[0] in (m_datacenters._DC_CTY_US, m_datacenters._DC_CTY_CN_ACCESS)]
         assert len(rows) == 2
-        early = vp._pc_capacity_at(rows, vp.dc_all, today,
+        early = m_pacing._pc_capacity_at(rows, datasets.dc_all(), today,
                                    datetime(2027, 6, 1), since=2024)
-        late = vp._pc_capacity_at(rows, vp.dc_all, today,
+        late = m_pacing._pc_capacity_at(rows, datasets.dc_all(), today,
                                   datetime(2029, 6, 1), since=2024)
         for label, (lo, mid, hi) in early.items():
             assert lo <= mid <= hi
             assert mid < late[label][1]      # built capacity does not shrink
-        assert early[vp._DC_CTY_US][1] > early[vp._DC_CTY_CN_ACCESS][1]
+        assert early[m_datacenters._DC_CTY_US][1] > early[m_datacenters._DC_CTY_CN_ACCESS][1]
         # An entity with nothing recorded is omitted, not zeroed.
-        assert vp._pc_capacity_at([("X", 'country', [], ())], vp.dc_all,
+        assert m_pacing._pc_capacity_at([("X", 'country', [], ())], datasets.dc_all(),
                                   today, datetime(2028, 1, 1)) == {}
 
     def test_metr_eta_reproduces_the_metr_tab_defaults(self):
         """The METR cards are the METR tab's own milestone row, not a second
         model: same GPT-4o-broken segment, same DT and position priors."""
-        fr = vp.frontier_all
+        fr = datasets.frontier_all()
         days = np.array([(m['date'] - fr[0]['date']).days
-                         for m in fr[vp.gpt4o_idx:]], dtype=float)
-        slope = vp.fit_line(
+                         for m in fr[datasets.gpt4o_idx():]], dtype=float)
+        slope = stats.fit_line(
             days, np.array([np.log2(m['p50_min'])
-                            for m in fr[vp.gpt4o_idx:]]))[1]
+                            for m in fr[datasets.gpt4o_idx():]]))[1]
         dt = round(1.0 / slope)
-        for _lab, key in vp._PC_METR_LEVELS:
-            early, med, late = vp._pc_metr_eta(fr, key, n=20000)
+        for _lab, key in m_pacing._PC_METR_LEVELS:
+            early, med, late = m_pacing._pc_metr_eta(fr, key, n=20000)
             assert early < med < late
             # Median path: fitted position carried forward at the segment DT.
             fitted = 2 ** (np.mean(
-                np.array([np.log2(m[key]) for m in fr[vp.gpt4o_idx:]])
+                np.array([np.log2(m[key]) for m in fr[datasets.gpt4o_idx():]])
                 - slope * days) + slope * days[-1]) / 60
             want = fr[-1]['date'] + timedelta(
-                days=np.log2(vp._PC_METR_TARGET_HRS / fitted) * dt)
+                days=np.log2(m_pacing._PC_METR_TARGET_HRS / fitted) * dt)
             assert abs((med - want).days) < 45
 
     def test_metr_p80_crosses_the_bar_after_p50(self):
         """p80 is the more demanding bar, so it arrives later at every
         percentile."""
-        p50 = vp._pc_metr_eta(vp.frontier_all, 'p50_min', n=20000)
-        p80 = vp._pc_metr_eta(vp.frontier_all, 'p80_min', n=20000)
+        p50 = m_pacing._pc_metr_eta(datasets.frontier_all(), 'p50_min', n=20000)
+        p80 = m_pacing._pc_metr_eta(datasets.frontier_all(), 'p80_min', n=20000)
         assert all(b > a for a, b in zip(p50, p80))
 
     def test_rli_eta_reproduces_the_rli_tab_defaults(self):
         """The RLI 90% card is the RLI tab at its defaults: single OLS in
         logit space, odds-doubling time over [DT/2, DT*2], starting from the
         middle of `_rli_start_interval`."""
-        fr = vp.rli_frontier_all
+        fr = datasets.rli_frontier_all()
         days = np.array([(m['date'] - fr[0]['date']).days for m in fr],
                         dtype=float)
-        logit = vp._logit(np.array([m['rli_score'] / 100 for m in fr]))
-        slope = vp.fit_line(days, logit)[1]
-        fitted = 0.5 * sum(vp._rli_start_interval(fr, slope))
+        logit = stats._logit(np.array([m['rli_score'] / 100 for m in fr]))
+        slope = stats.fit_line(days, logit)[1]
+        fitted = 0.5 * sum(d_rli._rli_start_interval(fr, slope))
         dt = round(np.log(2) / slope)
         prev = None
         # Bars stay above the frontier's newest score (Fable 5.2, 41.25%), else
         # the ETA collapses to today.
-        for target in (50.0, 70.0, vp._PC_RLI_TARGET_PCT):
-            early, med, late = vp._pc_rli_eta(fr, target, n=20000)
+        for target in (50.0, 70.0, m_pacing._PC_RLI_TARGET_PCT):
+            early, med, late = m_pacing._pc_rli_eta(fr, target, n=20000)
             assert early < med < late
             want = fr[-1]['date'] + timedelta(
-                days=(vp._logit(target / 100) - fitted) / (np.log(2) / dt))
+                days=(stats._logit(target / 100) - fitted) / (np.log(2) / dt))
             assert abs((med - want).days) < 45
             # A higher bar is never reached earlier.
             assert prev is None or med > prev
@@ -6476,41 +6561,41 @@ class TestPacing:
         Feb 2026 from the frontier before it lands at least 6 of the last 8
         inside the projection's 80% band (the fitted-line start, +/-1 point,
         landed 5, three above its 90th percentile)."""
-        fr = vp.rli_frontier_all
+        fr = datasets.rli_frontier_all()
 
         def fit(hist):
             d = np.array([(m['date'] - hist[0]['date']).days for m in hist], dtype=float)
-            return vp.fit_line(d, vp._logit(np.array([m['rli_score'] / 100 for m in hist])))[1]
-        lo, hi = vp._rli_start_interval(fr, fit(fr))
-        assert lo <= vp._logit(fr[-1]['rli_score'] / 100) <= hi
+            return stats.fit_line(d, stats._logit(np.array([m['rli_score'] / 100 for m in hist])))[1]
+        lo, hi = d_rli._rli_start_interval(fr, fit(fr))
+        assert lo <= stats._logit(fr[-1]['rli_score'] / 100) <= hi
         rng = np.random.default_rng(5)
         inside = 0
         for i in range(len(fr) - 8, len(fr)):
             hist, nxt = fr[:i], fr[i]
             slope = fit(hist)
             dt = round(np.log(2) / slope)
-            ps = np.log(2) / vp._lognormal_from_ci(float(round(max(5.0, dt / 2))),
+            ps = np.log(2) / stats._lognormal_from_ci(float(round(max(5.0, dt / 2))),
                                                    float(round(dt * 2)), 20000)
-            a, b = vp._rli_start_interval(hist, slope)
+            a, b = d_rli._rli_start_interval(hist, slope)
             start = rng.normal(0.5 * (a + b), (b - a) / (2 * 1.282), 20000)
             proj = start + ps * (nxt['date'] - hist[-1]['date']).days
             q10, q90 = np.quantile(proj, [0.1, 0.9])
-            inside += q10 <= vp._logit(nxt['rli_score'] / 100) <= q90
+            inside += q10 <= stats._logit(nxt['rli_score'] / 100) <= q90
         assert inside >= 6
 
     def test_report_lag_moves_only_the_release_dated_milestones(self):
         """METR/ECI/RLI are dated off released, benchmarked models; CoBench and
         the staff survey are internal and already on the run-finished clock."""
         days = np.full(20000, 500.0)
-        lo, hi = vp._pc_report_lag_days(70.0)
+        lo, hi = m_pacing._pc_report_lag_days(70.0)
         assert (lo, hi) == (49.0, 91.0)
-        shifted = vp._pc_report_lag(days, True, "Training run finished", us_lag=70.0)
+        shifted = m_pacing._pc_report_lag(days, True, "Training run finished", us_lag=70.0)
         assert (shifted <= 500 - lo).all() and (shifted >= 500 - hi).all()
         assert abs(shifted.mean() - (500 - (lo + hi) / 2)) < 1.0
         # Internal milestones never move, and nothing moves on the release clock.
-        assert vp._pc_report_lag(days, False, "Training run finished") is days
-        assert vp._pc_report_lag(days, True, vp._PC_TIMING_RELEASE) is days
-        assert vp._PC_TIMING_RELEASE in vp._DC_TIMING_OPTIONS
+        assert m_pacing._pc_report_lag(days, False, "Training run finished") is days
+        assert m_pacing._pc_report_lag(days, True, m_pacing._PC_TIMING_RELEASE) is days
+        assert m_pacing._PC_TIMING_RELEASE in m_datacenters._DC_TIMING_OPTIONS
 
     def test_rsi_blend_mixes_distributions_not_medians(self):
         """A mixture keeps each component's spread: shifting weight onto a
@@ -6538,8 +6623,8 @@ class TestPacing:
         # All-zero weights on unknown slugs give no blend rather than
         # dividing by zero; on the real slugs they fall back to the defaults.
         assert _pc_rsi_blend(comps, {"a": 0, "b": 0}, origin, n=100) is None
-        real = [(s, s, origin, np.full(500, 100.0)) for s in vp._PC_RSI_WEIGHTS]
-        assert _pc_rsi_blend(real, {s: 0 for s in vp._PC_RSI_WEIGHTS},
+        real = [(s, s, origin, np.full(500, 100.0)) for s in m_pacing._PC_RSI_WEIGHTS]
+        assert _pc_rsi_blend(real, {s: 0 for s in m_pacing._PC_RSI_WEIGHTS},
                                 origin, n=500) is not None
 
     def test_condition_on_today_truncates_and_reweights(self):
@@ -6552,7 +6637,7 @@ class TestPacing:
         comps = [("half", "half", early, np.arange(1.0, 201.0)),
                  ("future", "future", today, np.full(50, 30.0)),
                  ("crossed", "crossed", early, np.full(50, 10.0))]
-        out, surv = vp._pc_condition_on_today(comps, today)
+        out, surv = m_pacing._pc_condition_on_today(comps, today)
         assert surv == {"half": 0.5, "future": 1.0, "crossed": 0.0}
         by = {c[0]: c[3] for c in out}
         assert set(by) == {"half", "future"}
@@ -6561,7 +6646,7 @@ class TestPacing:
         # Mixed with weight x survival — mixture-level rejection — the dead
         # component contributes nothing even at full prior weight.
         w = {"half": 50, "future": 25, "crossed": 100}
-        days = vp._pc_rsi_blend_samples(
+        days = m_pacing._pc_rsi_blend_samples(
             out, {s: w[s] * surv[s] for s in w}, today, n=4000)
         assert days.min() > 0
 
@@ -6572,7 +6657,7 @@ class TestPacing:
         comps = [("past", "past", today, np.full(400, -5.0)),
                  ("mid", "mid", today, np.full(4000, 15.0)),
                  ("far", "far", today, np.full(400, 60.0))]
-        out, surv = vp._pc_condition_on_today(comps, today, ramp_days=30.0)
+        out, surv = m_pacing._pc_condition_on_today(comps, today, ramp_days=30.0)
         assert surv["past"] == 0.0
         assert surv["far"] == 1.0
         assert 0.4 < surv["mid"] < 0.6
@@ -6584,7 +6669,7 @@ class TestPacing:
         today = datetime(2026, 8, 24)
         days = np.r_[np.full(3000, -40.0), np.linspace(1, 400, 7000)]
         np.random.seed(0)
-        out, surv = vp._pc_condition_on_today([("m", "m", today, days)], today,
+        out, surv = m_pacing._pc_condition_on_today([("m", "m", today, days)], today,
                                               ramp_days=90.0, unseen=0.2)
         kept = out[0][3]
         assert np.sum(kept <= 0) / 3000 == pytest.approx(0.2, abs=0.02)
@@ -6592,10 +6677,10 @@ class TestPacing:
         near = np.sum((kept > 0) & (kept <= 9)) / np.sum((days > 0) & (days <= 9))
         assert near == pytest.approx(0.2, rel=0.5)
         np.random.seed(0)
-        hard, _ = vp._pc_condition_on_today([("m", "m", today, days)], today,
+        hard, _ = m_pacing._pc_condition_on_today([("m", "m", today, days)], today,
                                             ramp_days=90.0, unseen=0.0)
         assert (hard[0][3] > 0).all()     # 0 is the hard cut
-        _, none = vp._pc_condition_on_today([("m", "m", today, days)], today,
+        _, none = m_pacing._pc_condition_on_today([("m", "m", today, days)], today,
                                             ramp_days=90.0, unseen=1.0)
         assert none == {"m": 1.0}         # 1 is no update
 
@@ -6609,9 +6694,9 @@ class TestPacing:
 
         def today_share(comps):
             np.random.seed(0)
-            out, surv = vp._pc_condition_on_today(comps, today, ramp_days=30.0,
+            out, surv = m_pacing._pc_condition_on_today(comps, today, ramp_days=30.0,
                                                   unseen=0.2)
-            blend = vp._pc_rsi_blend_samples(
+            blend = m_pacing._pc_rsi_blend_samples(
                 out, {c[0]: surv[c[0]] for c in out}, today, n=40000)
             return np.mean(blend <= 0)
         before = today_share([("a", "a", today, early), ("b", "b", today, fwd)])
@@ -6620,9 +6705,9 @@ class TestPacing:
         assert passed > before + 0.2
 
     def test_condition_setting_reads_the_checkbox_and_share(self):
-        assert vp._pc_condition_setting(False, 5.0) is False
-        assert vp._pc_condition_setting(True, 5.0) == 0.05
-        assert vp._pc_condition_setting(True, 0.0) == 0.0
+        assert m_pacing._pc_condition_setting(False, 5.0) is False
+        assert m_pacing._pc_condition_setting(True, 5.0) == 0.05
+        assert m_pacing._pc_condition_setting(True, 0.0) == 0.0
 
     def test_dist_fig_respects_the_horizon(self):
         """The CDF axis runs to the *Project through* year end when given
@@ -6636,18 +6721,18 @@ class TestPacing:
         def median_marked(fig):
             return any(str((t.text or [""])[0]).startswith("median")
                        for t in fig.data if t.mode == "markers+text")
-        capped = vp._pc_rsi_dist_fig(*args, horizon=horizon)
+        capped = t_pacing._pc_rsi_dist_fig(*args, horizon=horizon)
         assert max(capped.data[0].x) <= horizon
         assert not median_marked(capped)
-        free = vp._pc_rsi_dist_fig(*args)
+        free = t_pacing._pc_rsi_dist_fig(*args)
         assert max(free.data[0].x) > horizon
         assert median_marked(free)
 
     def test_rsi_subjective_penalty_calibration_and_ordering(self):
         days = np.arange(1.0, 10001.0)
-        assert vp._pc_rsi_atc_samples(days, 0) is days
-        adjusted = vp._pc_rsi_atc_samples(days, 50)
-        stronger = vp._pc_rsi_atc_samples(days, 90)
+        assert m_pacing._pc_rsi_atc_samples(days, 0) is days
+        adjusted = m_pacing._pc_rsi_atc_samples(days, 50)
+        stronger = m_pacing._pc_rsi_atc_samples(days, 90)
         assert np.mean(adjusted <= 1000) == pytest.approx(0.05, abs=0.0001)
         assert np.mean(stronger <= 1000) == pytest.approx(0.01, abs=0.0001)
         assert np.all(stronger >= adjusted)
@@ -6655,17 +6740,17 @@ class TestPacing:
         assert adjusted.max() <= days.max()
         assert len(adjusted) == len(days)
         tied = np.full(100, 42.0)
-        assert np.array_equal(vp._pc_rsi_atc_samples(tied, 50), tied)
-        assert vp._RSI_DEFAULTS["rsi_atc_penalty"] == 0
-        assert "rsi_atc_penalty" in vp._RSI_RESET_KEYS
+        assert np.array_equal(m_pacing._pc_rsi_atc_samples(tied, 50), tied)
+        assert m_rsi_evidence._RSI_DEFAULTS["rsi_atc_penalty"] == 0
+        assert "rsi_atc_penalty" in m_rsi_evidence._RSI_RESET_KEYS
 
     def test_rsi_penalty_comparison_curve(self):
         origin = datetime(2026, 9, 6)
         days = np.arange(1.0, 1001.0)
-        adjusted = vp._pc_rsi_atc_samples(days, 50)
+        adjusted = m_pacing._pc_rsi_atc_samples(days, 50)
         dates = [origin + timedelta(days=float(x))
                  for x in np.percentile(adjusted, [10, 50, 90])]
-        fig = vp._pc_rsi_dist_fig(adjusted, origin, *dates, model_days=days)
+        fig = t_pacing._pc_rsi_dist_fig(adjusted, origin, *dates, model_days=days)
         # The curves carry hover text; the median and today markers don't.
         fig.data = [t for t in fig.data if t.hovertext is not None]
         assert len(fig.data) == 2
@@ -6678,14 +6763,14 @@ class TestPacing:
         origin = datetime(2026, 8, 24)
         cond = np.linspace(1, 400, 2000)
         raw = np.concatenate([np.full(500, -50.0), np.linspace(1, 400, 1500)])
-        fig = vp._pc_rsi_dist_fig(cond, origin, origin + timedelta(days=40),
+        fig = t_pacing._pc_rsi_dist_fig(cond, origin, origin + timedelta(days=40),
                                   origin + timedelta(days=200),
                                   origin + timedelta(days=360), raw_days=raw)
         fig.data = [t for t in fig.data if t.hovertext is not None]
         assert len(fig.data) == 2
         assert fig.data[0].y[0] > 10          # ghost carries the past mass
         assert fig.data[1].y[0] < fig.data[0].y[0]
-        solo = vp._pc_rsi_dist_fig(cond, origin, origin + timedelta(days=40),
+        solo = t_pacing._pc_rsi_dist_fig(cond, origin, origin + timedelta(days=40),
                                    origin + timedelta(days=200),
                                    origin + timedelta(days=360))
         assert len([t for t in solo.data if t.hovertext is not None]) == 1
@@ -6694,38 +6779,38 @@ class TestPacing:
         """Release dates trail run-finished by a report lag, so an active
         discount window grows by the lag's lower bound; a window turned off
         stays off."""
-        assert vp._pc_ramp_for(vp._PC_TIMING_RELEASE, 90.0) == \
-            90.0 + vp._pc_report_lag_days()[0]
-        assert vp._pc_ramp_for("Training run finished", 90.0) == 90.0
-        assert vp._pc_ramp_for(vp._PC_TIMING_RELEASE, 0.0) == 0.0
+        assert m_pacing._pc_ramp_for(m_pacing._PC_TIMING_RELEASE, 90.0) == \
+            90.0 + m_pacing._pc_report_lag_days()[0]
+        assert m_pacing._pc_ramp_for("Training run finished", 90.0) == 90.0
+        assert m_pacing._pc_ramp_for(m_pacing._PC_TIMING_RELEASE, 0.0) == 0.0
 
     def test_clock_note_splits_by_milestone_not_by_paragraph(self):
         """Which clock a card is on is a per-card fact, so it rides that
         card's hover: release-dated cards say they were pulled back,
         internal ones say they were not, and on the release clock the
         distinction is moot for both."""
-        rel_dated = vp._pc_clock_note(True, "Training run finished")
-        internal = vp._pc_clock_note(False, "Training run finished")
+        rel_dated = m_pacing._pc_clock_note(True, "Training run finished")
+        internal = m_pacing._pc_clock_note(False, "Training run finished")
         assert "pulled back" in rel_dated and "training run finished" in rel_dated
         assert "internal" in internal.lower() and "pulled back" not in internal
-        on_release = {vp._pc_clock_note(r, vp._PC_TIMING_RELEASE)
+        on_release = {m_pacing._pc_clock_note(r, m_pacing._PC_TIMING_RELEASE)
                       for r in (True, False)}
         assert len(on_release) == 1 and "releases" in on_release.pop()
 
     def test_rsi_eta_reproduces_the_rsi_tab_defaults(self):
         """The CoBench 85% card is the RSI tab at its defaults: single OLS in
         logit space, odds-doubling time over that tab's widened rate CI."""
-        fr = vp.rsi_frontier_all
-        base, intercept, slope = vp._rsi_fit(fr)
+        fr = datasets.rsi_frontier_all()
+        base, intercept, slope = m_rsi_evidence._rsi_fit(fr)
         fitted = intercept + slope * (fr[-1]['date'] - base).days
-        dt_lo, dt_hi = vp._rsi_dt_ci(fr, np.log(2) / slope)
+        dt_lo, dt_hi = m_rsi_evidence._rsi_dt_ci(fr, np.log(2) / slope)
         dt = np.sqrt(dt_lo * dt_hi)           # lognormal CI's central value
         prev = None
-        for target in (70.0, 80.0, vp._RSI_SUBSTITUTION_BAR):
-            early, med, late = vp._pc_rsi_eta(fr, target, n=20000)
+        for target in (70.0, 80.0, d_rsi._RSI_SUBSTITUTION_BAR):
+            early, med, late = m_pacing._pc_rsi_eta(fr, target, n=20000)
             assert early < med < late
             want = fr[-1]['date'] + timedelta(
-                days=(vp._logit(target / 100) - fitted) / (np.log(2) / dt))
+                days=(stats._logit(target / 100) - fitted) / (np.log(2) / dt))
             assert abs((med - want).days) < 45
             # A higher bar is never reached earlier.
             assert prev is None or med > prev
@@ -6739,9 +6824,9 @@ class TestPacing:
         included, since ARR is earned by them) are pulled back onto it."""
         today = datetime.now().replace(hour=0, minute=0, second=0,
                                        microsecond=0)
-        _cap, _surv, _raw, notes = vp._pc_milestone_components(
+        _cap, _surv, _raw, notes = m_pacing._pc_milestone_components(
             "Training run finished", today, False, 0.0, 200, "test")
-        assert set(notes) == set(vp._PC_RSI_WEIGHTS) | set(vp._PC_RSI_CARD_ONLY)
+        assert set(notes) == set(m_pacing._PC_RSI_WEIGHTS) | set(m_pacing._PC_RSI_CARD_ONLY)
         internal = ("cobench_", "rdauto_", "al5_", "staff_", "code_",
                     "experiments_", "oai_horizon_")
         released = ("metr_", "rli_", "nextstep_", "tasteval_")
@@ -6759,20 +6844,20 @@ class TestPacing:
         option parses back to a first-of-month at or after today, and the
         list stops at the horizon."""
         today = datetime(2026, 8, 24)
-        opts = vp._pc_when_options(today)
-        assert opts[0] == vp._PC_WHEN_NOW == vp._PC_DEFAULTS["pc_dist_when"]
-        assert opts[0] == vp._PC_DEFAULTS["pc_remote_when"]
+        opts = m_pacing._pc_when_options(today)
+        assert opts[0] == m_pacing._PC_WHEN_NOW == m_pacing._PC_DEFAULTS["pc_dist_when"]
+        assert opts[0] == m_pacing._PC_DEFAULTS["pc_remote_when"]
         assert opts[1] == "Sep 2026" and opts[-1] == "Dec 2031"
         assert len(set(opts)) == len(opts)
-        dates = [vp._pc_when_date(o, today) for o in opts]
+        dates = [m_pacing._pc_when_date(o, today) for o in opts]
         assert dates[0] == today
         assert dates == sorted(dates)
         assert all(d.day == 1 and d > today for d in dates[1:])
-        assert dates[-1] <= vp._PC_HORIZON
+        assert dates[-1] <= m_datacenters._PC_HORIZON
         # A stale bookmarked label never parses into a date the sliders
         # can't show; unknown text falls back to today rather than raising.
-        assert vp._pc_when_date("nonsense", today) == today
-        assert vp._pc_when_date(None, today) == today
+        assert m_pacing._pc_when_date("nonsense", today) == today
+        assert m_pacing._pc_when_date(None, today) == today
 
     def test_level_scatter_is_its_own_channel(self):
         """With level noise on, the offset is recorded as `level`, so the
@@ -6783,8 +6868,8 @@ class TestPacing:
                   us_rate=25.0, pure_lo=3.0, pure_hi=4.0, t_pause=0.5,
                   level_sd=2.0, level_ramp_yrs=0.2)
         chan = {}
-        _, grid, traj = vp._cc_cn_crossing_sim(150.0, 160.0, channels=chan, **kw)
-        assert set(chan) == set(vp._CC_CHANNELS) | {'level'}
+        _, grid, traj = m_china._cc_cn_crossing_sim(150.0, 160.0, channels=chan, **kw)
+        assert set(chan) == set(m_china._CC_CHANNELS) | {'level'}
         total = sum(chan[k] for k in chan)
         assert np.allclose(total, traj - 150.0)
         assert np.allclose(chan['level'][:, 0], 0.0)
@@ -6798,21 +6883,21 @@ class TestPacing:
                   n=120, inno_lo=8.0, inno_hi=10.0, us_anchor=165.0,
                   us_rate=25.0, pure_lo=3.0, pure_hi=4.0, t_pause=0.5)
         chan = {}
-        _, grid, traj = vp._cc_cn_crossing_sim(
+        _, grid, traj = m_china._cc_cn_crossing_sim(
             150.0, 160.0, channels=chan, **kw)
-        assert set(chan) == set(vp._CC_CHANNELS)
-        total = sum(chan[k] for k in vp._CC_CHANNELS)
+        assert set(chan) == set(m_china._CC_CHANNELS)
+        total = sum(chan[k] for k in m_china._CC_CHANNELS)
         assert np.allclose(total, traj - 150.0)
         assert all((np.diff(chan[k], axis=1) >= -1e-9).all()
-                   for k in vp._CC_CHANNELS)
+                   for k in m_china._CC_CHANNELS)
         # Cutting a channel zeroes its column and nothing else's.
         chan2 = {}
-        vp._cc_cn_crossing_sim(150.0, 160.0, channels=chan2,
+        m_china._cc_cn_crossing_sim(150.0, 160.0, channels=chan2,
                                t_dist_stop=0.0, **kw)
         assert chan2['distillation'][:, -1].max() < 1e-9
         assert chan2['innovation'][:, -1].min() > 0
         # Omitting the dict costs nothing and changes no result.
-        assert vp._cc_cn_crossing_sim(150.0, 160.0, **kw)[2].shape == \
+        assert m_china._cc_cn_crossing_sim(150.0, 160.0, **kw)[2].shape == \
             traj.shape
 
     def test_comp_shadow_prices_access_to_compute_abroad(self):
@@ -6825,12 +6910,12 @@ class TestPacing:
                   n=120, inno_lo=8.0, inno_hi=10.0, us_anchor=165.0,
                   us_rate=25.0)
         loose, tight, setback = {}, {}, {}
-        vp._cc_cn_crossing_sim(150.0, 160.0, channels=loose,
+        m_china._cc_cn_crossing_sim(150.0, 160.0, channels=loose,
                                comp_shadow=(8.0 * 0.40, None), **kw)
-        _, _, traj = vp._cc_cn_crossing_sim(
+        _, _, traj = m_china._cc_cn_crossing_sim(
             150.0, 160.0, channels=tight,
             comp_shadow=(8.0 * 0.16, None), **kw)
-        vp._cc_cn_crossing_sim(150.0, 160.0, channels=setback,
+        m_china._cc_cn_crossing_sim(150.0, 160.0, channels=setback,
                                comp_shadow=(8.0 * 0.40, (0.0, 1.0)), **kw)
         assert np.allclose(loose['compute_domestic'], loose['compute'])
         assert (tight['compute'][:, -1] - tight['compute_domestic'][:, -1]
@@ -6842,7 +6927,7 @@ class TestPacing:
         # the four-channel identity.
         for ch in (loose, tight, setback):
             assert (ch['compute_domestic'] <= ch['compute'] + 1e-9).all()
-        assert np.allclose(sum(tight[k] for k in vp._CC_CHANNELS),
+        assert np.allclose(sum(tight[k] for k in m_china._CC_CHANNELS),
                            traj - 150.0)
 
     def test_at_years_reads_a_cumulative_at_the_crossing(self):
@@ -6851,11 +6936,11 @@ class TestPacing:
         grid = np.arange(5) * 0.25
         cum = np.array([[0.0, 1.0, 2.0, 3.0, 4.0],
                         [0.0, 2.0, 4.0, 6.0, 8.0]])
-        got = vp._pc_at_years(cum, grid, np.array([0.375, np.nan]))
+        got = m_pacing._pc_at_years(cum, grid, np.array([0.375, np.nan]))
         assert got[0] == pytest.approx(1.5)
         assert np.isnan(got[1])
         # Clamped at both ends rather than wrapping.
-        edges = vp._pc_at_years(cum, grid, np.array([0.0, 99.0]))
+        edges = m_pacing._pc_at_years(cum, grid, np.array([0.0, 99.0]))
         assert edges[0] == pytest.approx(0.0)
         assert edges[1] == pytest.approx(8.0)   # sample 1's own last step
 
@@ -6867,40 +6952,40 @@ class TestPacing:
                   algo_mid=12.0, algo_hi=13.0, pace_lo=0.8, pace_hi=1.1,
                   n=200, inno_lo=8.0, inno_hi=10.0,
                   us_anchor=165.0, us_rate=25.0)
-        years, grid, traj = vp._cc_cn_crossing_sim(150.0, 160.0, **kw)
-        again = vp._pc_cross_years(traj, grid, 160.0)
+        years, grid, traj = m_china._cc_cn_crossing_sim(150.0, 160.0, **kw)
+        again = m_pacing._pc_cross_years(traj, grid, 160.0)
         assert np.array_equal(np.isnan(years), np.isnan(again))
         assert np.allclose(years[~np.isnan(years)], again[~np.isnan(again)])
         # A lower bar is reached no later, per sample; a per-sample bar
         # works the same as the scalar it broadcasts from.
-        lower = vp._pc_cross_years(traj, grid, 155.0)
+        lower = m_pacing._pc_cross_years(traj, grid, 155.0)
         assert np.all(lower[~np.isnan(lower)] <=
                       np.nan_to_num(again, nan=np.inf)[~np.isnan(lower)])
-        vec = vp._pc_cross_years(traj, grid, np.full(200, 160.0))
+        vec = m_pacing._pc_cross_years(traj, grid, np.full(200, 160.0))
         assert np.allclose(np.nan_to_num(vec, nan=-1),
                            np.nan_to_num(again, nan=-1))
         # Never reached inside the grid → NaN, not a spurious crossing.
-        assert np.isnan(vp._pc_cross_years(traj, grid, 1e6)).all()
+        assert np.isnan(m_pacing._pc_cross_years(traj, grid, 1e6)).all()
 
     def test_plan_crossing_is_first_step_at_or_above(self):
         steps = [(datetime(2025, 1, 1), 5e26, "Site A"),
                  (datetime(2026, 1, 1), 2e27, "Cluster B (2 sites)"),
                  (datetime(2027, 1, 1), 8e27, "Cluster B (3 sites)")]
-        assert vp._pc_plan_crossing(steps, 1e27) == \
+        assert m_pacing._pc_plan_crossing(steps, 1e27) == \
             (datetime(2026, 1, 1), "Cluster B (2 sites)")
-        assert vp._pc_plan_crossing(steps, 2e27) == \
+        assert m_pacing._pc_plan_crossing(steps, 2e27) == \
             (datetime(2026, 1, 1), "Cluster B (2 sites)")
-        assert vp._pc_plan_crossing(steps, 1e29) == (None, None)
+        assert m_pacing._pc_plan_crossing(steps, 1e29) == (None, None)
         # Bare (date, value) steps still work, with no facility.
-        assert vp._pc_plan_crossing([(datetime(2025, 1, 1), 5e26)], 1e26) == \
+        assert m_pacing._pc_plan_crossing([(datetime(2025, 1, 1), 5e26)], 1e26) == \
             (datetime(2025, 1, 1), None)
 
     def test_entity_steps_carry_the_facility(self):
         by = {l: s for l, _, s, _ in self._rows()}
-        d, via = vp._pc_plan_crossing(by['Anthropic'], 1e27)
+        d, via = m_pacing._pc_plan_crossing(by['Anthropic'], 1e27)
         assert d is not None and via
         by = {l: s for l, _, s, _ in self._rows(party='country')}
-        d, via = vp._pc_plan_crossing(by[vp._DC_CTY_US], 1e27)
+        d, via = m_pacing._pc_plan_crossing(by[m_datacenters._DC_CTY_US], 1e27)
         assert d is not None and via
 
     def test_company_projection_borrows_the_us_reference_pace(self):
@@ -6909,16 +6994,16 @@ class TestPacing:
         paths end in NaN, with it they extrapolate past its last step."""
         rows = self._rows()
         today = datetime(2026, 8, 1)
-        plan_end = today + timedelta(days=vp._DC_CTY_PLAN_HORIZON_DAYS)
+        plan_end = today + timedelta(days=m_datacenters._DC_CTY_PLAN_HORIZON_DAYS)
         short = [l for l, _, s, _ in rows
-                 if s and vp._dc_cty_fit(s, since=2024, t_end=plan_end) is None]
+                 if s and m_datacenters._dc_cty_fit(s, since=2024, t_end=plan_end) is None]
         assert short
-        grid, traj = vp._pc_projection(rows, vp.dc_all, today, since=2024,
+        grid, traj = m_datacenters._pc_projection(rows, datasets.dc_all(), today, since=2024,
                                        ref_steps=self._us_ref_steps())
-        _, bare = vp._pc_projection(rows, vp.dc_all, today, since=2024)
+        _, bare = m_datacenters._pc_projection(rows, datasets.dc_all(), today, since=2024)
         steps = {l: s for l, _, s, _ in rows}
         for label in short:
-            assert traj[label].shape == (vp.N_SAMPLES, len(grid))
+            assert traj[label].shape == (config.N_SAMPLES, len(grid))
             assert np.isnan(bare[label][:, -1]).all(), label
             end = traj[label][:, -1]
             assert not np.isnan(end).any(), label
@@ -6928,7 +7013,7 @@ class TestPacing:
         traj = np.array([[np.nan, 1.0, 5.0, 5.0],     # crosses at 2
                          [1.0, 1.0, 1.0, 1.0],        # never → sentinel 4
                          [6.0, 6.0, 6.0, 6.0]])       # crosses at 0
-        assert list(vp._pc_crossing_idx(traj, 5.0)) == [2.0, 4.0, 0.0]
+        assert list(m_pacing._pc_crossing_idx(traj, 5.0)) == [2.0, 4.0, 0.0]
 
     def test_crossing_idx_monotone_in_threshold(self):
         """Per sample the crossing index never moves earlier as the bar
@@ -6937,39 +7022,39 @@ class TestPacing:
         traj = np.fmax.accumulate(rng.random((200, 30)), axis=1)
         prev = np.zeros(200)
         for t in (0.2, 0.5, 0.8, 1.1):
-            idx = vp._pc_crossing_idx(traj, t)
+            idx = m_pacing._pc_crossing_idx(traj, t)
             assert (idx >= prev).all()
             prev = idx
 
     def test_idx_date_maps_percentiles_and_nones_past_grid(self):
         grid = [datetime(2026, m, 1) for m in range(1, 5)]
         idx = np.array([0.0, 1.0, 4.0, 4.0])
-        assert vp._pc_idx_date(idx, grid, 25) == datetime(2026, 2, 1)
-        assert vp._pc_idx_date(idx, grid, 90) is None
+        assert m_pacing._pc_idx_date(idx, grid, 25) == datetime(2026, 2, 1)
+        assert m_pacing._pc_idx_date(idx, grid, 90) is None
 
     # ── Live-data roster and projection ──
 
     def _rows(self, today=datetime(2026, 8, 1), party='tenant'):
-        series_all = vp._dc_series_for_metric(vp.dc_all, 'train_flop_6mo',
+        series_all = m_datacenters._dc_series_for_metric(datasets.dc_all(), 'train_flop_6mo',
                                               cap_date=None)
-        hidden = vp._dc_hidden_companies(vp.dc_all, now=today)
+        hidden = m_datacenters._dc_hidden_companies(datasets.dc_all(), now=today)
         shown = {n: s for n, s in series_all.items()
                  if s['company'] not in hidden}
-        cluster_of = vp._dc_network_site_clusters('fabric')
-        country_of = {dc['name']: vp._dc_site_country(dc) for dc in vp.dc_all}
-        return vp._pc_entity_rows(
+        cluster_of = m_datacenters._dc_network_site_clusters('fabric')
+        country_of = {dc['name']: m_datacenters._dc_site_country(dc) for dc in datasets.dc_all()}
+        return m_pacing._pc_entity_rows(
             shown, series_all, country_of, cluster_of,
-            unattributed=vp._dc_unattributed_companies(vp.dc_all),
+            unattributed=m_datacenters._dc_unattributed_companies(datasets.dc_all()),
             party=party)
 
     def _us_ref_steps(self):
-        series_all = vp._dc_series_for_metric(vp.dc_all, 'train_flop_6mo',
+        series_all = m_datacenters._dc_series_for_metric(datasets.dc_all(), 'train_flop_6mo',
                                               cap_date=None)
-        country_of = {dc['name']: vp._dc_site_country(dc) for dc in vp.dc_all}
-        cluster_of = vp._dc_network_site_clusters('fabric')
-        names = vp._dc_country_groups(series_all, country_of,
-                                      'abroad').get(vp._DC_CTY_US, [])
-        return vp._dc_country_steps(series_all, names, 'company', cluster_of)
+        country_of = {dc['name']: m_datacenters._dc_site_country(dc) for dc in datasets.dc_all()}
+        cluster_of = m_datacenters._dc_network_site_clusters('fabric')
+        names = m_datacenters._dc_country_groups(series_all, country_of,
+                                      'abroad').get(m_datacenters._DC_CTY_US, [])
+        return m_datacenters._dc_country_steps(series_all, names, 'company', cluster_of)
 
     def test_rosters_are_one_kind_per_party(self):
         """Tenant/operator rosters are companies only; the 'country' party
@@ -6978,34 +7063,34 @@ class TestPacing:
         company_rows = self._rows()
         assert all(k == 'company' for _, k, _, _ in company_rows)
         labels = [l for l, *_ in company_rows]
-        for country in (vp._DC_CTY_US, vp._DC_CTY_CN_ACCESS,
-                        vp._DC_CTY_CN_DOMESTIC):
+        for country in (m_datacenters._DC_CTY_US, m_datacenters._DC_CTY_CN_ACCESS,
+                        m_datacenters._DC_CTY_CN_DOMESTIC):
             assert country not in labels
-        unattr = vp._dc_unattributed_companies(vp.dc_all)
+        unattr = m_datacenters._dc_unattributed_companies(datasets.dc_all())
         for l, k, _, _ in company_rows:
             if l.endswith('†'):
                 assert l[:-2].rstrip() in unattr, l
         country_rows = self._rows(party='country')
         assert all(k == 'country' for _, k, _, _ in country_rows)
         clabels = [l for l, *_ in country_rows]
-        for want in (vp._DC_CTY_US, vp._DC_CTY_CN_ACCESS,
-                     vp._DC_CTY_CN_DOMESTIC):
+        for want in (m_datacenters._DC_CTY_US, m_datacenters._DC_CTY_CN_ACCESS,
+                     m_datacenters._DC_CTY_CN_DOMESTIC):
             assert want in clabels, want
-        assert vp._DC_CTY_CN not in clabels, \
+        assert m_datacenters._DC_CTY_CN not in clabels, \
             "the plain-China group must be split into accessible/domestic"
 
     def test_projection_grid_runs_to_the_horizon(self):
         rows = self._rows(party='country')
         today = datetime(2026, 8, 1)
-        grid, traj = vp._pc_projection(rows, vp.dc_all, today, since=2024)
+        grid, traj = m_datacenters._pc_projection(rows, datasets.dc_all(), today, since=2024)
         assert grid[0] == datetime(2026, 8, 1)
-        assert grid[-1] == vp._PC_HORIZON
-        us = traj[vp._DC_CTY_US]
-        assert us.shape == (vp.N_SAMPLES, len(grid))
+        assert grid[-1] == m_datacenters._PC_HORIZON
+        us = traj[m_datacenters._DC_CTY_US]
+        assert us.shape == (config.N_SAMPLES, len(grid))
         # The US has recorded capacity today, so no sample starts NaN, and
         # a bar below today's capacity is crossed immediately in every sample.
         assert not np.isnan(us[:, 0]).any()
-        idx = vp._pc_crossing_idx(us, 1e27)
+        idx = m_pacing._pc_crossing_idx(us, 1e27)
         assert (idx == 0).all()
 
     @staticmethod
@@ -7013,7 +7098,7 @@ class TestPacing:
         """The biggest live site, ten times over, listed under several users
         and owned by someone else, so the shared-tenancy checks never depend on
         which sites Epoch happens to list as shared."""
-        big = max(vp.dc_all, key=lambda dc: max(
+        big = max(datasets.dc_all(), key=lambda dc: max(
             (p.get('train_flop_6mo') or 0) for p in dc['points']))
         return dict(big, name='Synthetic shared site', company=users[0],
                     tenant=users[0], operator=owner, users=list(users),
@@ -7025,31 +7110,31 @@ class TestPacing:
         """Every site carries both attributions; 'tenant' is exactly the
         loader's company label (first-listed user, else the operator), and
         'operator' is the building's recorded owner."""
-        by = {dc['name']: dc for dc in vp.dc_all}
-        assert all(dc['tenant'] == dc['company'] for dc in vp.dc_all)
-        for dc in vp.dc_all:
+        by = {dc['name']: dc for dc in datasets.dc_all()}
+        assert all(dc['tenant'] == dc['company'] for dc in datasets.dc_all())
+        for dc in datasets.dc_all():
             want = dc['users'][0] if dc['users'] else dc['operator']
             assert dc['tenant'] == want, dc['name']
         owned = 0
         for r in csv.DictReader(open(os.path.join(
-                os.path.dirname(vp.__file__), "data_centers.csv"))):
+                _APP_DIR, "data_centers.csv"))):
             name = (r.get('Name') or '').strip()
-            owner = vp._dc_clean_owner(r.get('Owner', ''))
+            owner = d_datacenters._dc_clean_owner(r.get('Owner', ''))
             if name in by and owner:
                 assert by[name]['operator'] == \
-                    vp._DC_COMPANY_ALIASES.get(owner, owner), name
+                    d_datacenters._DC_COMPANY_ALIASES.get(owner, owner), name
                 owned += 1
         assert owned
-        assert set(vp._DC_PARTY_OPTIONS.values()) == {'tenant', 'operator'}
-        assert set(vp._PC_PARTY_OPTIONS.values()) == \
+        assert set(m_datacenters._DC_PARTY_OPTIONS.values()) == {'tenant', 'operator'}
+        assert set(m_pacing._PC_PARTY_OPTIONS.values()) == \
             {'tenant', 'operator', 'country'}
 
     def test_with_party_sets_the_membership_list(self):
         """Tenant view: `company` stays the primary label but `companies` is
         every listed user, so a shared site counts under each tenant.
         Operator view: both collapse to the owner."""
-        dcs = vp.dc_all + [self._shared_site()]
-        tview = {v['name']: v for v in vp._dc_with_party(dcs, 'tenant')}
+        dcs = datasets.dc_all() + [self._shared_site()]
+        tview = {v['name']: v for v in m_datacenters._dc_with_party(dcs, 'tenant')}
         for dc in dcs:
             v = tview[dc['name']]
             assert v['company'] == dc['company']
@@ -7057,7 +7142,7 @@ class TestPacing:
             assert v['points'] is dc['points']
         assert tview['Synthetic shared site']['companies'] == \
             ['Synthetic A', 'Synthetic B']
-        oview = {v['name']: v for v in vp._dc_with_party(dcs, 'operator')}
+        oview = {v['name']: v for v in m_datacenters._dc_with_party(dcs, 'operator')}
         for dc in dcs:
             v = oview[dc['name']]
             assert v['company'] == dc['operator']
@@ -7068,12 +7153,12 @@ class TestPacing:
         """The point of the membership list: every listed user of a shared
         site carries it in its per-company series — while the raw (viewless)
         site list keeps single membership for the CC tab."""
-        dcs = vp.dc_all + [self._shared_site()]
-        view = vp._dc_with_party(dcs, 'tenant')
-        series = vp._dc_series_for_metric(view, 'train_flop_6mo',
+        dcs = datasets.dc_all() + [self._shared_site()]
+        view = m_datacenters._dc_with_party(dcs, 'tenant')
+        series = m_datacenters._dc_series_for_metric(view, 'train_flop_6mo',
                                           cap_date=None)
-        per_co = vp._dc_company_networked_series(
-            series, vp._dc_network_site_clusters('fabric'))
+        per_co = m_datacenters._dc_company_networked_series(
+            series, m_datacenters._dc_network_site_clusters('fabric'))
         shared = [dc for dc in dcs if len(dc['users']) > 1]
         assert any(dc['name'] == 'Synthetic shared site' for dc in shared)
         for dc in shared:
@@ -7082,23 +7167,23 @@ class TestPacing:
                 assert co in per_co, (dc['name'], co)
                 assert max(t[1] for t in per_co[co]) >= peak * (1 - 1e-9), \
                     (dc['name'], co)
-        raw = vp._dc_series_for_metric(dcs, 'train_flop_6mo', cap_date=None)
+        raw = m_datacenters._dc_series_for_metric(dcs, 'train_flop_6mo', cap_date=None)
         for dc in shared:
             assert raw[dc['name']]['companies'] == [dc['company']], dc['name']
 
     def test_pool_menu_is_the_dc_tabs_and_nests(self):
         """The Pacing tab's pooling selector reuses _DC_NETWORK_OPTIONS, and a wider
         basis never shrinks an entity's final capacity."""
-        assert vp._PC_DEFAULTS["pc_pool"] in vp._DC_NETWORK_OPTIONS
-        assert vp._DC_NETWORK_OPTIONS[vp._PC_DEFAULTS["pc_pool"]] == 'fabric'
-        series_all = vp._dc_series_for_metric(vp.dc_all, 'train_flop_6mo',
+        assert m_pacing._PC_DEFAULTS["pc_pool"] in m_datacenters._DC_NETWORK_OPTIONS
+        assert m_datacenters._DC_NETWORK_OPTIONS[m_pacing._PC_DEFAULTS["pc_pool"]] == 'fabric'
+        series_all = m_datacenters._dc_series_for_metric(datasets.dc_all(), 'train_flop_6mo',
                                               cap_date=None)
-        country_of = {dc['name']: vp._dc_site_country(dc) for dc in vp.dc_all}
+        country_of = {dc['name']: m_datacenters._dc_site_country(dc) for dc in datasets.dc_all()}
         prev = {}
         for basis in ('none', 'proximity', 'fabric', 'plausible', 'all'):
             cluster_of = ({} if basis == 'none' else None if basis == 'all'
-                          else vp._dc_network_site_clusters(basis))
-            rows = vp._pc_entity_rows(series_all, series_all, country_of,
+                          else m_datacenters._dc_network_site_clusters(basis))
+            rows = m_pacing._pc_entity_rows(series_all, series_all, country_of,
                                       cluster_of)
             finals = {l: s[-1][1] for l, _, s, _ in rows}
             for l, v in prev.items():
@@ -7112,17 +7197,17 @@ class TestAnchorSlug:
     injected script, so its shape is whitelisted rather than escaped."""
 
     def test_accepts_a_streamlit_heading_anchor(self):
-        assert (vp._anchor_slug("per-company-does-the-buildout-predict-release-timing")
+        assert (url_state._anchor_slug("per-company-does-the-buildout-predict-release-timing")
                 == "per-company-does-the-buildout-predict-release-timing")
 
     def test_normalizes_a_pasted_fragment(self):
-        assert vp._anchor_slug(" #Buildout-By-Country-US-vs-China ") == \
+        assert url_state._anchor_slug(" #Buildout-By-Country-US-vs-China ") == \
             "buildout-by-country-us-vs-china"
 
     def test_rejects_anything_that_could_close_the_script_tag(self):
         for raw in ("</script><img src=x onerror=alert(1)>", 'a"b', "a b",
                     "a<b", "a/b", "-lead", "", "x" * 200):
-            assert vp._anchor_slug(raw) == "", raw
+            assert url_state._anchor_slug(raw) == "", raw
 
 
 class TestRevenueGrowthSlows:
@@ -7135,7 +7220,7 @@ class TestRevenueGrowthSlows:
     def _median_at(self, half_life, years):
         np.random.seed(0)
         end = self._DATES[-1] + timedelta(days=round(365.25 * years))
-        out = vp._rev_fit_and_project(self._DATES, self._VALS, 6, end, n_samples=4000,
+        out = t_revenue._rev_fit_and_project(self._DATES, self._VALS, 6, end, n_samples=4000,
                                       dt_lo_override=91, dt_hi_override=91.0001,
                                       half_life=half_life)
         return out, np.median(np.log2(out[7][:, -1]))
@@ -7156,25 +7241,25 @@ class TestRevenueGrowthSlows:
 
     def test_default_window_spans_the_last_year(self):
         dates = [datetime(2026, 1, 1) + timedelta(days=30 * i) for i in range(20)]
-        n = vp._rev_year_n(dates)
+        n = t_revenue._rev_year_n(dates)
         assert dates[-1] - dates[-n] > timedelta(days=365)
         assert dates[-1] - dates[-n + 1] <= timedelta(days=365)
-        assert vp._rev_year_n(dates[:4]) == 4      # a short series fits all it has
-        assert vp._rev_year_n(dates, dates[-5]) == 5
+        assert t_revenue._rev_year_n(dates[:4]) == 4      # a short series fits all it has
+        assert t_revenue._rev_year_n(dates, dates[-5]) == 5
 
     def test_anthropic_fits_from_after_it_passed_openai(self):
         """Its catch-up growth (12x a year over the last year) is left out:
         from the report after it passed OpenAI it fits near OpenAI's pace."""
-        oai = vp._parse_revenue(vp._OPENAI_REVENUE)
-        ant = vp._parse_revenue(vp._ANTHROPIC_REVENUE)
-        since = vp._rev_caught_up(*oai, *ant)
-        first = next(d for d, v in zip(*ant) if v > vp._rev_value_at(*oai, d))
+        oai = d_revenue._parse_revenue(d_revenue._OPENAI_REVENUE)
+        ant = d_revenue._parse_revenue(d_revenue._ANTHROPIC_REVENUE)
+        since = t_revenue._rev_caught_up(*oai, *ant)
+        first = next(d for d, v in zip(*ant) if v > t_revenue._rev_value_at(*oai, d))
         assert since == min(d for d in ant[0] if d > first)
         rates = {}
         for name, (d, v), s in (("oai", oai, None), ("ant", ant, since)):
-            n = vp._rev_year_n(d, s)
+            n = t_revenue._rev_year_n(d, s)
             days = np.array([(x - d[0]).days for x in d[-n:]], dtype=float)
-            rates[name] = np.exp(vp.fit_line(days, np.log(v[-n:]))[1] * 365.25)
+            rates[name] = np.exp(stats.fit_line(days, np.log(v[-n:]))[1] * 365.25)
         assert abs(np.log(rates["ant"] / rates["oai"])) < np.log(1.5)
 
 
@@ -7182,13 +7267,13 @@ class TestRevenueCombined:
     """The optional OpenAI + Anthropic sum line."""
 
     def _series(self):
-        od, ov = vp._parse_revenue(vp._OPENAI_REVENUE)
-        ad, av = vp._parse_revenue(vp._ANTHROPIC_REVENUE)
+        od, ov = d_revenue._parse_revenue(d_revenue._OPENAI_REVENUE)
+        ad, av = d_revenue._parse_revenue(d_revenue._ANTHROPIC_REVENUE)
         return od, ov, ad, av
 
     def test_shared_dates_are_the_plain_sum(self):
         od, ov, ad, av = self._series()
-        cd, cv = vp._rev_combined_series(od, ov, ad, av)
+        cd, cv = t_revenue._rev_combined_series(od, ov, ad, av)
         shared = set(od) & set(ad)
         assert shared
         for d, v in zip(cd, cv):
@@ -7197,27 +7282,27 @@ class TestRevenueCombined:
 
     def test_dates_are_the_union_from_the_later_start(self):
         od, ov, ad, av = self._series()
-        cd, _ = vp._rev_combined_series(od, ov, ad, av)
+        cd, _ = t_revenue._rev_combined_series(od, ov, ad, av)
         assert cd == sorted(d for d in set(od) | set(ad) if d >= max(od[0], ad[0]))
 
     def test_a_one_sided_date_still_carries_the_other_side(self):
         od, ov, ad, av = self._series()
-        cd, cv = vp._rev_combined_series(od, ov, ad, av)
+        cd, cv = t_revenue._rev_combined_series(od, ov, ad, av)
         for d, v in zip(cd, cv):
-            assert v >= max(vp._rev_value_at(od, ov, d), vp._rev_value_at(ad, av, d))
+            assert v >= max(t_revenue._rev_value_at(od, ov, d), t_revenue._rev_value_at(ad, av, d))
 
     def test_past_a_series_last_report_it_is_held_flat(self):
         """Never extrapolated: past one side's last report the sum moves only
         with the side still reporting."""
         a_d = [datetime(2025, 1, 1), datetime(2025, 2, 1)]
         b_d = [datetime(2025, 1, 1), datetime(2025, 3, 1)]
-        cd, cv = vp._rev_combined_series(a_d, [1.0, 2.0], b_d, [1.0, 4.0])
+        cd, cv = t_revenue._rev_combined_series(a_d, [1.0, 2.0], b_d, [1.0, 4.0])
         assert cd == [datetime(2025, 1, 1), datetime(2025, 2, 1), datetime(2025, 3, 1)]
         assert cv[-1] == pytest.approx(2.0 + 4.0)
 
     def test_interpolation_is_log_linear(self):
         dates = [datetime(2025, 1, 1), datetime(2025, 1, 3)]
-        assert vp._rev_value_at(dates, [1.0, 4.0], datetime(2025, 1, 2)) == \
+        assert t_revenue._rev_value_at(dates, [1.0, 4.0], datetime(2025, 1, 2)) == \
             pytest.approx(2.0)
 
 
@@ -7226,12 +7311,12 @@ class TestRevenueChina:
     """The Chinese-lab ARR series: one unit, sourced, in date order."""
 
     def test_every_point_is_dated_sourced_and_classed(self):
-        for lab, spec in vp._CN_REVENUE.items():
-            dates, vals = vp._parse_revenue([(d, v) for d, v, _, _ in spec["points"]])
+        for lab, spec in d_revenue._CN_REVENUE.items():
+            dates, vals = d_revenue._parse_revenue([(d, v) for d, v, _, _ in spec["points"]])
             assert dates == sorted(dates), lab
             assert all(v > 0 for v in vals), lab
             for _, _, basis, note in spec["points"]:
-                assert basis in vp._CN_REV_BASIS_LABEL, lab
+                assert basis in t_revenue._CN_REV_BASIS_LABEL, lab
                 assert note, lab
             assert spec["scope"] and spec["comparable"], lab
 
@@ -7239,34 +7324,34 @@ class TestRevenueChina:
         """A value in RMB or millions rather than US$ billions would sit
         orders of magnitude off; every Chinese point is under OpenAI and
         Anthropic on its date."""
-        for spec in vp._CN_REVENUE.values():
+        for spec in d_revenue._CN_REVENUE.values():
             for d, v, _, _ in spec["points"]:
                 dt = datetime.strptime(d, "%Y-%m-%d")
-                for ref in (vp._OPENAI_REVENUE, vp._ANTHROPIC_REVENUE):
-                    assert v < vp._rev_value_at(*vp._parse_revenue(ref), dt)
+                for ref in (d_revenue._OPENAI_REVENUE, d_revenue._ANTHROPIC_REVENUE):
+                    assert v < t_revenue._rev_value_at(*d_revenue._parse_revenue(ref), dt)
 
     def test_private_labs_are_press_only(self):
         """Moonshot and DeepSeek have disclosed nothing; a point marked
         company-stated for either needs a source that says so."""
         for lab in ("Moonshot (Kimi)", "DeepSeek"):
-            assert {b for _, _, b, _ in vp._CN_REVENUE[lab]["points"]} == {"press"}
+            assert {b for _, _, b, _ in d_revenue._CN_REVENUE[lab]["points"]} == {"press"}
 
     def test_summary_row_per_lab(self, monkeypatch):
         """One row per lab: its latest point, and the doubling time between
         its first and latest point (a dash when it did not grow)."""
-        monkeypatch.setattr(vp, "_CN_REVENUE", {
+        _patch_everywhere(monkeypatch, "_CN_REVENUE", {
             "Grower": {"scope": "API", "comparable": "No", "points": [
                 ("2026-01-01", 1.0, "press", "a"),
                 ("2026-04-11", 4.0, "company", "b")]},
             "Flat": {"scope": "MaaS", "comparable": "No", "points": [
                 ("2026-01-01", 2.0, "press", "c"),
                 ("2026-03-01", 2.0, "press", "d")]}})
-        grower, flat = vp._cn_rev_rows()
+        grower, flat = t_revenue._cn_rev_rows()
         assert grower["Lab"] == "Grower" and flat["Lab"] == "Flat"
         assert grower["Doubling time"] == "50 days"     # 100 days, two doublings
-        assert grower["Latest ARR"] == vp._fmt_revenue(4.0)
+        assert grower["Latest ARR"] == t_revenue._fmt_revenue(4.0)
         assert grower["As of"] == "Apr 2026"
-        assert grower["Basis"] == vp._CN_REV_BASIS_LABEL["company"]
+        assert grower["Basis"] == t_revenue._CN_REV_BASIS_LABEL["company"]
         assert flat["Doubling time"] == "\u2014"
 
 
@@ -7274,51 +7359,51 @@ class TestRevenueUsChina:
     """US labs' summed ARR against the Chinese labs' sum."""
 
     def _cmp(self):
-        us = [("OpenAI", *vp._parse_revenue(vp._OPENAI_REVENUE)),
-              ("Anthropic", *vp._parse_revenue(vp._ANTHROPIC_REVENUE))]
-        return us, vp._rev_us_china(us, vp._cn_rev_series())
+        us = [("OpenAI", *d_revenue._parse_revenue(d_revenue._OPENAI_REVENUE)),
+              ("Anthropic", *d_revenue._parse_revenue(d_revenue._ANTHROPIC_REVENUE))]
+        return us, t_revenue._rev_us_china(us, t_revenue._cn_rev_series())
 
     def test_two_series_sum_matches_the_combined_line(self):
         us, cmp = self._cmp()
-        assert cmp["us"] == vp._rev_combined_series(us[0][1], us[0][2],
+        assert cmp["us"] == t_revenue._rev_combined_series(us[0][1], us[0][2],
                                                     us[1][1], us[1][2])
 
     def test_china_total_starts_when_every_lab_reports(self):
         _, cmp = self._cmp()
-        firsts = [d[0] for _, d, _ in vp._cn_rev_series()]
+        firsts = [d[0] for _, d, _ in t_revenue._cn_rev_series()]
         assert cmp["start"] == max(firsts)
         assert cmp["cn_now"] == pytest.approx(sum(
-            vp._rev_value_at(d, v, cmp["as_of"]) for _, d, v in vp._cn_rev_series()))
+            t_revenue._rev_value_at(d, v, cmp["as_of"]) for _, d, v in t_revenue._cn_rev_series()))
 
     def test_the_us_stood_at_chinas_total_on_the_lag_date(self):
         _, cmp = self._cmp()
         us_d, us_v = cmp["us"]
         assert cmp["us_reached"] < cmp["start"]
-        assert vp._rev_value_at(us_d, us_v, cmp["us_reached"]) == \
+        assert t_revenue._rev_value_at(us_d, us_v, cmp["us_reached"]) == \
             pytest.approx(cmp["cn_now"], rel=0.01)     # dates read to the day
 
     def test_nowcast_continues_the_last_interval_and_matches_inside(self):
         d = [datetime(2025, 1, 1), datetime(2025, 1, 11)]
-        assert vp._rev_value_nowcast(d, [1.0, 2.0], datetime(2025, 1, 21)) == \
+        assert t_revenue._rev_value_nowcast(d, [1.0, 2.0], datetime(2025, 1, 21)) == \
             pytest.approx(4.0)
-        assert vp._rev_value_nowcast(d, [1.0, 2.0], datetime(2025, 1, 6)) == \
-            vp._rev_value_at(d, [1.0, 2.0], datetime(2025, 1, 6))
+        assert t_revenue._rev_value_nowcast(d, [1.0, 2.0], datetime(2025, 1, 6)) == \
+            t_revenue._rev_value_at(d, [1.0, 2.0], datetime(2025, 1, 6))
 
     def test_ratio_path_matches_the_cards_and_top_n_drops_the_tail(self):
         us, cmp = self._cmp()
-        cn = vp._cn_rev_series()
-        grid, ratio = vp._rev_ratio_path(us, cn, cmp["start"], cmp["as_of"])
+        cn = t_revenue._cn_rev_series()
+        grid, ratio = t_revenue._rev_ratio_path(us, cn, cmp["start"], cmp["as_of"])
         assert grid[0] == cmp["start"] and grid[-1] == cmp["as_of"]
         assert ratio[0] == pytest.approx(cmp["ratio_start"])
         assert ratio[-1] == pytest.approx(cmp["ratio_now"])
-        _, top = vp._rev_ratio_path(us, cn, cmp["start"], cmp["as_of"], top_n=2)
+        _, top = t_revenue._rev_ratio_path(us, cn, cmp["start"], cmp["as_of"], top_n=2)
         assert all(t > r for t, r in zip(top, ratio))
 
     def test_first_reach_edges(self):
         d = [datetime(2025, 1, 1), datetime(2025, 1, 3)]
-        assert vp._rev_first_reach(d, [1.0, 4.0], 2.0) == datetime(2025, 1, 2)
-        assert vp._rev_first_reach(d, [1.0, 4.0], 0.5) == d[0]
-        assert vp._rev_first_reach(d, [1.0, 4.0], 8.0) is None
+        assert t_revenue._rev_first_reach(d, [1.0, 4.0], 2.0) == datetime(2025, 1, 2)
+        assert t_revenue._rev_first_reach(d, [1.0, 4.0], 0.5) == d[0]
+        assert t_revenue._rev_first_reach(d, [1.0, 4.0], 8.0) is None
 
 
 class TestMilestoneCardLayout:
@@ -7327,11 +7412,11 @@ class TestMilestoneCardLayout:
 
     def test_no_row_is_wider_than_the_cap(self):
         for n in range(1, 25):
-            assert max(vp._pc_card_rows(n)) <= vp._PC_CARDS_PER_ROW, n
+            assert max(m_pacing._pc_card_rows(n)) <= m_pacing._PC_CARDS_PER_ROW, n
 
     def test_rows_are_balanced_and_account_for_every_card(self):
         for n in range(1, 25):
-            sizes = vp._pc_card_rows(n)
+            sizes = m_pacing._pc_card_rows(n)
             assert sum(sizes) == n, n
             # Balanced: no row carries two more cards than another.
             assert max(sizes) - min(sizes) <= 1, (n, sizes)
@@ -7339,8 +7424,8 @@ class TestMilestoneCardLayout:
     def test_the_live_card_count_lays_out_four_four_four(self):
         """The shape the RSI tab actually renders today. If a milestone is
         added or dropped, retarget this deliberately."""
-        assert len(vp._PC_RSI_WEIGHTS) + len(vp._PC_RSI_CARD_ONLY) == 12
-        assert vp._pc_card_rows(12) == [4, 4, 4]
+        assert len(m_pacing._PC_RSI_WEIGHTS) + len(m_pacing._PC_RSI_CARD_ONLY) == 12
+        assert m_pacing._pc_card_rows(12) == [4, 4, 4]
 
 
 class TestTakeoffUltraThreshold:
@@ -7349,22 +7434,22 @@ class TestTakeoffUltraThreshold:
     where the Takeoff widget never clamps it)."""
 
     def test_reads_the_setting_and_falls_back_to_the_default(self):
-        state = vp.st.session_state
+        state = _fake_st.session_state
         try:
             state.pop("tk_ultra_eci", None)
-            assert vp._tk_ultra_eci() == 250.0
+            assert m_takeoff._tk_ultra_eci() == 250.0
             state["tk_ultra_eci"] = 340
-            assert vp._tk_ultra_eci() == 340.0
+            assert m_takeoff._tk_ultra_eci() == 340.0
             for bad in (90.0, 10_000.0, float("nan"), "abc"):
                 state["tk_ultra_eci"] = bad
-                assert vp._tk_ultra_eci() == 250.0, bad
+                assert m_takeoff._tk_ultra_eci() == 250.0, bad
         finally:
             state.pop("tk_ultra_eci", None)
 
     def test_explainer_counts_jumps_and_names_a_non_default_setting(self):
-        text = vp._tk_ultra_explainer(250.0)
+        text = m_takeoff._tk_ultra_explainer(250.0)
         assert "about 255" in text and "This view uses" not in text
-        assert "This view uses ECI 341, about 4.0 such jumps" in vp._tk_ultra_explainer(341.0)
+        assert "This view uses ECI 341, about 4.0 such jumps" in m_takeoff._tk_ultra_explainer(341.0)
 
 
 class TestTakeoffComputeSplit:
@@ -7379,7 +7464,7 @@ class TestTakeoffComputeSplit:
         result = {"params": {"training_share": 40},
                   "workflow_progress": {"years": years, "compute_log": compute_log,
                                         "agent_share": agent}}
-        fig = vp._tk_compute_split_fig(result, datetime(2026, 11, 2))
+        fig = t_takeoff._tk_compute_split_fig(result, datetime(2026, 11, 2))
         y = {t.name: np.asarray(t.y) for t in fig.data}
         np.testing.assert_allclose([y["Training"][0], y["Experiments"][0],
                                     y["Running AI researchers"][0]], [0.4, 0.4, 0.2])
@@ -7406,7 +7491,7 @@ class TestTakeoffYearlyProgress:
         result = {"workflow_progress": {"years": years},
                   "stopped_at": np.array([np.inf, np.inf, 2.5])}
         eci = {"paths": paths, "ppy": ppy, "frontier": frontier, "now": 165.0}
-        rows = vp._tk_yearly_progress(result, eci, today, 2035)
+        rows = m_takeoff._tk_yearly_progress(result, eci, today, 2035)
         assert [(y, k) for y, _, k in rows][:3] == [
             (2025, "measured"), (2026, "partly"), (2027, "projected")]
         assert rows[-1][0] == 2031                       # the grid ends Sep 2032
@@ -7433,7 +7518,7 @@ class TestTakeoffYearlyProgress:
         eci = {"paths": np.vstack([152 + 15 * years]), "ppy": 15.0,
                "frontier": frontier, "now": 152.0}
         result = {"workflow_progress": {"years": years}, "stopped_at": np.array([np.inf])}
-        rows = vp._tk_yearly_progress(result, eci, today, 2030)
+        rows = m_takeoff._tk_yearly_progress(result, eci, today, 2030)
         assert rows[-1][0] == 2030
 
 
@@ -7443,10 +7528,10 @@ class TestTakeoffEciRates:
 
     def test_the_reading_reproduces_the_frontiers_climb(self):
         import takeoff_model as tk
-        hist = vp._tk_hist_compute_rate()
-        _, _, ppy, _ = vp._tk_eci_scale(tk.DEFAULTS, hist)
+        hist = m_takeoff._tk_hist_compute_rate()
+        _, _, ppy, _ = m_takeoff._tk_eci_scale(tk.DEFAULTS, hist)
         software = np.log(2) * 12 / tk.DEFAULTS["software_months"]
-        r = vp._tk_eci_rates(tk.DEFAULTS, hist)
+        r = m_takeoff._tk_eci_rates(tk.DEFAULTS, hist)
         assert r["compute"] * hist + r["software"] * software == pytest.approx(ppy)
         assert r["algo_ppy"] == pytest.approx(r["software"] * software)
 
@@ -7454,18 +7539,18 @@ class TestTakeoffEciRates:
         """The paths start at the best trained model: the latest release plus
         the US trained-to-release lag of the fitted climb."""
         import takeoff_model as tk
-        frontier, released, ppy, _ = vp._tk_eci_scale(tk.DEFAULTS)
-        _, trained, _, _ = vp._tk_eci_scale(tk.DEFAULTS, lead_years=70 / 365.25)
+        frontier, released, ppy, _ = m_takeoff._tk_eci_scale(tk.DEFAULTS)
+        _, trained, _, _ = m_takeoff._tk_eci_scale(tk.DEFAULTS, lead_years=70 / 365.25)
         assert released == frontier[-1]['eci_score']
         assert trained - released == pytest.approx(ppy * 70 / 365.25)
 
     def test_compute_rate_is_the_frontier_grade_exchange_rate(self):
         import takeoff_model as tk
-        rows = vp.load_eci_compute(mtime=vp._eci_mtime())
-        full = vp.load_eci_frontier(mtime=vp._eci_mtime(), full_window=True)
-        fit = (vp._cc_frontier_grade_algo(rows, full, margin=3.0)
-               or vp._cc_frontier_grade_algo(rows, full))
-        r = vp._tk_eci_rates(tk.DEFAULTS, vp._tk_hist_compute_rate())
+        rows = d_eci.load_eci_compute(mtime=d_eci._eci_mtime())
+        full = d_eci.load_eci_frontier(mtime=d_eci._eci_mtime(), full_window=True)
+        fit = (m_china._cc_frontier_grade_algo(rows, full, margin=3.0)
+               or m_china._cc_frontier_grade_algo(rows, full))
+        r = m_takeoff._tk_eci_rates(tk.DEFAULTS, m_takeoff._tk_hist_compute_rate())
         assert r["compute"] * np.log(10) == pytest.approx(fit["a_partial"])
         # Algorithms earn more ECI per 10x than compute: the split's whole point.
         assert r["software"] > r["compute"]
@@ -7480,36 +7565,36 @@ class TestTakeoffEciToday:
 
     def test_the_fitted_rate_leaves_software_alone(self):
         import takeoff_model as tk
-        hist = vp._tk_hist_compute_rate()
-        ppy = vp._tk_eci_scale(tk.DEFAULTS, hist)[2]
-        assert vp._tk_eci_today_pace(tk.DEFAULTS, hist, ppy) == pytest.approx(1.0)
+        hist = m_takeoff._tk_hist_compute_rate()
+        ppy = m_takeoff._tk_eci_scale(tk.DEFAULTS, hist)[2]
+        assert m_takeoff._tk_eci_today_pace(tk.DEFAULTS, hist, ppy) == pytest.approx(1.0)
 
     @pytest.mark.parametrize("eci_today", [20.0, 24.0, 32.0])
     def test_sped_up_software_reproduces_todays_growth(self, eci_today):
         import takeoff_model as tk
-        hist = vp._tk_hist_compute_rate()
-        pace = vp._tk_eci_today_pace(tk.DEFAULTS, hist, eci_today)
+        hist = m_takeoff._tk_hist_compute_rate()
+        pace = m_takeoff._tk_eci_today_pace(tk.DEFAULTS, hist, eci_today)
         assert pace > 1
         sped = dict(tk.DEFAULTS, software_months=tk.DEFAULTS["software_months"] / pace)
-        r = vp._tk_eci_rates(sped, hist, ppy=eci_today)
+        r = m_takeoff._tk_eci_rates(sped, hist, ppy=eci_today)
         software = np.log(2) * 12 / sped["software_months"]
         assert r["compute"] * hist + r["software"] * software == pytest.approx(eci_today)
         # ECI per unit of efficiency is the fitted line's, not stretched.
-        assert r["software"] == pytest.approx(vp._tk_eci_rates(tk.DEFAULTS, hist)["software"])
+        assert r["software"] == pytest.approx(m_takeoff._tk_eci_rates(tk.DEFAULTS, hist)["software"])
 
     def test_flat_compute_reads_history_from_the_data_centers(self, monkeypatch):
         """With the data-center projection off, the flat rate is the
         projection only: today's ECI split and software pace stay the Data
         Centers fit's, so less compute growth never brings ultraintelligence
         sooner."""
-        day = vp._today().replace(hour=0, minute=0, second=0, microsecond=0)
+        day = tr_dates._today().replace(hour=0, minute=0, second=0, microsecond=0)
         runs = {}
         for g in (1.0, 2.0):
-            monkeypatch.setattr(vp.st, "session_state",
+            monkeypatch.setattr(_fake_st, "session_state",
                                 {"tk_dc_compute": False, "tk_compute_growth": g})
-            vp._TK_RUN_MEMO.clear()
-            runs[g] = vp._tk_run_seeded(day)
-            assert runs[g]["result"]["hist_compute"] == pytest.approx(vp._tk_hist_compute_rate())
+            run_state.memo("tk_run").clear()
+            runs[g] = m_takeoff_runs._tk_run_seeded(day)
+            assert runs[g]["result"]["hist_compute"] == pytest.approx(m_takeoff._tk_hist_compute_rate())
         assert runs[1.0]["software_pace"] == pytest.approx(runs[2.0]["software_pace"])
         assert runs[1.0]["result"]["eci_rates"] == runs[2.0]["result"]["eci_rates"]
         ultra = {g: np.median(np.where(np.isfinite(r["eci"]["ultra"]), r["eci"]["ultra"], 1e9))
@@ -7521,60 +7606,60 @@ class TestTakeoffEciToday:
         jump), so `jump_share` of expected progress comes on top: the software
         rate is the measured one over 1 - share, while today's pace shown
         stays the measured one."""
-        day = vp._today().replace(hour=0, minute=0, second=0, microsecond=0)
+        day = tr_dates._today().replace(hour=0, minute=0, second=0, microsecond=0)
         runs = {}
         for share in (0.0, 25.0):
-            monkeypatch.setattr(vp.st, "session_state", {"tk_jump_share": share})
-            vp._TK_RUN_MEMO.clear()
-            runs[share] = vp._tk_run_seeded(day)
+            monkeypatch.setattr(_fake_st, "session_state", {"tk_jump_share": share})
+            run_state.memo("tk_run").clear()
+            runs[share] = m_takeoff_runs._tk_run_seeded(day)
         months = {k: r["params"]["software_months"] for k, r in runs.items()}
         assert months[25.0] == pytest.approx(months[0.0] * 0.75)
         assert runs[25.0]["pace_today"] == runs[0.0]["pace_today"]
 
     def test_compute_alone_above_the_setting_has_no_pace(self):
         import takeoff_model as tk
-        assert vp._tk_eci_today_pace(tk.DEFAULTS, vp._tk_hist_compute_rate(), 0.5) is None
+        assert m_takeoff._tk_eci_today_pace(tk.DEFAULTS, m_takeoff._tk_hist_compute_rate(), 0.5) is None
 
     def test_default_is_the_smoothed_frontier_climb_and_pace_is_derived(self):
         """Today's ECI growth defaults to the smoothed climb of Anthropic's
         frontier on Epoch's scale at the latest model; there is no separate
         pace setting to disagree with it, and the 2024-25 average is 1x."""
-        dates, vals = vp._metr_pace_series()
-        [(slope, _se)] = vp._metr_local_slope(dates, vals, [dates[-1]])
-        assert vp._TK_DEFAULTS["tk_eci_today"] == round(2 * slope) / 2
-        assert "tk_pace_today" not in vp._TK_DEFAULTS
+        dates, vals = m_rsi_evidence._metr_pace_series()
+        [(slope, _se)] = m_rsi_evidence._metr_local_slope(dates, vals, [dates[-1]])
+        assert m_takeoff._TK_DEFAULTS["tk_eci_today"] == round(2 * slope) / 2
+        assert "tk_pace_today" not in m_takeoff._TK_DEFAULTS
         import takeoff_model as tk
-        hist = vp._tk_hist_compute_rate()
-        base = vp._tk_eci_scale(tk.DEFAULTS)[2]
-        assert vp._tk_eci_today_pace(tk.DEFAULTS, hist, base) == pytest.approx(1.0)
+        hist = m_takeoff._tk_hist_compute_rate()
+        base = m_takeoff._tk_eci_scale(tk.DEFAULTS)[2]
+        assert m_takeoff._tk_eci_today_pace(tk.DEFAULTS, hist, base) == pytest.approx(1.0)
 
     def test_evidence_settings_follow_todays_eci_growth(self):
         """The startup defaults are the evidence read at the default ECI growth,
         and a faster growth reads a bigger capability yardstick."""
-        base = vp._tk_evidence_settings(vp._TK_ECI_TODAY)
-        assert all(vp._TK_DEFAULTS[k] == v for k, v in base.items())
-        faster = vp._tk_evidence_settings(vp._TK_ECI_TODAY + 6)
+        base = m_takeoff._tk_evidence_settings(m_takeoff._TK_ECI_TODAY)
+        assert all(m_takeoff._TK_DEFAULTS[k] == v for k, v in base.items())
+        faster = m_takeoff._tk_evidence_settings(m_takeoff._TK_ECI_TODAY + 6)
         assert faster["tk_cal_capability"] > base["tk_cal_capability"]
         assert faster["tk_coding_slope"] < base["tk_coding_slope"]
 
     def test_the_baseline_doubling_rereads_the_evidence(self):
         """A slower baseline software doubling shrinks the yardstick, raising
         every elasticity read against it, and the math section follows it."""
-        st = vp.st.session_state
+        st = _fake_st.session_state
         saved = dict(st)
         try:
             st.clear()
             st["tk_software_months"] = 14.0
-            vp._tk_reread_evidence()
-            base = vp._tk_evidence_settings(vp._TK_ECI_TODAY)
+            m_takeoff._tk_reread_evidence()
+            base = m_takeoff._tk_evidence_settings(m_takeoff._TK_ECI_TODAY)
             assert st["tk_cal_capability"] < base["tk_cal_capability"]
             assert st["tk_coding_slope"] > base["tk_coding_slope"]
             assert st["tk_cal_compute"] == base["tk_cal_compute"]
             import takeoff_model as tk
-            c = vp._tk_evidence_chain(dict(tk.DEFAULTS, taste_slope=st["tk_taste_slope"],
+            c = m_takeoff._tk_evidence_chain(dict(tk.DEFAULTS, taste_slope=st["tk_taste_slope"],
                                            coding_slope=st["tk_coding_slope"]))
             assert c["sw_base_months"] == 14.0
-            assert "the default is Epoch's published" in vp._tk_evidence_math(c)
+            assert "the default is Epoch's published" in m_takeoff._tk_evidence_math(c)
             assert round(c["compute"] * round(c["software"], 2), 2) == c["cap"]
         finally:
             st.clear()
@@ -7585,7 +7670,7 @@ class TestTakeoffEciToday:
         d0 = datetime(2025, 1, 1)
         dates = [d0 + timedelta(days=30 * k) for k in range(20)]
         vals = [100 + 20 * (d - d0).days / 365.25 for d in dates]
-        for slope, se in vp._metr_local_slope(dates, vals, dates[::5]):
+        for slope, se in m_rsi_evidence._metr_local_slope(dates, vals, dates[::5]):
             assert slope == pytest.approx(20, abs=1e-6) and se < 1e-6
 
 
@@ -7594,18 +7679,18 @@ class TestTakeoffEciFloor:
         """The floor covers the wait for the first trained model, no longer:
         at most the default training plus validation, plus a couple of months
         of slack."""
-        d = vp.takeoff.DEFAULTS
+        d = takeoff_model.DEFAULTS
         ship = (d["training_months"] + d["validation_months"]) / 12
-        assert ship <= vp._TK_ECI_FLOOR_YEARS <= ship + 2 / 12
+        assert ship <= m_takeoff._TK_ECI_FLOOR_YEARS <= ship + 2 / 12
 
     def test_the_eci_floor_follows_research_pace(self):
         """Flat pace: the floor is today's trend. Rising pace: the floor's growth
         rises with it, but only after the training-and-validation lag."""
         years = np.linspace(0, 2, 101)
-        flat = vp._tk_eci_floor(170.0, 22.0, years, np.ones_like(years), 1 / 3, 3.0)
+        flat = m_takeoff._tk_eci_floor(170.0, 22.0, years, np.ones_like(years), 1 / 3, 3.0)
         assert np.allclose(flat, 170.0 + 22.0 * years)
         pace = 1 + years                      # doubling over the first year
-        up = vp._tk_eci_floor(170.0, 22.0, years, pace, 1 / 3, 3.0)
+        up = m_takeoff._tk_eci_floor(170.0, 22.0, years, pace, 1 / 3, 3.0)
         before = years <= 1 / 3
         assert np.allclose(up[before], flat[before])
         rate = np.diff(up) / np.diff(years)
@@ -7621,21 +7706,21 @@ class TestTkStartDraws:
 
     def test_the_start_is_a_seeded_range_around_the_quoted_median(self):
         today = datetime(2026, 11, 9)
-        a, internal = vp._tk_start_draws(24.5, 20_000, 0, today)
-        b, _ = vp._tk_start_draws(24.5, 20_000, 0, today)
+        a, internal = m_takeoff._tk_start_draws(24.5, 20_000, 0, today)
+        b, _ = m_takeoff._tk_start_draws(24.5, 20_000, 0, today)
         np.testing.assert_array_equal(a, b)
-        assert np.median(a) == pytest.approx(vp._tk_trained_now(24.5, today))
+        assert np.median(a) == pytest.approx(m_takeoff._tk_trained_now(24.5, today))
         assert np.quantile(a, 0.9) - np.quantile(a, 0.1) > 1.0
         # Neither candidate is a constant floor: both set some scenarios.
         assert 0.0 < internal.mean() < 1.0
 
     def test_no_draw_starts_below_the_release_anchor_plus_the_lag(self):
         today = datetime(2026, 11, 9)
-        starts, _ = vp._tk_start_draws(24.5, 5_000, 3, today)
-        fr = vp._cc_country_frontier(vp.load_eci_frontier(mtime=vp._eci_mtime()),
+        starts, _ = m_takeoff._tk_start_draws(24.5, 5_000, 3, today)
+        fr = m_china._cc_country_frontier(d_eci.load_eci_frontier(mtime=d_eci._eci_mtime()),
                                      'United States of America')
-        d, mid, half, _n = vp._cc_frontier_anchor(fr)
-        lowest = mid - half + 24.5 * (max((today - d).days, 0) + vp._ship_lag("us")) / 365.25
+        d, mid, half, _n = m_china._cc_frontier_anchor(fr)
+        lowest = mid - half + 24.5 * (max((today - d).days, 0) + ship_lag._ship_lag("us")) / 365.25
         assert starts.min() >= lowest - 1e-9
 
 
@@ -7647,14 +7732,14 @@ class TestOpenAIPerplexity:
         """Calibration guards: the chart's values agree with the three the post
         prints (~0.99, ~0.91, ~0.76), one internal model sits below the newest
         public one, and every Epoch match exists."""
-        rows = {r['model']: r for r in vp.load_openai_perplexity()}
+        rows = {r['model']: r for r in m_rsi_evidence.load_openai_perplexity()}
         assert rows['GPT-3.5']['ppl'] == pytest.approx(0.99, abs=0.005)
         assert rows['GPT-4']['ppl'] == pytest.approx(0.91, abs=0.005)
         assert rows['GPT-6.2 Astra']['ppl'] == pytest.approx(0.76, abs=0.005)
         assert rows['GPT-6.2 Astra']['milestone'] == "Solved a Millennium Prize math problem"
         (internal,) = [r for r in rows.values() if r['kind'] == 'internal']
         assert internal['ppl'] < rows['GPT-6.2 Astra']['ppl']
-        eci = {m['version'] for m in vp._eci_rows_by_version()}
+        eci = {m['version'] for m in d_eci._eci_rows_by_version()}
         assert all(r['epoch_model'] in eci for r in rows.values() if r['epoch_model'])
 
     def test_the_2026_trend_reaches_the_window_in_2027(self):
@@ -7662,19 +7747,19 @@ class TestOpenAIPerplexity:
         `_ppl_window_dates` puts the window in 2027, the internal model
         (already ahead) sooner than the public line; `_ppl_eci_rate` puts
         the window near ECI 180-182."""
-        rows = vp.load_openai_perplexity()
-        slope, _ = vp._ppl_trend(rows)
+        rows = m_rsi_evidence.load_openai_perplexity()
+        slope, _ = m_rsi_evidence._ppl_trend(rows)
         assert slope == pytest.approx(-0.14, abs=0.02)
-        w = vp._ppl_window_dates(rows)
+        w = m_rsi_evidence._ppl_window_dates(rows)
         assert all(d.year == 2027 for d in w['public'] + w['internal'])
         assert w['internal'][0] < w['public'][0] and w['public'][0] < w['public'][1]
-        per, (p0, e0) = vp._ppl_eci_rate(rows)
+        per, (p0, e0) = m_rsi_evidence._ppl_eci_rate(rows)
         assert e0 + (p0 - 0.70) * per == pytest.approx(180, abs=2)
-        assert vp._ppl_window_dates([r for r in rows if r['kind'] == 'public'])['internal'] is None
-        assert vp._ppl_trend(rows[:3]) is None
+        assert m_rsi_evidence._ppl_window_dates([r for r in rows if r['kind'] == 'public'])['internal'] is None
+        assert m_rsi_evidence._ppl_trend(rows[:3]) is None
 
     def test_the_section_summary_reads_the_lowest_value(self):
-        line = vp._rsi_evidence_summary("perplexity")
+        line = m_rsi_evidence._rsi_evidence_summary("perplexity")
         assert "**0.732**" in line and "internal model" in line and "0.68–0.70" in line
 
 
@@ -7683,16 +7768,16 @@ class TestMetrAeci:
     and the Model 4 value METR prints."""
 
     def test_model_4_reads_as_printed(self):
-        m4 = [r for r in vp.load_metr_aeci() if r['model'] == 'Model 4']
+        m4 = [r for r in d_aeci.load_metr_aeci() if r['model'] == 'Model 4']
         assert {r['chart'] for r in m4} == {'anthropic', 'all_developers'}
         assert all(abs(r['aeci'] - 178.6) < 0.3 for r in m4)
 
     @pytest.mark.parametrize("chart, pre, post, ratio", [
         ("anthropic", 15, 29, 1.9), ("all_developers", 17, 24, 1.4)])
     def test_refit_reproduces_metrs_printed_slopes(self, chart, pre, post, ratio):
-        rows = [r for r in vp.load_metr_aeci()
+        rows = [r for r in d_aeci.load_metr_aeci()
                 if r['chart'] == chart and r['kind'] != 'not_frontier']
-        fit = vp._metr_hinge([r['date'] for r in rows], [r['aeci'] for r in rows])
+        fit = m_rsi_evidence._metr_hinge([r['date'] for r in rows], [r['aeci'] for r in rows])
         assert fit['pre'] == pytest.approx(pre, abs=0.6)
         assert fit['post'] == pytest.approx(post, abs=0.6)
         assert fit['ratio'] == pytest.approx(ratio, abs=0.05)
@@ -7702,37 +7787,37 @@ class TestMetrAeci:
         """A snapshot can't be used before it exists: each estimated end of
         training (and its window) is on or before METR's availability date, and
         refitting on those dates moves 1.90x by under 0.05x."""
-        rows = [r for r in vp.load_metr_aeci() if r['chart'] == 'anthropic']
+        rows = [r for r in d_aeci.load_metr_aeci() if r['chart'] == 'anthropic']
         assert all(r['produced_lo'] <= r['produced'] <= r['produced_hi'] <= r['date']
                    for r in rows)
         fitted = [r for r in rows if r['kind'] != 'not_frontier']
-        by_avail = vp._metr_hinge([r['date'] for r in fitted], [r['aeci'] for r in fitted])
-        by_made = vp._metr_hinge([r['produced'] for r in fitted], [r['aeci'] for r in fitted])
+        by_avail = m_rsi_evidence._metr_hinge([r['date'] for r in fitted], [r['aeci'] for r in fitted])
+        by_made = m_rsi_evidence._metr_hinge([r['produced'] for r in fitted], [r['aeci'] for r in fitted])
         assert abs(by_made['ratio'] - by_avail['ratio']) < 0.05
 
     def test_every_matched_model_is_in_epochs_file(self):
-        versions = {m['version'] for m in vp._eci_rows_by_version()}
-        named = {r['epoch_model'] for r in vp.load_metr_aeci() if r['epoch_model']}
+        versions = {m['version'] for m in d_eci._eci_rows_by_version()}
+        named = {r['epoch_model'] for r in d_aeci.load_metr_aeci() if r['epoch_model']}
         assert named <= versions
 
     def test_offsets_count_each_model_once(self):
-        offsets = vp._metr_offsets()
+        offsets = m_eci._metr_offsets()
         assert len({o['model'] for o in offsets}) == len(offsets) >= 20
         # Before 2026 the two indexes agree within a few points.
         assert all(abs(o['offset']) < 3.5 for o in offsets
                    if o['date'] < datetime(2026, 1, 1) and o['model'] != 'Gemini 3 Flash Preview')
 
     def test_epoch_scale_keeps_scored_models_and_projects_the_rest(self):
-        eci = {m['version']: m['eci'] for m in vp._eci_rows_by_version()}
-        rows = vp.load_metr_aeci()
-        icpt, slope, sd = vp._metr_gap_trend(rows)
+        eci = {m['version']: m['eci'] for m in d_eci._eci_rows_by_version()}
+        rows = d_aeci.load_metr_aeci()
+        icpt, slope, sd = m_eci._metr_gap_trend(rows)
         assert slope > 0 and sd > 0      # Claude's gap grows, with scatter
-        for r, p in zip([r for r in rows if r['chart'] == 'anthropic'], vp._metr_on_eci(rows)):
+        for r, p in zip([r for r in rows if r['chart'] == 'anthropic'], m_eci._metr_on_eci(rows)):
             if r['epoch_model'] in eci:
                 assert not p['projected'] and p['eci'] == eci[r['epoch_model']]
             else:
                 assert p['projected'] and p['eci'] < r['aeci']
-        m4 = next(p for p in vp._metr_on_eci(rows) if p['model'] == 'Model 4')
+        m4 = next(p for p in m_eci._metr_on_eci(rows) if p['model'] == 'Model 4')
         assert 170 < m4['eci'] < 177
 
 
@@ -7741,34 +7826,34 @@ class TestTakeoffHumanSpeedup:
     stand, AL5 at 0; no speed-up setting rescales them."""
 
     def test_hours_are_the_priors_as_they_stand(self):
-        hours = vp._TK_AL_HUMAN_HOURS
-        for stage, prior in zip(hours, vp._TK_AL_STAGE_HOURS_PRIOR):
+        hours = m_takeoff._TK_AL_HUMAN_HOURS
+        for stage, prior in zip(hours, m_takeoff._TK_AL_STAGE_HOURS_PRIOR):
             np.testing.assert_allclose(stage[:5], prior[:5])
             assert stage[0] == pytest.approx(1.0) and stage[-1] == 0.0
             # No level takes more human time than the one below.
             assert all(a >= b for a, b in zip(stage, stage[1:]))
-        assert not hasattr(vp, "_TK_HUMAN_ACCELERATION")
-        assert "tk_human_accel" not in vp._TK_DEFAULTS
+        assert "_TK_HUMAN_ACCELERATION" not in dict(_app_names())
+        assert "tk_human_accel" not in m_takeoff._TK_DEFAULTS
 
     def test_people_keep_directing_until_al5(self):
         """At AL4 AI works from a person's high-level prompt and the person
         decides what ships, so direction keeps most of its hours there, and
         more of them than any other stage at every level short of AL5."""
-        direction, experiments, verification = vp._TK_AL_HUMAN_HOURS
+        direction, experiments, verification = m_takeoff._TK_AL_HUMAN_HOURS
         assert direction[4] > 0.5
         assert all(d >= max(e, v) for d, e, v in
                    zip(direction[:5], experiments[:5], verification[:5]))
-        starts = vp._tk_human_calibration()
+        starts = m_takeoff._tk_human_calibration()
         assert starts["tk_human_direction"] == max(
-            starts[f"tk_human_{k}"] for k in vp.takeoff.WORKFLOW_KEYS)
+            starts[f"tk_human_{k}"] for k in takeoff_model.WORKFLOW_KEYS)
 
     def test_stages_are_their_activities(self):
         """The model's stage weights are its activities' unassisted hours, and
         each stage's prior is its activities' hours over that weight."""
-        acts = vp._TK_ACTIVITIES
+        acts = m_takeoff._TK_ACTIVITIES
         assert sum(h[0] for _n, _k, h in acts) == pytest.approx(1.0)
-        for key, weight, prior in zip(vp.takeoff.WORKFLOW_KEYS, vp.takeoff.WORKFLOW_WEIGHTS,
-                                      vp._TK_AL_STAGE_HOURS_PRIOR):
+        for key, weight, prior in zip(takeoff_model.WORKFLOW_KEYS, takeoff_model.WORKFLOW_WEIGHTS,
+                                      m_takeoff._TK_AL_STAGE_HOURS_PRIOR):
             rows = np.array([h for _n, k, h in acts if k == key])
             assert rows[:, 0].sum() == pytest.approx(weight)
             np.testing.assert_allclose(rows.sum(axis=0) / weight, prior)
@@ -7776,7 +7861,7 @@ class TestTakeoffHumanSpeedup:
     def test_al3_moves_time_from_writing_code_to_directing_ai(self):
         """At AL3 people write no code and spend more time directing and
         reviewing AI's than at any other level."""
-        hours = {n: h for n, _k, h in vp._TK_ACTIVITIES}
+        hours = {n: h for n, _k, h in m_takeoff._TK_ACTIVITIES}
         assert hours["Writing code"][3] == 0.0
         directing = hours["Directing and reviewing AI's work"]
         assert directing[0] == 0.0 and max(directing) == directing[3]
@@ -7785,22 +7870,22 @@ class TestTakeoffHumanSpeedup:
         """The activities sum to the stages' hours (so to today's human
         share); writing code is gone before direction falls, and people's time
         falls toward zero only once AL5 arrives."""
-        hours, years, shares = vp._tk_activity_path()
-        stage = np.array(vp._TK_AL_HUMAN_HOURS)
+        hours, years, shares = m_takeoff._tk_activity_path()
+        stage = np.array(m_takeoff._TK_AL_HUMAN_HOURS)
         np.testing.assert_allclose(np.array(hours).sum(axis=0),
-                                   vp.takeoff.WORKFLOW_WEIGHTS @ stage, atol=1e-12)
+                                   takeoff_model.WORKFLOW_WEIGHTS @ stage, atol=1e-12)
         total = shares.sum(axis=0)
         assert total[0] == pytest.approx(
-            vp._tk_ladder_human_share(vp._tk_ladder_start_row()), abs=0.005)
+            m_takeoff._tk_ladder_human_share(m_takeoff._tk_ladder_start_row()), abs=0.005)
         assert (np.diff(total) <= 1e-12).all() and total[-1] < 0.01
-        names = [a[0] for a in vp._TK_ACTIVITIES]
+        names = [a[0] for a in m_takeoff._TK_ACTIVITIES]
         direction = shares[names.index("High-level direction")]
         assert shares[names.index("Writing code")][0] < 0.01 < direction[0]
 
     def test_each_stage_follows_its_own_ladder_curve(self):
         """Direction's curve holds its hours through AL4's climb and drops as
         AL5 arrives; experiments, handed over at AL4, fall sooner."""
-        t, overall, stages = vp._tk_ladder_curves(vp._TK_AL_HUMAN_HOURS, 50, 42)
+        t, overall, stages = m_takeoff._tk_ladder_curves(m_takeoff._TK_AL_HUMAN_HOURS, 50, 42)
         rel = [c / c[:, :1] for c in stages]
         assert overall.shape == stages[0].shape == (50, len(t))
         j = np.searchsorted(t, 1.0)
@@ -7812,19 +7897,19 @@ class TestStaffAl5Check:
     implies, read through the same ladder and hours the Takeoff tab uses."""
 
     def test_each_implied_gap_reproduces_the_staff_share(self):
-        check = vp._tk_staff_al5_check()
-        start = vp.load_rsi_automation()[-1]['date']
+        check = m_takeoff._tk_staff_al5_check()
+        start = d_rsi.load_rsi_automation()[-1]['date']
         for label, staff, gap, _date in check["survey"]:
             assert isinstance(gap, float)
-            when = dict((lbl, d) for lbl, d, _s in vp._TK_STAFF_SURVEY_AI_SHARE)[label]
-            t, share = vp._tk_ladder_curve(lag_days=np.array([gap]))
+            when = dict((lbl, d) for lbl, d, _s in m_takeoff._TK_STAFF_SURVEY_AI_SHARE)[label]
+            t, share = m_takeoff._tk_ladder_curve(lag_days=np.array([gap]))
             years = (datetime.strptime(when, '%Y-%m-%d') - start).days / 365.25
             assert 1 - np.interp(years, t, share[0]) == pytest.approx(staff / 100, abs=0.005)
 
     def test_a_later_share_needs_a_longer_gap_and_the_card_says_so(self):
-        gaps = [g for _l, _s, g, _d in vp._tk_staff_al5_check()["survey"]]
+        gaps = [g for _l, _s, g, _d in m_takeoff._tk_staff_al5_check()["survey"]]
         assert gaps == sorted(gaps)
-        assert "Cross-check: Anthropic Staff" in vp._tk_staff_al5_note()
+        assert "Cross-check: Anthropic Staff" in m_takeoff._tk_staff_al5_note()
 
 
 class TestTakeoffDirectionCurve:
@@ -7835,7 +7920,7 @@ class TestTakeoffDirectionCurve:
         t = np.linspace(0, 10, 241)
         a = np.vstack([np.exp(-t / 1.0), np.where(t < 2, 1.0, 0.01)])
         b = np.vstack([np.exp(-t / 3.0), np.exp(-t / 0.5)])
-        blend = vp._tk_blend_in_time(t, a, b, 0.5)
+        blend = m_takeoff._tk_blend_in_time(t, a, b, 0.5)
         cross = lambda row, lvl: float(np.interp(-lvl, -row / row[0], t))
         for i in range(2):
             for lvl in (0.5, 0.1, 0.05):
@@ -7844,7 +7929,7 @@ class TestTakeoffDirectionCurve:
                 assert cm == pytest.approx((ca + cb) / 2, abs=0.06)
 
     def test_nextstep_curve_reaches_zero_at_the_studys_ceiling(self):
-        t, curves = vp._tk_nextstep_curves(200, 42)
+        t, curves = m_takeoff._tk_nextstep_curves(200, 42)
         assert curves.shape == (200, len(t))
         assert np.allclose(curves[:, 0], 1.0)
         assert (np.diff(curves, axis=1) <= 1e-12).all()
@@ -7855,67 +7940,67 @@ class TestTakeoffRsiCalibration:
     """Takeoff defaults read off RSI data rather than set by hand."""
 
     def test_stage_starts_match_the_ladders_trend_today(self):
-        rows = vp.load_rsi_automation()
-        starts = vp._tk_ladder_stage_starts(rows)
-        keys = [f"tk_human_{k}" for k in vp.takeoff.WORKFLOW_KEYS]
-        mean = np.array([starts[k] for k in keys]) @ vp.takeoff.WORKFLOW_WEIGHTS
+        rows = d_rsi.load_rsi_automation()
+        starts = m_takeoff._tk_ladder_stage_starts(rows)
+        keys = [f"tk_human_{k}" for k in takeoff_model.WORKFLOW_KEYS]
+        mean = np.array([starts[k] for k in keys]) @ takeoff_model.WORKFLOW_WEIGHTS
         assert mean == pytest.approx(
-            100 * vp._tk_ladder_human_share(vp._tk_ladder_start_row()), abs=0.1)
+            100 * m_takeoff._tk_ladder_human_share(m_takeoff._tk_ladder_start_row()), abs=0.1)
 
     def test_ladder_human_share_falls_as_automation_climbs(self):
-        shares = [vp._tk_ladder_human_share(r) for r in vp.load_rsi_automation()]
+        shares = [m_takeoff._tk_ladder_human_share(r) for r in d_rsi.load_rsi_automation()]
         assert shares == sorted(shares, reverse=True)
         assert 0 < shares[-1] < shares[0] <= 1
 
     def test_taste_default_is_the_next_step_fit(self):
-        args = (vp.rsi_dir_frontier_all, vp.load_rsi_experiments())
-        cap = vp._TK_DEFAULTS["tk_cal_capability"]
-        taste = vp._tk_nextstep_taste(*args, cap, 0.6)
+        args = (datasets.rsi_dir_frontier_all(), d_rsi.load_rsi_experiments())
+        cap = m_takeoff._TK_DEFAULTS["tk_cal_capability"]
+        taste = m_takeoff._tk_nextstep_taste(*args, cap, 0.6)
         assert taste > 0
         # Faster capability growth means each unit of it buys less judgment.
-        assert vp._tk_nextstep_taste(*args, 2 * cap, 0.6) < taste
+        assert m_takeoff._tk_nextstep_taste(*args, 2 * cap, 0.6) < taste
 
     def test_tasteval_regimes_bracket_the_next_step_fit(self):
         """TasteVal's multiplier per ECI point, read at today's ECI climb:
         the pre-break regime sits near the next-step fit, the post-break one
         well above it, and a faster ECI climb per year reads as more judgment
         per year."""
-        ev = vp.load_rsi_experiments()
-        cap = vp._TK_DEFAULTS["tk_cal_capability"]
-        before, after = vp._tk_tasteval_taste(ev, cap, 0.6)
-        nextstep = vp._tk_nextstep_taste(vp.rsi_dir_frontier_all, ev, cap, 0.6)
+        ev = d_rsi.load_rsi_experiments()
+        cap = m_takeoff._TK_DEFAULTS["tk_cal_capability"]
+        before, after = m_takeoff._tk_tasteval_taste(ev, cap, 0.6)
+        nextstep = m_takeoff._tk_nextstep_taste(datasets.rsi_dir_frontier_all(), ev, cap, 0.6)
         assert 0 < before < nextstep * 1.5 and after > 2 * nextstep
-        assert vp._tk_tasteval_taste(ev, cap, 0.6, eci_ppy=vp._TK_ECI_TODAY + 5)[1] > after
+        assert m_takeoff._tk_tasteval_taste(ev, cap, 0.6, eci_ppy=m_takeoff._TK_ECI_TODAY + 5)[1] > after
 
     def test_taste_default_is_the_geometric_mean_of_three_readings(self):
-        ev = vp.load_rsi_experiments()
-        cap = vp._TK_DEFAULTS["tk_cal_capability"]
-        tr = vp._TK_DEFAULTS["tk_transfer"] / 100
-        reads = (vp._tk_nextstep_taste(vp.rsi_dir_frontier_all, ev, cap, tr),
-                 *vp._tk_tasteval_taste(ev, cap, tr))
-        assert vp._TK_DEFAULTS["tk_taste_slope"] == pytest.approx(
+        ev = d_rsi.load_rsi_experiments()
+        cap = m_takeoff._TK_DEFAULTS["tk_cal_capability"]
+        tr = m_takeoff._TK_DEFAULTS["tk_transfer"] / 100
+        reads = (m_takeoff._tk_nextstep_taste(datasets.rsi_dir_frontier_all(), ev, cap, tr),
+                 *m_takeoff._tk_tasteval_taste(ev, cap, tr))
+        assert m_takeoff._TK_DEFAULTS["tk_taste_slope"] == pytest.approx(
             np.exp(np.mean(np.log(reads))), abs=0.006)
-        assert min(reads) < vp._TK_DEFAULTS["tk_taste_slope"] < max(reads)
+        assert min(reads) < m_takeoff._TK_DEFAULTS["tk_taste_slope"] < max(reads)
 
     def test_halving_times_match_the_ladders_decline(self):
-        rows = vp.load_rsi_automation()
-        floor = vp.takeoff.DEFAULTS["human_floor"]
-        halves = vp._tk_ladder_stage_halvings(rows, floor)
-        keys = [f"tk_half_{k}" for k in vp.takeoff.WORKFLOW_KEYS]
-        mean = np.array([halves[k] for k in keys]) @ vp.takeoff.WORKFLOW_WEIGHTS
+        rows = d_rsi.load_rsi_automation()
+        floor = takeoff_model.DEFAULTS["human_floor"]
+        halves = m_takeoff._tk_ladder_stage_halvings(rows, floor)
+        keys = [f"tk_half_{k}" for k in takeoff_model.WORKFLOW_KEYS]
+        mean = np.array([halves[k] for k in keys]) @ takeoff_model.WORKFLOW_WEIGHTS
         months = np.array([(r['date'] - rows[0]['date']).days / 30.44 for r in rows])
-        share = np.array([100 * vp._tk_ladder_human_share(r) for r in rows])
-        _icpt, slope = vp.fit_line(months, np.log(share - floor))
+        share = np.array([100 * m_takeoff._tk_ladder_human_share(r) for r in rows])
+        _icpt, slope = stats.fit_line(months, np.log(share - floor))
         assert mean == pytest.approx(-np.log(2) / slope, abs=0.1)
 
     def test_coding_default_is_the_survey_fit(self):
-        args = (vp.load_rsi_survey(), vp.load_rsi_experiments())
-        d = vp._TK_DEFAULTS
+        args = (d_rsi.load_rsi_survey(), d_rsi.load_rsi_experiments())
+        d = m_takeoff._TK_DEFAULTS
         cap = d["tk_cal_capability"]
-        coding = vp._tk_survey_coding(*args, cap)
+        coding = m_takeoff._tk_survey_coding(*args, cap)
         assert coding > 0
-        assert vp._tk_survey_coding(*args, 2 * cap) < coding
-        assert d["tk_coding_slope"] == vp._tk_coding_fit(
+        assert m_takeoff._tk_survey_coding(*args, 2 * cap) < coding
+        assert d["tk_coding_slope"] == m_takeoff._tk_coding_fit(
             d["tk_human_uplift"], cap, d["tk_cal_compute"], d["tk_software_months"])
 
     def test_coding_fit_follows_uplift(self):
@@ -7923,58 +8008,58 @@ class TestTakeoffRsiCalibration:
         capability's, exactly; a lower uplift gives a higher slope; and at the
         fitted slope the window's coding labor multiple, averaged over the
         uplift draws, reproduces what the uplift-1 slope gives."""
-        tk = vp.takeoff
-        d = vp._TK_DEFAULTS
+        tk = takeoff_model
+        d = m_takeoff._TK_DEFAULTS
         cap, comp, months = d["tk_cal_capability"], d["tk_cal_compute"], d["tk_software_months"]
-        ex, rows = vp.load_rsi_experiments(), vp.load_rsi_automation()
+        ex, rows = d_rsi.load_rsi_experiments(), d_rsi.load_rsi_automation()
         years = (ex[-1]['date'] - ex[0]['date']).days / 365.25
-        copies = vp._tk_copies_yearly(rows, dict(tk.DEFAULTS, software_months=months))
-        growth = np.exp(vp._rsi_survey_fit(vp.load_rsi_survey())[2] * 365.25) / copies
+        copies = m_takeoff._tk_copies_yearly(rows, dict(tk.DEFAULTS, software_months=months))
+        growth = np.exp(m_rsi_evidence._rsi_survey_fit(d_rsi.load_rsi_survey())[2] * 365.25) / copies
         e1 = float(np.log(growth) / np.log(cap ** (1 / years)))
-        fit = lambda u: vp._tk_coding_fit(u, cap, comp, months)
+        fit = lambda u: m_takeoff._tk_coding_fit(u, cap, comp, months)
         assert fit(1.0) == round(e1, 2) == 0.99
         assert fit(1 - 1e-9) == fit(1.0)
         assert fit(0.5) > fit(0.75) > fit(0.85) > fit(1.0)
         T = d["tk_transfer"] / 100
-        amdahl = vp._tk_window_amdahl(rows, ex, tk.DEFAULTS["ai_speed"], cap / comp,
-                                      vp._TK_AL_HUMAN_HOURS)
-        draws = vp._tk_uplift_draws(0.5)
+        amdahl = m_takeoff._tk_window_amdahl(rows, ex, tk.DEFAULTS["ai_speed"], cap / comp,
+                                      m_takeoff._TK_AL_HUMAN_HOURS)
+        draws = m_takeoff._tk_uplift_draws(0.5)
         part = lambda e: np.mean(tk.coding_labor(cap, e, T, draws, amdahl)
                                  / tk.coding_labor(cap, 0.0, T, draws, amdahl))
         target = 1 - T + T * cap ** e1
         assert part(fit(0.5) - 0.005) < target < part(fit(0.5) + 0.005)
-        assert vp._tk_survey_coding(vp.load_rsi_survey(), ex, cap, copies,
-                                    np.array([0.0]), amdahl, T) == vp._TK_CODING_FIT_MAX
+        assert m_takeoff._tk_survey_coding(d_rsi.load_rsi_survey(), ex, cap, copies,
+                                    np.array([0.0]), amdahl, T) == m_takeoff._TK_CODING_FIT_MAX
 
     def test_judgment_reads_the_square_root_of_the_win_odds(self, monkeypatch):
         """Judgment grows as the next-step win odds raised to
         `_TK_ODDS_TO_JUDGMENT` (0.5), so the elasticity is the one a quantity
         growing at the square root of the odds' yearly growth would have —
         and setting the exponent to 1 reads the odds as productivity."""
-        assert vp._TK_ODDS_TO_JUDGMENT == 0.5
-        ev = vp.load_rsi_experiments()
-        args = (vp.rsi_dir_frontier_all, ev, 3.0, 0.6)
-        odds_growth = np.exp(vp._rsi_dir_fit(vp.rsi_dir_frontier_all)[2] * 365.25)
+        assert m_takeoff._TK_ODDS_TO_JUDGMENT == 0.5
+        ev = d_rsi.load_rsi_experiments()
+        args = (datasets.rsi_dir_frontier_all(), ev, 3.0, 0.6)
+        odds_growth = np.exp(m_rsi_evidence._rsi_dir_fit(datasets.rsi_dir_frontier_all())[2] * 365.25)
         assert odds_growth > 1
-        fallback = vp.takeoff.DEFAULTS["taste_slope"]
-        half = vp._tk_nextstep_taste(*args)
-        assert half == vp._tk_elasticity(np.sqrt(odds_growth), ev, 3.0, 0.6,
+        fallback = takeoff_model.DEFAULTS["taste_slope"]
+        half = m_takeoff._tk_nextstep_taste(*args)
+        assert half == m_takeoff._tk_elasticity(np.sqrt(odds_growth), ev, 3.0, 0.6,
                                          fallback)
-        monkeypatch.setattr(vp, "_TK_ODDS_TO_JUDGMENT", 1.0)
-        full = vp._tk_nextstep_taste(*args)
-        assert full == vp._tk_elasticity(odds_growth, ev, 3.0, 0.6, fallback)
+        _patch_everywhere(monkeypatch, "_TK_ODDS_TO_JUDGMENT", 1.0)
+        full = m_takeoff._tk_nextstep_taste(*args)
+        assert full == m_takeoff._tk_elasticity(odds_growth, ev, 3.0, 0.6, fallback)
         assert full > half
 
     def test_experiment_fit_credits_measured_automation_first(self):
         """The automation index's falling human share explains part of the
         experiment growth, leaving less to judgment."""
-        ev = vp.load_rsi_experiments()
+        ev = d_rsi.load_rsi_experiments()
         g = ev[-1]['mult'] / ev[0]['mult']
-        aut = vp._tk_automation_growth(vp.load_rsi_automation(), ev, 30.0)
+        aut = m_takeoff._tk_automation_growth(d_rsi.load_rsi_automation(), ev, 30.0)
         assert aut > 1
         kw = dict(transfer=0.6, coding_slope=0.85, parallel=0.5, substitution=-0.5)
-        with_aut = vp.takeoff.calibrate_feedback(g, 1.95, 3.38, automation_growth=aut, **kw)
-        without = vp.takeoff.calibrate_feedback(g, 1.95, 3.38, **kw)
+        with_aut = takeoff_model.calibrate_feedback(g, 1.95, 3.38, automation_growth=aut, **kw)
+        without = takeoff_model.calibrate_feedback(g, 1.95, 3.38, **kw)
         assert with_aut["quality_slope"] < without["quality_slope"]
 
 
@@ -7988,17 +8073,17 @@ def test_coding_dates_pair_with_direction_without_changing_their_distribution():
     capability = rng.standard_normal(2000)
     rank = lambda x: np.argsort(np.argsort(x))
     for corr, lo, hi in ((0.0, -0.1, 0.1), (0.7, 0.55, 0.75), (1.0, 0.999, 1.0)):
-        paired = vp._tk_pair_onset(onset, ready, capability, corr)
+        paired = m_takeoff._tk_pair_onset(onset, ready, capability, corr)
         np.testing.assert_array_equal(np.sort(paired), np.sort(onset))
         assert lo <= np.corrcoef(rank(paired), rank(ready))[0, 1] <= hi, corr
-    paired = vp._tk_pair_onset(onset, ready, capability, 1.0)
+    paired = m_takeoff._tk_pair_onset(onset, ready, capability, 1.0)
     never = ~np.isfinite(ready)
     assert np.corrcoef(rank(paired[never]), rank(capability[never]))[0, 1] < -0.999
 
 
 def test_takeoff_durations_read_in_the_coarsest_fitting_unit():
     end = datetime(2040, 12, 31)
-    span = lambda y: vp._tk_span(y, end)
+    span = lambda y: m_takeoff._tk_span(y, end)
     assert span(3 / 365.25) == "3 d"
     assert span(-5 / 52) == "-5 wk"
     assert span(0.5) == "6 mo"
@@ -8010,39 +8095,39 @@ def test_takeoff_durations_read_in_the_coarsest_fitting_unit():
 def test_takeoff_card_dates_round_to_the_nearest_month():
     """Jul 29 reads Aug, matching `_tk_in_time`'s rounded months."""
     today = datetime(2026, 11, 10)
-    date = lambda d: vp._tk_date((d - today).days / 365.25, today)
+    date = lambda d: m_takeoff._tk_date((d - today).days / 365.25, today)
     assert date(datetime(2027, 7, 29)) == "Aug 2027"
     assert date(datetime(2027, 7, 15)) == "Jul 2027"
     assert date(datetime(2027, 12, 20)) == "Jan 2028"
-    assert vp._tk_date(np.inf, today) == "Beyond horizon"
+    assert m_takeoff._tk_date(np.inf, today) == "Beyond horizon"
 
 class TestPcPassed:
     """A card whose own series already reached its bar reads "Passed", its
     blend draws on that date, weighed by the reality check."""
 
     def test_staff_and_code_are_passed_and_dated_by_their_first_reading(self):
-        passed = vp._pc_passed()
-        staff = f"staff_{vp._PC_RSI_SURVEY_TARGET_X:.0f}x"
-        code = f"code_{vp._RSI_CODE_TARGET:.0f}x"
+        passed = m_pacing._pc_passed()
+        staff = f"staff_{m_rsi_evidence._PC_RSI_SURVEY_TARGET_X:.0f}x"
+        code = f"code_{d_rsi._RSI_CODE_TARGET:.0f}x"
         assert set(passed) >= {staff, code}
-        assert passed[code][0] == vp.load_rsi_code()[-1]['date']
-        first = min(r['date'] for r in vp.load_rsi_survey()
-                    if r['uplift'] >= vp._PC_RSI_SURVEY_TARGET_X)
+        assert passed[code][0] == d_rsi.load_rsi_code()[-1]['date']
+        first = min(r['date'] for r in d_rsi.load_rsi_survey()
+                    if r['uplift'] >= m_rsi_evidence._PC_RSI_SURVEY_TARGET_X)
         assert passed[staff][0] == first
         # Bars no series has reached stay forecasts.
-        assert f"rdauto_{vp._RSI_AUTO_TARGET:.0f}" not in passed
+        assert f"rdauto_{d_rsi._RSI_AUTO_TARGET:.0f}" not in passed
 
     def test_passed_cards_are_crossings_the_check_weighs(self):
         """Zero weight under the hard cut; under a soft one a passed card keeps
         weight, every kept draw on its passed date, and survives less than any
         forecast card, having put all its mass before today."""
         today = datetime(2026, 11, 6)
-        passed = vp._pc_passed()
-        _cap, hard, _raw, _notes = vp._pc_milestone_components(
-            vp._RSI_DEFAULTS['rsi_timing'], today, True, 0.0, 400, 'k', 1)
+        passed = m_pacing._pc_passed()
+        _cap, hard, _raw, _notes = m_pacing._pc_milestone_components(
+            m_rsi_evidence._RSI_DEFAULTS['rsi_timing'], today, True, 0.0, 400, 'k', 1)
         assert all(hard[slug] == 0.0 for slug in passed)
-        cap, soft, raw, _notes = vp._pc_milestone_components(
-            vp._RSI_DEFAULTS['rsi_timing'], today, 0.2, 0.0, 400, 'k', 1)
+        cap, soft, raw, _notes = m_pacing._pc_milestone_components(
+            m_rsi_evidence._RSI_DEFAULTS['rsi_timing'], today, 0.2, 0.0, 400, 'k', 1)
         by = {c[0]: c for c in cap}
         for slug in passed:
             assert soft[slug] > 0
@@ -8050,14 +8135,14 @@ class TestPcPassed:
             assert (d == (passed[slug][0] - a).days).all()
             # Survival is q itself: all its mass is before today.
             assert soft[slug] < min(v for k, v in soft.items()
-                                    if k not in passed and k in vp._PC_RSI_WEIGHTS)
+                                    if k not in passed and k in m_pacing._PC_RSI_WEIGHTS)
 
 
 class TestTkPaceComparison:
     """Each row's *Points a year* is "numerator vs denominator" of its Ratio."""
 
     def test_points_column_divides_to_the_ratio(self):
-        t = vp._tk_pace_comparison(vp._TK_ECI_TODAY)
+        t = m_takeoff._tk_pace_comparison(m_takeoff._TK_ECI_TODAY)
         for pts, ratio in zip(t["Points a year"], t["Ratio"]):
             num, den = (float(x) for x in pts.split(" vs "))
             # Both points print to one decimal, the ratio from unrounded values.
@@ -8067,7 +8152,7 @@ class TestTkPaceComparison:
 
     def test_compute_comes_off_both_numerator_and_denominator(self):
         pts = [tuple(float(x) for x in p.split(" vs "))
-               for p in vp._tk_pace_comparison(vp._TK_ECI_TODAY)["Points a year"]]
+               for p in m_takeoff._tk_pace_comparison(m_takeoff._TK_ECI_TODAY)["Points a year"]]
         off = pts[1][0] - pts[2][0]
         assert off > 0 and pts[1][1] - pts[2][1] == pytest.approx(off, abs=0.11)
         assert pts[3][1] == pts[2][1]
@@ -8076,8 +8161,8 @@ class TestTkPaceComparison:
 class TestTastevalPredictFan:
     def test_median_is_the_papers_curve_and_the_band_brackets_it(self):
         ds = [datetime(2027, 6, 1), datetime(2030, 10, 15)]
-        fan = vp._tasteval_predict_fan(ds)
-        np.testing.assert_allclose(fan[50], vp._tasteval_predict_mase(ds), atol=1e-6)
+        fan = d_rsi._tasteval_predict_fan(ds)
+        np.testing.assert_allclose(fan[50], d_rsi._tasteval_predict_mase(ds), atol=1e-6)
         assert (fan[10] < fan[50]).all() and (fan[50] < fan[90]).all()
 
 
@@ -8085,18 +8170,18 @@ class TestFanFollowsTrend:
     """The survey, code and direction fans' medians continue their trend lines."""
 
     def test_start_is_the_fit_and_its_band_reaches_the_reading(self):
-        c, sd = vp._fan_start_on_trend(1.0, 2.0, 0.1)
+        c, sd = d_rsi._fan_start_on_trend(1.0, 2.0, 0.1)
         assert c == 1.0 and c + 1.2816 * sd >= 2.0
 
     def test_doubling_time_median_is_the_fit(self):
         np.random.seed(0)
-        assert np.median(vp._lognormal_around(314.0, 113.0, 1126.0, 20000)) == \
+        assert np.median(stats._lognormal_around(314.0, 113.0, 1126.0, 20000)) == \
             pytest.approx(314.0, rel=0.03)
 
     def test_direction_start_is_on_the_fit(self):
-        fr = vp.rsi_dir_frontier_all
-        base, icpt, slope = vp._rsi_dir_fit(fr)
-        c, _ = vp._rsi_dir_start(fr)
+        fr = datasets.rsi_dir_frontier_all()
+        base, icpt, slope = m_rsi_evidence._rsi_dir_fit(fr)
+        c, _ = m_rsi_evidence._rsi_dir_start(fr)
         assert c == pytest.approx(icpt + slope * (fr[-1]['date'] - base).days)
 
 
@@ -8108,7 +8193,7 @@ class TestTheme:
         import tomllib
         from pathlib import Path
         cfg = tomllib.loads(
-            (Path(vp.__file__).parent / ".streamlit" / "config.toml").read_text())
+            (Path(_APP_DIR) / ".streamlit" / "config.toml").read_text())
         assert cfg["theme"]["base"] == "light"
         assert "dark" not in cfg["theme"] and "light" not in cfg["theme"]
 
@@ -8117,8 +8202,8 @@ class TestEvidenceMathCoding:
     def _chain(self):
         import takeoff_model as tk
         params = dict(tk.DEFAULTS)
-        params["coding_slope"] = vp._TK_DEFAULTS["tk_coding_slope"]
-        return vp._tk_evidence_chain(params)
+        params["coding_slope"] = m_takeoff._TK_DEFAULTS["tk_coding_slope"]
+        return m_takeoff._tk_evidence_chain(params)
 
     def test_coding_step_shows_the_level_its_growth_and_the_amdahl_parts(self):
         """Step 6 says the survey's ×g a year is growth in the speedup, not the
@@ -8129,7 +8214,7 @@ class TestEvidenceMathCoding:
         assert c["coding_ev"] == pytest.approx(c["coding"], abs=0.005)
         assert c["coding_e1"] < c["coding_ev"]     # uplift below 1 needs a higher slope
         assert c["copies_fit"] < c["copies_y"]
-        md = vp._tk_evidence_math(c)
+        md = m_takeoff._tk_evidence_math(c)
         assert "is the growth, not the speedup" in md
         assert f"= {c['coding_e1']:.2f}$$" in md and f"$$e = {c['coding_ev']:.2f}$$" in md
         assert f"= {c['cp_before']:.3f}" in md and f"= {c['cp_after']:.3f}" in md
@@ -8144,7 +8229,7 @@ class TestEvidenceMathCoding:
         assert c["hist_oom"] * c["per_oom"] == pytest.approx(c["c_pts"])
         assert c["base_ppy"] - c["c_pts"] == pytest.approx(c["a_pts"])
         assert c["judgment_mean"] == pytest.approx(c["judgment_set"], abs=0.005)
-        md = vp._tk_evidence_math(c)
+        md = m_takeoff._tk_evidence_math(c)
         assert f"{c['hist_oom']:.3f} \\text{{ OOM a year}} \\times {c['per_oom']:.2f}" in md
         assert f"{c['base_ppy']:.2f} − {c['c_pts']:.2f} = {c['a_pts']:.2f}" in md
         assert "a published figure: Epoch's estimate" in md
@@ -8163,28 +8248,28 @@ class TestEvidenceMathCoding:
         L, rho, par = c["labor_need"], c["substitution"], c["parallel"]
         assert ((L ** (par * rho) + 1) / 2) ** (1 / rho) == pytest.approx(c["pace"])
         assert 1 - c["T"] + c["T"] * c["raw_need"] == pytest.approx(L)
-        assert f"= {L:.1f}" in vp._tk_evidence_math(c)
-        assert vp._tk_pace_labor(1.54, 0.5, 0.0, 0.6)[0] == pytest.approx(1.54 ** 4)
-        assert vp._tk_pace_labor(40.0, 0.5, -0.2, 0.6) == (None, None)
+        assert f"= {L:.1f}" in m_takeoff._tk_evidence_math(c)
+        assert m_takeoff._tk_pace_labor(1.54, 0.5, 0.0, 0.6)[0] == pytest.approx(1.54 ** 4)
+        assert m_takeoff._tk_pace_labor(40.0, 0.5, -0.2, 0.6) == (None, None)
 
     def test_step_8_sets_openai_survey_beside_the_implied_speedup(self):
         """Step 8 quotes both labs' reports and says where the implied raw
         speedup falls between them."""
         c = self._chain()
-        text = vp._tk_evidence_math(c)
-        assert f"~{vp._OPENAI_SURVEY_X:g}×" in text
-        between = vp._OPENAI_SURVEY_X <= c["raw_need"] <= c["survey_now"]
+        text = m_takeoff._tk_evidence_math(c)
+        assert f"~{m_takeoff._OPENAI_SURVEY_X:g}×" in text
+        between = m_takeoff._OPENAI_SURVEY_X <= c["raw_need"] <= c["survey_now"]
         assert ("sits between the two labs' reports" in text) == between
         assert ("falls outside both labs' reports" in text) == (not between)
 
     def test_time_table_sets_openai_beside_its_activities(self):
         """Every mapped activity names a published category; the rest get a
         dash; the cell carries the category's midpoint and 95% interval."""
-        names = [a[0] for a in vp._TK_ACTIVITIES]
-        assert set(vp._OPENAI_ONET_FOR_ACTIVITY) <= set(names)
-        assert set(vp._OPENAI_ONET_FOR_ACTIVITY.values()) == set(vp._OPENAI_ONET_SUCCESS)
-        assert vp._openai_onet_cell("Writing code") == "Build: 43% (37\u201349%)"
-        assert vp._openai_onet_cell("Review, verification and merging") == "\u2014"
+        names = [a[0] for a in m_takeoff._TK_ACTIVITIES]
+        assert set(m_takeoff._OPENAI_ONET_FOR_ACTIVITY) <= set(names)
+        assert set(m_takeoff._OPENAI_ONET_FOR_ACTIVITY.values()) == set(m_takeoff._OPENAI_ONET_SUCCESS)
+        assert m_takeoff._openai_onet_cell("Writing code") == "Build: 43% (37\u201349%)"
+        assert m_takeoff._openai_onet_cell("Review, verification and merging") == "\u2014"
 
     def test_the_yardstick_multiplies_out_as_shown(self):
         """Step 2's algorithms factor is its own formula to the shown digits,
@@ -8197,7 +8282,7 @@ class TestEvidenceMathCoding:
     def test_staff_and_returns_are_separate_boxes(self):
         """Staff growth feeds human researchers only; returns r feeds harder ideas."""
         c = self._chain()
-        dot = vp._tk_flow_dot({"chain": c, "taste_set": 1.0, "taste_used": 1.0,
+        dot = m_takeoff._tk_flow_dot({"chain": c, "taste_set": 1.0, "taste_used": 1.0,
                                "coding": c["coding"], "pace_today": c["pace"],
                                "cal_weight": 50.0, "compute_source": "x",
                                "compute_growth": 2.0, "hiring": 30.0, "returns": 1.0})
@@ -8209,7 +8294,7 @@ class TestChinaTakeoff:
     """Section 5's inputs: China's level today and what it calibrates to."""
 
     def _cal(self):
-        cal = vp._cn_tk_calibration(vp._eci_mtime(), vp._cn_src_mtime())
+        cal = m_takeoff_china._cn_tk_calibration(d_eci._eci_mtime(), m_china_sources._cn_src_mtime())
         assert cal is not None
         return cal
 
@@ -8220,13 +8305,13 @@ class TestChinaTakeoff:
         cal, today = self._cal(), datetime(2026, 11, 8)
         d, mid, half, name = cal["anchor"]
         obs = cal["ch"]["obs"]
-        lvl, slope, src = vp._cn_tk_levels(cal, 300, 42, today, 21.0)
+        lvl, slope, src = m_takeoff_china._cn_tk_levels(cal, 300, 42, today, 21.0)
         assert set(src) == {name}
         assert np.all(slope == obs)
         carry = obs * ((today - d).days + 21.0) / 365.25
         assert lvl.min() >= mid - half + carry - 1e-9
         assert lvl.max() <= mid + half + carry + 1e-9
-        longer, _s, _src = vp._cn_tk_levels(cal, 300, 42, today, 60.0)
+        longer, _s, _src = m_takeoff_china._cn_tk_levels(cal, 300, 42, today, 60.0)
         assert np.all(longer > lvl)
 
     def test_a_higher_slope_lifts_every_copying_channel_in_proportion(self):
@@ -8235,7 +8320,7 @@ class TestChinaTakeoff:
         dries up in a US pause is unchanged; the measured slope lifts none."""
         ch = self._cal()["ch"]
         copied = ch["innovation"] + ch["diffusion"] + ch["distillation"]
-        k = vp._cn_tk_lift(ch, np.array([ch["obs"], ch["obs"] + 4.0]))
+        k = m_takeoff_china._cn_tk_lift(ch, np.array([ch["obs"], ch["obs"] + 4.0]))
         assert k[0] == pytest.approx(1.0)
         assert copied * (k[1] - 1.0) == pytest.approx(4.0)
         assert ch["distillation"] * (k[1] - 1.0) > 0.5
@@ -8247,10 +8332,10 @@ class TestChinaTakeoff:
         assert 0 < cal["exp_fwd"] < cal["exp_hist"]
 
     def test_settings_have_defaults_and_parse(self):
-        keys = [k for k in vp._TK_DEFAULTS if k.startswith("tk_cn_")]
+        keys = [k for k in m_takeoff._TK_DEFAULTS if k.startswith("tk_cn_")]
         assert len(keys) == 6
-        cfg = vp._cn_tk_settings()
-        assert cfg["compute"] in vp._CN_TK_COMPUTE_OPTIONS
+        cfg = m_takeoff_china._cn_tk_settings()
+        assert cfg["compute"] in m_takeoff_china._CN_TK_COMPUTE_OPTIONS
         assert cfg["distill"] == cfg["leak"] == cfg["jump_leak"] == 1.0 and cfg["theft"] == 0.0
         assert cfg["jump_lag"] == 0.5
 
@@ -8259,10 +8344,10 @@ class TestFracWords:
     """Shares said in words are the nearest everyday fraction, not typed text."""
 
     def test_nearest_fraction(self):
-        assert vp._frac_words(0.34) == "a third"
-        assert vp._frac_words(0.38) == "two-fifths"
-        assert vp._frac_words(0.52) == "a half"
-        assert vp._frac_words(0.66) == "two-thirds"
+        assert fmt._frac_words(0.34) == "a third"
+        assert fmt._frac_words(0.38) == "two-fifths"
+        assert fmt._frac_words(0.52) == "a half"
+        assert fmt._frac_words(0.66) == "two-thirds"
 
 
 def test_concurrent_seeded_blocks_keep_their_streams():
@@ -8276,7 +8361,7 @@ def test_concurrent_seeded_blocks_keep_their_streams():
     got, before = {}, np.random.get_state()[1].copy()
 
     def run(seed):
-        with vp._seeded_rng(seed):
+        with stats._seeded_rng(seed):
             draws = []
             for _ in range(5):
                 draws.append(np.random.random_sample())
@@ -8303,11 +8388,11 @@ class TestCodeChangeClearsCaches:
 
     def _run(self, monkeypatch, seen, digest):
         cleared = []
-        monkeypatch.setattr(vp.st, "cache_data",
+        monkeypatch.setattr(_fake_st, "cache_data",
                             types.SimpleNamespace(clear=lambda: cleared.append(1)),
                             raising=False)
         memo = {"fig": 1}
-        vp._drop_caches_if_code_changed(digest, seen, memo)
+        tr_app._drop_caches_if_code_changed(digest, seen, memo)
         return cleared, memo
 
     def test_first_run_and_same_code_keep_the_caches(self, monkeypatch):
@@ -8325,7 +8410,7 @@ class TestFigMemo:
     """`_fig_memo` builds a figure once per input and replays its draws."""
 
     def setup_method(self):
-        vp._FIG_MEMO.clear()
+        fig_memo._FIG_MEMO.clear()
         _MEMO_CALLS.clear()
 
     def test_a_hit_returns_the_figure_and_leaves_the_stream_as_a_miss_does(self):
@@ -8333,7 +8418,7 @@ class TestFigMemo:
             def _build():
                 _MEMO_CALLS.append(level)
                 return {"y": level + np.random.normal(size=3)}
-            return vp._fig_memo(_build)
+            return fig_memo._fig_memo(_build)
         np.random.seed(5)
         first = chart(1.0)
         after_miss = np.random.random_sample()
@@ -8348,18 +8433,18 @@ class TestFigMemo:
             def _build():
                 _MEMO_CALLS.append(level)
                 return {"y": level}
-            return vp._fig_memo(_build)
+            return fig_memo._fig_memo(_build)
         np.random.seed(5)
         chart(1.0)
         chart(2.0)                       # a closed-over value
         np.random.seed(6)
         chart(1.0)                       # numpy's global state
-        vp.st.session_state[vp._TODAY_FWD_KEY] = True
+        _fake_st.session_state[today_forward._TODAY_FWD_KEY] = True
         try:
             np.random.seed(5)
             chart(1.0)                   # the today-forward toggle
         finally:
-            vp.st.session_state.pop(vp._TODAY_FWD_KEY)
+            _fake_st.session_state.pop(today_forward._TODAY_FWD_KEY)
         assert _MEMO_CALLS == [1.0, 2.0, 1.0, 1.0]
 
     def test_a_nested_helper_is_keyed_by_its_own_inputs(self):
@@ -8368,7 +8453,7 @@ class TestFigMemo:
                 return v * scale
             def _build():
                 return {"y": helper(1.0)}
-            return vp._fig_memo(_build)
+            return fig_memo._fig_memo(_build)
         assert chart(2.0)["y"] == 2.0 and chart(3.0)["y"] == 3.0
 
     def test_an_unhashable_input_builds_every_time(self):
@@ -8376,8 +8461,8 @@ class TestFigMemo:
         def _build():
             _MEMO_CALLS.append(lock)
             return {}
-        vp._fig_memo(_build)
-        vp._fig_memo(_build)
+        fig_memo._fig_memo(_build)
+        fig_memo._fig_memo(_build)
         assert len(_MEMO_CALLS) == 2
 
     def test_no_builder_reaches_unkeyed_session_state(self):
@@ -8386,9 +8471,9 @@ class TestFigMemo:
         today-forward toggle, also keyed)."""
         import ast
         from pathlib import Path
-        tree = ast.parse(Path(vp.__file__).read_text())
+        tree = _app_tree()
         defs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
-        keyed = set(vp._FIG_MEMO_STATE) | {vp._TODAY_FWD_KEY}
+        keyed = set(fig_memo._FIG_MEMO_STATE) | {today_forward._TODAY_FWD_KEY}
 
         def key_of(node, fn):
             if isinstance(node, ast.Constant):
@@ -8397,7 +8482,7 @@ class TestFigMemo:
                 local = next((a.value for a in ast.walk(defs[fn]) if isinstance(a, ast.Assign)
                               and any(isinstance(t, ast.Name) and t.id == node.id
                                       for t in a.targets)), None)
-                return key_of(local, fn) if local is not None else getattr(vp, node.id, None)
+                return key_of(local, fn) if local is not None else dict(_app_names()).get(node.id)
             if isinstance(node, ast.JoinedStr):      # f"{country}_ship_lag": both
                 tail = "".join(v.value for v in node.values if isinstance(v, ast.Constant))
                 both = {"us" + tail, "cn" + tail}
@@ -8438,7 +8523,7 @@ class TestTakeoffInbound:
         times = np.array([[0.2, np.inf], [1.0, 2.0]])
         sizes = np.array([[2.3, 4.6], [3.0, 2.5]])
         cn = {"jumps": (times, sizes), "rows": np.array([0, 2])}
-        t, s = vp._tk_inbound(cn, 4, {"jump_corr": 0.3}, 0.5, lag=0.25)
+        t, s = m_takeoff._tk_inbound(cn, 4, {"jump_corr": 0.3}, 0.5, lag=0.25)
         np.testing.assert_allclose(t, times[[0, 0, 1, 1]] + 0.25)
         np.testing.assert_allclose(s, [[2.3 * 0.35, 0], [2.3 * 0.35, 0],
                                        [3.0 * 0.35, 2.5 * 0.35], [3.0 * 0.35, 2.5 * 0.35]])

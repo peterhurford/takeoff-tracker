@@ -1,0 +1,913 @@
+"""The RSI evidence tables and their fits: Anthropic's CoBench, research direction, code merged
+per person, the R&D automation index, experiments and horizon."""
+
+from datetime import datetime
+import csv
+import statistics
+
+import numpy as np
+import streamlit as st
+
+from tracker.config import data_path, N_SAMPLES
+from tracker.stats import _dt_ci_t_widened, _dt_t_interval, _logit, fit_line
+from tracker.data.eci import _eci_rows_by_version
+
+
+# CoBench places a model at a historical snapshot of Anthropic's codebase,
+# logs, internal messaging and docs and asks it to diagnose the root cause of
+# an issue Anthropic engineers actually solved; 449 problems, model-graded
+# against the root cause found in practice. The set is filtered for difficulty
+# (mostly problems Mythos Preview failed at least once in three tries) and run
+# at a 300k-token budget, so scores are not comparable to public AI R&D
+# suites. Anthropic states that a model able to fully substitute for its
+# research staff would score at least _RSI_SUBSTITUTION_BAR.
+#
+# Source: Anthropic, Redacted Risk Report (August 2026), §3.4.3 / Fig 3.4.3.A.
+# Scores are read off that figure; Anthropic prints no table.
+#
+# `date_known` False marks a release date the record does not pin down, and is
+# what puts the "~" in front of a date wherever it renders. Mythos Preview has
+# no published release record (its date is carried over from AISI's narrow
+# cyber figure, same as in aisi_cyber_tlo.csv); Model 2 (internal) is unreleased and its
+# name redacted in the report, so its date is an estimate.
+_RSI_SOURCE_URL = ("https://www-cdn.anthropic.com/f61d49fa5596956a5dec75fea0e973bf6a6a8378/"
+                   "Redacted%20Risk%20Report%20August%202026%20.pdf#page=98.55")
+
+# Anthropic's own bar: the score it thinks a model that could fully substitute
+# for its Research Scientists and Engineers would reach.
+_RSI_SUBSTITUTION_BAR = 85.0
+
+# The Fable 5.1 & Mythos 5.1 system card (Sep 2026, Fig 2.3.4.1.A) reruns CoBench
+# on a slightly larger problem set, where Mythos 5 scores 45.6 against the Risk
+# Report's 50.3. Its newer models are carried onto the Risk Report's set by that
+# ratio — an assumption, not a published score, which `note` says on hover.
+_RSI_SYSCARD_URL = ("https://www-cdn.anthropic.com/0339e6a7c5c7b87f5c07798616dc32c215d14235/"
+                    "Claude%20Fable%205.1%20&%20Claude%20Mythos%205.1%20System%20Card.pdf#page=37")
+_RSI_SYSCARD_RESCALE = 50.3 / 45.6
+
+# The Opus 5.5 card (Sep 2026, §2.3.4.1) reruns CoBench again on 500 problems as
+# "CoBench 2.1" and carries no row here. It rescores only Opus 5 (59.6 -> 53.2) and
+# Mythos 5.1 (57.6 -> 53.4), so four of the models below have no 2.1 score and the
+# series cannot move onto that scale. Nor can Opus 5.5 (55.8) be carried onto this
+# one: the card calls all three "not statistically distinguishable" (paired p ~ 0.2,
+# and its run came 13 days later with unmeasured environment changes), and the two
+# scales disagree on their order — 2.1 puts Mythos 5.1 above Opus 5, this set puts
+# it below. A rescale chained through anchors that disagree by ~4% would manufacture
+# a 4-point climb out of a null result. Add a row only when a card supplies a score
+# on a set this series already uses. _RSI_SUBSTITUTION_BAR is unaffected: the card
+# expects the 85% bar "to carry over to CoBench 2.1". The Sonnet 5.5 card
+# (2026-09-28) and Haiku 5.5 (2026-10-07) cards report no CoBench at all; both defer to Opus 5.5's.
+# Opus 5.5 card: https://www-cdn.anthropic.com/fc1b44717c85dc068bc6ba5024219938094694bd/Claude%20Opus%205.5%20System%20Card.pdf
+# The Fable 5.2 & Mythos 5.2 card (2026-11-09, §2.3.4.1) reports no CoBench: "we are updating the
+# evaluation to address issues we discovered in the previous version", so the next published score is
+# likely another scale break. Its AECI table is a new fit (Nov 6) it calls not comparable to earlier cards.
+# https://assets.claude.com/27d60918d218125e7504bc7354c4b4626ec56b11.pdf
+_RSI_RAW = [
+    {"name": "Claude Opus 4.6",       "date": "2026-02-05", "cobench": 15.6, "date_known": True},
+    {"name": "Claude Mythos Preview", "date": "2026-04-07", "cobench": 54.8, "date_known": False},
+    {"name": "Claude Mythos 5",       "date": "2026-06-09", "cobench": 50.3, "date_known": True},
+    {"name": "Model 2 (internal)",    "date": "2026-07-06", "cobench": 62.8, "date_known": False},
+    {"name": "Claude Opus 5",         "date": "2026-07-24",
+     "cobench": round(59.6 * _RSI_SYSCARD_RESCALE, 1), "date_known": True,
+     "note": "59.6% on the system card's larger set, rescaled by Mythos 5's 50.3/45.6"},
+    {"name": "Claude Mythos 5.1",     "date": "2026-09-01",
+     "cobench": round(57.6 * _RSI_SYSCARD_RESCALE, 1), "date_known": True,
+     "note": "57.6% on the system card's larger set, rescaled by Mythos 5's 50.3/45.6"},
+]
+
+
+def _rsi_date_label(m, fmt='%b %d, %Y'):
+    """Date string, prefixed "~" when the release date isn't on the record."""
+    return ("" if m['date_known'] else "~") + m['date'].strftime(fmt)
+
+
+# The internal researcher survey — the other series in the report's section on
+# substituting models for Anthropic staff (§3.4.2). Self-reported output
+# multiple against no AI assistance, per frontier model. The rounds do not all
+# report the same statistic on the same sample, so each point carries its own
+# `note` on hover; the numbers are self-reported to one significant figure,
+# hence the "~" everywhere they render. Opus 4's own system-card round reported
+# only a bound (under the 3x rule-out), so its point is METR's instead.
+# Rows marked `metr` are digitized from METR's *Informal self-reported uplift*
+# chart (Nov 2026, `_METR_ACCEL_SOURCE_URL`): Anthropic's targeted surveys and
+# broad Slack polls, which METR calls very loose evidence. A METR reading of a
+# round already listed here is not added twice.
+_RSI_SURVEY = [
+    {"name": "Claude 3.7 Sonnet", "date": "2025-02-24", "uplift": 1.2, "metr": True,
+     "note": "targeted survey, hours saved (METR's chart)"},
+    {"name": "Opus 4", "date": "2025-05-22", "uplift": 1.3, "metr": True,
+     "note": "targeted survey, hours saved (METR's chart)"},
+    {"name": "Opus 4.5", "date": "2025-11-24", "uplift": 2.0,
+     "note": "n=18, top ~30 staff by internal Claude Code use · median (mean 3.2×)"
+             "<br>0 of 18 thought it crossed AI R&D-4"},
+    {"name": "Opus 4.6", "date": "2026-02-05", "uplift": 2.0, "lo": 1.3, "hi": 8.0,
+     "note": "n=16, broadened past superusers · median (mean 2.5\u00d7), range 1.3\u20138\u00d7"
+             "<br>2 of 16 said a drop-in L4 was already possible; both revised on "
+             "follow-up"},
+    {"name": "Mythos Preview", "date": "2026-04-07", "uplift": 4.0,
+     "note": "n=130, opt-in Slack poll · geometric mean, past week's work output"
+             "<br>1 of 18 in a separate poll said a drop-in L4 already exists; "
+             "4 of 18 gave it ≥50% odds within 3 months"
+             "<br>The last round: no survey after this (Aug 2026 Risk Report §3.4.2)"},
+    {"name": "Opus 4.6 (broad poll)", "date": "2026-02-05", "uplift": 2.8, "metr": True,
+     "note": "broad Slack poll (METR's chart)"},
+    {"name": "Mythos 5", "date": "2026-06-09", "uplift": 5.1, "metr": True,
+     "note": "broad Slack poll (METR's chart)"},
+    {"name": "Model 4 (internal)", "date": "2026-09-24", "uplift": 12.0, "metr": True,
+     "note": "broad Slack poll, first internal use (METR's chart)"},
+]
+
+# Label positions where neighbouring rounds would collide (same or near dates).
+_RSI_SURVEY_LABEL_AT = {"Opus 4.5": "top left", "Opus 4.6": "bottom right",
+                        "Claude 3.7 Sonnet": "top center", "Opus 4": "bottom right",
+                        "Model 4 (internal)": "top center"}
+
+# The survey fan's position CI: the fitted multiple divided and multiplied by
+# this. Self-reports to one significant figure don't support anything tighter.
+_RSI_SURVEY_POS_FACTOR = 1.5
+
+# The survey and code fans run to the tab's *Project through* year like every
+# other chart, but their log axes stop at this multiple of the milestone bar:
+# compounding to ~10^6x by 2028 would squash the measured points into the
+# bottom decile, so the fan runs off the top instead.
+_RSI_MULTIPLE_VIEW = 10
+
+
+@st.cache_data
+def load_rsi_survey():
+    rows = [{**r, 'date': datetime.strptime(r['date'], '%Y-%m-%d')}
+            for r in _RSI_SURVEY]
+    rows.sort(key=lambda r: r['date'])
+    return rows
+
+
+# The third substitution series: Anthropic took `_RSI_DIR_N` moments from real
+# January–March 2026 Claude Code research sessions where a researcher took a
+# detour that sent the session off-track, showed each model only the work
+# preceding the detour, and asked what it would do next. A separate Claude
+# with the whole session in view — including how it was eventually resolved —
+# judged whether the model's next step or the human's was better.
+#
+# Not apples-to-apples by construction: the turns were *selected* for having
+# room for improvement, so the rate is not "how often Claude out-researches a
+# human", it is how often it out-picks one at a turn already known to be a
+# wrong one.
+#
+# `tie` is the share the judge called neither better; it is carried for the
+# hover only. The series projected is `better`, the figure's own headline.
+_RSI_DIR_SOURCE_URL = "https://www.anthropic.com/institute/recursive-self-improvement"
+_RSI_DIR_N = 129                  # sampled detour turns
+
+# The bar, and the only one the source names: the figure's annotated
+# practical ceiling, which is what an *oracle* scores — a model shown the
+# complete session, resolution included, judged against the same researchers.
+# Reaching it means picking the better next step as often as something that
+# already knows how the session ended.
+_RSI_DIR_TARGET = 90.0
+
+# 80% CI on where the frontier stands today, in points. The study reports
+# whole percentages off n=129, whose binomial standard error at ~60% is ~4.3
+# points, so ±5 is the sampling noise on a single figure rather than a guess.
+_RSI_DIR_POS_CI = 5.0
+
+_RSI_DIR_RAW = [
+    {"name": "Claude Haiku 3",        "date": "2024-03-07", "better": 22.0, "tie": 10.0},
+    {"name": "Claude Sonnet 4",       "date": "2025-05-22", "better": 48.0, "tie": 11.0},
+    {"name": "Claude Sonnet 4.5",     "date": "2025-09-29", "better": 50.0, "tie": 11.0},
+    {"name": "Claude Haiku 4.5",      "date": "2025-10-15", "better": 45.0, "tie": 11.0},
+    {"name": "Claude Opus 4.5",       "date": "2025-11-24", "better": 51.0, "tie": 10.0},
+    {"name": "Claude Opus 4.6",       "date": "2026-02-05", "better": 55.0, "tie": 14.0},
+    {"name": "Claude Sonnet 4.6",     "date": "2026-02-17", "better": 45.0, "tie": 13.0},
+    # Same unpublished date the CoBench series carries for this model, hence
+    # `date_known` False. The figure prints Opus 4.7 above it, but that figure
+    # is not date-ordered either (it puts Sonnet 4.6 above Opus 4.6, which
+    # shipped twelve days earlier), so the dates stand and Opus 4.7 lands off
+    # the running max.
+    {"name": "Claude Mythos Preview", "date": "2026-04-07", "better": 64.0, "tie": 9.0,
+     "date_known": False},
+    {"name": "Claude Opus 4.7",       "date": "2026-04-16", "better": 59.0, "tie": 12.0},
+]
+
+# TasteVal (P-Zero Research, Jaffe & Sherburn, arXiv 2610.06824v2, Oct 2026):
+# eight private AI R&D tasks on one H100 for 40 GPU hours, where the model only
+# designs experiments and a fixed Coder (Opus 4.8) runs them. Taste is the
+# compute multiplier: the GPU hours the best of >=2 human experts needs to reach
+# a score over the hours the model needs, serial time on the same hardware.
+# Every number below is transcribed from the paper's text, none digitized.
+_TASTEVAL_SOURCE_URL = "https://arxiv.org/abs/2610.06824"
+
+# ECI points per doubling of the multiplier before and after the break its
+# Chow scan places at GPT-5.2 (Figure 11; 95% CI 3.1-8.8 after). The break
+# is statistically solid, but a steady final-score trend reproduces it: the
+# multiplier climbs faster per unit of final score the closer a model gets to
+# the expert's flattening score-vs-GPU-hours curve (their Table 2), and the
+# post-break doubling stretches to ~7 months at a 5-hour budget (Figure 13).
+# So both regimes are carried, not the post-break one alone.
+_TASTEVAL_ECI_PER_DOUBLING = (15.7, 4.6)
+
+# Its section 3.6: predicting an experiment's validation score from its
+# description and the run's earlier results. A sigmoid in release date from
+# the predict-the-last-score baseline (MASE 0.608) to the replication noise
+# floor (0.211) closes 90% of that gap in October 2030, 95% CI October 2029
+# to December 2031. Dated off released models. The dates below are this
+# app's refit with Fable 5.2 (next block): its 90% crossing, and the paper's
+# interval scaled by the same ratio in days from publication (the bootstrap
+# itself is not public).
+_TASTEVAL_PREDICT_TARGET = 90.0
+_TASTEVAL_PREDICT_PUBLISHED = "2026-10-06"
+_TASTEVAL_PREDICT_DATES = ("2029-06-30", "2030-05-26", "2031-06-15")
+
+# The paper's sigmoid itself, read from the vector path Figure 7 draws
+# (mase_release.svg): MASE falls from the last-score baseline to the noise
+# floor as a logistic in release date, half the gap closed at the midpoint.
+# The paper's path is midpoint 2026-07-09, rate 0.509 a year (90% in October
+# 2030). This app refits it with the models P-Zero scored after the paper:
+# the midpoint and rate below minimise the 1/CI-weighted squared error over
+# Figure 7's ten models, digitized, plus those below. The same fit on the ten
+# alone returns the paper's path (TestTasteVal holds both).
+_TASTEVAL_PREDICT_BASELINE = 0.608
+_TASTEVAL_PREDICT_FLOOR = 0.211
+_TASTEVAL_PREDICT_MID = "2026-06-03"
+_TASTEVAL_PREDICT_RATE = 0.552            # logistic rate, per year
+
+# Models P-Zero scored after the paper, drawn on Figure 7's update (outside
+# its fit) and inside this app's refit: name, release date, MASE, 95% CI low,
+# high, read off the figure's PNG to about +/-0.005.
+_TASTEVAL_PREDICT_HELDOUT = [
+    ("Claude Fable 5.2", "2026-11-09", 0.360, 0.318, 0.410),
+]
+
+# Table 2 (Appendix H.3): each model's compute multiplier and 95% CI at its
+# main setting (the highest reasoning available, GPT-5.2 at "high"); Opus 5's
+# Super-Think, medium and low rows are left out. Dates are Epoch's release
+# dates, except the two models Epoch does not catalogue. `fitted` is the
+# paper's frontier set, GPT-4 to Opus 5.5: the Kimis and GLM 5.3 are drawn
+# but not fitted, and the two models that predate it or trail it sit outside.
+# Kimi K3.1 Pro, scored after the paper, is read off P-Zero's updated
+# Figure 3 PNG (to about +/-0.02x), not transcribed.
+_TASTEVAL_BREAK = "2025-12-11"            # GPT-5.2, the Chow scan's break
+_TASTEVAL_RAW = [
+    # name, release date, multiplier, 95% CI low, high, setting, fitted
+    ("GPT-4 (Jun 2023)",       "2023-06-13", 0.03, 0.01, 0.08, "gpt-4-0613", True),
+    ("GPT-3.5 Turbo Instruct", "2023-09-18", 0.01, 0.00, 0.04, "gpt-3.5-turbo-instruct", False),
+    ("GPT-4o (May 2024)",      "2024-05-13", 0.06, 0.02, 0.23, "gpt-4o-2024-05-13", True),
+    ("Llama 3.1 70B",          "2024-07-23", 0.01, 0.00, 0.03, "", False),
+    ("o1",                     "2024-12-17", 0.07, 0.03, 0.14, "high", True),
+    ("o3",                     "2025-04-16", 0.08, 0.04, 0.16, "high", True),
+    ("GPT-5",                  "2025-08-07", 0.12, 0.06, 0.21, "high", True),
+    ("Claude Opus 4.5",        "2025-11-24", 0.12, 0.05, 0.24, "24k thinking budget", True),
+    ("GPT-5.2",                "2025-12-11", 0.28, 0.16, 0.54, "high", True),
+    ("Kimi K2.5",              "2026-01-27", 0.09, 0.04, 0.19, "max, 96k output", False),
+    ("Claude Opus 4.6",        "2026-02-05", 0.40, 0.24, 0.85, "max", True),
+    ("GPT-5.4",                "2026-03-05", 0.21, 0.12, 0.37, "xhigh", True),
+    ("Claude Opus 4.7",        "2026-04-16", 0.50, 0.27, 0.95, "max", True),
+    ("GPT-5.5",                "2026-04-23", 0.47, 0.24, 1.11, "xhigh", True),
+    ("Claude Opus 4.8",        "2026-05-28", 0.84, 0.45, 1.78, "max", True),
+    ("GPT-5.6 Sol",            "2026-07-09", 0.59, 0.31, 1.09, "max", True),
+    ("Kimi K3",                "2026-07-16", 0.45, 0.31, 0.71, "reasoning on", False),
+    ("Claude Opus 5",          "2026-07-24", 1.29, 0.69, 2.33, "max", True),
+    ("GLM-5.3",                "2026-08-14", 0.59, 0.33, 1.49, "max", False),
+    ("Claude Fable 5.1",       "2026-09-01", 1.72, 0.75, 3.70, "max", True),
+    ("GPT-6 Astra",            "2026-09-03", 1.60, 0.77, 3.02, "max", True),
+    ("Claude Opus 5.5",        "2026-09-22", 2.30, 1.15, 4.37, "max", True),
+    ("Kimi K3.1 Pro",          "2026-10-23", 0.78, 0.46, 1.32, "", False),
+]
+
+
+def load_tasteval():
+    """TasteVal's compute multipliers, oldest first."""
+    return [{"name": n, "date": datetime.strptime(d, '%Y-%m-%d'), "mult": m,
+             "lo": lo, "hi": hi, "setting": s, "fitted": f}
+            for n, d, m, lo, hi, s, f in _TASTEVAL_RAW]
+
+
+def _tasteval_fit(rows):
+    """The paper's two log-linear trends in release date, split at GPT-5.2,
+    which opens the later one. [(first date, last date, intercept, log2
+    multiplier per year)], years counted from the break."""
+    brk = datetime.strptime(_TASTEVAL_BREAK, '%Y-%m-%d')
+    out = []
+    for seg in ([r for r in rows if r['fitted'] and r['date'] < brk],
+                [r for r in rows if r['fitted'] and r['date'] >= brk]):
+        yrs = np.array([(r['date'] - brk).days / 365.25 for r in seg])
+        icpt, slope = fit_line(yrs, np.log2([r['mult'] for r in seg]))
+        out.append((seg[0]['date'], seg[-1]['date'], float(icpt), float(slope)))
+    return out
+
+
+# Frontier models P-Zero has not scored (or not yet published), drawn as an
+# estimate from their Epoch ECI; drop a name once its measured row is in
+# `_TASTEVAL_RAW`.
+_TASTEVAL_ESTIMATE = ["Claude Fable 5.2"]
+
+
+def _tasteval_eci_estimate(rows, eci_rows=None):
+    """Each `_TASTEVAL_ESTIMATE` model's multiplier read off ECI: log2
+    multiplier on ECI over the fitted models from the break on, with an 80%
+    range from the fit's residual sd. [{name, date, eci, mult, lo, hi}]."""
+    brk = datetime.strptime(_TASTEVAL_BREAK, '%Y-%m-%d')
+    eci = {r['version']: r for r in (eci_rows or _eci_rows_by_version())}
+    post = [r for r in rows if r['fitted'] and r['date'] >= brk and r['name'] in eci]
+    if len(post) < 3:
+        return []
+    x = np.array([eci[r['name']]['eci'] for r in post])
+    y = np.log2([r['mult'] for r in post])
+    slope, icpt = np.polyfit(x, y, 1)
+    sd = float(np.std(y - (icpt + slope * x), ddof=2))
+    out = []
+    for name in _TASTEVAL_ESTIMATE:
+        if name not in eci or any(r['name'] == name for r in rows):
+            continue
+        c = icpt + slope * eci[name]['eci']
+        out.append({"name": name, "date": eci[name]['date'], "eci": eci[name]['eci'],
+                    "mult": 2 ** c, "lo": 2 ** (c - 1.282 * sd),
+                    "hi": 2 ** (c + 1.282 * sd), "per_doubling": 1 / slope})
+    return out
+
+
+def _tasteval_predict_mase(dates):
+    """Figure 7's sigmoid: the MASE the paper's fit gives a model released on
+    each date."""
+    mid = datetime.strptime(_TASTEVAL_PREDICT_MID, '%Y-%m-%d')
+    yrs = np.array([(d - mid).days / 365.25 for d in dates])
+    gap = _TASTEVAL_PREDICT_BASELINE - _TASTEVAL_PREDICT_FLOOR
+    return _TASTEVAL_PREDICT_BASELINE - gap / (1 + np.exp(-_TASTEVAL_PREDICT_RATE * yrs))
+
+
+def _tasteval_predict_fan(dates, pcts=(10, 50, 90), n=400):
+    """Percentiles of the prediction-error curve at each date, over the
+    uncertainty `_pc_tasteval_predict_eta` gives the 90% crossing: each
+    quantile's crossing date sets the sigmoid's rate (midpoint held), so the
+    median is the paper's curve itself and the 80% band crosses the bar at the
+    card's 80% dates. A quantile grid, not random draws."""
+    mid = datetime.strptime(_TASTEVAL_PREDICT_MID, '%Y-%m-%d')
+    anchor = datetime.strptime(_TASTEVAL_PREDICT_PUBLISHED, '%Y-%m-%d')
+    lo, med, hi = ((datetime.strptime(d, '%Y-%m-%d') - anchor).days
+                   for d in _TASTEVAL_PREDICT_DATES)
+    sigma = (np.log(hi) - np.log(lo)) / (2 * 1.282)
+    z = np.array([statistics.NormalDist().inv_cdf((k + 0.5) / n) for k in range(n)])
+    lead = (anchor - mid).days
+    rates = _TASTEVAL_PREDICT_RATE * (med + lead) / (np.exp(np.log(med) + sigma * z) + lead)
+    yrs = np.array([(d - mid).days / 365.25 for d in dates])
+    gap = _TASTEVAL_PREDICT_BASELINE - _TASTEVAL_PREDICT_FLOOR
+    paths = _TASTEVAL_PREDICT_BASELINE - gap / (1 + np.exp(-rates[:, None] * yrs[None, :]))
+    return {p: np.percentile(paths, p, axis=0) for p in pcts}
+
+
+@st.cache_data
+def load_rsi_direction():
+    rows = [{**r, 'date': datetime.strptime(r['date'], '%Y-%m-%d'),
+             'date_known': r.get('date_known', True)} for r in _RSI_DIR_RAW]
+    rows.sort(key=lambda r: r['date'])
+
+    max_score = -float('inf')
+    for r in rows:
+        r['is_frontier'] = r['better'] > max_score
+        if r['is_frontier']:
+            max_score = r['better']
+    return rows
+
+
+# The fourth substitution series, and the only one that counts output rather
+# than scoring a benchmark: lines of code merged per active contributor each
+# quarter, as a multiple of the pre-2025 average. Per-PR line counts are
+# capped at the 99th percentile and an "active contributor" is a distinct
+# author in the trailing twelve months, both per the figure's own footnote.
+#
+# Digitized from the figure in *When AI builds itself*, which prints its own
+# bar labels from 2025Q1 on; the earlier bars carry no label and are read off
+# the axis. Those bars are the normalization's own baseline — they average to
+# 1 by construction — so they are charted but not fitted
+# (`_RSI_CODE_FIT_FROM`), and their mean is the calibration guard on the
+# digitization. The post states the 2026Q2 figure in prose, which pins the
+# other end.
+#
+# `partial` marks the figure's hatched final bar: it averages only the days
+# observed when the post went up. It is fitted, at its quarter's midpoint
+# like every other bar, which dates it later than the days it covers and so
+# reads the ramp slow rather than hot.
+_RSI_CODE_SOURCE_URL = _RSI_DIR_SOURCE_URL
+
+# The bar: one contributor merging what that many did before 2025.
+_RSI_CODE_TARGET = 30.0
+
+_RSI_CODE_FIT_FROM = datetime(2025, 1, 1)
+
+# Position CI: the fit's own residual scatter (80%), rather than the survey's
+# one-significant-figure allowance — this series is counted, not self-reported.
+_RSI_CODE_POS_FACTOR = 1.3
+
+# Where the x-axis opens. The bars before it are flat by construction and
+# only stretch the axis; they stay in the data, where their mean is the
+# calibration guard on the digitization.
+_RSI_CODE_CHART_FROM = datetime(2024, 1, 1)
+
+_RSI_CODE_RAW = [
+    ("2021Q2", 1.40), ("2021Q3", 1.15), ("2021Q4", 0.87),
+    ("2022Q1", 1.09), ("2022Q2", 1.17), ("2022Q3", 0.69), ("2022Q4", 0.70),
+    ("2023Q1", 1.04), ("2023Q2", 1.07), ("2023Q3", 0.98), ("2023Q4", 0.85),
+    ("2024Q1", 1.00), ("2024Q2", 0.85), ("2024Q3", 0.87), ("2024Q4", 0.89),
+    ("2025Q1", 1.20), ("2025Q2", 1.50), ("2025Q3", 1.90), ("2025Q4", 2.50),
+    ("2026Q1", 5.80), ("2026Q2", 8.00),
+    # Anthropic's S-1/A (Nov 2026): Q3 2026 code per engineer "over 45 times"
+    # the 2024 daily average; 2024 averaged ~0.90 of this chart's pre-2025
+    # baseline, so >=41.7x here. A different definition (per engineer, not per
+    # active contributor; no stated 99th-percentile cap), fitted all the same.
+    ("2026Q3", 41.7),
+]
+
+# Rows from another source than the chart, with the label each draws.
+_RSI_CODE_OTHER = {"2026Q3": "S-1 (per engineer)"}
+_RSI_CODE_PARTIAL = "2026Q2"      # the hatched bar: a quarter still running
+
+
+def _rsi_code_mid(q):
+    """Midpoint datetime of a '2026Q2' quarter label."""
+    y, k = int(q[:4]), int(q[-1])
+    start = datetime(y, 3 * k - 2, 1)
+    end = datetime(y + (k == 4), 3 * k % 12 + 1, 1)
+    return start + (end - start) / 2
+
+
+def _rsi_code_hover(r):
+    """One point's hover: the quarter, its multiple and why it draws as it does."""
+    if r.get('other'):
+        tail = ("<br>Anthropic's S-1/A: over 45× the 2024 average per engineer, "
+                "restated on this chart's baseline. A different definition: per "
+                "engineer, not per active contributor")
+    elif r['partial']:
+        tail = "<br>partial quarter — the days observed so far"
+    elif not r['fitted']:
+        tail = "<br>pre-2025 baseline — charted, not fitted"
+    else:
+        tail = ""
+    return f"{r['q'][:4]} {r['q'][4:]}<br>{r['mult']:g}× pre-2025 average" + tail
+
+
+@st.cache_data
+def load_rsi_code():
+    rows = [{'q': q, 'date': _rsi_code_mid(q), 'mult': v,
+             'partial': q == _RSI_CODE_PARTIAL, 'other': _RSI_CODE_OTHER.get(q),
+             'fitted': _rsi_code_mid(q) >= _RSI_CODE_FIT_FROM}
+            for q, v in _RSI_CODE_RAW]
+    rows.sort(key=lambda r: r['date'])
+    return rows
+
+
+# OpenAI's lines changed per active contributor (Nov 2026 post), daily, on its own
+# pre-2025 = 1x baseline: drawn beside Anthropic's series as a cross-lab check, never
+# fitted, since it counts lines changed (tests excluded), not lines merged.
+_RSI_OPENAI_CODE_SOURCE_URL = (
+    "https://openai.com/index/research-acceleration-jagged-frontier/")
+
+
+@st.cache_data
+def load_rsi_openai_code():
+    """(date, multiple) rows from `openai_code_per_contributor.csv`, daily."""
+    with data_path('openai_code_per_contributor.csv').open() as f:
+        return [{'date': datetime.strptime(r['date'], '%Y-%m-%d'),
+                 'mult': float(r['mult'])}
+                for r in csv.DictReader(line for line in f if not line.startswith('#'))]
+
+
+def _rsi_openai_code_shown():
+    """OpenAI's rows from the code chart's left edge on, one a week: the series
+    is a 28-day trailing average, so daily points add bytes, not shape."""
+    rows = [r for r in load_rsi_openai_code() if r['date'] >= _RSI_CODE_CHART_FROM]
+    return rows[::-7][::-1]
+
+
+# The most direct of the five: not a benchmark score or an output proxy, but
+# the share of Anthropic's own model-R&D tasks a Claude judge rates at AL4
+# ("AI leads") on Epoch's automation scale. Monthly, from
+# `anthropic_rd_automation.csv`, whose header carries the provenance — the
+# six labelled values are transcribed off the figure, the 90% measurement
+# intervals digitized from it.
+#
+# Fitted in logit space like CoBench and the detour study: a share of a fixed
+# basket is bounded, and a score-space line runs through 100%.
+_RSI_AUTO_SOURCE_URL = (
+    "https://www.anthropic.com/institute/measuring-pace-of-ai-development")
+_RSI_AUTO_VERSION = "v2026.07"     # the index version the figure names
+
+# The bar. The post names no threshold, so this one is the app's: Claude
+# leading all but a tenth of the work humans were doing. 90% and not a
+# majority because the fitted trend has already passed a majority — a bar
+# today's fit puts in the past dates nothing, as the low ECI card did.
+# Note what it still does not claim: AL4 has a human supervising, and AL5
+# (fully autonomous) is zero in every month measured.
+_RSI_AUTO_TARGET = 90.0
+
+# A share this close to the ceiling carries no rate information — one pixel of
+# digitisation moves its log-odds further than a month of progress does — and
+# the figure's own floor is about a pixel, ~0.3pt. Points outside the window
+# are dropped before any level is fitted.
+_RSI_AUTO_SAT_HI = 99.0
+_RSI_AUTO_FLOOR = 0.3
+
+# The rungs with enough unsaturated months to fit. AL1+ is already at 95% in
+# the first month and pinned at 100 from December, so it has no rate to
+# measure; it is carried in the CSV for the composition check only.
+_RSI_AUTO_LADDER = ('al2', 'al3', 'al4')
+_RSI_AUTO_LABELS = {'al1': 'AL1+ (minimal AI or better)',
+                    'al2': 'AL2+ (AI assists or better)',
+                    'al3': 'AL3+ (AI collaborates or better)',
+                    'al4': 'AL4+ (AI leads or better)'}
+
+# The reference share the ladder's lag is measured at. The curves are close to
+# parallel but not exactly so — the higher rungs climb slightly faster — so the
+# horizontal gap between two of them depends a little on where it is measured,
+# and the section reports that spread rather than hiding it.
+_RSI_AUTO_LADDER_REF = 50.0
+
+# The lag is swept across these reference shares so the section can quote the
+# spread rather than implying the gap between two rungs is a single number.
+_RSI_AUTO_REF_SWEEP = (10.0, 25.0, 50.0, 75.0, 90.0)
+
+# The ladder's clock: the first rated month, so rungs fitted over different
+# windows are placed on one timeline.
+_RSI_AUTO_EPOCH = datetime(2025, 8, 15)
+
+
+@st.cache_data
+def load_rsi_automation():
+    """Monthly cumulative shares at each automation level, at month midpoints.
+
+    `fitted` is the figure's own printed AL4 label: the unlabelled months sit
+    below its pixel floor and are charted at zero but never fitted, exactly
+    as the pre-2025 code bars are. `al4_dig` is the digitised reading of the
+    same boundary, kept only as the calibration guard on the method that
+    produced the levels the figure prints no numbers for.
+    """
+    rows = []
+    with data_path('anthropic_rd_automation.csv').open() as f:
+        for r in csv.DictReader(line for line in f if not line.startswith('#')):
+            y, m = (int(v) for v in r['month'].split('-'))
+            rows.append({
+                'month': r['month'],
+                'date': datetime(y, m, 15),
+                'al1': float(r['al1_plus']),
+                'al2': float(r['al2_plus']),
+                'al3': float(r['al3_plus']),
+                'al4': float(r['al4_pct']),
+                'al4_dig': float(r['al4_dig']) if r['al4_dig'] else None,
+                'lo': float(r['lo90']) if r['lo90'] else None,
+                'hi': float(r['hi90']) if r['hi90'] else None,
+                'fitted': r['printed'] == '1'})
+    rows.sort(key=lambda r: r['date'])
+    return rows
+
+
+def _rsi_auto_points(rows, key):
+    """The months of `key` a logit fit can use.
+
+    AL4 is restricted to the months the figure labels — its unlabelled months
+    are charted zeros, not measurements. Every level then drops whatever sits
+    against the floor or the ceiling.
+    """
+    src = [r for r in rows if r['fitted']] if key == 'al4' else rows
+    return [r for r in src
+            if _RSI_AUTO_FLOOR < r[key] < _RSI_AUTO_SAT_HI]
+
+
+def _rsi_auto_level_fit(rows, key):
+    """OLS through one level's usable months in logit space.
+
+    Every rung is a bounded share, so each is fitted on the log-odds the way
+    CoBench is. Returns (base_date, intercept, slope_per_day).
+    """
+    pts = _rsi_auto_points(rows, key)
+    base = pts[0]['date']
+    days = np.array([(r['date'] - base).days for r in pts], dtype=float)
+    ys = _logit(np.array([r[key] for r in pts]) / 100)
+    if len(pts) < 2:
+        return base, float(ys[0]), 0.0
+    icpt, slope = fit_line(days, ys)
+    return base, icpt, slope
+
+
+def _rsi_auto_fit(rows):
+    """The AL4 fit — the series the section's fan and milestone card read."""
+    return _rsi_auto_level_fit(rows, 'al4')
+
+
+# The AL4 ramp bends: the labelled months since May climb at about half the
+# full fit's rate, and the latest sits below the fitted line, outside its own
+# 90% interval. The uncertainty is widened to hold the reading off just these
+# months alongside the full fit, rather than refitting on four points.
+_RSI_AUTO_RECENT_N = 4
+
+
+def _rsi_auto_recent_rows(rows):
+    """`rows` with only the last `_RSI_AUTO_RECENT_N` labelled AL4 months
+    fitted; the other rungs are untouched."""
+    keep = {id(r) for r in [r for r in rows if r['fitted']][-_RSI_AUTO_RECENT_N:]}
+    return [dict(r, fitted=id(r) in keep) for r in rows]
+
+
+def _rsi_auto_dt_ci(rows, fit_dt):
+    """Default 80% CI on the AL4 odds-doubling time, in days.
+
+    The full fit's t-widened interval, its slow edge stretched to the slow
+    edge of the recent months' own 80% t-interval.
+    """
+    def _pts_xy(pts):
+        return ([(r['date'] - pts[0]['date']).days for r in pts],
+                _logit(np.array([r['al4'] for r in pts]) / 100))
+    lo, hi = _dt_ci_t_widened(*_pts_xy(_rsi_auto_points(rows, 'al4')), fit_dt)
+    recent = _rsi_auto_points(_rsi_auto_recent_rows(rows), 'al4')
+    if len(recent) >= 3:
+        x, y = _pts_xy(recent)
+        icpt, slope = fit_line(np.asarray(x, dtype=float), y)
+        tband = _dt_t_interval(x, y, icpt, slope)
+        if tband:
+            hi = max(hi, float(round(tband[1])))
+    return lo, hi
+
+
+def _rsi_auto_pos_sigma(row):
+    """Position sigma in log-odds, from the figure's own 90% interval.
+
+    Every other section picks a position CI by convention; this figure
+    publishes one per month, so the latest month's whisker is used directly.
+    The app's fans are quoted at 80%, hence the 1.645 of a 90% interval
+    rather than the 1.282 the other sections divide by.
+    """
+    if row.get('lo') is None or row.get('hi') is None:
+        return 0.0
+    lo = min(max(row['lo'], 0.05), 99.95)
+    hi = min(max(row['hi'], 0.05), 99.95)
+    return max((_logit(hi / 100) - _logit(lo / 100)) / (2 * 1.645), 0.0)
+
+
+def _rsi_auto_start(rows):
+    """(latest labelled row, centre, sigma) for the projection's start, in
+    log-odds.
+
+    On the fitted line, the figure's own measurement sigma widened so the 80%
+    band reaches the latest reading (`_fan_start_on_trend`).
+    """
+    base, icpt, slope = _rsi_auto_fit(rows)
+    cur = [r for r in rows if r['fitted']][-1]
+    fitted = icpt + slope * (cur['date'] - base).days
+    observed = _logit(min(max(cur['al4'], 0.05), 99.95) / 100)
+    return (cur,) + _fan_start_on_trend(fitted, observed, _rsi_auto_pos_sigma(cur))
+
+
+def _fan_start_on_trend(fitted, observed, sigma):
+    """(centre, sigma) of an evidence fan's start on its fitted line, `sigma`
+    widened so the 80% band reaches the latest reading: the fan's median then
+    continues the trend line, and the reading stays inside the band. Every
+    fitted evidence fan and its card."""
+    return fitted, float(np.hypot(sigma, abs(fitted - observed) / 1.282))
+
+
+def _rsi_auto_reach(rows, key, share, epoch=None):
+    """Days from `epoch` until `key`'s fitted curve reaches `share` percent.
+
+    The ladder is built out of these crossings rather than out of intercepts,
+    because the rungs are fitted over different windows and each one's own
+    first month would put them on different clocks.
+    """
+    base, icpt, slope = _rsi_auto_level_fit(rows, key)
+    if slope <= 0:
+        return None
+    days = (_logit(share / 100) - icpt) / slope
+    return days + (base - (epoch or _RSI_AUTO_EPOCH)).days
+
+
+def _rsi_auto_lag(rows, lower, upper, share=_RSI_AUTO_LADDER_REF):
+    """Days by which `upper` trails `lower` at a given reference share."""
+    a = _rsi_auto_reach(rows, lower, share)
+    b = _rsi_auto_reach(rows, upper, share)
+    if a is None or b is None:
+        return None
+    return b - a
+
+
+def _rsi_auto_ladder(rows, share=_RSI_AUTO_LADDER_REF):
+    """[(lower, upper, lag_days)] for each consecutive measurable pair."""
+    out = []
+    for lo, hi in zip(_RSI_AUTO_LADDER, _RSI_AUTO_LADDER[1:]):
+        lag = _rsi_auto_lag(rows, lo, hi, share)
+        if lag is not None:
+            out.append((lo, hi, lag))
+    return out
+
+
+def _rsi_auto_lag_spread(rows, lower, upper):
+    """(min, max) of a pair's lag over `_RSI_AUTO_REF_SWEEP`.
+
+    The rungs are near-parallel in log-odds but not exactly, so the gap
+    between two of them depends on where it is measured. The sweep is what
+    the section quotes instead of implying the lag is one number.
+    """
+    vals = [_rsi_auto_lag(rows, lower, upper, s) for s in _RSI_AUTO_REF_SWEEP]
+    vals = [v for v in vals if v is not None]
+    return (min(vals), max(vals)) if vals else None
+
+
+# The rungs below are near-parallel in log-odds, so each level's curve is
+# roughly the one below it shifted right by a lag. Measured, that lag is ~6.1
+# months (AL2->AL3) then ~6.6 (AL3->AL4). Extrapolating the step gives an
+# AL4->AL5 lag, and AL5(t) = AL4(t - lag).
+#
+# What makes this an assumption rather than a fit: AL5 has NO observations.
+# Every measured rung is "the model does more of the task while a human still
+# supervises"; AL5 is the removal of the human, which is a different kind of
+# step, and the post reports it at zero for every measured subset. Nothing in
+# the data says the ladder's regular spacing survives that boundary, so the
+# lag is exposed as a control and the caption says the structural uncertainty
+# is not in the band.
+#
+# The zeros are not useless, though: if the AL4->AL5 lag were as short as the
+# extrapolation alone suggests, AL5 would already be a visible band in the last
+# rated month, and it is not. That censored lag is the band's median; the
+# shortest measured step is its floor.
+
+# Deliberately the same level as `_RSI_AUTO_TARGET`: both rungs are dated
+# against one bar, so the gap between where the two fans cross it is the
+# ladder's own step made visible rather than a comparison of two thresholds.
+_RSI_AL5_TARGET = 90.0
+
+# The lag's 90th percentile, as a multiple of the censored central value: the
+# judgement that removing the supervisor could be twice as long a step as any
+# measured rung. It is a stated assumption, not a fitted quantity — there is
+# nothing to fit it against.
+_RSI_AL5_TAU_HI_MULT = 2.0
+
+# ...and never under 4 years: a judgment (Peter, Nov 18 2026), not a fit, that the
+# unsupervised step could take that long; a longer lag read off the ladder still wins.
+_RSI_AL5_TAU_HI_MIN_DAYS = 1461.0
+
+# With a lag set by hand, the floor is at most this share of it.
+_RSI_AL5_FLOOR_MAX_SHARE = 0.8
+
+
+def _rsi_al5_lag(rows):
+    """The AL4->AL5 lag in days: ladder extrapolation, censored by the zeros.
+
+    Returns {'ladder', 'censor', 'lag', 'slow', 'floor'} or None if the rungs
+    will not fit. `lag` is the band's median. `slow` is the same censored lag
+    read off the recent AL4 months alone (see `_RSI_AUTO_RECENT_N`), never
+    below `lag`; the band's 90th percentile is `_RSI_AL5_TAU_HI_MULT` times it.
+    `floor` is the shortest measured step between rungs over
+    `_RSI_AUTO_REF_SWEEP`, never above `lag`: no draw is shorter.
+    `ladder` continues the measured step-to-step increment; `censor` is the
+    shortest lag under which AL5 would still be invisible in the last rated
+    month (`_RSI_AUTO_FLOOR`, the figure's ~1px floor). The lag used is the
+    larger: the observed absence of any AL5 band is evidence, and where it
+    disagrees with the extrapolation it is the extrapolation that yields.
+    """
+    def _censored(rws):
+        steps = _rsi_auto_ladder(rws)
+        floor_at = _rsi_auto_reach(rws, 'al4', _RSI_AUTO_FLOOR)
+        if len(steps) < 2 or floor_at is None:
+            return None
+        lags = [s[2] for s in steps]
+        ladder = lags[-1] + (lags[-1] - lags[-2])
+        censor = (rws[-1]['date'] - _RSI_AUTO_EPOCH).days - floor_at
+        return ladder, censor, max(ladder, censor)
+    full = _censored(rows)
+    if full is None:
+        return None
+    recent = _censored(_rsi_auto_recent_rows(rows))
+    spreads = [_rsi_auto_lag_spread(rows, lo, hi) for lo, hi, _ in _rsi_auto_ladder(rows)]
+    return {'ladder': full[0], 'censor': full[1], 'lag': full[2],
+            'slow': max(full[2], recent[2] if recent else full[2]),
+            'floor': min([full[2]] + [sp[0] for sp in spreads if sp])}
+
+
+def _rsi_al5_gap_shape(lag_days, slow_days=None, floor_days=None):
+    """(floor, mu, sigma) of the lag's shifted lognormal, in days: floor +
+    exp(N(mu, sigma)) has its median at `lag_days` and its 90th percentile at
+    `_RSI_AL5_TAU_HI_MULT` x max(lag_days, slow_days), at least
+    `_RSI_AL5_TAU_HI_MIN_DAYS` when `slow_days` is given. The floor is
+    `floor_days`, at most `_RSI_AL5_FLOOR_MAX_SHARE` of the lag (0 if None)."""
+    lag_days = float(lag_days)
+    hi = max(lag_days, slow_days or 0.0) * _RSI_AL5_TAU_HI_MULT
+    if slow_days is not None:      # the ladder's own reading, not a lag set by hand
+        hi = max(hi, _RSI_AL5_TAU_HI_MIN_DAYS)
+    floor = min(floor_days or 0.0, _RSI_AL5_FLOOR_MAX_SHARE * lag_days)
+    return floor, np.log(lag_days - floor), np.log((hi - floor) / (lag_days - floor)) / 1.282
+
+
+def _rsi_al5_tau_draws(lag_days, n, slow_days=None, floor_days=None):
+    """Draws for the lag: `floor_days` plus a lognormal, median `lag_days`,
+    90th percentile `_RSI_AL5_TAU_HI_MULT` x max(lag_days, slow_days), at
+    least `_RSI_AL5_TAU_HI_MIN_DAYS` with `slow_days` (`_rsi_al5_gap_shape`).
+
+    The median is the censored central value; the long tail is the judgement
+    above, applied to the slower reading of the ladder when one is given; the
+    floor keeps every draw at or above the shortest step measured.
+    """
+    floor, mu, sigma = _rsi_al5_gap_shape(lag_days, slow_days, floor_days)
+    return floor + np.random.lognormal(mu, sigma, n)
+
+
+_RSI_EXPERIMENT_SOURCE_URL = (
+    "https://openai.com/index/research-acceleration-jagged-frontier/")
+_RSI_EXPERIMENT_TARGET = 10.0
+_RSI_EXPERIMENT_POS_FACTOR = 1.3  # illustrative 80% position interval
+
+
+def load_rsi_experiments():
+    """Window-ending dates and multiples; 2025 is the 1x baseline."""
+    with data_path('openai_experiment_velocity.csv').open() as f:
+        return [{'date': datetime.strptime(r['date'], '%Y-%m-%d'),
+                 'mult': float(r['mult'])}
+                for r in csv.DictReader(line for line in f if not line.startswith('#'))]
+
+
+def _rsi_experiment_window():
+    """The experiment series' span as 'Jan–Oct 2026', the evidence window every
+    calibration reading is measured over."""
+    ex = load_rsi_experiments()
+    a, b = ex[0]['date'], ex[-1]['date']
+    return (f"{a:%b}–{b:%b %Y}" if a.year == b.year else f"{a:%b %Y}–{b:%b %Y}")
+
+
+# OpenAI's internal task horizon (same post): the human task length at which
+# its coding agents' sessions succeed with no intervention half the time.
+_RSI_HORIZON_TARGET_HRS = 40.0
+
+
+def _rsi_horizon_of(mid_min, success_pct, at=50):
+    """Minutes at `at`% success: OLS of log-odds on log2 duration over the bins,
+    METR's horizon definition applied to OpenAI's binned rates."""
+    icpt, slope = fit_line(np.log2(mid_min),
+                           _logit(np.clip(success_pct, 0.5, 99.5) / 100))
+    return (float(2 ** ((_logit(at / 100) - icpt) / slope)) if slope < 0
+            else float('inf'))
+
+
+def load_rsi_horizon():
+    """One row per month (`openai_task_success.csv`): its window, its date at
+    the window's midpoint, the 50% horizon in minutes and, as `lo_min` /
+    `hi_min`, the same fit through every bin's sampling-envelope bound at
+    once, so wider than a per-month interval; `h80_min` the same fit's 80%
+    horizon."""
+    with data_path('openai_task_success.csv').open() as f:
+        raw = list(csv.DictReader(line for line in f if not line.startswith('#')))
+    out = []
+    for start in dict.fromkeys(r['start'] for r in raw):
+        rs = [r for r in raw if r['start'] == start]
+        a = datetime.strptime(start, '%Y-%m-%d')
+        b = datetime.strptime(rs[0]['end'], '%Y-%m-%d')
+        mid = np.array([float(r['mid_min']) for r in rs])
+        h = {k: _rsi_horizon_of(mid, np.array([float(r[k]) for r in rs]))
+             for k in ('success', 'env_lo', 'env_hi')}
+        out.append({'start': a, 'end': b, 'date': a + (b - a) / 2,
+                    'h50_min': h['success'], 'lo_min': h['env_lo'],
+                    'hi_min': h['env_hi'],
+                    'h80_min': _rsi_horizon_of(
+                        mid, np.array([float(r['success']) for r in rs]), at=80)})
+    return out
+
+
+def _rsi_horizon_fit(rows):
+    """OLS of log(horizon) on the months' midpoint dates."""
+    base = rows[0]['date']
+    days = np.array([(r['date'] - base).days for r in rows], dtype=float)
+    icpt, slope = fit_line(days, np.log([r['h50_min'] for r in rows]))
+    return base, icpt, slope
+
+
+def _rsi_horizon_draws(rows, n=None):
+    """The fan's and card's (log-minute start, slope per day) draws: doubling
+    time lognormal over DT/2..DT*2 at 80%, the start on the fit with the
+    latest month's envelope read as a 95% interval and widened to reach that
+    month. Its own generator, so the cards drawn after it keep their draws."""
+    base, icpt, slope = _rsi_horizon_fit(rows)
+    if slope <= 0:
+        return None
+    n = n or N_SAMPLES
+    rng = np.random.default_rng(20261118)
+    slopes = np.log(2) / np.maximum(
+        rng.lognormal(np.log(np.log(2) / slope), np.log(2) / 1.282, n), 1.0)
+    cur = rows[-1]
+    fitted = icpt + slope * (cur['date'] - base).days
+    sigma = (np.log(cur['hi_min']) - np.log(cur['lo_min'])) / (2 * 1.96)
+    starts = rng.normal(*_fan_start_on_trend(fitted, np.log(cur['h50_min']), sigma), n)
+    return starts, slopes
+
+
+@st.cache_data
+def load_rsi_data():
+    models = [{
+        'name': r['name'],
+        'date': datetime.strptime(r['date'], '%Y-%m-%d'),
+        'cobench': r['cobench'],
+        'date_known': r['date_known'],
+        'note': r.get('note'),
+    } for r in _RSI_RAW]
+    models.sort(key=lambda m: m['date'])
+
+    # Frontier detection: running max, same convention as every other tab.
+    max_score = -float('inf')
+    for m in models:
+        m['is_frontier'] = m['cobench'] > max_score
+        if m['is_frontier']:
+            max_score = m['cobench']
+
+    return models
