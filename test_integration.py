@@ -343,7 +343,7 @@ class TestTabTopOrder:
         assert all(i > chart for i in how)
 
     # A caveat or legend each tab must show without a click: (tab, phrase).
-    _VISIBLE = [("Revenue", "lines go up indefinitely"),
+    _VISIBLE = [("Revenue", "how fast growth slows is a judgment"),
                 ("Employment", "incomplete, not final"),
                 ("Frontier Thresholds", "not equivalent risk levels"),
                 ("Data Centers", "Scope: AI labs")]

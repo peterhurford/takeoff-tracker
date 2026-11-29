@@ -11590,8 +11590,8 @@ def render_revenue():
         fig.update_yaxes(range=[0, y_max])
 
     st.plotly_chart(_tf(fig), width="stretch")
-    st.warning("Warning: projections assume lines go up indefinitely, which is "
-               "obviously not realistic.")
+    st.warning("Warning: how fast growth slows is a judgment (the growth half-life under "
+               "*Projection range*); the reports so far show no slowdown.")
 
     # --- Backtest summary ---
     if _rev_backtesting:
