@@ -14,20 +14,19 @@ from tracker.captions import _fn_caption, _fn_line, _tab_intro
 from tracker.data.eci import _eci_mtime, load_eci_compute, load_eci_frontier
 from tracker.data.datacenters import _DAYS_2MO, _DAYS_6MO, _DC_UTILIZATION
 from tracker.models.datacenters import (
-    _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO, _dc_add_projection_band, _dc_axis_ticks, _dc_co_label,
-    _dc_color, _dc_company_networked_series, _dc_company_peak_h100, _dc_company_series,
-    _dc_country_groups, _dc_country_steps, _dc_cty_band, _DC_CTY_CN, _DC_CTY_CN_ACCESS,
-    _DC_CTY_CN_ACCESS_PACE, _DC_CTY_CN_DOMESTIC, _DC_CTY_COLORS, _dc_cty_fit,
-    _dc_cty_lag_months, _dc_cty_month_grid, _DC_CTY_OTHER_COLORS, _dc_cty_pace,
-    _DC_CTY_PACE_OPTIONS, _DC_CTY_PACE_SOURCE, _DC_CTY_PLAN_HORIZON_DAYS, _DC_CTY_SIGMA_G_FLOOR,
-    _DC_CTY_SINCE_YEARS, _dc_cty_slip_sigma, _dc_cty_trajectories, _DC_CTY_US, _DC_DEFAULTS,
-    _DC_END_YEARS, _dc_envelope, _DC_EXCLUDE_COMPANIES, _DC_EXCLUDE_MIN_H100, _dc_fmt_value,
-    _dc_hidden_companies, _dc_layout, _DC_LEAD, _dc_meta_mtime, _DC_METRIC_HELP, _DC_METRICS,
-    _dc_milestone_dates, _DC_NETWORK_CLUSTERS, _DC_NETWORK_OPTIONS, _dc_network_site_clusters,
-    _DC_PARTY_OPTIONS, _dc_plan_quality, _DC_POOL_HELP, _DC_REGION_COLORS, _dc_release_lag,
-    _DC_RESET_KEYS, _dc_series_for_metric, _dc_site_country, _dc_split_at, _DC_START_YEARS,
-    _dc_through, _DC_TIMING_OPTIONS, _dc_timing_shift, _dc_unattributed_companies, _dc_val_at,
-    _dc_visible_vals, _dc_with_party, _dc_yrange,
+    _dc_rgba, _dc_legend_topleft, _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO,
+    _dc_add_projection_band, _dc_axis_ticks, _dc_co_label, _dc_color,
+    _dc_company_networked_series, _dc_company_peak_h100, _dc_company_series, _dc_cty_band,
+    _DC_CTY_CN_ACCESS_PACE, _DC_CTY_CN_DOMESTIC, _DC_CTY_COLORS, _dc_cty_lag_months,
+    _dc_cty_month_grid, _DC_CTY_OTHER_COLORS, _DC_CTY_PACE_OPTIONS, _DC_CTY_PACE_SOURCE,
+    _DC_CTY_PLAN_HORIZON_DAYS, _dc_cty_projection, _DC_CTY_SIGMA_G_FLOOR, _DC_CTY_SINCE_YEARS,
+    _dc_cty_slip_sigma, _DC_CTY_US, _DC_DEFAULTS, _DC_END_YEARS, _dc_envelope,
+    _DC_EXCLUDE_COMPANIES, _DC_EXCLUDE_MIN_H100, _dc_fmt_value, _dc_hidden_companies,
+    _dc_layout, _DC_LEAD, _dc_meta_mtime, _DC_METRIC_HELP, _DC_METRICS, _dc_milestone_dates,
+    _DC_NETWORK_CLUSTERS, _DC_NETWORK_OPTIONS, _dc_network_site_clusters, _DC_PARTY_OPTIONS,
+    _DC_POOL_HELP, _DC_REGION_COLORS, _dc_release_lag, _DC_RESET_KEYS, _dc_series_for_metric,
+    _dc_site_country, _dc_split_at, _DC_START_YEARS, _dc_through, _DC_TIMING_OPTIONS,
+    _dc_timing_shift, _dc_unattributed_companies, _dc_visible_vals, _dc_with_party, _dc_yrange,
 )
 from tracker.models.china_sources import (
     _CHIP_LIFE_YEARS, _duv_mtime, _DUV_SOURCE_URL, _WC_SOURCE_SMUGGLING, load_duv_production,
@@ -42,11 +41,11 @@ from tracker.models.world_compute import (
 from tracker.models.china import (
     _CC_BAND_HALFWIDTH, _CC_CBAND_HALFWIDTH, _cc_cn_level_offset, _cc_company_all_releases,
     _cc_company_frontier_models, _cc_decomp, _CC_EARLY_GRACE_DAYS, _cc_efficiency,
-    _CC_FG_FLOP_MARGIN, _cc_forward_match, _cc_frontier_grade_algo, _cc_iso_compute,
-    _cc_lab_attribution, _cc_lab_dc_milestones, _CC_LATE_DAYS, _cc_logop_yaxis,
-    _CC_ON_TIME_DAYS, _CC_PANEL_LABS, _CC_PANEL_START, _CC_RELEASE_LAG_DAYS,
-    _cc_responsible_cluster, _CC_RUN_COMPLETION_LAG, _cc_segment_fits, _CC_TRAIN_FLOOR_DAYS,
-    _cc_trainflop_frontier, _CC_X_START,
+    _cc_engine_shares, _cc_phys_share, _CC_FG_FLOP_MARGIN, _cc_forward_match,
+    _cc_frontier_grade_algo, _cc_iso_compute, _cc_lab_attribution, _cc_lab_dc_milestones,
+    _CC_LATE_DAYS, _cc_logop_yaxis, _CC_ON_TIME_DAYS, _CC_PANEL_LABS, _CC_PANEL_START,
+    _CC_RELEASE_LAG_DAYS, _cc_responsible_cluster, _CC_RUN_COMPLETION_LAG, _cc_segment_fits,
+    _CC_TRAIN_FLOOR_DAYS, _cc_trainflop_frontier, _CC_X_START,
 )
 from tracker.models.pacing import _PC_TIMING_RELEASE
 from tracker.tabs.shared import _ship_lag_inputs
@@ -58,7 +57,7 @@ def _dc_fan_bands(fig, grid, traj, color, name, legendgroup):
     cols = np.where(np.isnan(traj).all(axis=0), np.nan, 0)
     p10, p25, p75, p90 = (np.nanpercentile(traj, q, axis=0) for q in (10, 25, 75, 90))
     for lo, hi, alpha in ((p10, p90, 0.12), (p25, p75, 0.22)):
-        rgba = f"rgba({int(color[1:3], 16)},{int(color[3:5], 16)},{int(color[5:7], 16)},{alpha})"
+        rgba = _dc_rgba(color, alpha)
         xs = [d for d, c in zip(grid, cols) if not np.isnan(c)]
         lo_v = [v for v, c in zip(lo, cols) if not np.isnan(c)]
         hi_v = [v for v, c in zip(hi, cols) if not np.isnan(c)]
@@ -67,6 +66,52 @@ def _dc_fan_bands(fig, grid, traj, color, name, legendgroup):
             fillcolor=rgba, line=dict(width=0), mode='lines',
             hoverinfo='skip', showlegend=False, legendgroup=legendgroup,
             name=name))
+
+
+def _dc_step_lines(fig, steps, today, end_x, color, width, **kw):
+    """Add a step series as a solid actual line and a dashed planned one past
+    today; `kw` goes to both, and the planned line stays out of the legend."""
+    (a_x, a_y), (p_x, p_y) = _dc_split_at(steps, today, end_x)
+    fig.add_trace(go.Scatter(
+        x=a_x, y=a_y, mode='lines',
+        line=dict(color=color, width=width, shape='hv'), hoverinfo='skip', **kw))
+    if p_x is not None:
+        fig.add_trace(go.Scatter(
+            x=p_x, y=p_y, mode='lines',
+            line=dict(color=color, width=width, shape='hv', dash='dash'),
+            hoverinfo='skip', **{**kw, 'showlegend': False}))
+
+
+def _dc_change_points(steps):
+    """The steps whose value differs from the one before (the first always)."""
+    return [x for j, x in enumerate(steps) if j == 0 or x[1] != steps[j - 1][1]]
+
+
+def _dc_leader_events(steps):
+    """(new, scale): the steps where a new site takes the lead, and those where
+    the same leading site scales up to a new value."""
+    new_dots, scale_dots = [], []
+    prev_name, prev_val = None, None
+    for s in steps:
+        if s[2] != prev_name:
+            new_dots.append(s)
+        elif prev_val is not None and s[1] != prev_val:
+            scale_dots.append(s)
+        prev_name, prev_val = s[2], s[1]
+    return new_dots, scale_dots
+
+
+def _dc_cty_dots(fig, c, steps, color, size, *, today, kind, shift_for, run_days):
+    """Add a country line's hoverable dots, one per capacity change."""
+    dots = _dc_change_points(steps)
+    fig.add_trace(go.Scatter(
+        x=[x[0] for x in dots], y=[x[1] for x in dots], mode='markers',
+        marker=dict(size=size, color=color), name=c, legendgroup=c,
+        showlegend=False, hoverinfo='text',
+        hovertext=[f"{c}{' (planned)' if x[0] > today else ''}<br>"
+                   f"{_dc_fmt_value(x[1], kind)} — {x[2]}<br>"
+                   f"{_dc_milestone_dates(x[0], shift_for(c), run_days, _dc_release_lag(country=c))}"
+                   for x in dots]))
 
 
 def _dc_render_country_panel(series, country_of, cluster_of, *, dcs, today, cap_date,
@@ -93,73 +138,26 @@ def _dc_render_country_panel(series, country_of, cluster_of, *, dcs, today, cap_
         "*China-accessible* adds two Johor sites (FT: Alibaba, ByteDance train at DayOne; "
         "Epoch: ByteDance at Bridge MY06).")
 
-    # Pooling follows the sidebar's networking selector, exactly as the
-    # company chart above does: a lone site when nothing pools, else the
-    # largest networkable group per company.
-    mode = 'site' if cluster_of == {} else 'company'
-    # China is drawn twice: the mainland alone, and with the Chinese labs'
-    # sites abroad (_DC_CN_ACCESS_ABROAD). Both are projected and tabulated.
-    cn_scope = 'abroad'
-    cn_key = _DC_CTY_CN_ACCESS
-
-    groups = _dc_country_groups(series, country_of, cn_scope)
-    steps_by = {c: _dc_country_steps(series, names, mode, cluster_of)
-                for c, names in groups.items()}
-    dom = [n for n in series if country_of.get(n) == _DC_CTY_CN]
-    steps_by[_DC_CTY_CN_DOMESTIC] = _dc_country_steps(series, dom, mode,
-                                                      cluster_of)
-    steps_by = {c: s for c, s in steps_by.items()
-                if s and any(v and v > 0 for _, v, _ in s)}
-    if _DC_CTY_US not in steps_by:
+    proj = _dc_cty_projection(series, country_of, cluster_of, dcs=dcs,
+                              today=today, x_start=x_start, cap_date=cap_date,
+                              pace_mode=pace_mode, since=since, horizon=horizon)
+    if proj is None:
         st.warning("No US data for this metric.")
         return
-    horizon_end = datetime(horizon, 12, 31)
+    _dc_cty_chart(proj, today=today, cap_date=cap_date, x_start=x_start,
+                  include_future=include_future, show_cones=show_cones,
+                  log_scale=log_scale, metric_label=metric_label, kind=kind,
+                  run_days=run_days, shift_for=shift_for)
+    _dc_cty_pace_captions(proj)
+    _dc_cty_readout(proj, today=today, horizon=horizon, kind=kind)
+
+
+def _dc_cty_chart(proj, *, today, cap_date, x_start, include_future, show_cones,
+                  log_scale, metric_label, kind, run_days, shift_for):
+    """Draw the by-country chart: thin lines for other countries, cones for the US and China."""
+    steps_by, grid, traj = proj['steps_by'], proj['grid'], proj['traj']
+    cone_for, horizon_end = proj['cone_for'], proj['horizon_end']
     x_end = max(cap_date, horizon_end) + timedelta(days=30)
-    # From the first recorded step, not the chart's start, so the lag's
-    # running max sees the whole record whatever *Chart starts* shows.
-    first_step = min(x[0] for s in steps_by.values() for x in s)
-    grid = _dc_cty_month_grid(min(x_start, first_step), max(cap_date, horizon_end))
-
-    plan_end = today + timedelta(days=_DC_CTY_PLAN_HORIZON_DAYS)
-    fits = {c: _dc_cty_fit(s, since=since, t_end=plan_end)
-            for c, s in steps_by.items()}
-    us_fit = fits[_DC_CTY_US]
-    borrowed = {}     # country → 'us' or 'band', when not on its own fit
-
-    def _pace_for(c):
-        """The pace to extrapolate on (see _dc_cty_pace)."""
-        pace, src = _dc_cty_pace(c, fits[c], us_fit, pace_mode)
-        if src != 'own':
-            borrowed[c] = src
-        return pace
-
-    def _anchor(c):
-        """The fit to anchor on — the country's own, or the US pace re-anchored
-        at the country's last recorded step when its own history is too short."""
-        if fits[c] is not None:
-            return fits[c]
-        s = steps_by[c]
-        if us_fit is None or not s:
-            return None
-        t0 = min(s[-1][0], plan_end)
-        v0 = _dc_val_at([(x[0], x[1]) for x in s], t0)
-        if not v0 or v0 <= 0:
-            return None
-        return dict(us_fit, t0=t0, v0=v0)
-
-    cone_for = [_DC_CTY_US] + [c for c in (cn_key, _DC_CTY_CN_DOMESTIC)
-                               if c in steps_by]
-    traj, quality = {}, {}
-    site_names = dict(groups)
-    site_names[_DC_CTY_CN_DOMESTIC] = dom
-    for c in cone_for:
-        fit = _anchor(c)
-        quality[c] = _dc_plan_quality(dcs, site_names.get(c, ()), today)
-        traj[c] = _dc_cty_trajectories(
-            steps_by[c], fit, grid, N_SAMPLES, pace=_pace_for(c) if fit else None,
-            today=today, slip_sigma=_dc_cty_slip_sigma(quality[c]))
-
-    # ── Chart ──
     fig = go.Figure()
     if include_future:
         _dc_add_projection_band(fig, today, x_end)
@@ -168,29 +166,14 @@ def _dc_render_country_panel(series, country_of, cluster_of, *, dcs, today, cap_
     for i, c in enumerate(others):
         color = _DC_CTY_OTHER_COLORS[i % len(_DC_CTY_OTHER_COLORS)]
         s = steps_by[c]
-        (a_x, a_y), (p_x, p_y) = _dc_split_at(s, today, cap_date)
-        fig.add_trace(go.Scatter(
-            x=a_x, y=a_y, mode='lines', name=c, legendgroup=c,
-            line=dict(color=color, width=1.2, shape='hv'), opacity=0.7,
-            hoverinfo='skip'))
-        if p_x is not None:
-            fig.add_trace(go.Scatter(
-                x=p_x, y=p_y, mode='lines', name=c, legendgroup=c,
-                line=dict(color=color, width=1.2, shape='hv', dash='dash'),
-                opacity=0.7, showlegend=False, hoverinfo='skip'))
-        dots = [x for j, x in enumerate(s) if j == 0 or x[1] != s[j - 1][1]]
-        fig.add_trace(go.Scatter(
-            x=[x[0] for x in dots], y=[x[1] for x in dots], mode='markers',
-            marker=dict(size=4, color=color), name=c, legendgroup=c,
-            showlegend=False, hoverinfo='text',
-            hovertext=[f"{c}{' (planned)' if x[0] > today else ''}<br>"
-                       f"{_dc_fmt_value(x[1], kind)} — {x[2]}<br>"
-                       f"{_dc_milestone_dates(x[0], shift_for(c), run_days, _dc_release_lag(country=c))}"
-                       for x in dots]))
+        _dc_step_lines(fig, s, today, cap_date, color, 1.2, name=c,
+                       legendgroup=c, opacity=0.7)
+        _dc_cty_dots(fig, c, s, color, 4, today=today, kind=kind,
+                     shift_for=shift_for, run_days=run_days)
     for c in cone_for:
         color = _DC_CTY_COLORS.get(c, "#D62728")
         s = steps_by[c]
-        fit = _anchor(c)
+        fit = proj['anchors'][c]
         t0 = fit['t0'] if fit else s[-1][0]
         if show_cones and (t0 > today or (fit is not None and t0 < horizon_end)):
             # The cone opens at today: time-shifted plans up to t0, trend beyond.
@@ -212,27 +195,11 @@ def _dc_render_country_panel(series, country_of, cluster_of, *, dcs, today, cap_
                            f"{_dc_fmt_value(np.nanpercentile(traj[c][:, j], 10), kind)}"
                            f" – {_dc_fmt_value(np.nanpercentile(traj[c][:, j], 90), kind)}"
                            f"<br>{grid[j]:%b %Y}" for j in proj_cols]))
-        # The dashed plan is drawn to its own last catalogued step — passing
-        # t0 here made the polyline double back when the catalogue ran past
-        # the trend anchor.
-        (a_x, a_y), (p_x, p_y) = _dc_split_at(s, today, s[-1][0])
-        fig.add_trace(go.Scatter(
-            x=a_x, y=a_y, mode='lines', name=c, legendgroup=c,
-            line=dict(color=color, width=3, shape='hv'), hoverinfo='skip'))
-        if p_x is not None:
-            fig.add_trace(go.Scatter(
-                x=p_x, y=p_y, mode='lines', name=c, legendgroup=c,
-                line=dict(color=color, width=3, shape='hv', dash='dash'),
-                showlegend=False, hoverinfo='skip'))
-        dots = [x for j, x in enumerate(s) if j == 0 or x[1] != s[j - 1][1]]
-        fig.add_trace(go.Scatter(
-            x=[x[0] for x in dots], y=[x[1] for x in dots], mode='markers',
-            marker=dict(size=6, color=color), name=c, legendgroup=c,
-            showlegend=False, hoverinfo='text',
-            hovertext=[f"{c}{' (planned)' if x[0] > today else ''}<br>"
-                       f"{_dc_fmt_value(x[1], kind)} — {x[2]}<br>"
-                       f"{_dc_milestone_dates(x[0], shift_for(c), run_days, _dc_release_lag(country=c))}"
-                       for x in dots]))
+        # The dashed plan runs to its own last catalogued step, never to t0,
+        # or the polyline doubles back where the catalogue passes the anchor.
+        _dc_step_lines(fig, s, today, s[-1][0], color, 3, name=c, legendgroup=c)
+        _dc_cty_dots(fig, c, s, color, 6, today=today, kind=kind,
+                     shift_for=shift_for, run_days=run_days)
     vals = [v for s in steps_by.values() for v in _dc_visible_vals(s, x_start)]
     for c in cone_for:
         if not np.isnan(traj[c]).all():
@@ -242,10 +209,15 @@ def _dc_render_country_panel(series, country_of, cluster_of, *, dcs, today, cap_
                                    height=500, show_legend=True, kind=kind))
     st.plotly_chart(fig, width="stretch")
 
-    # ── Fit readout ──
+
+def _dc_cty_pace_captions(proj):
+    """Draw the pace line under the by-country chart and its *Fit details* expander."""
+    fits, paces, borrowed = proj['fits'], proj['paces'], proj['borrowed']
+    quality, cone_for = proj['quality'], proj['cone_for']
+
     def _pace_text(c):
         fit = fits.get(c)
-        p = _pace_for(c)
+        p = paces[c]
         if p is None:
             return f"{c}: no trend to extrapolate"
         name = _DC_CTY_PACE_SOURCE.get(borrowed.get(c))
@@ -259,15 +231,16 @@ def _dc_render_country_panel(series, country_of, cluster_of, *, dcs, today, cap_
                 else "; no plans past today")
         return (f"**{c}** ×{10 ** p['g']:.1f}/yr ±{p['sigma_g']:.2f} OOM/yr, "
                 f"{src}{'; ' + win if win else ''}{plan}")
+
     def _pace_short(c):
-        p = _pace_for(c)
+        p = paces[c]
         if p is None:
             return f"**{c}** no trend"
         return (f"**{c}** ×{10 ** p['g']:.1f}/yr"
                 + (f" ({_DC_CTY_PACE_SOURCE[borrowed[c]]})" if c in borrowed
                    else ""))
     _fn_caption(
-        "Pace \u2014 " + "; ".join(_pace_short(c) for c in cone_for)
+        "Pace — " + "; ".join(_pace_short(c) for c in cone_for)
         + ". Bands center on the plan.",
         ("Bands center on the plan", "They widen the further out and the less "
                                      "sourced the plan is; past "
@@ -278,25 +251,31 @@ def _dc_render_country_panel(series, country_of, cluster_of, *, dcs, today, cap_
         _fn_caption(
             "; ".join(_pace_text(c) for c in cone_for)
             + ". Chinese fits rest on a handful of sites.",
-            ("OOM/yr", "OOM is an order of magnitude, a factor of 10. The \u00b1 "
-                       "is 1\u03c3 on the pace: for an own fit, max(fit s.e., "
+            ("OOM/yr", "OOM is an order of magnitude, a factor of 10. The ± "
+                       "is 1σ on the pace: for an own fit, max(fit s.e., "
                        "spread across windows / 2.56, "
                        f"{_DC_CTY_SIGMA_G_FLOOR:.2f}); for an evidence band, "
-                       "(high \u2212 low) / 2.56 of its 80% interval, widened to "
+                       "(high − low) / 2.56 of its 80% interval, widened to "
                        "keep the country's own fit inside the cone. Timing "
-                       "\u03c3 is a fraction of lead time, interpolated by the "
+                       "σ is a fraction of lead time, interpolated by the "
                        "share of future rows whose status cites a document."),
             ("Chinese fits rest on a handful of sites", "And the cones follow "
                                                         "Epoch's catalogue, not "
                                                         "policy."))
 
-    # ── Readout: year-end values, ratio and lag ──
-    if cn_key not in traj:
-        st.info("No Chinese site has a value for this metric.")
-        return
+
+def _dc_cty_num_band(a, fmt):
+    """`fmt(median)`, with its 10th–90th range when the two round apart."""
+    lo, med, hi = (float(np.nanpercentile(a, q)) for q in (10, 50, 90))
+    return fmt(med) if round(lo) == round(hi) else (
+        f"{fmt(med)} ({fmt(lo)}–{fmt(hi)})")
+
+
+def _dc_cty_year_rows(proj, lag, unresolved, *, today, horizon, kind):
+    """The by-country table's rows: each year-end's US, China, ratio and lag."""
+    grid, traj, cn_key = proj['grid'], proj['traj'], proj['cn_key']
     us, cn = traj[_DC_CTY_US], traj[cn_key]
     dom = traj.get(_DC_CTY_CN_DOMESTIC)
-    lag, unresolved = _dc_cty_lag_months(cn, us, grid)
     rows = []
     first_year = max(today.year, grid[0].year)
     for yr in range(first_year, horizon + 1):
@@ -309,23 +288,33 @@ def _dc_render_country_panel(series, country_of, cluster_of, *, dcs, today, cap_
         u, c = us[:, j], cn[:, j]
         ratio = u / c
         lg = lag[:, j]
-        def _num_band(a, fmt):
-            lo, med, hi = (float(np.nanpercentile(a, q)) for q in (10, 50, 90))
-            return fmt(med) if round(lo) == round(hi) else (
-                f"{fmt(med)} ({fmt(lo)}–{fmt(hi)})")
         rows.append({
             "Year end": str(yr),
             "US": _dc_cty_band(u, kind),
             cn_key: _dc_cty_band(c, kind),
             **({_DC_CTY_CN_DOMESTIC: "—" if np.isnan(dom[:, j]).all()
                 else _dc_cty_band(dom[:, j], kind)} if dom is not None else {}),
-            "US ÷ China": _num_band(ratio, lambda x: f"{x:.1f}×"),
+            "US ÷ China": _dc_cty_num_band(ratio, lambda x: f"{x:.1f}×"),
             "China lag (months)": (
                 "—" if np.isnan(lg).all() else
                 f"ahead in {unresolved[:, j].mean():.0%} of samples"
                 if unresolved[:, j].mean() > 0.5 else
-                _num_band(lg, lambda x: f"{x:.0f}")),
+                _dc_cty_num_band(lg, lambda x: f"{x:.0f}")),
         })
+    return rows
+
+
+def _dc_cty_readout(proj, *, today, horizon, kind):
+    """Draw the end-of-horizon headline and the year-end table of values, ratio and lag."""
+    grid, traj, cn_key = proj['grid'], proj['traj'], proj['cn_key']
+    if cn_key not in traj:
+        st.info("No Chinese site has a value for this metric.")
+        return
+    us, cn = traj[_DC_CTY_US], traj[cn_key]
+    dom = traj.get(_DC_CTY_CN_DOMESTIC)
+    lag, unresolved = _dc_cty_lag_months(cn, us, grid)
+    rows = _dc_cty_year_rows(proj, lag, unresolved, today=today,
+                             horizon=horizon, kind=kind)
     if rows:
         j = grid.index(datetime(horizon, 12, 1)) if datetime(horizon, 12, 1) in grid else None
         if j is not None and not np.isnan(cn[:, j]).all():
@@ -341,18 +330,18 @@ def _dc_render_country_panel(series, country_of, cluster_of, *, dcs, today, cap_
                 f"**Largest {cn_key} capacity at end-{horizon}: "
                 f"{_dc_fmt_value(np.nanmedian(cn[:, j]), kind)}**, against "
                 f"{_dc_fmt_value(np.nanmedian(us[:, j]), kind)} for the US "
-                f"({np.nanmedian(us[:, j] / cn[:, j]):.1f}\u00d7 larger). "
+                f"({np.nanmedian(us[:, j] / cn[:, j]):.1f}× larger). "
                 f"{lag_phrase}."
                 + (f" Mainland China alone: "
                    f"{_dc_fmt_value(np.nanmedian(dom[:, j]), kind)}."
                    if _has_dom else ""),
                 (f"{_dc_fmt_value(np.nanmedian(cn[:, j]), kind)}",
                  "80% range: "
-                 f"{_dc_fmt_value(np.nanpercentile(cn[:, j], 10), kind)}\u2013"
+                 f"{_dc_fmt_value(np.nanpercentile(cn[:, j], 10), kind)}–"
                  f"{_dc_fmt_value(np.nanpercentile(cn[:, j], 90), kind)}."),
                 *([("Mainland China alone",
                     f"{_dc_fmt_value(np.nanmedian(dom[:, j]), kind)} (80%: "
-                    f"{_dc_fmt_value(np.nanpercentile(dom[:, j], 10), kind)}\u2013"
+                    f"{_dc_fmt_value(np.nanpercentile(dom[:, j], 10), kind)}–"
                     f"{_dc_fmt_value(np.nanpercentile(dom[:, j], 90), kind)}).")]
                   if _has_dom else []),
                 (f"{lag_phrase}", "Months since the US first stood at China's "
@@ -363,10 +352,8 @@ def _dc_render_country_panel(series, country_of, cluster_of, *, dcs, today, cap_
             "China's value; negative = China ahead.")
 
 
-def render_data_centers():
-    _today = datetime.now()
-
-    # ── Sidebar ──
+def _dc_sidebar():
+    """Draw the tab's sidebar and return its settings by name."""
     with st.sidebar:
         st.header("Data Centers")
         metric_label = st.selectbox("Capacity metric", list(_DC_METRICS),
@@ -375,10 +362,8 @@ def render_data_centers():
         log_scale = st.checkbox("Log scale", value=cfg["log"], key="dc_log")
         include_future = st.checkbox("Include planned future buildout",
                                      value=True, key="dc_future")
-        # Each site can be dated to any of three milestones; the choice shifts
-        # every point forward by that lead time.
-        # A bookmarked URL can carry a timing label from an older build; drop
-        # it rather than letting the selectbox raise on an unknown value.
+        # A bookmarked URL can carry a label this build doesn't offer; drop it
+        # rather than letting the selectbox raise on an unknown value.
         if st.session_state.get("dc_timing") not in _DC_TIMING_OPTIONS:
             st.session_state.pop("dc_timing", None)
         timing_label = st.selectbox(
@@ -388,7 +373,6 @@ def render_data_centers():
                  "release (China's for Chinese sites, the US's otherwise).")
         if timing_label == _PC_TIMING_RELEASE:
             _ship_lag_inputs(st)
-        # A bookmarked label from an older build must not raise.
         if st.session_state.get("dc_pool_n") not in _DC_NETWORK_OPTIONS:
             st.session_state.pop("dc_pool_n", None)
         net_label = st.selectbox("Data centers networked together",
@@ -440,96 +424,53 @@ def render_data_centers():
             # Re-seed defaults so they win over URL re-hydration on the rerun.
             st.session_state.update(_DC_DEFAULTS)
             st.rerun()
+    return dict(metric_label=metric_label, cfg=cfg, log_scale=log_scale,
+                include_future=include_future, timing_label=timing_label,
+                net_label=net_label, party_label=party_label,
+                cty_cones=cty_cones, pace_label=pace_label, cty_since=cty_since,
+                dc_start_year=dc_start_year, dc_end_year=dc_end_year)
 
-    key = cfg["key"]
-    kind = cfg["kind"]
-    dc_view = _dc_with_party(datasets.dc_all(), _DC_PARTY_OPTIONS[party_label])
-    # Cap projected buildout at the end of the chosen projection year.
-    cap_date = datetime(dc_end_year, 12, 31) if include_future else _today
-    series = _dc_series_for_metric(dc_view, key, cap_date=cap_date)
-    # Drop the colocation / neutral-host providers too small to matter; the big
-    # ones are charted and marked instead (see _dc_hidden_companies).
-    hidden = _dc_hidden_companies(dc_view, now=_today)
-    unattributed = _dc_unattributed_companies(dc_view)
-    series = {n: v for n, v in series.items() if v['company'] not in hidden}
 
-    # Shift every data point forward from the site's availability date to the
-    # chosen milestone (DC construction / training done / model release). DC
-    # construction means no shift.
-    # A release comes each site's own trained-to-release lag after its run
-    # (`_dc_release_lag`); `shift_days` is the US one, for the catalogue cap.
-    _run = cfg.get("run_days", _DAYS_2MO)
-    _site_country = {dc['name']: _dc_site_country(dc) for dc in dc_view}
+def _dc_how_to_read(key, cfg, metric_label):
+    """The method note, in the expander under the first chart."""
+    if key in ('train_flop', 'train_flop_6mo'):
+        run_days = cfg.get("run_days", _DAYS_2MO)
+        st.caption(
+            f"Methodology: *{metric_label}* = log₁₀(peak 8-bit OP/s × "
+            f"{run_days // 30}-month run × {_DC_UTILIZATION:.0%} utilization). "
+            "Order-of-magnitude estimates.")
+    elif key in ('gpt5s', 'mythos'):
+        target, scale = (("2e25 FLOP", "GPT-5 scale") if key == 'gpt5s'
+                         else ("1e27 FLOP", "Mythos scale"))
+        st.caption(
+            f"Methodology: time to train one {target} ({scale}) model = {target} "
+            f"÷ (peak 8-bit OP/s × {_DC_UTILIZATION:.0%} utilization). Shorter = "
+            "bigger site.")
 
-    def site_lag(n):
-        return _dc_release_lag(n, _site_country.get(n))
 
-    def site_shift(n):
-        return _dc_timing_shift(timing_label, _run, site_lag(n))
-    shift_days = _dc_timing_shift(timing_label, _run)
-    # Hover milestones name a training run only for the train-OP metrics, and
-    # then the run length that metric assumes (2mo or 6mo).
-    hover_run_days = cfg.get("run_days") if key in ('train_flop', 'train_flop_6mo') else None
-    if shift_days:
-        # Keep every field: `companies` is what counts a shared site under
-        # each listed tenant.
-        series = {n: {**v, 'pts': [(d + timedelta(days=site_shift(n)), val)
-                                   for d, val in v['pts']]}
-                  for n, v in series.items()}
-        cap_date = cap_date + timedelta(days=shift_days)
-
-    # ── Header ──
-    _tab_intro("Data Centers", _DC_LEAD, through=[_dc_through()])
-
-    if not series:
-        st.warning("No data available for this metric.")
+def _dc_scope_note(shown_hosts, shown_unattr, unattributed):
+    """Which hosts the chart includes and its † legend: visible, not in
+    the expander, since it qualifies the lines drawn."""
+    if not shown_hosts:
         return
+    _fn_caption(
+        "Scope: AI labs, plus cloud and colocation hosts with a "
+        f"{_dc_fmt_value(_DC_EXCLUDE_MIN_H100, 'h100')}-H100e site within "
+        "a year "
+        f"({_and_list([_dc_co_label(c, unattributed) for c in shown_hosts])})"
+        + (" — † marks one with no recorded tenant"
+           if shown_unattr else "")
+        + ". The Compute ⟷ ECI section below excludes all hosts.",
+        *([("no recorded tenant", "The landlord is named, not a lab.")]
+          if shown_unattr else []),
+        ("excludes all hosts", "Its frontier has to be attributable to a "
+                               "lab that ships models."))
 
-    # Who is on the charts, and how sure we are whose hardware it is. Built from
-    # the companies actually plotted, so it stays true as the data moves.
-    _peak_h100 = _dc_company_peak_h100(dc_view)
-    _shown_hosts = sorted(
-        {v['company'] for v in series.values()} & _DC_EXCLUDE_COMPANIES,
-        key=lambda c: -_peak_h100.get(c, 0.0))
-    _shown_unattr = [c for c in _shown_hosts if c in unattributed]
 
-    def _how_to_read():
-        """The method note, in the expander under the first chart."""
-        if key in ('train_flop', 'train_flop_6mo'):
-            run_days = cfg.get("run_days", _DAYS_2MO)
-            st.caption(
-                f"Methodology: *{metric_label}* = log₁₀(peak 8-bit OP/s × "
-                f"{run_days // 30}-month run × {_DC_UTILIZATION:.0%} utilization). "
-                "Order-of-magnitude estimates.")
-        elif key in ('gpt5s', 'mythos'):
-            target, scale = (("2e25 FLOP", "GPT-5 scale") if key == 'gpt5s'
-                             else ("1e27 FLOP", "Mythos scale"))
-            st.caption(
-                f"Methodology: time to train one {target} ({scale}) model = {target} "
-                f"÷ (peak 8-bit OP/s × {_DC_UTILIZATION:.0%} utilization). Shorter = "
-                "bigger site.")
-
-    def _scope_note():
-        """Which hosts the chart includes and its † legend: visible, not in
-        the expander, since it qualifies the lines drawn."""
-        if not _shown_hosts:
-            return
-        _fn_caption(
-            "Scope: AI labs, plus cloud and colocation hosts with a "
-            f"{_dc_fmt_value(_DC_EXCLUDE_MIN_H100, 'h100')}-H100e site within "
-            "a year "
-            f"({_and_list([_dc_co_label(c, unattributed) for c in _shown_hosts])})"
-            + (" \u2014 \u2020 marks one with no recorded tenant"
-               if _shown_unattr else "")
-            + ". The Compute \u27f7 ECI section below excludes all hosts.",
-            *([("no recorded tenant", "The landlord is named, not a lab.")]
-              if _shown_unattr else []),
-            ("excludes all hosts", "Its frontier has to be attributable to a "
-                                   "lab that ships models."))
-
-    # ══════════════════════════════════════════════════════════════════════
-    # Section 1: Largest single data center over time
-    # ══════════════════════════════════════════════════════════════════════
+def _dc_render_largest_site(series, *, today, cap_date, x_start, x_end,
+                            include_future, log_scale, metric_label, kind,
+                            unattributed, site_shift, site_lag, hover_run_days):
+    """Draw the *Largest single data center* envelope chart."""
     env = _dc_envelope(series)
     st.subheader("Largest single data center")
     if kind == 'traintime':
@@ -541,42 +482,18 @@ def render_data_centers():
     if env:
         cd, cv, cn, cco = env[-1]
 
-    env_dates = [e[0] for e in env]
     env_vals = [e[1] for e in env]
-    end_x = cap_date if cap_date is not None else (
-        env_dates[-1] if env_dates else _today)
-    # Focus the view on the AI buildout era; earlier milestones (land clearing
-    # back to 2018) are off-screen but still carried forward into the window.
-    x_start = datetime(dc_start_year, 1, 1)
-    x_end = end_x + timedelta(days=30)
+    end_x = cap_date
 
     fig1 = go.Figure()
     if include_future:
-        _dc_add_projection_band(fig1, _today, x_end)
+        _dc_add_projection_band(fig1, today, x_end)
     # The frontier envelope as a step line: solid for actual, dashed past today.
-    (a_x, a_y), (p_x, p_y) = _dc_split_at(env, _today, end_x)
-    fig1.add_trace(go.Scatter(
-        x=a_x, y=a_y, mode='lines',
-        line=dict(color='#1F77B4', width=3, shape='hv'),
-        hoverinfo='skip', showlegend=False,
-    ))
-    if p_x is not None:
-        fig1.add_trace(go.Scatter(
-            x=p_x, y=p_y, mode='lines',
-            line=dict(color='#1F77B4', width=3, shape='hv', dash='dash'),
-            hoverinfo='skip', showlegend=False,
-        ))
+    _dc_step_lines(fig1, env, today, end_x, '#1F77B4', 3, showlegend=False)
     # Mark frontier events: labelled dots where the leading site *changes* (filled
     # for actual, hollow for projected), plus smaller hollow dots where the same
     # leader *scales up* to a new capacity. Both carry hovers.
-    new_dots, scale_dots = [], []
-    prev_name, prev_val = None, None
-    for d, v, name, co in env:
-        if name != prev_name:
-            new_dots.append((d, v, name, co))
-        elif prev_val is not None and v != prev_val:
-            scale_dots.append((d, v, name, co))
-        prev_name, prev_val = name, v
+    new_dots, scale_dots = _dc_leader_events(env)
 
     def _marker_trace(pts, projected):
         if not pts:
@@ -605,18 +522,18 @@ def render_data_centers():
                         line=dict(color='#1F77B4', width=1.5)),
             hovertext=[f"{p[2]} ({_dc_co_label(p[3], unattributed)})"
                        f" — scale-up"
-                       f"{' — planned' if p[0] > _today else ''}<br>"
+                       f"{' — planned' if p[0] > today else ''}<br>"
                        f"{_dc_fmt_value(p[1], kind)}<br>"
                        f"{_dc_milestone_dates(p[0], site_shift(p[2]), hover_run_days, site_lag(p[2]))}"
                        for p in pts],
             hoverinfo='text', showlegend=False,
         ))
 
-    _marker_trace([p for p in new_dots if p[0] <= _today], projected=False)
-    _marker_trace([p for p in new_dots if p[0] > _today], projected=True)
+    _marker_trace([p for p in new_dots if p[0] <= today], projected=False)
+    _marker_trace([p for p in new_dots if p[0] > today], projected=True)
     _scale_trace(scale_dots)
     if env:
-        _peak_projected = include_future and cd > _today
+        _peak_projected = include_future and cd > today
         fig1.add_trace(go.Scatter(
             x=[end_x], y=[env_vals[-1]], mode='markers',
             marker=dict(color='white' if _peak_projected else '#1F77B4', size=13,
@@ -632,30 +549,22 @@ def render_data_centers():
         y_range=_dc_yrange(_dc_visible_vals(env, x_start), log_scale),
         kind=kind))
     st.plotly_chart(fig1, width="stretch")
-    _scope_note()
-    if key in ('train_flop', 'train_flop_6mo', 'gpt5s', 'mythos'):
-        with st.expander("How to read this"):
-            _how_to_read()
 
-    comp = _dc_company_series(series)
-    peaks = {co: max(v for _, v, _ in steps)
-             for co, steps in comp.items() if steps}
-    ranked = sorted(peaks, key=lambda c: peaks[c], reverse=True)
 
-    # ══════════════════════════════════════════════════════════════════════
-    # Section 2: Current largest single data center by company (snapshot bar chart)
-    # ══════════════════════════════════════════════════════════════════════
+def _dc_render_snapshot(comp, *, today, metric_label, log_scale, kind,
+                        unattributed):
+    """Draw *Current largest single data center by company*, a bar per company."""
     st.subheader("Current largest single data center by company")
     st.caption("Each company's single biggest site as of today — not the sum of "
                "all its sites, and excluding any planned / under-construction "
                "buildout.")
 
-    # Snapshot strictly as of today: the latest step dated on or before _today,
+    # Snapshot strictly as of today: the latest step dated on or before today,
     # so planned future buildout never inflates the current bars.
     def _step_at_today(steps):
         cur = None
         for s in steps:
-            if s[0] <= _today:
+            if s[0] <= today:
                 cur = s
             else:
                 break
@@ -699,9 +608,14 @@ def render_data_centers():
     )
     st.plotly_chart(fig_snap, width="stretch")
 
-    # ══════════════════════════════════════════════════════════════════════
-    # Section 3: Largest single data center by company over time
-    # ══════════════════════════════════════════════════════════════════════
+
+def _dc_render_company_lines(comp, *, today, end_x, x_start, x_end,
+                             include_future, log_scale, metric_label, kind,
+                             unattributed, site_shift, site_lag, hover_run_days):
+    """Draw *Largest single data center by company over time*, a line per company."""
+    peaks = {co: max(v for _, v, _ in steps)
+             for co, steps in comp.items() if steps}
+    ranked = sorted(peaks, key=lambda c: peaks[c], reverse=True)
     st.subheader("Largest single data center by company over time")
     st.caption("Each line is a company's biggest single site at that time "
                "(not the sum of all its sites). Solid = actual; dashed = planned "
@@ -709,36 +623,17 @@ def render_data_centers():
 
     fig2 = go.Figure()
     if include_future:
-        _dc_add_projection_band(fig2, _today, x_end)
+        _dc_add_projection_band(fig2, today, x_end)
     for i, co in enumerate(ranked):
         color = _dc_color(co, i)
         # The legend shows the marked label; grouping stays on the raw name.
         co_label = _dc_co_label(co, unattributed)
         steps = comp[co]
-        (a_x, a_y), (p_x, p_y) = _dc_split_at(steps, _today, end_x)
-        # Solid actual / dashed projected lines (hover handled by the dots).
-        fig2.add_trace(go.Scatter(
-            x=a_x, y=a_y, mode='lines',
-            line=dict(color=color, width=2.5, shape='hv'),
-            name=co_label, legendgroup=co, hoverinfo='skip',
-        ))
-        if p_x is not None:
-            fig2.add_trace(go.Scatter(
-                x=p_x, y=p_y, mode='lines',
-                line=dict(color=color, width=2.5, shape='hv', dash='dash'),
-                name=co_label, legendgroup=co, showlegend=False,
-                hoverinfo='skip',
-            ))
-        # Filled dots where a *new* data center becomes the company's largest;
-        # hollow dots where the same leading site scales up to a new capacity.
-        new_dots, scale_dots = [], []
-        prev_name, prev_val = None, None
-        for s in steps:
-            if s[2] != prev_name:
-                new_dots.append(s)
-            elif prev_val is not None and s[1] != prev_val:
-                scale_dots.append(s)
-            prev_name, prev_val = s[2], s[1]
+        # Hover is on the dots: filled where a *new* site becomes the
+        # company's largest, hollow where the leading site scales up.
+        _dc_step_lines(fig2, steps, today, end_x, color, 2.5, name=co_label,
+                       legendgroup=co)
+        new_dots, scale_dots = _dc_leader_events(steps)
 
         def _dot_trace(pts, hollow, label):
             if not pts:
@@ -752,7 +647,7 @@ def render_data_centers():
                 name=co_label, legendgroup=co, showlegend=False,
                 hovertext=[
                     f"{co_label} — {s[2]} ({label})"
-                    f"{' (planned)' if s[0] > _today else ''}<br>"
+                    f"{' (planned)' if s[0] > today else ''}<br>"
                     f"{_dc_fmt_value(s[1], kind)}<br>"
                     f"{_dc_milestone_dates(s[0], site_shift(s[2]), hover_run_days, site_lag(s[2]))}"
                     for s in pts],
@@ -768,12 +663,21 @@ def render_data_centers():
                                     height=500, show_legend=True, kind=kind))
     st.plotly_chart(fig2, width="stretch")
 
-    st.caption("Data: Epoch AI, ‘Frontier Data Centers’ "
-               "(epoch.ai/data/data-centers), CC-BY 4.0.")
 
-    # ══════════════════════════════════════════════════════════════════════
-    # Section 5: Largest company capacity when several sites are networked
-    # ══════════════════════════════════════════════════════════════════════
+def _dc_cluster_of(basis):
+    """The site-to-cluster map a networking basis pools on (None pools all)."""
+    if basis == 'all':
+        return None
+    if basis == 'none':
+        return {}
+    return _dc_network_site_clusters(level=basis)
+
+
+def _dc_render_networked(series, cluster_of, *, basis, party, today, end_x,
+                         x_start, x_end, include_future, log_scale,
+                         metric_label, kind, unattributed, site_shift, site_lag,
+                         hover_run_days):
+    """Draw the networked-sites chart: each company's largest poolable group, summed."""
     st.subheader("Largest data center by company over time "
                  "(including networking multiple data centers)")
     st.caption(
@@ -781,13 +685,6 @@ def render_data_centers():
         "could be networked into one training job; the selector sets what "
         "counts as a group. Solid = actual; dashed = planned.")
 
-    basis = _DC_NETWORK_OPTIONS[net_label]
-    if basis == 'all':
-        cluster_of = None
-    elif basis == 'none':
-        cluster_of = {}
-    else:
-        cluster_of = _dc_network_site_clusters(level=basis)
     pooled = _dc_company_networked_series(series, cluster_of)
     pooled = {co: steps for co, steps in pooled.items() if steps}
     pool_ranked = sorted(pooled,
@@ -796,34 +693,22 @@ def render_data_centers():
 
     fig_pool = go.Figure()
     if include_future:
-        _dc_add_projection_band(fig_pool, _today, x_end)
+        _dc_add_projection_band(fig_pool, today, x_end)
     for i, co in enumerate(pool_ranked):
         color = _dc_color(co, i)
         co_label = _dc_co_label(co, unattributed)
         steps = pooled[co]
-        (a_x, a_y), (p_x, p_y) = _dc_split_at(steps, _today, end_x)
-        fig_pool.add_trace(go.Scatter(
-            x=a_x, y=a_y, mode='lines',
-            line=dict(color=color, width=2.5, shape='hv'),
-            name=co_label, legendgroup=co, hoverinfo='skip',
-        ))
-        if p_x is not None:
-            fig_pool.add_trace(go.Scatter(
-                x=p_x, y=p_y, mode='lines',
-                line=dict(color=color, width=2.5, shape='hv', dash='dash'),
-                name=co_label, legendgroup=co, showlegend=False,
-                hoverinfo='skip',
-            ))
+        _dc_step_lines(fig_pool, steps, today, end_x, color, 2.5,
+                       name=co_label, legendgroup=co)
         # One dot per capacity change; the hover names the cluster and the sites
         # in it, so it is clear which buildings the line is adding together.
-        dots = [s for j, s in enumerate(steps)
-                if j == 0 or s[1] != steps[j - 1][1]]
+        dots = _dc_change_points(steps)
         fig_pool.add_trace(go.Scatter(
             x=[s[0] for s in dots], y=[s[1] for s in dots], mode='markers',
             marker=dict(size=6, color=color, line=dict(color=color, width=1.5)),
             name=co_label, legendgroup=co, showlegend=False,
             hovertext=[
-                f"{co_label}{' (planned)' if s[0] > _today else ''}<br>"
+                f"{co_label}{' (planned)' if s[0] > today else ''}<br>"
                 f"{_dc_fmt_value(s[1], kind)}"
                 f"{f' — {s[3]}, {len(s[2])} sites' if s[3] else ''}"
                 "<br>" + "<br>".join(f"• {n}" for n in s[2]) + "<br>"
@@ -837,7 +722,11 @@ def render_data_centers():
                                         y_range=_dc_yrange(pool_vals, log_scale),
                                         height=500, show_legend=True, kind=kind))
     st.plotly_chart(fig_pool, width="stretch")
+    _dc_networked_scope_caption(basis, party)
 
+
+def _dc_networked_scope_caption(basis, party):
+    """The caption naming which groups the networked chart pools and how a shared site counts."""
     def _groups(basis):
         return ", ".join(lab for lab, b, _ in _DC_NETWORK_CLUSTERS if b == basis)
 
@@ -856,17 +745,106 @@ def render_data_centers():
         scope += "Everything else stands alone. "
     _fn_caption(
         scope.strip() + (" A shared site counts under each listed user."
-                         if _DC_PARTY_OPTIONS[party_label] == 'tenant' else
+                         if party == 'tenant' else
                          " Every site is credited to the building's owner alone."),
         ("A shared site counts under each listed user",
          "So lines aren't additive across companies; unnamed tenants' halls fall "
-         "to the landlord (\u2020).")
-        if _DC_PARTY_OPTIONS[party_label] == 'tenant' else
+         "to the landlord (†).")
+        if party == 'tenant' else
         ("Every site is credited to the building's owner alone",
          "The tenant view instead counts a shared site under each listed user."))
 
-    # By country: US vs China, extrapolated past the end of the recorded data.
-    # Rebuilt without the host filter — country is about buildings, not tenants.
+
+def render_data_centers():
+    _today = datetime.now()
+    opts = _dc_sidebar()
+    metric_label, cfg = opts['metric_label'], opts['cfg']
+    log_scale, include_future = opts['log_scale'], opts['include_future']
+    timing_label, party_label = opts['timing_label'], opts['party_label']
+    dc_end_year = opts['dc_end_year']
+
+    key = cfg["key"]
+    kind = cfg["kind"]
+    dc_view = _dc_with_party(datasets.dc_all(), _DC_PARTY_OPTIONS[party_label])
+    # Cap projected buildout at the end of the chosen projection year.
+    cap_date = datetime(dc_end_year, 12, 31) if include_future else _today
+    series = _dc_series_for_metric(dc_view, key, cap_date=cap_date)
+    # Drop the colocation / neutral-host providers too small to matter; the big
+    # ones are charted and marked instead (see _dc_hidden_companies).
+    hidden = _dc_hidden_companies(dc_view, now=_today)
+    unattributed = _dc_unattributed_companies(dc_view)
+    series = {n: v for n, v in series.items() if v['company'] not in hidden}
+
+    # Shift every point from the site's availability date to the chosen
+    # milestone. A release comes each site's own trained-to-release lag after
+    # its run (`_dc_release_lag`); `shift_days` is the US one, for the
+    # catalogue cap.
+    _run = cfg.get("run_days", _DAYS_2MO)
+    _site_country = {dc['name']: _dc_site_country(dc) for dc in dc_view}
+
+    def site_lag(n):
+        return _dc_release_lag(n, _site_country.get(n))
+
+    def site_shift(n):
+        return _dc_timing_shift(timing_label, _run, site_lag(n))
+    shift_days = _dc_timing_shift(timing_label, _run)
+    # Hover milestones name a training run only for the train-OP metrics, and
+    # then the run length that metric assumes (2mo or 6mo).
+    hover_run_days = cfg.get("run_days") if key in ('train_flop', 'train_flop_6mo') else None
+    if shift_days:
+        # Keep every field: `companies` is what counts a shared site under
+        # each listed tenant.
+        series = {n: {**v, 'pts': [(d + timedelta(days=site_shift(n)), val)
+                                   for d, val in v['pts']]}
+                  for n, v in series.items()}
+        cap_date = cap_date + timedelta(days=shift_days)
+
+    _tab_intro("Data Centers", _DC_LEAD, through=[_dc_through()])
+
+    if not series:
+        st.warning("No data available for this metric.")
+        return
+
+    # The hosts on the charts, built from the companies actually plotted.
+    _peak_h100 = _dc_company_peak_h100(dc_view)
+    _shown_hosts = sorted(
+        {v['company'] for v in series.values()} & _DC_EXCLUDE_COMPANIES,
+        key=lambda c: -_peak_h100.get(c, 0.0))
+    _shown_unattr = [c for c in _shown_hosts if c in unattributed]
+
+    # Earlier milestones (land clearing back to 2018) sit left of the window
+    # but are still carried forward into it.
+    end_x = cap_date
+    x_start = datetime(opts['dc_start_year'], 1, 1)
+    x_end = end_x + timedelta(days=30)
+    chart = dict(today=_today, x_start=x_start, x_end=x_end,
+                 include_future=include_future, log_scale=log_scale,
+                 metric_label=metric_label, kind=kind, unattributed=unattributed,
+                 site_shift=site_shift, site_lag=site_lag,
+                 hover_run_days=hover_run_days)
+
+    _dc_render_largest_site(series, cap_date=cap_date, **chart)
+    _dc_scope_note(_shown_hosts, _shown_unattr, unattributed)
+    if key in ('train_flop', 'train_flop_6mo', 'gpt5s', 'mythos'):
+        with st.expander("How to read this"):
+            _dc_how_to_read(key, cfg, metric_label)
+
+    comp = _dc_company_series(series)
+    _dc_render_snapshot(comp, today=_today, metric_label=metric_label,
+                        log_scale=log_scale, kind=kind, unattributed=unattributed)
+    _dc_render_company_lines(comp, end_x=end_x, **chart)
+
+    st.caption("Data: Epoch AI, ‘Frontier Data Centers’ "
+               "(epoch.ai/data/data-centers), CC-BY 4.0.")
+
+    basis = _DC_NETWORK_OPTIONS[opts['net_label']]
+    cluster_of = _dc_cluster_of(basis)
+    _dc_render_networked(series, cluster_of, basis=basis,
+                         party=_DC_PARTY_OPTIONS[party_label], end_x=end_x,
+                         **chart)
+
+    # By country, rebuilt without the host filter: country is about
+    # buildings, not tenants.
     _cty_series = _dc_series_for_metric(
         dc_view, key, cap_date=cap_date - timedelta(days=shift_days))
     if shift_days:
@@ -880,20 +858,18 @@ def render_data_centers():
         cluster_of, dcs=dc_view, today=_today, cap_date=cap_date, x_start=x_start,
         metric_label=metric_label, kind=kind, log_scale=log_scale,
         shift_days=shift_days, include_future=include_future,
-        pace_mode=_DC_CTY_PACE_OPTIONS[pace_label], since=cty_since,
-        horizon=dc_end_year, show_cones=cty_cones, run_days=hover_run_days,
+        pace_mode=_DC_CTY_PACE_OPTIONS[opts['pace_label']], since=opts['cty_since'],
+        horizon=dc_end_year, show_cones=opts['cty_cones'], run_days=hover_run_days,
         shift_for=lambda c: _dc_timing_shift(timing_label, _run,
                                              _dc_release_lag(country=c)))
 
-    # Per-company: does the buildout predict releases?
     _cc_company_buildout(_today, cfg["key"], kind)
 
-    # Where the world's compute is, from published estimates rather than the
-    # catalogue (which the diamonds show), carried forward by region.
+    # The world's compute from published estimates rather than the catalogue
+    # (which the diamonds show), carried forward by region.
     _render_world_shares(_today, datetime(max(2029, dc_end_year), 12, 31))
 
-    # What the compute buys: the Compute ⟷ ECI exchange rate and the ECI
-    # forecast. Its horizon runs to at least end-2029 whatever the chart range.
+    # Its horizon runs to at least end-2029 whatever the chart range.
     _render_compute_eci(_today, include_future,
                         datetime(max(2029, dc_end_year), 12, 31))
 
@@ -936,20 +912,11 @@ def _cc_company_buildout(today, metric_key='perf', kind='sci'):
 
     x_end = max(all_dates) + timedelta(days=45)
 
-    # Match *causally*, not by nearest date. Two complementary matches use two
-    # different clocks:
-    #   • forward  — each DC step → the first frontier release on/after its
-    #                *expected* date (step + 90d = train + release-prep lag),
-    #                minus a 7d grace so a model that beat the pipeline by a few
-    #                days still counts (see _CC_EARLY_GRACE_DAYS).
-    #   • backward — each release → the most recent cluster that could have
-    #                *trained* it: the latest step online at least one training
-    #                run (60d) before the release. The extra ~1mo release lag
-    #                isn't required here — a model can ship a few weeks faster
-    #                than the full pipeline — but a cluster online less than a
-    #                training run before the release still can't claim it.
-    # Error = actual − expected (release − (step + 90d)), signed: positive = shipped
-    # after the implied date; slightly negative = shipped faster than the pipeline.
+    # Matches are causal, not nearest-date, on two clocks: forward, each step
+    # to the first frontier release from step + 90d less _CC_EARLY_GRACE_DAYS;
+    # backward, each release to the latest step online _CC_TRAIN_FLOOR_DAYS
+    # before it (docs/data-centers.md). Error = release − (step + 90d):
+    # positive = shipped after the implied date.
     act_sorted = sorted(fmodels, key=lambda t: t[0])
     fm_keys = {(t[0], t[2]) for t in fmodels}
 
@@ -1252,17 +1219,15 @@ def _render_world_shares(today, horizon):
         fig2.add_trace(go.Scatter(
             x=dates, y=central[lab], name=lab, mode='lines',
             stackgroup='one', line=dict(width=0.5, color=color),
-            fillcolor=f"rgba({int(color[1:3], 16)},{int(color[3:5], 16)},"
-                      f"{int(color[5:7], 16)},0.75)",
+            fillcolor=_dc_rgba(color, 0.75),
             customdata=band,
             hovertemplate="%{y:.1f}% (80% CI %{customdata})"
                           "<extra>" + lab + "</extra>"))
     # Left of today is partly measured (China's stock to end-2025) and partly
     # back-run (the world before end-2025), right is the projection, and
-    # neither half is a measured share — so the past is washed out rather
-    # than shaded (a shaded band would sit *under* the filled areas and never
-    # show). The divider is heavier than the other tabs' on purpose: it is the
-    # only thing separating two halves that otherwise look alike.
+    # neither half is a measured share, so the past is washed out (a shaded
+    # band would sit under the filled areas) and the divider is heavier than
+    # other tabs', the only mark between two halves that look alike.
     fig2.add_vrect(x0=_CC_X_START, x1=today, fillcolor='#FFFFFF', opacity=0.55,
                    line_width=0, layer='above')
     fig2.add_vline(x=today, line=dict(color='#222222', width=2))
@@ -1331,10 +1296,10 @@ def _render_compute_eci(_today, include_future, horizon, run_days=_DAYS_2MO):
     """
     run_key = 'train_flop_6mo' if run_days == _DAYS_6MO else 'train_flop'
     run_mo = run_days // 30
-    # Shift capacity dates to the "Training run finished" milestone: a site
-    # online at D has trained a model by D+run. The catalogue cap never drops
-    # below end-2028, so the segment fits (whose eras all end by Jan 2029) do
-    # not move with the horizon.
+    # Capacity dates shift to "Training run finished": a site online at D has
+    # trained a model by D+run. The catalogue cap never drops below end-2028,
+    # so the segment fits (whose eras all end by Jan 2029) do not move with
+    # the horizon.
     cap_date = ((datetime(max(2028, horizon.year), 12, 31) if include_future
                  else _today)
                 + timedelta(days=_dc_timing_shift("Training run finished",
@@ -1348,10 +1313,6 @@ def _render_compute_eci(_today, include_future, horizon, run_days=_DAYS_2MO):
     # capacity growth rates the sections below project on.
     fits = _cc_segment_fits(frontier, _today)
 
-    # ══════════════════════════════════════════════════════════════════════
-    # Section 1: The exchange rate — how much capability per FLOP, and how fast
-    # that exchange rate improves (algorithmic efficiency / iso-ECI)
-    # ══════════════════════════════════════════════════════════════════════
     st.subheader("Compute ⟷ ECI")
     cc_rows = load_eci_compute(mtime=_eci_mtime())
     dec = _cc_decomp(cc_rows)
@@ -1360,6 +1321,28 @@ def _render_compute_eci(_today, include_future, horizon, run_days=_DAYS_2MO):
         st.warning("Not enough models with both ECI and training-compute data.")
         return
 
+    _dc_eci_exchange_rate(dec, eff)
+    _dc_eci_iso_eci(cc_rows, eff)
+    isoc = _cc_iso_compute(cc_rows)
+    if isoc is not None:
+        _dc_eci_iso_compute(cc_rows, eff, isoc)
+
+    # Two engines: what a compute slowdown really costs. Flows on from the
+    # exchange-rate section above (no separate header).
+    eng = _cc_engine_shares(dec, eff, isoc, fits)
+    _dc_eci_engines(eng, fits)
+    share_fg = _dc_eci_distillation(cc_rows, dec, eng)
+    _dc_eci_split_bar(eng, share_fg)
+    _dc_eci_caveats(isoc, run_mo)
+
+    st.subheader("ECI Forecasts")
+    _cc_eci_forecast(cc_rows, frontier, _today, eng['obs_slope'], eng['g_recent'],
+                     eng['g_planned'], eng['share_lo'], eng['share_mid'],
+                     eng['share_hi'], horizon=horizon)
+
+
+def _dc_eci_exchange_rate(dec, eff):
+    """Draw the exchange-rate table: ECI per 10x compute, and how fast capability gets cheaper."""
     st.markdown(
         "| Exchange rate | Value | What it means |\n"
         "|---|---|---|\n"
@@ -1371,13 +1354,15 @@ def _render_compute_eci(_today, include_future, horizon, run_days=_DAYS_2MO):
         f"Based on {dec['n']} models reporting training compute. Row 2 is "
         "algorithmic efficiency.",
         ("algorithmic efficiency", "Better architectures, data, RL, "
-                                   "post-training, scaffolding \u2014 i.e. "
-                                   "\u201ceffective compute per real "
-                                   "operation\u201d going up."))
+                                   "post-training, scaffolding — i.e. "
+                                   "“effective compute per real "
+                                   "operation” going up."))
 
-    # Iso-ECI scatter: compute vs date. Continuous ECI-by-color reads poorly, so
-    # we use discrete capability bands — each band's dots and its downward fit
-    # line share a distinct color; models outside any band are grey context.
+
+def _dc_eci_iso_eci(cc_rows, eff):
+    """Draw the iso-ECI scatter (compute vs date per capability band) and the time-to-cheaper table."""
+    # Discrete capability bands, not a continuous ECI colour scale: each
+    # band's dots and its downward fit share a colour; the rest are grey.
     _BAND_COLORS = {105: '#4C78A8', 115: '#F58518', 125: '#54A24B'}
     band_centers = {b['center'] for b in eff['bands']}
 
@@ -1411,9 +1396,7 @@ def _render_compute_eci(_today, include_future, horizon, run_days=_DAYS_2MO):
     figx.update_layout(
         height=440, plot_bgcolor='white', paper_bgcolor='white',
         margin=dict(l=70, r=20, t=10, b=40), font=dict(color='#222222'),
-        legend=dict(font=dict(size=11, color='#222'), x=0.01, y=0.99,
-                    bgcolor='rgba(255,255,255,0.75)', bordercolor='#DDD',
-                    borderwidth=1),
+        legend=_dc_legend_topleft(),
         xaxis=dict(gridcolor='rgba(0,0,0,0.12)', tickfont=dict(color='#222'),
                    title_font=dict(color='#222')),
         yaxis=dict(gridcolor='rgba(0,0,0,0.12)'))
@@ -1421,12 +1404,11 @@ def _render_compute_eci(_today, include_future, horizon, run_days=_DAYS_2MO):
     st.plotly_chart(figx, width="stretch")
     _fn_caption(
         "The compute needed to stay in a band slopes <i>down</i> over time "
-        "\u2014 that downward slope is the efficiency rate.",
-        ("a band", "Each colored set is a fixed-capability band (ECI \u00b1 "
+        "— that downward slope is the efficiency rate.",
+        ("a band", "Each colored set is a fixed-capability band (ECI ± "
                    f"{_CC_BAND_HALFWIDTH:.0f}); its matching dotted line is the "
                    "within-band fit. Grey dots sit outside these bands."))
 
-    # Time-to-cheaper table.
     st.markdown("**Time to reach the same ECI at less compute** "
                 f"(central ≈{eff['g_central']:.2f} OOM/yr; range "
                 f"{eff['g_lo']:.2f}–{eff['g_hi']:.2f} from the band vs all-data fits):")
@@ -1438,131 +1420,105 @@ def _render_compute_eci(_today, include_future, horizon, run_days=_DAYS_2MO):
                    f"{_pc_span(tm['lo'], 0)}–{_pc_span(tm['hi'], 0)} |")
     st.markdown("\n".join(tmd))
     _fn_caption(
-        f"Inverse regression gives \u2212\u03b2\u209c = {eff['g_inv']:.2f} "
-        f"OOM/yr (R\u00b2 {eff['r2']:.2f}); the iso-ECI bands give a median "
+        f"Inverse regression gives −βₜ = {eff['g_inv']:.2f} "
+        f"OOM/yr (R² {eff['r2']:.2f}); the iso-ECI bands give a median "
         f"{eff['band_median']:.2f} OOM/yr. This is total capability efficiency.",
-        ("Inverse regression", "log10(OP) = \u03b1\u00b7ECI + "
-                               "\u03b2\u209c\u00b7t + c."),
+        ("Inverse regression", "log10(OP) = α·ECI + "
+                               "βₜ·t + c."),
         ("total capability efficiency", "ECI rewards reasoning/RL/post-training, "
                                         "so this runs faster than "
                                         "pure-pretraining algorithmic "
                                         "efficiency."))
 
-    # Mirror image: hold compute fixed, watch ECI climb.
-    isoc = _cc_iso_compute(cc_rows)
-    if isoc is not None:
-        _fn_line(
-            "**The mirror image — same compute, rising capability.** A model "
-            f"trained on the same compute a year later scores about "
-            f"**+{isoc['eci_per_yr']:.0f} ECI points** higher.",
-            ("The mirror image", "Same engine as the chart above, axes flipped: "
-                                 "hold the compute budget fixed and watch ECI "
-                                 "climb."),
-            ("higher", f"Range {isoc['lo']:.0f}\u2013{isoc['hi']:.0f} across "
-                       "budgets."))
-        _CBAND_COLORS = {23.5: '#8C6BB1', 24.5: '#3690C0', 25.5: '#02818A'}
 
-        def _in_cband(m, c):
-            return abs(m['log10_flop'] - c) <= _CC_CBAND_HALFWIDTH
+def _dc_eci_iso_compute(cc_rows, eff, isoc):
+    """Draw the mirror image: ECI vs date per compute band, and the ECI-gained table."""
+    _fn_line(
+        "**The mirror image — same compute, rising capability.** A model "
+        f"trained on the same compute a year later scores about "
+        f"**+{isoc['eci_per_yr']:.0f} ECI points** higher.",
+        ("The mirror image", "Same engine as the chart above, axes flipped: "
+                             "hold the compute budget fixed and watch ECI "
+                             "climb."),
+        ("higher", f"Range {isoc['lo']:.0f}–{isoc['hi']:.0f} across "
+                   "budgets."))
+    _CBAND_COLORS = {23.5: '#8C6BB1', 24.5: '#3690C0', 25.5: '#02818A'}
 
-        cband_centers = {b['center'] for b in isoc['bands']}
-        figc = go.Figure()
-        cother = [m for m in cc_rows
-                  if not any(_in_cband(m, c) for c in cband_centers)]
+    def _in_cband(m, c):
+        return abs(m['log10_flop'] - c) <= _CC_CBAND_HALFWIDTH
+
+    cband_centers = {b['center'] for b in isoc['bands']}
+    figc = go.Figure()
+    cother = [m for m in cc_rows
+              if not any(_in_cband(m, c) for c in cband_centers)]
+    figc.add_trace(go.Scatter(
+        x=[m['date'] for m in cother], y=[m['eci'] for m in cother],
+        mode='markers', marker=dict(size=5, color='#D9D9D9', line=dict(width=0)),
+        text=[f"{m['name']}<br>ECI {m['eci']:.0f}" for m in cother],
+        hoverinfo='text', name='outside bands', showlegend=True))
+    for bseg in isoc['bands']:
+        c = bseg['center']
+        col = _CBAND_COLORS.get(c, '#02818A')
+        mem = [m for m in cc_rows if _in_cband(m, c)]
         figc.add_trace(go.Scatter(
-            x=[m['date'] for m in cother], y=[m['eci'] for m in cother],
-            mode='markers', marker=dict(size=5, color='#D9D9D9', line=dict(width=0)),
-            text=[f"{m['name']}<br>ECI {m['eci']:.0f}" for m in cother],
-            hoverinfo='text', name='outside bands', showlegend=True))
-        for bseg in isoc['bands']:
-            c = bseg['center']
-            col = _CBAND_COLORS.get(c, '#02818A')
-            mem = [m for m in cc_rows if _in_cband(m, c)]
-            figc.add_trace(go.Scatter(
-                x=[m['date'] for m in mem], y=[m['eci'] for m in mem],
-                mode='markers',
-                marker=dict(size=7, color=col, line=dict(color='white', width=0.5)),
-                text=[f"{m['name']}<br>ECI {m['eci']:.0f}" for m in mem],
-                hoverinfo='text', legendgroup=str(c),
-                name=f"~{_logop_num(c)} log OP  →  +{bseg['slope']:.0f} ECI/yr",
-                showlegend=True))
-            figc.add_trace(go.Scatter(
-                x=bseg['fit_x'], y=bseg['fit_y'], mode='lines',
-                line=dict(color=col, width=2.5, dash='dot'),
-                legendgroup=str(c), hoverinfo='skip', showlegend=False))
-        figc.update_layout(
-            height=420, plot_bgcolor='white', paper_bgcolor='white',
-            margin=dict(l=55, r=20, t=10, b=40), font=dict(color='#222222'),
-            legend=dict(font=dict(size=11, color='#222'), x=0.01, y=0.99,
-                        bgcolor='rgba(255,255,255,0.75)', bordercolor='#DDD',
-                        borderwidth=1),
-            xaxis=dict(gridcolor='rgba(0,0,0,0.12)', tickfont=dict(color='#222'),
-                       title_font=dict(color='#222')),
-            yaxis=dict(title_text="ECI score", gridcolor='rgba(0,0,0,0.12)',
-                       tickfont=dict(color='#222'), title_font=dict(color='#222')))
-        st.plotly_chart(figc, width="stretch")
-        _fn_caption(
-            "Each dotted line slopes <i>up</i> \u2014 that's ECI gained per year at "
-            "a constant compute budget.",
-            ("Each dotted line", "Each colored set is a fixed compute band "
-                                 f"(log\u2081\u2080 OP \u00b1 "
-                                 f"{_CC_CBAND_HALFWIDTH:.1f} dex). Same engine as "
-                                 "the chart above, axes flipped."))
+            x=[m['date'] for m in mem], y=[m['eci'] for m in mem],
+            mode='markers',
+            marker=dict(size=7, color=col, line=dict(color='white', width=0.5)),
+            text=[f"{m['name']}<br>ECI {m['eci']:.0f}" for m in mem],
+            hoverinfo='text', legendgroup=str(c),
+            name=f"~{_logop_num(c)} log OP  →  +{bseg['slope']:.0f} ECI/yr",
+            showlegend=True))
+        figc.add_trace(go.Scatter(
+            x=bseg['fit_x'], y=bseg['fit_y'], mode='lines',
+            line=dict(color=col, width=2.5, dash='dot'),
+            legendgroup=str(c), hoverinfo='skip', showlegend=False))
+    figc.update_layout(
+        height=420, plot_bgcolor='white', paper_bgcolor='white',
+        margin=dict(l=55, r=20, t=10, b=40), font=dict(color='#222222'),
+        legend=_dc_legend_topleft(),
+        xaxis=dict(gridcolor='rgba(0,0,0,0.12)', tickfont=dict(color='#222'),
+                   title_font=dict(color='#222')),
+        yaxis=dict(title_text="ECI score", gridcolor='rgba(0,0,0,0.12)',
+                   tickfont=dict(color='#222'), title_font=dict(color='#222')))
+    st.plotly_chart(figc, width="stretch")
+    _fn_caption(
+        "Each dotted line slopes <i>up</i> — that's ECI gained per year at "
+        "a constant compute budget.",
+        ("Each dotted line", "Each colored set is a fixed compute band "
+                             f"(log₁₀ OP ± "
+                             f"{_CC_CBAND_HALFWIDTH:.1f} dex). Same engine as "
+                             "the chart above, axes flipped."))
 
-        # Mirror of the time-to-cheaper table: hold the compute budget fixed and
-        # read off the ECI gained over time. The last column converts that gain to
-        # the compute multiplier it's worth (via the exchange rate), tying this
-        # table back to the one above.
-        st.markdown("**ECI gained at a fixed compute budget** "
-                    f"(central ≈{isoc['eci_per_yr']:.0f} ECI/yr; range "
-                    f"{isoc['lo']:.0f}–{isoc['hi']:.0f} across budgets):")
-        epo = eff['eci_per_oom']
-        imd = ["| Time at same compute | ECI gained | Range | Worth ~ |",
-               "|---|---|---|---|"]
-        for yrs in (1, 2, 3):
-            c = isoc['eci_per_yr'] * yrs
-            lo, hi = isoc['lo'] * yrs, isoc['hi'] * yrs
-            oom = c / epo if epo else float('nan')
-            imd.append(f"| **{yrs} year{'s' if yrs > 1 else ''}** | "
-                       f"+{c:.0f} ECI | +{lo:.0f} to +{hi:.0f} | "
-                       f"{10 ** oom:.0f}× more compute |")
-        st.markdown("\n".join(imd))
-        _fn_caption(
-            f"At a constant budget, a year's algorithmic progress adds "
-            f"~{isoc['eci_per_yr']:.0f} ECI \u2014 the same capability you'd "
-            f"otherwise have to buy with "
-            f"~{10 ** (isoc['eci_per_yr'] / epo):.0f}\u00d7 more compute.",
-            ("more compute", f"At {epo:.0f} ECI per \u00d710 compute. The mirror "
-                             "image of the table above: there capability gets "
-                             "cheaper, here the same spend buys more."))
+    # The last column converts the ECI gained to the compute multiplier it is
+    # worth at the exchange rate, tying this table back to the one above.
+    st.markdown("**ECI gained at a fixed compute budget** "
+                f"(central ≈{isoc['eci_per_yr']:.0f} ECI/yr; range "
+                f"{isoc['lo']:.0f}–{isoc['hi']:.0f} across budgets):")
+    epo = eff['eci_per_oom']
+    imd = ["| Time at same compute | ECI gained | Range | Worth ~ |",
+           "|---|---|---|---|"]
+    for yrs in (1, 2, 3):
+        c = isoc['eci_per_yr'] * yrs
+        lo, hi = isoc['lo'] * yrs, isoc['hi'] * yrs
+        oom = c / epo if epo else float('nan')
+        imd.append(f"| **{yrs} year{'s' if yrs > 1 else ''}** | "
+                   f"+{c:.0f} ECI | +{lo:.0f} to +{hi:.0f} | "
+                   f"{10 ** oom:.0f}× more compute |")
+    st.markdown("\n".join(imd))
+    _fn_caption(
+        f"At a constant budget, a year's algorithmic progress adds "
+        f"~{isoc['eci_per_yr']:.0f} ECI — the same capability you'd "
+        f"otherwise have to buy with "
+        f"~{10 ** (isoc['eci_per_yr'] / epo):.0f}× more compute.",
+        ("more compute", f"At {epo:.0f} ECI per ×10 compute. The mirror "
+                         "image of the table above: there capability gets "
+                         "cheaper, here the same spend buys more."))
 
-    # Two engines — what a compute slowdown really costs. Flows on from the
-    # exchange-rate section above (no separate header).
-    eci_per_oom = eff['eci_per_oom']
-    g_frontier = dec['frontier_compute_oom']          # frontier-model physical OOM/yr
-    obs_slope = dec['eci_frontier_slope']             # observed frontier ECI pts/yr
-    g_recent = fits[-2]['slope_oom'] if len(fits) >= 2 else g_frontier   # capacity now
-    g_planned = fits[-1]['slope_oom'] if len(fits) >= 1 else g_recent    # capacity planned
 
-    # Algorithmic efficiency is bracketed by the two views of Section 2, which
-    # disagree by ~2× (regression dilution). Low end = iso-ECI (hold capability,
-    # compute falls); high end = iso-compute (hold compute, ECI rises) converted
-    # to OOM/yr via the neutral (geometric-mean) exchange rate. The truth sits
-    # between; we report the band and use the geometric mean as central.
-    g_algo_lo = eff['g_central']                      # iso-ECI family, OOM/yr
-    xr_neutral = (dec['a_partial'] * eci_per_oom) ** 0.5 if dec['a_partial'] > 0 else eci_per_oom
-    g_algo_hi = (isoc['eci_per_yr'] / xr_neutral) if (isoc and xr_neutral > 0) else g_algo_lo
-    if g_algo_hi < g_algo_lo:
-        g_algo_lo, g_algo_hi = g_algo_hi, g_algo_lo
-    g_algo_mid = (g_algo_lo * g_algo_hi) ** 0.5
-
-    def _phys_share(g_algo):
-        return g_recent / (g_recent + g_algo) if (g_recent + g_algo) else 0.0
-
-    share_hi = _phys_share(g_algo_lo)                 # compute-favorable
-    share_mid = _phys_share(g_algo_mid)
-    share_lo = _phys_share(g_algo_hi)                 # algo-favorable
-
+def _dc_eci_engines(eng, fits):
+    """Draw the two-engine heading, its three metrics and the share sentence."""
+    obs_slope, g_recent = eng['obs_slope'], eng['g_recent']
+    share_lo, share_hi = eng['share_lo'], eng['share_hi']
     # No live number in the heading: its anchor is a shareable `?to=` link.
     st.markdown(
         "#### Physical compute  +  algorithmic efficiency  →  effective compute")
@@ -1581,29 +1537,32 @@ def _render_compute_eci(_today, include_future, horizon, run_days=_DAYS_2MO):
               f"{share_lo*100:.0f}–{share_hi*100:.0f}%",
               f"≈ {_frac_words(share_lo)} to {_frac_words(share_hi)}")
     _fn_caption(
-        f"The \u00d7{10**g_recent:.1f}/yr capacity pace comes from the "
+        f"The ×{10**g_recent:.1f}/yr capacity pace comes from the "
         "catalogue above, on lab-attributable sites only.",
         ("lab-attributable sites only",
-         f"The \u201c{fits[-2]['label'] if len(fits) >= 2 else ''}\u201d fit of "
+         f"The “{fits[-2]['label'] if len(fits) >= 2 else ''}” fit of "
          "the largest-lab-site train-FLOP series, restricted to sites "
-         "attributable to a model-shipping lab \u2014 neutral hosts excluded, "
+         "attributable to a model-shipping lab — neutral hosts excluded, "
          "deliberately stricter than that tab's own record line."))
     st.markdown(
         f"So **physical compute drives roughly {_frac_words(share_lo)} to "
         f"{_frac_words(share_hi)}** of the "
         f"~{obs_slope:.0f} ECI-points/yr.")
 
-    # Distillation control: the same regression on frontier-grade models only —
-    # near-frontier ECI at frontier-scale compute, the subset that could not
-    # lean on a stronger teacher.
+
+def _dc_eci_distillation(cc_rows, dec, eng):
+    """Draw the distillation-control caption; return compute's frontier-grade share, or None."""
+    # The same regression on frontier-grade models only: near-frontier ECI at
+    # frontier-scale compute, the subset that could not lean on a stronger
+    # teacher.
     fg = _cc_frontier_grade_algo(
         cc_rows, load_eci_frontier(mtime=_eci_mtime(), full_window=True))
     share_fg = None
     if fg is not None:
-        xr_fg = ((fg['a_partial'] * eci_per_oom) ** 0.5
-                 if fg['a_partial'] > 0 else xr_neutral)
+        xr_fg = ((fg['a_partial'] * eng['eci_per_oom']) ** 0.5
+                 if fg['a_partial'] > 0 else eng['xr_neutral'])
         if xr_fg > 0:
-            share_fg = _phys_share(fg['b_time'] / xr_fg)
+            share_fg = _cc_phys_share(eng['g_recent'], fg['b_time'] / xr_fg)
             _lvl = _cc_cn_level_offset(cc_rows)
             _lvl_note = (
                 f" China's edge is a level, not a rate: at matched compute and "
@@ -1619,20 +1578,24 @@ def _render_compute_eci(_today, include_future, horizon, run_days=_DAYS_2MO):
                  f"Within 5 ECI of the running frontier at release AND trained "
                  f"within {_CC_FG_FLOP_MARGIN:.0f} OOM of the frontier run, "
                  f"n={fg['n']}. The compute screen matters: near-frontier ECI at "
-                 "10\u2013100\u00d7 less compute is the distillation fingerprint "
+                 "10–100× less compute is the distillation fingerprint "
                  "itself (DeepSeek, Qwen, Kimi), so a capability margin alone "
                  "admits the heaviest distillers to the control." + _lvl_note),
                 ("slows the time coefficient",
                  f"+{fg['b_time']:.1f} ECI/yr at fixed compute vs "
-                 f"+{dec['b_time']:.1f} all-model \u2014 followers ride a teacher, "
+                 f"+{dec['b_time']:.1f} all-model — followers ride a teacher, "
                  "the frontier cannot. The compute coefficient does <i>not</i> "
                  f"steepen (+{fg['a_partial']:.1f} vs +{dec['a_partial']:.1f} per "
-                 "\u00d710): reasoning-era models reach the frontier at "
+                 "×10): reasoning-era models reach the frontier at "
                  "sub-frontier compute."))
+    return share_fg
 
-    # One 100%-of-growth split bar. The boundary between the two engines isn't
-    # pinned down, so the contested middle (iso-compute share → iso-ECI share) is
-    # drawn as a hatched band, with a solid line marking the central-view split.
+
+def _dc_eci_split_bar(eng, share_fg):
+    """Draw the 100%-of-growth bar: algorithmic, the contested middle hatched, physical."""
+    share_lo, share_mid, share_hi = eng['share_lo'], eng['share_mid'], eng['share_hi']
+    # The contested middle (iso-compute share to iso-ECI share) is hatched,
+    # with a solid line at the central-view split.
     algo_min = (1 - share_hi) * 100          # guaranteed-algorithmic share
     contested = (share_hi - share_lo) * 100  # boundary could lie anywhere here
     phys_min = share_lo * 100                # guaranteed-physical share
@@ -1675,27 +1638,30 @@ def _render_compute_eci(_today, include_future, horizon, run_days=_DAYS_2MO):
     st.plotly_chart(figs, width="stretch")
     _fn_caption(
         f"<b>Hatched band</b> = physical compute's contested share, "
-        f"<b>{share_lo*100:.0f}\u2013{share_hi*100:.0f}%</b>; <b>solid "
+        f"<b>{share_lo*100:.0f}–{share_hi*100:.0f}%</b>; <b>solid "
         f"line</b> = central view (~{share_mid*100:.0f}%). Algorithms are the "
         "rest.",
         ("contested share", "Low = iso-compute fit, high = iso-ECI fit. "
                             "Frontier-model compute growth "
-                            f"(\u00d7{10**g_frontier:.1f}/yr) argues for the "
+                            f"(×{10**eng['g_frontier']:.1f}/yr) argues for the "
                             "high end."))
 
+
+def _dc_eci_caveats(isoc, run_mo):
+    """Draw the section's caveats line and its data caption."""
     _top_band = (max(isoc['bands'], key=lambda b: b['center'])
                  if isoc and isoc.get('bands') else None)
     # st.warning takes no HTML, so the caveats render as a flagged markdown
-    # line rather than a yellow box — the hovers are worth more than the box.
+    # line rather than a yellow box, keeping their hovers.
     _fn_line(
-        "\u26a0\ufe0f **Caveats.** Order-of-magnitude, not forecasts. The two "
+        "⚠️ **Caveats.** Order-of-magnitude, not forecasts. The two "
         "engines aren't independent; ECI is not pretraining efficiency; "
         "cheap-model data is sparse; and the capacity series is a ceiling"
         + ("; the iso-compute rates include distillation." if _top_band else "."),
         ("aren't independent", "Algorithmic progress is compute-fed, so a "
                                "physical slowdown drags the algorithmic rate "
                                "too, making a stall worse than the "
-                               "\u2153\u2013\u00bd shown."),
+                               "⅓–½ shown."),
         ("not pretraining efficiency", "ECI bundles post-training/RL, so this is "
                                        "total-capability efficiency."),
         ("cheap-model data is sparse", "Labs rarely retrain small models to "
@@ -1704,7 +1670,7 @@ def _render_compute_eci(_today, include_future, horizon, run_days=_DAYS_2MO):
         ("a ceiling", f"The {run_mo}mo-capacity series is a ceiling, not "
                       "per-model training compute."),
         *([("include distillation", "Which the frontier itself cannot use "
-                                    "\u2014 the top compute band runs "
+                                    "— the top compute band runs "
                                     f"+{_top_band['slope']:.0f} vs "
                                     f"+{isoc['eci_per_yr']:.0f} ECI/yr central. "
                                     "The frontier-grade refit above is the "
@@ -1716,10 +1682,3 @@ def _render_compute_eci(_today, include_future, horizon, run_days=_DAYS_2MO):
                                "(ECI on compute+time), which bracket the true "
                                "rate (errors-in-variables dilution). Frontier "
                                "rates use the running-max-ECI subset."))
-
-    # ══════════════════════════════════════════════════════════════════════
-    # ECI Forecasts — quarterly frontier projection to the horizon
-    # ══════════════════════════════════════════════════════════════════════
-    st.subheader("ECI Forecasts")
-    _cc_eci_forecast(cc_rows, frontier, _today, obs_slope, g_recent, g_planned,
-                     share_lo, share_mid, share_hi, horizon=horizon)

@@ -45,7 +45,7 @@ def _cn_smuggled_share(rows, in_china_only=True):
     return rows["smuggled"][0] / tot if tot else 0.0
 
 
-# China tab (slug `china`; was Compute/capabilities/diffusion, `computecap`)
+# China tab (slug `china`)
 _CC_RESET_KEYS = ["cc_run", "cc_end_year", "cc_company", "cc_vsus_log",
                   "cc_co_view"]
 _CC_DEFAULTS = {"cc_run": "2-month run", "cc_end_year": 2029,
@@ -107,7 +107,7 @@ def _cc_trainflop_frontier(dcs, cap_date, with_names=False,
     Monotonic non-decreasing.
 
     Every company in _DC_EXCLUDE_COMPANIES is dropped here **unconditionally**,
-    which is deliberately stricter than the Data Centers tab: that tab now
+    which is deliberately stricter than the Data Centers tab: that tab
     charts the big neutral hosts (_dc_hidden_companies), because a chart of
     where the compute is should show a 3.7M-H100 site whoever the landlord is.
     This frontier is not that. It is the compute half of a compute-vs-capability
@@ -339,6 +339,39 @@ def _cc_iso_compute(rows):
             'lo': float(min(slopes)), 'hi': float(max(slopes))}
 
 
+def _cc_phys_share(g_recent, g_algo):
+    """Physical compute's share of ECI growth at compute pace `g_recent` and algorithmic pace `g_algo` (OOM/yr)."""
+    return g_recent / (g_recent + g_algo) if (g_recent + g_algo) else 0.0
+
+
+def _cc_engine_shares(dec, eff, isoc, fits):
+    """The two-engine split of frontier ECI growth: the paces it reads and
+    physical compute's share at the low, central and high algorithmic rate.
+
+    Algorithmic efficiency is bracketed by the two exchange-rate views, which
+    disagree by ~2x (regression dilution): low = iso-ECI (`eff`), high =
+    iso-compute (`isoc`) converted to OOM/yr at the neutral (geometric-mean)
+    exchange rate; the central rate is their geometric mean.
+    """
+    eci_per_oom = eff['eci_per_oom']
+    g_frontier = dec['frontier_compute_oom']          # frontier-model physical OOM/yr
+    obs_slope = dec['eci_frontier_slope']             # observed frontier ECI pts/yr
+    g_recent = fits[-2]['slope_oom'] if len(fits) >= 2 else g_frontier   # capacity now
+    g_planned = fits[-1]['slope_oom'] if len(fits) >= 1 else g_recent    # capacity planned
+    g_algo_lo = eff['g_central']                      # iso-ECI family, OOM/yr
+    xr_neutral = (dec['a_partial'] * eci_per_oom) ** 0.5 if dec['a_partial'] > 0 else eci_per_oom
+    g_algo_hi = (isoc['eci_per_yr'] / xr_neutral) if (isoc and xr_neutral > 0) else g_algo_lo
+    if g_algo_hi < g_algo_lo:
+        g_algo_lo, g_algo_hi = g_algo_hi, g_algo_lo
+    g_algo_mid = (g_algo_lo * g_algo_hi) ** 0.5
+    return dict(
+        eci_per_oom=eci_per_oom, g_frontier=g_frontier, obs_slope=obs_slope,
+        g_recent=g_recent, g_planned=g_planned, xr_neutral=xr_neutral,
+        share_hi=_cc_phys_share(g_recent, g_algo_lo),     # compute-favorable
+        share_mid=_cc_phys_share(g_recent, g_algo_mid),
+        share_lo=_cc_phys_share(g_recent, g_algo_hi))     # algo-favorable
+
+
 def _cc_iso_compute_rate(rows, country, halfwidth=0.4):
     """Empirical algorithmic rate for one country: ECI/yr at a *fixed* compute
     budget.
@@ -391,10 +424,10 @@ def _cc_frontier_grade_algo(cc_rows, eci_all, margin=5.0,
     must be the full-window series (`load_eci_frontier(full_window=True)`):
     the ECI tab's Feb-2024 cutoff would leave every earlier model with no
     frontier to compare against, and such rows are dropped here, never
-    admitted (they used to be, which propped up a spurious two-way
-    coefficient gradient). Returns {'a_partial', 'b_time', 'n'} or None.
+    admitted (admitting them props up a spurious two-way coefficient
+    gradient). Returns {'a_partial', 'b_time', 'n'} or None.
 
-    The distillation fingerprint that survives the fix is one-way: this
+    The distillation fingerprint is one-way: this
     refit's b_time runs ~2–3 ECI/yr below the all-model fit's (followers
     ride a teacher; the frontier cannot). a_partial does NOT rise —
     reasoning-era models reach the frontier at sub-frontier compute, so the
@@ -697,20 +730,19 @@ _CC_GAP_WINDOWS = [
 # pipeline (~2×/yr). Those segment slopes are read live from the DC data, so no
 # US constant lives here.
 #
-# China is still a JUDGMENT call, but no longer unchecked. Epoch's catalogue now
-# holds a handful of Chinese sites (VNET Ulanqab…) plus the China-accessible
-# Johor sites, and the Data Centers tab's by-country panel projects
-# them; _cc_country_pace_check() reads that same engine here. The band stays a
-# hand-set constant rather than that fit because the two measure different
-# things: the catalogue pace is *buildings* (and China-accessible is a from-zero
+# China is a JUDGMENT call, the hand-set band _CC_CN_COMPUTE_LO/HI
+# (models/datacenters), checked against the catalogue's Chinese and Johor
+# sites through the Data Centers tab's by-country engine
+# (_cc_country_pace_check). The band stays hand-set rather than that fit
+# because the two measure different things: the catalogue pace is *buildings* (and China-accessible is a from-zero
 # ramp the DC tab itself flags as running hot), while this band is the growth of
 # China's largest *coherent single-cluster training run* — capped by export
 # controls on leading-edge chips and, more bindingly, on the networking to fuse
 # dispersed chips into one run. Low end = controls bite / stockpiles deplete;
 # high end = China sustains its most recent disclosed leg (~2×/yr). The band is
 # kept at or below the catalogue's paces (CHINA_COMPUTE_JUDGMENTS.md records
-# the evidence) — TestCcCnComputeBand pins that against
-# the live data; if a refresh breaks it, retarget these deliberately. It is
+# the evidence); TestCcCnComputeBand pins that against the live data, and a
+# refresh that breaks it means retargeting deliberately. It is
 # also mainland China's pace past the catalogued plans on the Data Centers and
 # Pacing tabs (_dc_cty_pace), so moving it moves those projections too.
 # China's largest-cluster compute growth over the calibration window (since
@@ -761,8 +793,6 @@ def _cc_country_pace_check(today):
 _CC_CN_CAPACITY_HEADROOM_OOM = 0.5    # ~3× above the largest demonstrated run
 
 
-# _CC_RUN_COMPLETION_LAG (model release lag) is defined up by the 2-month-run
-# constants, since both the Data Centers tab and this section use it.
 def _cc_frontier_eci_slope(fr, cutoff):
     """OLS ECI/yr of a country's running-max frontier from `cutoff` onward."""
     pts = [(d, s) for d, s, n in fr if d >= cutoff]
@@ -837,6 +867,34 @@ def _cc_pooled_decomp(rows):
     beta, _, _, _ = np.linalg.lstsq(
         np.column_stack([lc, t, np.ones(len(sub))]), eci, rcond=None)
     return float(beta[0]), float(beta[1])
+
+
+def _cc_vs_eci_slopes(cc_rows, us_fr, cn_fr, g_us, g_cn):
+    """(US, China) mid ECI/yr for the China tab's US-vs-China trend: each
+    country's a_partial·g + b_algo at its compute band `(g_lo, g_hi)`,
+    scaled by `_cc_rate_calibration` to its own observed slope.
+
+    The frontier-grade refit supplies (a_partial, b_algo): the all-model
+    fit's b_time is inflated by distillation among followers, which the
+    frontier cannot use; the pooled fit is the fallback when the refit is
+    too thin.
+    """
+    g_us_lo, g_us_hi = g_us
+    g_cn_lo, g_cn_hi = g_cn
+    a_partial, b_algo = _cc_pooled_decomp(cc_rows)
+    fgm = _cc_frontier_grade_algo(
+        cc_rows, load_eci_frontier(mtime=_eci_mtime(), full_window=True))
+    if fgm:
+        a_partial, b_algo = fgm['a_partial'], fgm['b_time']
+    k_us = _cc_rate_calibration(
+        us_fr, b_algo + a_partial * 0.5 * (g_us_lo + g_us_hi))
+    k_cn = _cc_rate_calibration(
+        cn_fr, b_algo + a_partial * 0.5 * (g_cn_lo + g_cn_hi))
+    us_eci_slo = k_us * (b_algo + a_partial * g_us_lo)
+    us_eci_shi = k_us * (b_algo + a_partial * g_us_hi)
+    cn_eci_slo = k_cn * (b_algo + a_partial * g_cn_lo)
+    cn_eci_shi = k_cn * (b_algo + a_partial * g_cn_hi)
+    return 0.5 * (us_eci_slo + us_eci_shi), 0.5 * (cn_eci_slo + cn_eci_shi)
 
 
 # The breakdown's sources, in stack order: (key, label, colour). Compute's
@@ -1107,28 +1165,17 @@ def _cc_cn_crossing_sim(anchor_eci, target, *, us_anchor, us_rate, a_partial,
     (n, len(grid)) capability paths.
     """
     n = n or N_SAMPLES
-
-    def _tri(lo, mid, hi, pad):
-        lo, hi = min(lo, hi), max(lo, hi)
-        if hi - lo < 1e-6:
-            lo, hi = lo - pad, hi + pad
-        return np.random.triangular(lo, min(max(mid, lo), hi), hi, n)
-
-    algo = _tri(algo_lo, algo_mid, algo_hi, 0.05)
-    g = _tri(g_lo, 0.5 * (g_lo + g_hi), g_hi, 0.01)
-    pace = np.maximum(_tri(pace_lo, 1.0, pace_hi, 0.05), 0.0)
-    nodist = np.minimum(
-        _tri(inno_lo, 0.5 * (inno_lo + inno_hi), inno_hi, 0.05), algo)
-    if pure_lo is None:
-        pure = nodist
-    else:
-        pure = np.minimum(
-            _tri(pure_lo, 0.5 * (pure_lo + pure_hi), pure_hi, 0.05), nodist)
-    dist = algo - nodist
-    diffu = nodist - pure
-    tp = None if t_pause is None else np.asarray(t_pause)
-    comp = a_partial * g
-    gap0 = max(us_anchor - anchor_eci, 1e-6)
+    algo, g, pace, nodist, pure = _cc_cn_engine_draws(
+        n, algo_lo, algo_mid, algo_hi, g_lo, g_hi, pace_lo, pace_hi,
+        inno_lo, inno_hi, pure_lo, pure_hi)
+    rates = dict(
+        pace=pace, comp=a_partial * g, pure=pure, diffu=nodist - pure,
+        dist=algo - nodist, gap0=max(us_anchor - anchor_eci, 1e-6),
+        tp=None if t_pause is None else np.asarray(t_pause),
+        diff_keep=diff_keep, diff_absorb_yrs=diff_absorb_yrs,
+        diff_flow=diff_flow, t_dist_stop=t_dist_stop, dist_keep=dist_keep,
+        dist_sched=dist_sched, comp_slow=comp_slow, comp_cut=comp_cut,
+        comp_dead=comp_dead)
     dt = 1.0 / 12.0
     steps = int(round(horizon_yrs / dt))
     grid = np.arange(steps + 1) * dt
@@ -1137,13 +1184,12 @@ def _cc_cn_crossing_sim(anchor_eci, target, *, us_anchor, us_rate, a_partial,
     us_tr = us_rel = None
     if us_path is not None:
         us_tr, us_rel = us_path(grid)
-    thefts = theft_soft is not None or theft_weights is not None
     if channels is not None:
         for _k in (_CC_CHANNELS + (('compute_domestic',) if shadow else ())
                    + (('speedup',) if speedup is not None else ())
                    + (('theft',) if theft_weights is not None else ())):
             channels[_k] = np.zeros((n, steps + 1))
-    soft_done = wt_done = False
+    theft = dict(soft_done=False, wt_done=False)
     years = np.full(n, np.nan)
     us_rate = np.asarray(us_rate)      # scalar or per-sample array
     offset = (np.random.normal(0.0, level_sd, n) if level_sd > 0
@@ -1166,51 +1212,10 @@ def _cc_cn_crossing_sim(anchor_eci, target, *, us_anchor, us_rate, a_partial,
         t_level = (us_level if dist_teacher is None
                    else np.minimum(us_level, dist_teacher))
         gap = np.maximum(t_level - e, 0.0)
-        d_avail = (1.0 if tp is None else
-                   diff_keep + (1.0 - diff_keep) * np.clip(
-                       1.0 - (grid[i - 1] - tp) / max(diff_absorb_yrs, 1e-9),
-                       0.0, 1.0))
-        if diff_flow is not None:
-            d_avail = d_avail * diff_flow(grid[i - 1])
-        d_on = (1.0 if (t_dist_stop is None or grid[i - 1] < t_dist_stop)
-                else dist_keep)
-        if dist_sched is not None:
-            d_on = d_on * dist_sched(grid[i - 1])
-        comp_t = (comp if comp_slow is None or grid[i - 1] < comp_slow[0]
-                  else comp_slow[1])
-        cut_t = comp_cut(grid[i - 1]) if comp_cut is not None else 0.0
-        comp_t = np.maximum(comp_t - cut_t, 0.0)
-        c_on = (1.0 if comp_dead is None else
-                np.where((comp_dead[0] <= grid[i - 1])
-                         & (grid[i - 1] < np.asarray(comp_dead[1])), 0.0, 1.0))
-        parts = (pace * comp_t * c_on, pace * pure, pace * diffu * d_avail,
-                 pace * dist * d_on * np.minimum(1.0, gap / gap0))
-        jump = steal = soft_jump = 0.0
-        if thefts:
-            us_now = us_tr[:, i - 1] if us_tr is not None else us_level
-        if theft_soft is not None and grid[i - 1] >= theft_soft[0]:
-            ts_k = (theft_soft[5](grid[i - 1]) if len(theft_soft) > 5
-                    else 1.0)
-            ts_x = theft_soft[1] * ts_k
-            if not soft_done:
-                soft_jump = ts_x * np.maximum(
-                    us_now - e - theft_soft[2], 0.0) + ts_k * theft_soft[3]
-                jump = jump + soft_jump
-                soft_done = True
-            if us_tr is not None:
-                us_d = (us_tr[:, i] - us_tr[:, i - 1]) / dt
-            else:
-                us_d = us_rate * (1.0 if us_pause_level is None
-                                  else (us_level < us_pause_level))
-            # Each stolen compartment moves at the faster of copying the US
-            # and China's own research, so theft adds x of the excess.
-            own = parts[1] + parts[2] + parts[3]
-            steal = ts_x * np.maximum(np.asarray(theft_soft[4])
-                                      * np.maximum(us_d, 0.0) - own, 0.0)
-        if theft_weights is not None and grid[i - 1] >= theft_weights[0] \
-                and (theft_weights[1] or not wt_done):
-            jump = jump + np.maximum(us_now - (e + jump), 0.0)
-            wt_done = True
+        parts, comp_t, cut_t = _cc_cn_rate_parts(grid[i - 1], gap, **rates)
+        jump, steal, soft_jump = _cc_cn_theft_step(
+            theft, i, grid, dt, e, parts, us_level, us_tr, us_rate,
+            us_pause_level, theft_soft, theft_weights)
         rate = parts[0] + parts[1] + parts[2] + parts[3] + steal
         if channels is not None:
             for _k, _p in zip(_CC_CHANNELS, parts):
@@ -1244,29 +1249,117 @@ def _cc_cn_crossing_sim(anchor_eci, target, *, us_anchor, us_rate, a_partial,
         traj[:, i] = e + offset * min(grid[i] / level_ramp_yrs, 1.0)
         if channels is not None and has_level:
             channels['level'][:, i] = traj[:, i] - e + start
-        if us_tr is not None:
-            hit = np.isnan(years) & (traj[:, i] >= us_tr[:, i])
-            if np.any(hit):
-                # Interpolate where the gap to the moving bar closes.
-                d0 = us_tr[hit, i - 1] - traj[hit, i - 1]
-                d1 = us_tr[hit, i] - traj[hit, i]
-                frac = np.clip(d0 / np.maximum(d0 - d1, 1e-12), 0.0, 1.0)
-                years[hit] = grid[i - 1] + frac * dt
-            continue
-        hit = np.isnan(years) & (traj[:, i] >= target)
-        if np.any(hit):
-            # Interpolate the crossing inside the step: snapping to grid[i]
-            # quantizes every crossing to the monthly grid, which swallows
-            # sub-month differences between nearby scenarios.
-            prev = traj[hit, i - 1]
-            tgt = target[hit] if np.ndim(target) else target
-            frac = np.clip((tgt - prev)
-                           / np.maximum(traj[hit, i] - prev, 1e-12),
-                           0.0, 1.0)
-            years[hit] = grid[i - 1] + frac * dt
+        _cc_cn_mark_crossings(years, traj, i, grid, dt, target, us_tr)
     if release_gap_days and release_gap_days > 0:
         years = years + np.random.exponential(release_gap_days / 365.25, n)
     return years, grid, traj
+
+
+def _cc_cn_engine_draws(n, algo_lo, algo_mid, algo_hi, g_lo, g_hi, pace_lo,
+                        pace_hi, inno_lo, inno_hi, pure_lo, pure_hi):
+    """(algo, g, pace, nodist, pure): the crossing sim's per-sample rate
+    draws, triangular, in that draw order."""
+    def _tri(lo, mid, hi, pad):
+        lo, hi = min(lo, hi), max(lo, hi)
+        if hi - lo < 1e-6:
+            lo, hi = lo - pad, hi + pad
+        return np.random.triangular(lo, min(max(mid, lo), hi), hi, n)
+
+    algo = _tri(algo_lo, algo_mid, algo_hi, 0.05)
+    g = _tri(g_lo, 0.5 * (g_lo + g_hi), g_hi, 0.01)
+    pace = np.maximum(_tri(pace_lo, 1.0, pace_hi, 0.05), 0.0)
+    nodist = np.minimum(
+        _tri(inno_lo, 0.5 * (inno_lo + inno_hi), inno_hi, 0.05), algo)
+    if pure_lo is None:
+        pure = nodist
+    else:
+        pure = np.minimum(
+            _tri(pure_lo, 0.5 * (pure_lo + pure_hi), pure_hi, 0.05), nodist)
+    return algo, g, pace, nodist, pure
+
+
+def _cc_cn_rate_parts(t, gap, *, pace, comp, pure, diffu, dist, gap0, tp,
+                      diff_keep, diff_absorb_yrs, diff_flow, t_dist_stop,
+                      dist_keep, dist_sched, comp_slow, comp_cut, comp_dead):
+    """(parts, comp_t, cut_t) at year `t`: the four channel rates
+    (`_CC_CHANNELS` order) given the distillation `gap`, and the compute
+    term and chip-lever cut they used."""
+    d_avail = (1.0 if tp is None else
+               diff_keep + (1.0 - diff_keep) * np.clip(
+                   1.0 - (t - tp) / max(diff_absorb_yrs, 1e-9),
+                   0.0, 1.0))
+    if diff_flow is not None:
+        d_avail = d_avail * diff_flow(t)
+    d_on = (1.0 if (t_dist_stop is None or t < t_dist_stop)
+            else dist_keep)
+    if dist_sched is not None:
+        d_on = d_on * dist_sched(t)
+    comp_t = (comp if comp_slow is None or t < comp_slow[0]
+              else comp_slow[1])
+    cut_t = comp_cut(t) if comp_cut is not None else 0.0
+    comp_t = np.maximum(comp_t - cut_t, 0.0)
+    c_on = (1.0 if comp_dead is None else
+            np.where((comp_dead[0] <= t)
+                     & (t < np.asarray(comp_dead[1])), 0.0, 1.0))
+    parts = (pace * comp_t * c_on, pace * pure, pace * diffu * d_avail,
+             pace * dist * d_on * np.minimum(1.0, gap / gap0))
+    return parts, comp_t, cut_t
+
+
+def _cc_cn_theft_step(state, i, grid, dt, e, parts, us_level, us_tr, us_rate,
+                      us_pause_level, theft_soft, theft_weights):
+    """(jump, steal, soft_jump) for step `i` of the crossing sim: the
+    one-off level lifts from stolen software or weights and the stolen
+    software's extra rate. `state` holds the soft_done / wt_done flags."""
+    jump = steal = soft_jump = 0.0
+    if theft_soft is not None or theft_weights is not None:
+        us_now = us_tr[:, i - 1] if us_tr is not None else us_level
+    if theft_soft is not None and grid[i - 1] >= theft_soft[0]:
+        ts_k = (theft_soft[5](grid[i - 1]) if len(theft_soft) > 5
+                else 1.0)
+        ts_x = theft_soft[1] * ts_k
+        if not state['soft_done']:
+            soft_jump = ts_x * np.maximum(
+                us_now - e - theft_soft[2], 0.0) + ts_k * theft_soft[3]
+            jump = jump + soft_jump
+            state['soft_done'] = True
+        if us_tr is not None:
+            us_d = (us_tr[:, i] - us_tr[:, i - 1]) / dt
+        else:
+            us_d = us_rate * (1.0 if us_pause_level is None
+                              else (us_level < us_pause_level))
+        # Each stolen compartment moves at the faster of copying the US
+        # and China's own research, so theft adds x of the excess.
+        own = parts[1] + parts[2] + parts[3]
+        steal = ts_x * np.maximum(np.asarray(theft_soft[4])
+                                  * np.maximum(us_d, 0.0) - own, 0.0)
+    if theft_weights is not None and grid[i - 1] >= theft_weights[0] \
+            and (theft_weights[1] or not state['wt_done']):
+        jump = jump + np.maximum(us_now - (e + jump), 0.0)
+        state['wt_done'] = True
+    return jump, steal, soft_jump
+
+
+def _cc_cn_mark_crossings(years, traj, i, grid, dt, target, us_tr):
+    """Fill `years` in place for samples first clearing the bar at step `i`:
+    the moving US `us_tr` when given, else `target`, interpolated inside the
+    step so crossings are not quantized to the monthly grid."""
+    if us_tr is not None:
+        hit = np.isnan(years) & (traj[:, i] >= us_tr[:, i])
+        if np.any(hit):
+            d0 = us_tr[hit, i - 1] - traj[hit, i - 1]
+            d1 = us_tr[hit, i] - traj[hit, i]
+            frac = np.clip(d0 / np.maximum(d0 - d1, 1e-12), 0.0, 1.0)
+            years[hit] = grid[i - 1] + frac * dt
+        return
+    hit = np.isnan(years) & (traj[:, i] >= target)
+    if np.any(hit):
+        prev = traj[hit, i - 1]
+        tgt = target[hit] if np.ndim(target) else target
+        frac = np.clip((tgt - prev)
+                       / np.maximum(traj[hit, i] - prev, 1e-12),
+                       0.0, 1.0)
+        years[hit] = grid[i - 1] + frac * dt
 
 
 def _cc_release_gap_days(fr, since=None):
@@ -1294,20 +1387,15 @@ _CC_RELEASE_LAG_DAYS = _DAYS_2MO + _CC_RUN_COMPLETION_LAG.days   # 90d, expected
 # training run itself (~2mo), without the extra ~1mo release-prep lag. That lag is
 # compressible polish, not a hard gate, so a cluster online at least a training run
 # before a release can claim it even if the model shipped a few weeks faster than
-# the full 90d pipeline (e.g. Sol, 84d after Fairwater Wisconsin). Anything shorter
-# than one training run (e.g. a model out ~2 weeks after a DC) still can't.
+# the full 90d pipeline. Anything shorter than one training run still can't.
 _CC_TRAIN_FLOOR_DAYS = _DAYS_2MO   # 60d
 
-# Forward-direction counterpart of the floor. "First release on/after step + 90d"
-# misses a model that beat the pipeline by a few days — Sol shipped 84d after
-# Fairwater Wisconsin, so the strict rule left Wisconsin with no release at all
-# while the backward match happily tied Sol to it. A small grace window lets the
-# two directions agree. Deliberately *not* the full 30d that the 60d training
-# floor would allow: at 30d several clusters start claiming the same, earlier
-# model (Meta's Eagle Mountain, Temple and Prometheus steps would all match Muse
-# Spark), which makes the forward match degenerate. 7d changes exactly one
-# existing match (Google New Albany → Gemini 2.0 Flash, 6d early) and that one
-# moves *into* agreement with the backward match.
+# Forward-direction counterpart of the floor: the forward match accepts a
+# release up to this many days before step + 90d, so a model that beat the
+# pipeline by a few days still matches the cluster the backward match gives it.
+# Deliberately *not* the full 30d the 60d training floor would allow: at 30d
+# several clusters claim the same, earlier model and the forward match goes
+# degenerate (docs/data-centers.md, `TestCcForwardMatch`).
 _CC_EARLY_GRACE_DAYS = 7
 
 # A release within _CC_ON_TIME_DAYS of its implied date counts as capacity-gated
@@ -1318,9 +1406,8 @@ _CC_LATE_DAYS = 120
 # Curated pins: {(lab, Epoch `Model name`): site} for a release whose training
 # site is known, overriding the backward rule's "latest record step online a
 # training run earlier". The rule reads the lab's *largest* site, so a model
-# trained on a smaller one lands on whatever record step happened last —
-# Astra fell on Fairwater Atlanta though Abilene's step already forward-matched
-# it. A pin takes the named site's latest record step online
+# trained on a smaller one lands on whatever record step happened last. A
+# pin takes the named site's latest record step online
 # `_CC_TRAIN_FLOOR_DAYS` before the release and falls back to the rule when it
 # has none. `TestCcResponsibleCluster` checks every pin against the live CSVs.
 _CC_TRAINED_ON = {
@@ -1479,20 +1566,16 @@ def _cc_company_all_releases(mtime=None):
 
     A cluster step whose window contains no running-max release still gets a
     row from this list, so a real flagship that Epoch's live rescore pushed
-    under its predecessor doesn't leave the step blank. GPT-5.6 Sol is the
-    motivating case: the 2026-08-18 pull put it at 161.08, below GPT-5.5 Pro's
-    161.73, so it dropped out of _cc_company_frontier_models entirely and
-    Fairwater Wisconsin matched nothing.
+    under its predecessor (and so out of _cc_company_frontier_models)
+    doesn't leave the step blank.
 
     Keyed on `(Model name, Release date)`, not `Display name`: the ~10
     reasoning-effort rows of one model share a name and a date and must collapse
     to one release (which suffixed variant wins a dedup is arbitrary and flips
     between Epoch pulls), while a redated revision of the same name is a
-    separate release and must not (GPT-4o shipped 2024-05-13 and again
-    2024-08-06, and Epoch keeps both). Returns {lab: [(date, eci, name), …]}
-    sorted by date then descending ECI, so same-day releases are offered
-    strongest first (2026-07-09 ships Sol 161.08, Terra 158.78 and Luna 156.22
-    together). Labels are the bare model name; every caller prints the date
+    separate release and must not (GPT-4o's May and August 2024 releases).
+    Returns {lab: [(date, eci, name), …]} sorted by date then descending ECI,
+    so same-day releases are offered strongest first. Labels are the bare model name; every caller prints the date
     beside it, so two same-named revisions stay distinguishable.
     """
     base = DATA_DIR
@@ -1540,13 +1623,12 @@ def _cc_forward_match(step, frontier, all_rel, fm_resp, today):
     2. failing that, the earliest frontier release the backward match already
        assigned to this exact step. The backward floor (60d) is looser than the
        forward grace (7d), so a release can be tied to a cluster and still sit
-       before its window — Claude Opus 4.8 shipped 24d ahead of New Carlisle's
-       implied date. Without this tier the step drops to tier 3 and cites a
+       before its window. Without this tier the step drops to tier 3 and cites a
        lesser model the backward table doesn't associate with it at all;
     3. failing that, the lab's next release of any kind, so the step renders
        something rather than nothing. Epoch recomputes ECI live, so a real
        flagship can end up scored under its own predecessor and vanish from the
-       running max (Sol, 161.08 vs GPT-5.5 Pro's 161.73) — a fact about
+       running max — a fact about
        rescoring, not about when the lab shipped, and this panel compares dates
        only. Tier 3 is the only one that reports `is_fallback`; those matches are
        labelled wherever they appear and stay out of the headline median, which

@@ -112,8 +112,6 @@ _DC_COLORS = {
 _DC_PALETTE = ["#888888", "#E377C2", "#8C564B", "#BCBD22", "#17BECF",
                "#9467BD", "#2CA02C", "#D62728", "#1F77B4", "#FF7F0E"]
 
-# Companies excluded from all data-center views (colocation/neutral-host
-# providers plus others not wanted on the chart).
 # Sites that could plausibly run ONE training job together. The cross-site link
 # carries the data-parallel gradient all-reduce, so pooling needs either metro
 # fibre or a purpose-built long-haul fabric; merely sharing an owner does not
@@ -139,11 +137,9 @@ _DC_PALETTE = ["#888888", "#E377C2", "#8C564B", "#BCBD22", "#17BECF",
 #
 # Clusters are geography, not ownership, and pooling happens strictly within one
 # company — so a cluster whose sites belong to different companies, or whose
-# sites are hidden by _dc_hidden_companies(), is inert until that changes. Only
-# Cedar Rapids is inert today, and for the first reason: its two sites are a
-# Google one and QTS Cedar Rapids, which Epoch attributes to Meta, so they never
-# merge. A cluster stays listed either way — the geography is real
-# even where the attribution is not.
+# sites are hidden by _dc_hidden_companies(), is inert until that changes. A
+# cluster stays listed either way: the geography is real even where the
+# attribution is not.
 _DC_NETWORK_CLUSTERS = (
     ("Memphis, TN", 'proximity', ("Colossus 1", "Colossus 2")),
     ("Abilene, TX", 'proximity', ("OpenAI Stargate Abilene",
@@ -275,9 +271,9 @@ _DC_CTY_SINCE_YEARS = [2023, 2024, 2025, 2026]
 
 # Timing noise on planned steps: a future step's date moves by a Normal(0, σ)
 # fraction of its lead time (how far past today it sits) — symmetric, so
-# Epoch's dates centre the band; Epoch dates conservatively (it already pushes
-# doubtful completions out), so a one-sided lateness model was tried and put
-# the plan at the top edge of the interval instead. σ depends on how much of
+# Epoch's dates centre the band (Epoch already pushes doubtful completions
+# out; a one-sided lateness model puts the plan at the top edge of its
+# interval). σ depends on how much of
 # the country's planned buildout Epoch documents from a schedule, filing or
 # statement (_DC_PLAN_SOURCED_RE on `Construction status`) rather than
 # estimates by analogy; it interpolates between the two values by that share.
@@ -286,8 +282,8 @@ _DC_CTY_SLIP_SIGMA_Q = {'sourced': 0.15, 'estimate': 0.35}  # σ, fraction of le
 
 # How far past today the catalogue is treated as complete. Beyond it the trend
 # takes over and known plans are only a floor: Epoch's list thins out with
-# distance (one site dated 2030), and anchoring the trend on the last entry
-# held the US line flat through 2029.
+# distance, so anchoring the trend on the last entry would hold a line flat
+# off one far-dated site.
 _DC_CTY_PLAN_HORIZON_DAYS = 548
 
 # Level uncertainty on a plan, OOM per year of lead (1σ, symmetric): a site
@@ -365,6 +361,8 @@ _DC_REGION_COLORS = {
     _DC_REGION_OTHER: "#999999",
 }
 
+# Colocation / neutral-host providers (plus a few others) the Data Centers
+# charts leave out, and every compute-vs-capability view drops outright.
 _DC_EXCLUDE_COMPANIES = {
     "QTS", "DayOne", "CoreWeave", "STACK", "Stream", "Vantage", "EdgeCore",
     "Oracle", "Microsoft",
@@ -662,6 +660,18 @@ def _dc_company_networked_series(series, cluster_of):
 
 def _dc_color(company, idx):
     return _DC_COLORS.get(company, _DC_PALETTE[idx % len(_DC_PALETTE)])
+
+
+def _dc_rgba(color, alpha):
+    """A '#rrggbb' colour as a CSS rgba() string at opacity `alpha`."""
+    return f"rgba({int(color[1:3], 16)},{int(color[3:5], 16)},{int(color[5:7], 16)},{alpha})"
+
+
+def _dc_legend_topleft():
+    """A boxed legend in a chart's top-left corner."""
+    return dict(font=dict(size=11, color='#222'), x=0.01, y=0.99,
+                bgcolor='rgba(255,255,255,0.75)', bordercolor='#DDD',
+                borderwidth=1)
 
 
 def _dc_site_country(dc):
@@ -985,6 +995,73 @@ def _dc_cty_lag_months(follower, leader, grid):
     return out, unresolved
 
 
+def _dc_cty_projection(series, country_of, cluster_of, *, dcs, today, x_start,
+                       cap_date, pace_mode, since, horizon):
+    """The by-country panel's steps, fits, paces and sampled paths, or None
+    without a US line.
+
+    China is projected twice, the mainland alone (`_DC_CTY_CN_DOMESTIC`) and
+    China-accessible with the sites abroad; the US and both Chinese lines get
+    cones (`cone_for`), drawn per country in that order. Pooling follows the
+    sidebar's networking selector: a lone site when nothing pools, else the
+    largest networkable group per company.
+    """
+    mode = 'site' if cluster_of == {} else 'company'
+    cn_key = _DC_CTY_CN_ACCESS
+    groups = _dc_country_groups(series, country_of, 'abroad')
+    steps_by = {c: _dc_country_steps(series, names, mode, cluster_of)
+                for c, names in groups.items()}
+    dom = [n for n in series if country_of.get(n) == _DC_CTY_CN]
+    steps_by[_DC_CTY_CN_DOMESTIC] = _dc_country_steps(series, dom, mode,
+                                                      cluster_of)
+    steps_by = {c: s for c, s in steps_by.items()
+                if s and any(v and v > 0 for _, v, _ in s)}
+    if _DC_CTY_US not in steps_by:
+        return None
+    horizon_end = datetime(horizon, 12, 31)
+    # From the first recorded step, not the chart's start, so the lag's
+    # running max sees the whole record (`test_lag_ignores_the_chart_start`).
+    first_step = min(x[0] for s in steps_by.values() for x in s)
+    grid = _dc_cty_month_grid(min(x_start, first_step), max(cap_date, horizon_end))
+
+    plan_end = today + timedelta(days=_DC_CTY_PLAN_HORIZON_DAYS)
+    fits = {c: _dc_cty_fit(s, since=since, t_end=plan_end)
+            for c, s in steps_by.items()}
+    us_fit = fits[_DC_CTY_US]
+
+    def _anchor(c):
+        """The fit to anchor on: the country's own, or the US pace re-anchored
+        at the country's last recorded step when its own history is too short."""
+        if fits[c] is not None:
+            return fits[c]
+        s = steps_by[c]
+        if us_fit is None or not s:
+            return None
+        t0 = min(s[-1][0], plan_end)
+        v0 = _dc_val_at([(x[0], x[1]) for x in s], t0)
+        if not v0 or v0 <= 0:
+            return None
+        return dict(us_fit, t0=t0, v0=v0)
+
+    cone_for = [_DC_CTY_US] + [c for c in (cn_key, _DC_CTY_CN_DOMESTIC)
+                               if c in steps_by]
+    site_names = dict(groups)
+    site_names[_DC_CTY_CN_DOMESTIC] = dom
+    anchors, paces, borrowed, traj, quality = {}, {}, {}, {}, {}
+    for c in cone_for:
+        anchors[c] = fit = _anchor(c)
+        quality[c] = _dc_plan_quality(dcs, site_names.get(c, ()), today)
+        paces[c], src = _dc_cty_pace(c, fits[c], us_fit, pace_mode)
+        if src != 'own':
+            borrowed[c] = src
+        traj[c] = _dc_cty_trajectories(
+            steps_by[c], fit, grid, N_SAMPLES, pace=paces[c] if fit else None,
+            today=today, slip_sigma=_dc_cty_slip_sigma(quality[c]))
+    return dict(steps_by=steps_by, grid=grid, fits=fits, anchors=anchors,
+                paces=paces, borrowed=borrowed, traj=traj, quality=quality,
+                cone_for=cone_for, cn_key=cn_key, horizon_end=horizon_end)
+
+
 _DC_RESET_KEYS = ["dc_metric", "dc_log", "dc_future", "dc_timing", "dc_pool_n",
                   "dc_party", "dc_start_year", "dc_end_year", "dc_cty_cones", "dc_cty_pace",
                   "dc_cty_since"]
@@ -1093,9 +1170,8 @@ def _dc_tick_label(v, kind):
 
     Counts wide enough to need a suffix get one (`_dc_fmt_value`'s k/M), but
     trimmed for an axis: "2M", not "2.00M". Every other kind prints plainly.
-    Never rescale a tick against its axis title instead — the H100 axis used to
-    divide its labels by a million while the bar text, hovers and the quarterly
-    table stayed raw, so a bar reading "1.11M" sat under a "1" tick.
+    Never rescale a tick against its axis title instead, or ticks disagree
+    with the raw-unit bar text, hovers and table (`TestDcAxisTicks`).
     """
     if kind == 'h100':
         if abs(v) >= 1e6:

@@ -37,14 +37,10 @@ def _dc_clean_owner(s):
 #
 # Google is the load-bearing case: every Google site is Owner="Google", but only
 # some also carry Users="Google DeepMind #speculative" and the rest leave Users
-# blank, so company_for() (user-first, owner-fallback) split one fleet in two on
-# but whether Epoch filled an optional, self-tagged-speculative cell — Lancaster,
-# with Users blank, lists the same TPU v5e/v5p/v6e/v7 as the tagged sites. The
-# split put Google blue on the smaller of two lines, made the pooled Columbus
-# cluster depend on both its Google sites happening to share a tag, and had the
-# quarterly table reporting the minority series (2.6x low by 2027Q4). The rest of
-# the app already merges them: _cc_lab_for_site() maps owner "Google*" to Google,
-# and the ECI tabs substring-match "Google" for the same reason.
+# blank, so without the alias company_for() (user-first, owner-fallback) splits
+# one fleet in two on whether Epoch filled an optional, self-tagged-speculative
+# cell. The rest of the app merges them the same way: _cc_lab_for_site() maps
+# owner "Google*" to Google, and the ECI tabs substring-match "Google".
 _DC_COMPANY_ALIASES = {
     "Google DeepMind": "Google",
 }

@@ -17,7 +17,7 @@ from tracker.models.eci_metr import _eci_to_metr_p50_min, _eci_to_metr_p80_min
 from tracker.models.datacenters import (
     _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO, _dc_add_projection_band, _DC_CTY_CN_ACCESS,
     _DC_CTY_CN_DOMESTIC, _DC_CTY_US, _dc_layout, _dc_milestone_dates, _DC_REGION_COLORS,
-    _dc_through, _PC_HORIZON,
+    _dc_through, _PC_HORIZON, _dc_rgba, _dc_legend_topleft,
 )
 from tracker.models.china_sources import (
     _CHIP_LIFE_YEARS, _CN_SOURCES, _CN_SRC_BASIS, _CN_SRC_IN_CHINA, _cn_src_mtime,
@@ -32,15 +32,22 @@ from tracker.models.china import (
     _CC_CN_CAPACITY_HEADROOM_OOM, _CC_CO_AS_OF, _CC_CO_COLORS, _CC_CO_HEAD, _CC_CO_VIEWS,
     _cc_companies, _cc_companies_lead, _cc_compute_vs_us, _cc_country_compute_frontier,
     _cc_country_frontier, _cc_country_pace_check, _CC_DEFAULTS, _CC_END_YEARS,
-    _cc_frontier_anchor, _cc_frontier_grade_algo, _cc_headline, _cc_largest_sites, _CC_LEAD,
-    _cc_logop_yaxis, _cc_pooled_decomp, _CC_PROJECTED, _cc_quarter_ends, _cc_rate_calibration,
-    _CC_RESET_KEYS, _CC_RUN_COMPLETION_LAG, _cc_site_companies, _cc_site_gap, _CC_SITE_HEAD,
-    _CC_SITE_PARTY, _CC_SOURCES_HEAD, _CC_US_BAR, _cc_us_compute_band, _CC_VS_US_HEAD,
-    _cn_smuggled_share, _co_mtime, _eci_months_behind, load_company_compute,
+    _cc_frontier_anchor, _cc_headline, _cc_largest_sites, _CC_LEAD, _cc_logop_yaxis,
+    _CC_PROJECTED, _cc_quarter_ends, _CC_RESET_KEYS, _CC_RUN_COMPLETION_LAG,
+    _cc_site_companies, _cc_site_gap, _CC_SITE_HEAD, _CC_SITE_PARTY, _CC_SOURCES_HEAD,
+    _CC_US_BAR, _cc_us_compute_band, _CC_VS_US_HEAD, _cc_vs_eci_slopes, _cn_smuggled_share,
+    _co_mtime, load_company_compute,
 )
 from tracker.models.pacing import _PC_RUN_OPTIONS
 from tracker.models.takeoff_runs import _cn_tk_run, _tk_run_seeded
 from tracker.tabs.china_takeoff import _cc_render_takeoff
+
+
+def _cc_metr_band(pct, j):
+    """METR p50 and p80 horizons at column `j` of the ECI percentiles, each as
+    (median, 10th, 90th) strings."""
+    return tuple(tuple(fmt_hrs(conv(pct[q][j])[0] / 60) for q in (50, 10, 90))
+                 for conv in (_eci_to_metr_p50_min, _eci_to_metr_p80_min))
 
 
 def _cc_eci_forecast(cc_rows, frontier, today, obs_slope, g_recent, g_planned,
@@ -118,7 +125,6 @@ def _cc_eci_forecast(cc_rows, frontier, today, obs_slope, g_recent, g_planned,
     pct = _pctiles(traj, (5, 10, 25, 50, 75, 90, 95))
 
     base = '#6A3D9A'
-    r, g, b = int(base[1:3], 16), int(base[3:5], 16), int(base[5:7], 16)
     fig = go.Figure()
     _dc_add_projection_band(fig, today, horizon, label=_CC_PROJECTED)
 
@@ -141,9 +147,9 @@ def _cc_eci_forecast(cc_rows, frontier, today, obs_slope, g_recent, g_planned,
         name='Compute component', hoverinfo='skip', showlegend=True))
 
     bands = [
-        (pct[5], pct[95], f'rgba({r},{g},{b},0.08)', '90% CI'),
-        (pct[10], pct[90], f'rgba({r},{g},{b},0.16)', '80% CI'),
-        (pct[25], pct[75], f'rgba({r},{g},{b},0.26)', '50% CI'),
+        (pct[5], pct[95], _dc_rgba(base, 0.08), '90% CI'),
+        (pct[10], pct[90], _dc_rgba(base, 0.16), '80% CI'),
+        (pct[25], pct[75], _dc_rgba(base, 0.26), '50% CI'),
     ]
     for lo, hi, color, label in bands:
         fig.add_trace(go.Scatter(
@@ -175,9 +181,7 @@ def _cc_eci_forecast(cc_rows, frontier, today, obs_slope, g_recent, g_planned,
     fig.update_layout(
         height=460, plot_bgcolor='white', paper_bgcolor='white',
         margin=dict(l=55, r=20, t=20, b=40), font=dict(color='#222222'),
-        legend=dict(font=dict(size=11, color='#222'), x=0.01, y=0.99,
-                    bgcolor='rgba(255,255,255,0.75)', bordercolor='#DDD',
-                    borderwidth=1),
+        legend=_dc_legend_topleft(),
         xaxis=dict(gridcolor='rgba(0,0,0,0.12)', range=[datetime(2024, 1, 1),
                    horizon], tickfont=dict(color='#222'),
                    title_font=dict(color='#222')),
@@ -205,18 +209,13 @@ def _cc_eci_forecast(cc_rows, frontier, today, obs_slope, g_recent, g_planned,
         j = min(range(len(x_dates)), key=lambda i: abs((x_dates[i] - target).days))
         col.metric(f"End {yr}", f"ECI {pct[50][j]:.0f}",
                    f"{pct[10][j]:.0f}–{pct[90][j]:.0f} (80%)")
-        p50_c = _eci_to_metr_p50_min(pct[50][j])[0]
-        p50_lo = _eci_to_metr_p50_min(pct[10][j])[0]
-        p50_hi = _eci_to_metr_p50_min(pct[90][j])[0]
-        p80_c = _eci_to_metr_p80_min(pct[50][j])[0]
-        p80_lo = _eci_to_metr_p80_min(pct[10][j])[0]
-        p80_hi = _eci_to_metr_p80_min(pct[90][j])[0]
+        (p50_c, p50_lo, p50_hi), (p80_c, p80_lo, p80_hi) = _cc_metr_band(pct, j)
         col.markdown(
             f"<div style='font-size:0.72em; color:#888; margin-top:-0.4em;'>"
-            f"METR p50 ≈ {fmt_hrs(p50_c / 60)}<br>"
-            f"({fmt_hrs(p50_lo / 60)}–{fmt_hrs(p50_hi / 60)}, 80%)<br>"
-            f"METR p80 ≈ {fmt_hrs(p80_c / 60)}<br>"
-            f"({fmt_hrs(p80_lo / 60)}–{fmt_hrs(p80_hi / 60)}, 80%)</div>",
+            f"METR p50 ≈ {p50_c}<br>"
+            f"({p50_lo}–{p50_hi}, 80%)<br>"
+            f"METR p80 ≈ {p80_c}<br>"
+            f"({p80_lo}–{p80_hi}, 80%)</div>",
             unsafe_allow_html=True)
 
     # Quarter-by-quarter table.
@@ -227,12 +226,7 @@ def _cc_eci_forecast(cc_rows, frontier, today, obs_slope, g_recent, g_planned,
             if i == 0:
                 continue
             q = (d.month - 1) // 3 + 1
-            p50_c = fmt_hrs(_eci_to_metr_p50_min(pct[50][i])[0] / 60)
-            p50_lo = fmt_hrs(_eci_to_metr_p50_min(pct[10][i])[0] / 60)
-            p50_hi = fmt_hrs(_eci_to_metr_p50_min(pct[90][i])[0] / 60)
-            p80_c = fmt_hrs(_eci_to_metr_p80_min(pct[50][i])[0] / 60)
-            p80_lo = fmt_hrs(_eci_to_metr_p80_min(pct[10][i])[0] / 60)
-            p80_hi = fmt_hrs(_eci_to_metr_p80_min(pct[90][i])[0] / 60)
+            (p50_c, p50_lo, p50_hi), (p80_c, p80_lo, p80_hi) = _cc_metr_band(pct, i)
             tmd.append(
                 f"| {d.year} Q{q} | "
                 f"**{pct[50][i]:.0f}** ({pct[10][i]:.0f}–{pct[90][i]:.0f}) | "
@@ -267,14 +261,12 @@ def _cc_us_vs_china(cc_rows, today, horizon=datetime(2029, 12, 31),
                     run_key='train_flop', run_days=_DAYS_2MO, how_to_read=None):
     """Section 4: the US-China frontier read through the compute lens.
 
-    The honest headline is a *mismatch of scale*: the US holds a training-compute
-    lead of orders of magnitude, but only a single-digit ECI lead. China closed
-    most of the gap in one 2023 burst; since 2024 the US has edged back ahead
-    slowly. Returns to compute are modest and algorithmic progress diffuses
-    across the field, so a huge compute gap buys only a small, slowly-widening
-    capability gap. We commit to the since-2024 regime and show the full-record /
-    2025-only windows as the band, because the trend's sign depends on which you
-    pick.
+    The headline is a *mismatch of scale*: the US holds a training-compute
+    lead of orders of magnitude but only a single-digit ECI lead, because
+    returns to compute are modest and algorithmic progress diffuses across
+    the field. The trend commits to the since-2024 regime, with the
+    full-record and 2025-only windows as the band, since the sign depends on
+    the window.
     """
     st.subheader("US vs. China")
 
@@ -290,74 +282,58 @@ def _cc_us_vs_china(cc_rows, today, horizon=datetime(2029, 12, 31),
     us_best = max(us_fr, key=lambda x: x[1])
     cn_best = max(cn_fr, key=lambda x: x[1])
     gap_now = us_best[1] - cn_best[1]
-    mo_now = _eci_months_behind(us_fr, cn_best[1], cn_best[0])
     # The cards above quote the records; projections start from the blend.
     us_anc, cn_anc = _cc_frontier_anchor(us_fr), _cc_frontier_anchor(cn_fr)
 
-    # ── Compute: largest *actual* runs (grounded, Epoch per-model) vs cluster
-    # *capacity* (US measured from buildout; China estimated from its chips). ──
-    # Actual-run frontiers are us_cf / cn_cf (Epoch's per-model estimates). The
-    # headline gap is run-to-run.
+    # The headline compute gap is run-to-run: the largest runs Epoch
+    # estimates each country actually trained (us_cf / cn_cf).
     us_run_lf, cn_run_lf = us_cf[-1][1], cn_cf[-1][1]
     run_gap_oom = us_run_lf - cn_run_lf
 
-    # US capacity = Epoch's data-center buildout (the largest cluster's training
-    # capacity over the sidebar's run window); its recent-built vs planned
-    # segments give the forward range.
+    # US capacity = the largest cluster's training capacity over the run
+    # window; its recent-built vs planned segments give the forward range.
+    # Every buildout point inside the window is kept, the announced
+    # megaclusters included, so the line rides the announced buildout.
     dc_fr, g_us_lo, g_us_hi = _cc_us_compute_band(today, horizon, run_key,
                                                   run_days)
-    # Keep every buildout point within the chart window — including the announced
-    # megaclusters years out (Colossus 2, Hyperion, Stargate…) — so the labeled
-    # line rides the real announced buildout to ~2029, not a flat extrapolation.
     us_cap_hist = [(d, np.log10(v), n, sd) for d, v, n, sd in dc_fr if d <= horizon]
     us_cap_lf = next(lf for d, lf, n, sd in reversed(us_cap_hist) if d <= today)
-    us_cap_end_d, us_cap_end_lf = us_cap_hist[-1][0], us_cap_hist[-1][1]
     # China capacity = its largest *demonstrated* run + modest single-cluster
     # headroom, anchored at the last run so the fan connects to the data.
     # run_extra scales the band by the run-window ratio so both countries'
     # ceilings share the assumption (zero at the 2-month default).
     g_cn_lo, g_cn_hi = _CC_CN_COMPUTE_LO, _CC_CN_COMPUTE_HI
     run_extra = float(np.log10(run_days / _DAYS_2MO))
-    cn_cap_d = cn_cf[-1][0] - _CC_RUN_COMPLETION_LAG
-    cn_cap_apex_lo = cn_run_lf + run_extra
-    cn_cap_apex_hi = cn_run_lf + _CC_CN_CAPACITY_HEADROOM_OOM + run_extra
-    d_yrs = (today - cn_cap_d).days / 365.25
-    cn_cap_lo_lf = cn_cap_apex_lo + g_cn_lo * d_yrs     # capacity range at today
-    cn_cap_hi_lf = cn_cap_apex_hi + g_cn_hi * d_yrs
+    cn_cap = dict(d=cn_cf[-1][0] - _CC_RUN_COMPLETION_LAG,
+                  apex_lo=cn_run_lf + run_extra,
+                  apex_hi=cn_run_lf + _CC_CN_CAPACITY_HEADROOM_OOM + run_extra)
+    d_yrs = (today - cn_cap['d']).days / 365.25
+    cn_cap['lo_lf'] = cn_cap['apex_lo'] + g_cn_lo * d_yrs     # capacity range at today
+    cn_cap['hi_lf'] = cn_cap['apex_hi'] + g_cn_hi * d_yrs
 
-    # ECI projection: derived from compute (Chart A growth) + shared algorithmic
-    # progress. a_partial = ECI per ×10 compute; b_algo = shared ECI/yr at fixed
-    # compute (methods diffuse). Each country's ECI slope = a_partial·g + b_algo.
-    # Frontier projections use the frontier-grade coefficient pair — the
-    # all-model fit's b_time is inflated by distillation among followers,
-    # which the frontier cannot use, so the refit (near-frontier ECI at
-    # frontier-scale compute, full-window frontier) runs ~2–3 ECI/yr slower
-    # at fixed compute. The pooled fit is the fallback when the refit is too
-    # thin.
-    a_partial, b_algo = _cc_pooled_decomp(cc_rows)
-    fgm = _cc_frontier_grade_algo(
-        cc_rows, load_eci_frontier(mtime=_eci_mtime(), full_window=True))
-    if fgm:
-        a_partial, b_algo = fgm['a_partial'], fgm['b_time']
-    # Build-up rates, then each scaled to its own country's observed slope.
-    k_us = _cc_rate_calibration(
-        us_fr, b_algo + a_partial * 0.5 * (g_us_lo + g_us_hi))
-    k_cn = _cc_rate_calibration(
-        cn_fr, b_algo + a_partial * 0.5 * (g_cn_lo + g_cn_hi))
-    us_eci_slo = k_us * (b_algo + a_partial * g_us_lo)
-    us_eci_shi = k_us * (b_algo + a_partial * g_us_hi)
-    cn_eci_slo = k_cn * (b_algo + a_partial * g_cn_lo)
-    cn_eci_shi = k_cn * (b_algo + a_partial * g_cn_hi)
-    us_eci_smid = 0.5 * (us_eci_slo + us_eci_shi)
-    cn_eci_smid = 0.5 * (cn_eci_slo + cn_eci_shi)
+    us_eci_smid, cn_eci_smid = _cc_vs_eci_slopes(
+        cc_rows, us_fr, cn_fr, (g_us_lo, g_us_hi), (g_cn_lo, g_cn_hi))
 
     # Each side climbs from its own last frontier model, not from today.
     gap_end = ((us_anc[1] + us_eci_smid * (horizon - us_anc[0]).days / 365.25)
                - (cn_anc[1] + cn_eci_smid * (horizon - cn_anc[0]).days / 365.25))
+    cn, run = _cc_vs_metrics(today, horizon, run_gap_oom=run_gap_oom,
+                             gap_now=gap_now, gap_end=gap_end,
+                             us_eci_smid=us_eci_smid)
+    _cc_vs_compute_chart(
+        today, horizon, us_cf=us_cf, cn_cf=cn_cf, us_cap_hist=us_cap_hist,
+        us_cap_lf=us_cap_lf, cn_cap=cn_cap, g_us=(g_us_lo, g_us_hi),
+        g_cn=(g_cn_lo, g_cn_hi), run_days=run_days, how_to_read=how_to_read)
+    _cc_vs_pace_check(today)
+    _cc_render_takeoff(cn, run, today, horizon)
+
+
+def _cc_vs_metrics(today, horizon, *, run_gap_oom, gap_now, gap_end, us_eci_smid):
+    """Draw the three gap cards; return China's takeoff run and the US one it follows."""
     def _gap_months(pts):
         return (pts / us_eci_smid * 12.0) if us_eci_smid > 0 else float('nan')
     mo_now, mo_end = _gap_months(gap_now), _gap_months(gap_end)
-    _mo_help = (f"Months = the gap in points \u00f7 the US frontier's projected "
+    _mo_help = (f"Months = the gap in points ÷ the US frontier's projected "
                 f"climb, {us_eci_smid:.1f} ECI a year, the same conversion on "
                 "both cards.")
 
@@ -393,8 +369,17 @@ def _cc_us_vs_china(cc_rows, today, horizon=datetime(2029, 12, 31),
     else:
         c3.metric(f"ECI gap end-{horizon.year} (trend)", f"~{gap_end:.0f} pts",
                   f"~{_pc_span(mo_end, 0)} behind", delta_color="off", help=_mo_help)
+    return cn, run
 
-    # ── Chart A: actual training runs (grounded) vs cluster capacity (est.) ────
+
+def _cc_vs_compute_chart(today, horizon, *, us_cf, cn_cf, us_cap_hist, us_cap_lf,
+                         cn_cap, g_us, g_cn, run_days, how_to_read):
+    """Draw Chart A, actual training runs (Epoch's estimates) against cluster capacity, and its caption."""
+    g_us_lo, g_us_hi = g_us
+    g_cn_lo, g_cn_hi = g_cn
+    us_run_lf, cn_run_lf = us_cf[-1][1], cn_cf[-1][1]
+    run_gap_oom = us_run_lf - cn_run_lf
+    us_cap_end_d, us_cap_end_lf = us_cap_hist[-1][0], us_cap_hist[-1][1]
     figc = go.Figure()
     _dc_add_projection_band(figc, today, horizon)
 
@@ -410,9 +395,8 @@ def _cc_us_vs_china(cc_rows, today, horizon=datetime(2029, 12, 31),
             fill='toself', fillcolor=f'rgba({r},{gg},{bb},0.10)', line=dict(width=0),
             hoverinfo='skip', showlegend=False))
 
-    # GROUNDED — largest actual estimated training runs (Epoch per-model), dated
-    # at estimated training completion (release − ~1mo) so they line up with the
-    # run-completion-dated capacity frontier.
+    # Actual runs, dated at estimated training completion (release − ~1mo) so
+    # they line up with the run-completion-dated capacity frontier.
     for cf, col, label in ((us_cf, '#1F77B4', 'US runs (Epoch est.)'),
                            (cn_cf, '#D62728', 'China runs (Epoch est.)')):
         figc.add_trace(go.Scatter(
@@ -426,10 +410,9 @@ def _cc_us_vs_china(cc_rows, today, horizon=datetime(2029, 12, 31),
                   for d, lf, s, n in cf],
             hoverinfo='text', name=label))
 
-    # ESTIMATED — cluster capacity ceilings (what the biggest cluster could
-    # train), drawn faded/dashed so they read as estimates, not runs.
-    # Hover dates come from `sd` — the date the leading site SET the record (a
-    # fixed expansion) — not the running x-date, so they don't drift month to month.
+    # Capacity ceilings, faded/dashed so they read as estimates, not runs.
+    # Hover dates come from `sd`, the date the leading site set the record,
+    # not the running x-date, so they don't drift month to month.
     figc.add_trace(go.Scatter(
         x=[d for d, lf, n, sd in us_cap_hist],
         y=[10.0 ** lf for d, lf, n, sd in us_cap_hist],
@@ -449,23 +432,22 @@ def _cc_us_vs_china(cc_rows, today, horizon=datetime(2029, 12, 31),
     # China capacity fan: lower edge anchored at its largest demonstrated run (so
     # it connects to the last red dot), upper edge +headroom; fans by growth range.
     figc.add_trace(go.Scatter(
-        x=[today, today], y=[10.0 ** cn_cap_lo_lf, 10.0 ** cn_cap_hi_lf],
+        x=[today, today], y=[10.0 ** cn_cap['lo_lf'], 10.0 ** cn_cap['hi_lf']],
         mode='lines', line=dict(color='#D62728', width=7), opacity=0.3,
         hoverinfo='skip', name='China capacity (est.)'))
-    _cap_cone(cn_cap_d, cn_cap_apex_lo, cn_cap_apex_hi, g_cn_lo, g_cn_hi, (214, 39, 40))
+    _cap_cone(cn_cap['d'], cn_cap['apex_lo'], cn_cap['apex_hi'], g_cn_lo, g_cn_hi,
+              (214, 39, 40))
 
     _widen_x = 10 ** (0.5 * (g_us_lo + g_us_hi) - 0.5 * (g_cn_lo + g_cn_hi))
     _widen_phrase = (
-        f"the gap keeps widening, about {_widen_x:.1f}\u00d7 a year at the mid rates"
+        f"the gap keeps widening, about {_widen_x:.1f}× a year at the mid rates"
         if _widen_x >= 1.05 else
-        f"the gap narrows, about {1 / _widen_x:.1f}\u00d7 a year at the mid rates"
+        f"the gap narrows, about {1 / _widen_x:.1f}× a year at the mid rates"
         if _widen_x <= 1 / 1.05 else "the gap holds roughly steady at the mid rates")
     figc.update_layout(
         height=420, plot_bgcolor='white', paper_bgcolor='white',
         margin=dict(l=70, r=20, t=20, b=40), font=dict(color='#222222'),
-        legend=dict(font=dict(size=11, color='#222'), x=0.01, y=0.99,
-                    bgcolor='rgba(255,255,255,0.75)', bordercolor='#DDD',
-                    borderwidth=1),
+        legend=_dc_legend_topleft(),
         xaxis=dict(gridcolor='rgba(0,0,0,0.12)',
                    range=[datetime(2023, 1, 1), horizon],
                    tickfont=dict(color='#222'), title_font=dict(color='#222')),
@@ -478,29 +460,30 @@ def _cc_us_vs_china(cc_rows, today, horizon=datetime(2029, 12, 31),
     _fn_caption(
         f"<b>Solid</b> = largest actual runs Epoch estimates: "
         f"~{_logop_lbl(us_run_lf)} (US) vs ~{_logop_num(cn_run_lf)} (China), a "
-        f"<b>~{10 ** run_gap_oom:.0f}\u00d7 ({run_gap_oom:.1f} OOM)</b> gap. "
+        f"<b>~{10 ** run_gap_oom:.0f}× ({run_gap_oom:.1f} OOM)</b> gap. "
         f"<b>Dashed/shaded</b> = capacity, the largest single cluster's "
-        f"{run_days // 30}-month run \u2014 and {_widen_phrase}.",
+        f"{run_days // 30}-month run — and {_widen_phrase}.",
         (f"~{_logop_lbl(us_run_lf)} (US)",
          f"Capacity ~{_logop_lbl(us_cap_lf)} today, riding announced "
-         f"megaclusters (Stargate, Hyperion\u2026) to "
+         f"megaclusters (Stargate, Hyperion…) to "
          f"~{_logop_num(us_cap_end_lf)} by {us_cap_end_d.year}. Recent US frontier "
-         "models use less than the record run (GPT-5 ~25.8) \u2014 efficiency, "
+         "models use less than the record run (GPT-5 ~25.8) — efficiency, "
          "not bigger runs."),
         (f"~{_logop_num(cn_run_lf)} (China)",
-         f"Capacity ~{_logop_num(cn_cap_lo_lf)}\u2013"
-         f"{_logop_num(cn_cap_hi_lf)} (estimated): plenty of chips (smuggled "
+         f"Capacity ~{_logop_num(cn_cap['lo_lf'])}–"
+         f"{_logop_num(cn_cap['hi_lf'])} (estimated): plenty of chips (smuggled "
          "NVIDIA + domestic Ascend), but too dispersed and its networking too "
          "export-controlled to fuse into one run."),
         (_widen_phrase,
-         f"Capacity grows {10 ** g_us_lo:.1f}\u2013{10 ** g_us_hi:.1f}"
-         f"\u00d7/yr (US, measured) vs ~{10 ** g_cn_lo:.1f}\u2013"
-         f"{10 ** g_cn_hi:.1f}\u00d7/yr (China). Run points are dated at "
-         "estimated training completion (release \u2212 ~1mo) to align with the "
+         f"Capacity grows {10 ** g_us_lo:.1f}–{10 ** g_us_hi:.1f}"
+         f"×/yr (US, measured) vs ~{10 ** g_cn_lo:.1f}–"
+         f"{10 ** g_cn_hi:.1f}×/yr (China). Run points are dated at "
+         "estimated training completion (release − ~1mo) to align with the "
          f"+{run_days // 30}mo capacity line."))
 
-    # Cross-check the growth assumptions against the Data Centers tab's
-    # by-country engine, so the two tabs' China stories stay reconciled.
+
+def _cc_vs_pace_check(today):
+    """Draw the caption cross-checking the China band against the Data Centers tab's by-country paces."""
     chk = _cc_country_pace_check(today)
     chk_us, chk_ca, chk_cd = (chk.get(k) for k in
                               (_DC_CTY_US, _DC_CTY_CN_ACCESS, _DC_CTY_CN_DOMESTIC))
@@ -518,11 +501,9 @@ def _cc_us_vs_china(cc_rows, today, horizon=datetime(2029, 12, 31),
             "tab](?tab=datacenters)'s by-country engine.",
             ("Cross-checked", f"That engine fits the catalogued *buildings* at "
                       f"{'; '.join(bits)}. The China band above is a hand-set claim "
-                      "about the largest *coherent* run \u2014 fusing dispersed "
-                      "chips is the export-controlled step \u2014 kept at or below "
+                      "about the largest *coherent* run — fusing dispersed "
+                      "chips is the export-controlled step — kept at or below "
                       "those paces; a refresh that undercuts it forces a retarget."))
-
-    _cc_render_takeoff(cn, run, today, horizon)
 
 
 def _cc_companies_fig(rows):
@@ -964,9 +945,6 @@ def _render_cc_duv_ceiling(today):
     def _x(y):
         return datetime(y, 7, 1)
 
-    def _rgba(c, a):
-        return f"rgba({int(c[1:3], 16)},{int(c[3:5], 16)},{int(c[5:7], 16)},{a})"
-
     us_c, cn_c = (_DC_REGION_COLORS["US domestic"],
                   _DC_REGION_COLORS["China domestic"])
     series = (("US and allies", us, us_c, 'solid', None),
@@ -978,8 +956,8 @@ def _render_cc_duv_ceiling(today):
         xs = [_x(y) for y, *_ in rows]
         fig.add_trace(go.Scatter(
             x=xs + xs[::-1], y=[r[3] for r in rows] + [r[1] for r in rows][::-1],
-            fill='toself', fillcolor=_rgba(color, 0.10 if dash == 'dash'
-                                           else 0.14),
+            fill='toself', fillcolor=_dc_rgba(color, 0.10 if dash == 'dash'
+                                              else 0.14),
             line=dict(width=0), hoverinfo='skip', showlegend=False,
             legendgroup=name, mode='lines'))
         if imp is None:
