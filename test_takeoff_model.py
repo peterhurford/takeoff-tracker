@@ -1666,6 +1666,12 @@ def test_breakthrough_sizes_are_capped_pareto_above_10x():
     assert abs((size >= 2 * np.log(10)).mean() - share) < 0.01
     assert abs((reset > 0).mean() - 0.4) < 0.01
     assert reset[reset > 0].min() >= np.log(10) and reset.max() <= 3 * np.log(10)
+    # The smallest jump and the reset range are settings.
+    p = tk.validate(dict(jump_min_oom=0.5, jump_cap_oom=3.0, reset_chance=100,
+                         reset_min_oom=2.0, reset_max_oom=2.5))
+    at, size, reset, mean = tk.jump_draws(p, 4000, slice(None))
+    assert size.min() >= 0.5 * np.log(10) and abs(size.mean() / mean - 1) < 0.01
+    assert reset.min() >= 2 * np.log(10) and reset.max() <= 2.5 * np.log(10)
 
 
 def test_resets_and_judgment_speed_breakthrough_futures():

@@ -175,14 +175,15 @@ DEFAULTS = {
     "jump_corr": 0.3,
     # Total a draw's resets can raise its software ceiling (and forgive), OOM.
     "reset_cap_oom": 3.0,
+    # Smallest breakthrough (OOM; 1 is 10x) and a reset's size range (OOM, uniform).
+    "jump_min_oom": 1.0, "reset_min_oom": 1.0, "reset_max_oom": 3.0,
     # Share of a follower's copied capability (distilled, leaked, stolen) that
     # counts toward its own difficulty and ceiling, as ideas from the same
     # pool its research would find; 0 keeps copying a stock of its own.
     "copied_difficulty": 0.0,
 }
-# Jumps a draw can take (later ones go smooth) and a reset's size range (OOM).
+# Jumps a draw can take (later ones go smooth).
 JUMP_SLOTS = 24
-RESET_OOM = (1.0, 3.0)
 # Every spread at zero: each draw uses the settings themselves.
 POINT_ESTIMATE = {"uncertainty": 0, "returns_spread": 0, "judgment_spread": 0,
                   "drift_spread": 0, "substitution_spread": 0, "scale_dependent_spread": 0,
@@ -286,10 +287,13 @@ def validate(params):
         (0 <= p["jump_share"] < 100 and 0.5 <= p["jump_tail"] <= 5
          and 1.5 <= p["jump_cap_oom"] <= 6 and 0 <= p["jump_taste"] <= 3
          and 0 <= p["reset_chance"] <= 100 and 0 <= p["jump_corr"] <= 1
-         and 0 <= p["reset_cap_oom"] <= 20 and 0 <= p["copied_difficulty"] <= 1,
+         and 0 <= p["reset_cap_oom"] <= 20 and 0 <= p["copied_difficulty"] <= 1
+         and 0.3 <= p["jump_min_oom"] <= 2 and p["jump_cap_oom"] - p["jump_min_oom"] >= 0.5
+         and 0 <= p["reset_min_oom"] <= p["reset_max_oom"] <= 6,
          "Breakthroughs need a share 0 up to 100%, a tail exponent 0.5-5, a cap of "
          "1.5-6 OOM, a judgment power 0-3, a reset chance 0-100%, a correlation 0-1, a reset "
-         "cap 0-20 OOM and a copied share counting toward difficulty of 0-1."),
+         "cap 0-20 OOM, a copied share counting toward difficulty of 0-1, a smallest jump "
+         "of 0.3-2 OOM at least 0.5 OOM under the cap, and a reset range within 0-6 OOM."),
     )
     for ok, message in checks:
         if not ok:
@@ -717,13 +721,14 @@ def jump_draws(p, total, keep_rows, follower=False):
         u = np.vectorize(nd.cdf)(rho * z(u) + np.sqrt(1 - rho ** 2) * z(own))
     gaps, size_u, reset_u, amount_u = u
     at = np.cumsum(-np.log1p(-gaps), axis=1)
-    # Truncated exponential in log10 size above 10x: Pareto with a cap.
-    lam, span = p["jump_tail"] * np.log(10), p["jump_cap_oom"] - 1
+    # Truncated exponential in log10 size above the smallest: Pareto with a cap.
+    low = p["jump_min_oom"]
+    lam, span = p["jump_tail"] * np.log(10), p["jump_cap_oom"] - low
     kept = -np.expm1(-lam * span)
     over = -np.log1p(-size_u * kept) / lam
-    size = np.log(10) * (1 + over)
-    mean = np.log(10) * (1 + 1 / lam - span * np.exp(-lam * span) / kept)
-    lo, hi = RESET_OOM
+    size = np.log(10) * (low + over)
+    mean = np.log(10) * (low + 1 / lam - span * np.exp(-lam * span) / kept)
+    lo, hi = p["reset_min_oom"], p["reset_max_oom"]
     reset = np.where(reset_u < p["reset_chance"] / 100,
                      np.log(10) * (lo + (hi - lo) * amount_u), 0.0)
     return at, size, reset, float(mean)

@@ -25461,8 +25461,9 @@ _TK_DEFAULTS.update({
     "tk_cn_compute": "Export-control band",
     "tk_cn_distill": 100.0, "tk_cn_leak": 100.0, "tk_cn_theft": 0.0,
     # Share of a Chinese breakthrough's novel part (1 - `jump_corr`) the US
-    # gains, `_TK_INBOUND_LAG` after China finds it (`_tk_inbound`).
-    "tk_cn_jump_leak": 100.0,
+    # gains, `tk_cn_jump_lag` months after China finds it (`_tk_inbound`):
+    # publication and replication, as DeepSeek-R1 (Jan 2025) spread, a judgment.
+    "tk_cn_jump_leak": 100.0, "tk_cn_jump_lag": 6.0,
 })
 _TK_DEFAULTS["tk_rsi_autopilot"] = bool(takeoff.DEFAULTS["rsi_autopilot"])
 _TK_DEFAULTS["tk_serial_speedup"] = bool(takeoff.DEFAULTS["serial_speedup"])
@@ -28281,26 +28282,22 @@ def _tk_run(today, progress=None):
     if params["jump_share"] > 0 and share > 0:
         cn = _cn_tk_run(today, run)
         if cn is not None:
-            inputs["inbound"] = _tk_inbound(cn, len(onset_years), params, share)
+            inputs["inbound"] = _tk_inbound(cn, len(onset_years), params, share,
+                                            _cn_tk_settings()["jump_lag"])
             run = dict(_tk_finish(inputs, onset_years), inputs=inputs, onset=onset_years)
     return run
 
 
-# Months from a Chinese breakthrough to the US using it: publication and
-# replication (DeepSeek-R1, Jan 2025, to US reasoning-RL recipes), a judgment.
-_TK_INBOUND_LAG = 0.5
-
-
-def _tk_inbound(cn, n, params, share):
+def _tk_inbound(cn, n, params, share, lag=0.5):
     """China's breakthroughs as `takeoff.simulate`'s `inbound` for an `n`-draw
     US run: each US scenario takes its China twin's (an unpaired one its
-    neighbour's below), `_TK_INBOUND_LAG` years later, at `share` of the part
+    neighbour's below), `lag` years later, at `share` of the part
     that is not the same idea as the US's own (1 - `jump_corr`)."""
     times, sizes = cn["jumps"]
     rows = np.asarray(cn["rows"])
     twin = np.clip(np.searchsorted(rows, np.arange(n), side="right") - 1, 0, len(rows) - 1)
     novel = share * (1 - float(params["jump_corr"]))
-    return (times[twin] + _TK_INBOUND_LAG,
+    return (times[twin] + lag,
             np.where(np.isfinite(times[twin]), sizes[twin] * novel, 0.0))
 
 
@@ -28559,7 +28556,7 @@ def _cn_tk_simulate(params, model_source_digest, software_scale, compute_rates, 
 # so a value off a shared URL must be checked here too.
 _CN_TK_RANGES = {"tk_cn_distill": (0.0, 300.0),
                  "tk_cn_leak": (0.0, 300.0), "tk_cn_theft": (0.0, 100.0),
-                 "tk_cn_jump_leak": (0.0, 100.0)}
+                 "tk_cn_jump_leak": (0.0, 100.0), "tk_cn_jump_lag": (0.0, 36.0)}
 
 
 def _cn_tk_settings():
@@ -28581,7 +28578,8 @@ def _cn_tk_settings():
             "distill": float(ss("tk_cn_distill")) / 100,
             "leak": float(ss("tk_cn_leak")) / 100,
             "theft": float(ss("tk_cn_theft")) / 100,
-            "jump_leak": float(ss("tk_cn_jump_leak")) / 100}
+            "jump_leak": float(ss("tk_cn_jump_leak")) / 100,
+            "jump_lag": float(ss("tk_cn_jump_lag")) / 12}
 
 
 def _tk_hist_compute(today):
@@ -29290,8 +29288,12 @@ def _tk_cn_sidebar(number):
         number("Chinese breakthroughs reaching the US (%)", "cn_jump_leak",
                *_CN_TK_RANGES["tk_cn_jump_leak"], 10.0,
                "Share of each Chinese breakthrough's new part (1 minus the correlation "
-               "above) the US gains, six months after China finds it, as DeepSeek-R1's "
-               "recipe spread. The US runs a second time with these arriving. 0 off.")
+               "above) the US gains, the delay below after China finds it. The US runs "
+               "a second time with these arriving. 0 off.")
+        number("Delay before a Chinese breakthrough reaches the US (months)", "cn_jump_lag",
+               *_CN_TK_RANGES["tk_cn_jump_lag"], 1.0,
+               "Publication and replication: DeepSeek-R1's recipe (Jan 2025) was in US "
+               "reasoning models within about six months. A judgment.")
         number("Copied ideas use up China's own (share)", "copied_difficulty", 0.0, 1.0, 0.1,
                "Share of what China distills, leaks or steals from the US that counts "
                "toward its own diminishing returns and software ceiling: copied ideas "
@@ -29773,6 +29775,11 @@ def _render_takeoff(loading):
                    "No study fits a size distribution; 1.2 fits about three 10\u00d7+ "
                    "innovations and one near 100\u00d7 (the Transformer at 2023 compute) "
                    "since 2012.")
+            number("Smallest breakthrough (OOM)", "jump_min_oom", 0.3, 2.0, 0.1,
+                   "Where jumps start, in orders of magnitude of algorithmic efficiency: "
+                   "1 is 10\u00d7, the size of the Transformer, RLHF and reasoning RL. "
+                   "Lower makes jumps smaller and more frequent for the same share of "
+                   "progress; must sit at least 0.5 under the largest.")
             number("Largest breakthrough (OOM)", "jump_cap_oom", 1.5, 6.0, 0.5,
                    "Cap on one jump's size, in orders of magnitude: 3 is 1,000\u00d7. "
                    "Gundlach et al. put the Transformer at ~350\u00d7 extrapolated to "
@@ -29786,10 +29793,19 @@ def _render_takeoff(loading):
                    "far are small (AlphaEvolve's kernel ~1%). Unmeasured; 0 off.")
             number("Breakthroughs that reset diminishing returns (%)", "reset_chance",
                    0.0, 100.0, 5.0,
-                   "Chance a jump is a new paradigm: 1\u20133 orders of magnitude "
-                   "(uniform) of past progress stop counting toward ideas getting "
-                   "harder, and the software ceiling rises as much. Forethought: leaving "
-                   "paradigm shifts out understates the tails both ways. Unmeasured.")
+                   "Chance a jump is a new paradigm: some orders of magnitude (the "
+                   "range below) of past progress stop counting toward ideas getting "
+                   "harder, and the software ceiling rises as much. Of the three 10\u00d7+ "
+                   "innovations since 2012, the Transformer and reasoning RL each opened "
+                   "a new scaling curve and RLHF did not: 2 of 3, on a sample of three. "
+                   "The 40% default is a judgment, not fitted to that. Forethought: leaving paradigm shifts out "
+                   "understates the tails both ways. Unmeasured.")
+            number("Smallest reset (OOM)", "reset_min_oom", 0.0, 6.0, 0.5,
+                   "A reset forgives a size drawn uniformly between this and the largest "
+                   "below.")
+            number("Largest reset (OOM)", "reset_max_oom", 0.0, 6.0, 0.5,
+                   "At most this much past progress forgiven, and ceiling raised, by one "
+                   "reset; must be at least the smallest.")
             number("Most resets can raise the ceiling (OOM)", "reset_cap_oom", 0.0, 20.0, 0.5,
                    "Total, per scenario, that resets can raise the software ceiling and "
                    "forgive of past progress. Without it a runaway taking many jumps "

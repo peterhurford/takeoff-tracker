@@ -307,19 +307,21 @@ ultraintelligence median from Oct to Nov 2028.
 
 ## Breakthroughs
 
-`jump_share` of each step's software progress arrives as jumps of at least 10x at random
+`jump_share` of each step's software progress arrives as jumps of at least 10^`jump_min_oom` (10x) at random
 times instead of smoothly. That share of the step's progress becomes hazard, each unit
 1 / E[size] jumps, and a jump fires when the hazard passes its draw's next unit-exponential
 threshold; so expected progress is unchanged (the trend is fitted to a history that
 already holds its breakthroughs), and the jump rate follows research effort, AI help and
-difficulty like everything else. Sizes are Pareto above 10x with exponent `jump_tail`
+difficulty like everything else. Sizes are Pareto above the smallest with exponent `jump_tail`
 (1.2), capped at 10^`jump_cap_oom` (1,000x). The app's 50% gives about 0.2 jumps a year at
 2012-2024's progress of ~0.5 OOM a year, the count of three 10x+ innovations (Transformer,
 instruction tuning, reasoning RL), between Ho et al. 2024 (Transformer ~20% of gains) and
 Gundlach et al. 2025 (two shifts 88%). The rate is also multiplied by AI research judgment
 over today's to `jump_taste` (app 0.5), which adds expected progress. With chance
-`reset_chance` (app 40%) a jump is a paradigm: 1-3 OOM of past progress stop counting
-toward difficulty and the ceiling rises as much. A jump adds to software, so it pays off
+`reset_chance` (app 40%) a jump is a paradigm: `reset_min_oom`-`reset_max_oom` (1-3, uniform)
+OOM of past progress stop counting toward difficulty and the ceiling rises as much. 40% is a
+judgment: of the three 10x+ innovations, two (Transformer, reasoning RL) opened a new scaling
+curve. A jump adds to software, so it pays off
 at scale like any other gain.
 
 At the app's defaults (seed 42, 1,000 scenarios), against breakthroughs off:
