@@ -112,8 +112,6 @@ _DC_COLORS = {
 _DC_PALETTE = ["#888888", "#E377C2", "#8C564B", "#BCBD22", "#17BECF",
                "#9467BD", "#2CA02C", "#D62728", "#1F77B4", "#FF7F0E"]
 
-# Companies excluded from all data-center views (colocation/neutral-host
-# providers plus others not wanted on the chart).
 # Sites that could plausibly run ONE training job together. The cross-site link
 # carries the data-parallel gradient all-reduce, so pooling needs either metro
 # fibre or a purpose-built long-haul fabric; merely sharing an owner does not
@@ -139,11 +137,9 @@ _DC_PALETTE = ["#888888", "#E377C2", "#8C564B", "#BCBD22", "#17BECF",
 #
 # Clusters are geography, not ownership, and pooling happens strictly within one
 # company — so a cluster whose sites belong to different companies, or whose
-# sites are hidden by _dc_hidden_companies(), is inert until that changes. Only
-# Cedar Rapids is inert today, and for the first reason: its two sites are a
-# Google one and QTS Cedar Rapids, which Epoch attributes to Meta, so they never
-# merge. A cluster stays listed either way — the geography is real
-# even where the attribution is not.
+# sites are hidden by _dc_hidden_companies(), is inert until that changes. A
+# cluster stays listed either way: the geography is real even where the
+# attribution is not.
 _DC_NETWORK_CLUSTERS = (
     ("Memphis, TN", 'proximity', ("Colossus 1", "Colossus 2")),
     ("Abilene, TX", 'proximity', ("OpenAI Stargate Abilene",
@@ -275,9 +271,9 @@ _DC_CTY_SINCE_YEARS = [2023, 2024, 2025, 2026]
 
 # Timing noise on planned steps: a future step's date moves by a Normal(0, σ)
 # fraction of its lead time (how far past today it sits) — symmetric, so
-# Epoch's dates centre the band; Epoch dates conservatively (it already pushes
-# doubtful completions out), so a one-sided lateness model was tried and put
-# the plan at the top edge of the interval instead. σ depends on how much of
+# Epoch's dates centre the band (Epoch already pushes doubtful completions
+# out; a one-sided lateness model puts the plan at the top edge of its
+# interval). σ depends on how much of
 # the country's planned buildout Epoch documents from a schedule, filing or
 # statement (_DC_PLAN_SOURCED_RE on `Construction status`) rather than
 # estimates by analogy; it interpolates between the two values by that share.
@@ -286,8 +282,8 @@ _DC_CTY_SLIP_SIGMA_Q = {'sourced': 0.15, 'estimate': 0.35}  # σ, fraction of le
 
 # How far past today the catalogue is treated as complete. Beyond it the trend
 # takes over and known plans are only a floor: Epoch's list thins out with
-# distance (one site dated 2030), and anchoring the trend on the last entry
-# held the US line flat through 2029.
+# distance, so anchoring the trend on the last entry would hold a line flat
+# off one far-dated site.
 _DC_CTY_PLAN_HORIZON_DAYS = 548
 
 # Level uncertainty on a plan, OOM per year of lead (1σ, symmetric): a site
@@ -365,6 +361,8 @@ _DC_REGION_COLORS = {
     _DC_REGION_OTHER: "#999999",
 }
 
+# Colocation / neutral-host providers (plus a few others) the Data Centers
+# charts leave out, and every compute-vs-capability view drops outright.
 _DC_EXCLUDE_COMPANIES = {
     "QTS", "DayOne", "CoreWeave", "STACK", "Stream", "Vantage", "EdgeCore",
     "Oracle", "Microsoft",
@@ -1172,9 +1170,8 @@ def _dc_tick_label(v, kind):
 
     Counts wide enough to need a suffix get one (`_dc_fmt_value`'s k/M), but
     trimmed for an axis: "2M", not "2.00M". Every other kind prints plainly.
-    Never rescale a tick against its axis title instead — the H100 axis used to
-    divide its labels by a million while the bar text, hovers and the quarterly
-    table stayed raw, so a bar reading "1.11M" sat under a "1" tick.
+    Never rescale a tick against its axis title instead, or ticks disagree
+    with the raw-unit bar text, hovers and table (`TestDcAxisTicks`).
     """
     if kind == 'h100':
         if abs(v) >= 1e6:

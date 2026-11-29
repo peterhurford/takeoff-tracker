@@ -912,20 +912,11 @@ def _cc_company_buildout(today, metric_key='perf', kind='sci'):
 
     x_end = max(all_dates) + timedelta(days=45)
 
-    # Match *causally*, not by nearest date. Two complementary matches use two
-    # different clocks:
-    #   • forward  — each DC step → the first frontier release on/after its
-    #                *expected* date (step + 90d = train + release-prep lag),
-    #                minus a 7d grace so a model that beat the pipeline by a few
-    #                days still counts (see _CC_EARLY_GRACE_DAYS).
-    #   • backward — each release → the most recent cluster that could have
-    #                *trained* it: the latest step online at least one training
-    #                run (60d) before the release. The extra ~1mo release lag
-    #                isn't required here — a model can ship a few weeks faster
-    #                than the full pipeline — but a cluster online less than a
-    #                training run before the release still can't claim it.
-    # Error = actual − expected (release − (step + 90d)), signed: positive = shipped
-    # after the implied date; slightly negative = shipped faster than the pipeline.
+    # Matches are causal, not nearest-date, on two clocks: forward, each step
+    # to the first frontier release from step + 90d less _CC_EARLY_GRACE_DAYS;
+    # backward, each release to the latest step online _CC_TRAIN_FLOOR_DAYS
+    # before it (docs/data-centers.md). Error = release − (step + 90d):
+    # positive = shipped after the implied date.
     act_sorted = sorted(fmodels, key=lambda t: t[0])
     fm_keys = {(t[0], t[2]) for t in fmodels}
 
@@ -1234,10 +1225,9 @@ def _render_world_shares(today, horizon):
                           "<extra>" + lab + "</extra>"))
     # Left of today is partly measured (China's stock to end-2025) and partly
     # back-run (the world before end-2025), right is the projection, and
-    # neither half is a measured share — so the past is washed out rather
-    # than shaded (a shaded band would sit *under* the filled areas and never
-    # show). The divider is heavier than the other tabs' on purpose: it is the
-    # only thing separating two halves that otherwise look alike.
+    # neither half is a measured share, so the past is washed out (a shaded
+    # band would sit under the filled areas) and the divider is heavier than
+    # other tabs', the only mark between two halves that look alike.
     fig2.add_vrect(x0=_CC_X_START, x1=today, fillcolor='#FFFFFF', opacity=0.55,
                    line_width=0, layer='above')
     fig2.add_vline(x=today, line=dict(color='#222222', width=2))

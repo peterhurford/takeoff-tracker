@@ -45,7 +45,7 @@ def _cn_smuggled_share(rows, in_china_only=True):
     return rows["smuggled"][0] / tot if tot else 0.0
 
 
-# China tab (slug `china`; was Compute/capabilities/diffusion, `computecap`)
+# China tab (slug `china`)
 _CC_RESET_KEYS = ["cc_run", "cc_end_year", "cc_company", "cc_vsus_log",
                   "cc_co_view"]
 _CC_DEFAULTS = {"cc_run": "2-month run", "cc_end_year": 2029,
@@ -107,7 +107,7 @@ def _cc_trainflop_frontier(dcs, cap_date, with_names=False,
     Monotonic non-decreasing.
 
     Every company in _DC_EXCLUDE_COMPANIES is dropped here **unconditionally**,
-    which is deliberately stricter than the Data Centers tab: that tab now
+    which is deliberately stricter than the Data Centers tab: that tab
     charts the big neutral hosts (_dc_hidden_companies), because a chart of
     where the compute is should show a 3.7M-H100 site whoever the landlord is.
     This frontier is not that. It is the compute half of a compute-vs-capability
@@ -424,10 +424,10 @@ def _cc_frontier_grade_algo(cc_rows, eci_all, margin=5.0,
     must be the full-window series (`load_eci_frontier(full_window=True)`):
     the ECI tab's Feb-2024 cutoff would leave every earlier model with no
     frontier to compare against, and such rows are dropped here, never
-    admitted (they used to be, which propped up a spurious two-way
-    coefficient gradient). Returns {'a_partial', 'b_time', 'n'} or None.
+    admitted (admitting them props up a spurious two-way coefficient
+    gradient). Returns {'a_partial', 'b_time', 'n'} or None.
 
-    The distillation fingerprint that survives the fix is one-way: this
+    The distillation fingerprint is one-way: this
     refit's b_time runs ~2–3 ECI/yr below the all-model fit's (followers
     ride a teacher; the frontier cannot). a_partial does NOT rise —
     reasoning-era models reach the frontier at sub-frontier compute, so the
@@ -730,20 +730,19 @@ _CC_GAP_WINDOWS = [
 # pipeline (~2×/yr). Those segment slopes are read live from the DC data, so no
 # US constant lives here.
 #
-# China is still a JUDGMENT call, but no longer unchecked. Epoch's catalogue now
-# holds a handful of Chinese sites (VNET Ulanqab…) plus the China-accessible
-# Johor sites, and the Data Centers tab's by-country panel projects
-# them; _cc_country_pace_check() reads that same engine here. The band stays a
-# hand-set constant rather than that fit because the two measure different
-# things: the catalogue pace is *buildings* (and China-accessible is a from-zero
+# China is a JUDGMENT call, the hand-set band _CC_CN_COMPUTE_LO/HI
+# (models/datacenters), checked against the catalogue's Chinese and Johor
+# sites through the Data Centers tab's by-country engine
+# (_cc_country_pace_check). The band stays hand-set rather than that fit
+# because the two measure different things: the catalogue pace is *buildings* (and China-accessible is a from-zero
 # ramp the DC tab itself flags as running hot), while this band is the growth of
 # China's largest *coherent single-cluster training run* — capped by export
 # controls on leading-edge chips and, more bindingly, on the networking to fuse
 # dispersed chips into one run. Low end = controls bite / stockpiles deplete;
 # high end = China sustains its most recent disclosed leg (~2×/yr). The band is
 # kept at or below the catalogue's paces (CHINA_COMPUTE_JUDGMENTS.md records
-# the evidence) — TestCcCnComputeBand pins that against
-# the live data; if a refresh breaks it, retarget these deliberately. It is
+# the evidence); TestCcCnComputeBand pins that against the live data, and a
+# refresh that breaks it means retargeting deliberately. It is
 # also mainland China's pace past the catalogued plans on the Data Centers and
 # Pacing tabs (_dc_cty_pace), so moving it moves those projections too.
 # China's largest-cluster compute growth over the calibration window (since
@@ -794,8 +793,6 @@ def _cc_country_pace_check(today):
 _CC_CN_CAPACITY_HEADROOM_OOM = 0.5    # ~3× above the largest demonstrated run
 
 
-# _CC_RUN_COMPLETION_LAG (model release lag) is defined up by the 2-month-run
-# constants, since both the Data Centers tab and this section use it.
 def _cc_frontier_eci_slope(fr, cutoff):
     """OLS ECI/yr of a country's running-max frontier from `cutoff` onward."""
     pts = [(d, s) for d, s, n in fr if d >= cutoff]
@@ -1390,20 +1387,15 @@ _CC_RELEASE_LAG_DAYS = _DAYS_2MO + _CC_RUN_COMPLETION_LAG.days   # 90d, expected
 # training run itself (~2mo), without the extra ~1mo release-prep lag. That lag is
 # compressible polish, not a hard gate, so a cluster online at least a training run
 # before a release can claim it even if the model shipped a few weeks faster than
-# the full 90d pipeline (e.g. Sol, 84d after Fairwater Wisconsin). Anything shorter
-# than one training run (e.g. a model out ~2 weeks after a DC) still can't.
+# the full 90d pipeline. Anything shorter than one training run still can't.
 _CC_TRAIN_FLOOR_DAYS = _DAYS_2MO   # 60d
 
-# Forward-direction counterpart of the floor. "First release on/after step + 90d"
-# misses a model that beat the pipeline by a few days — Sol shipped 84d after
-# Fairwater Wisconsin, so the strict rule left Wisconsin with no release at all
-# while the backward match happily tied Sol to it. A small grace window lets the
-# two directions agree. Deliberately *not* the full 30d that the 60d training
-# floor would allow: at 30d several clusters start claiming the same, earlier
-# model (Meta's Eagle Mountain, Temple and Prometheus steps would all match Muse
-# Spark), which makes the forward match degenerate. 7d changes exactly one
-# existing match (Google New Albany → Gemini 2.0 Flash, 6d early) and that one
-# moves *into* agreement with the backward match.
+# Forward-direction counterpart of the floor: the forward match accepts a
+# release up to this many days before step + 90d, so a model that beat the
+# pipeline by a few days still matches the cluster the backward match gives it.
+# Deliberately *not* the full 30d the 60d training floor would allow: at 30d
+# several clusters claim the same, earlier model and the forward match goes
+# degenerate (docs/data-centers.md, `TestCcForwardMatch`).
 _CC_EARLY_GRACE_DAYS = 7
 
 # A release within _CC_ON_TIME_DAYS of its implied date counts as capacity-gated
@@ -1414,9 +1406,8 @@ _CC_LATE_DAYS = 120
 # Curated pins: {(lab, Epoch `Model name`): site} for a release whose training
 # site is known, overriding the backward rule's "latest record step online a
 # training run earlier". The rule reads the lab's *largest* site, so a model
-# trained on a smaller one lands on whatever record step happened last —
-# Astra fell on Fairwater Atlanta though Abilene's step already forward-matched
-# it. A pin takes the named site's latest record step online
+# trained on a smaller one lands on whatever record step happened last. A
+# pin takes the named site's latest record step online
 # `_CC_TRAIN_FLOOR_DAYS` before the release and falls back to the rule when it
 # has none. `TestCcResponsibleCluster` checks every pin against the live CSVs.
 _CC_TRAINED_ON = {
@@ -1575,20 +1566,16 @@ def _cc_company_all_releases(mtime=None):
 
     A cluster step whose window contains no running-max release still gets a
     row from this list, so a real flagship that Epoch's live rescore pushed
-    under its predecessor doesn't leave the step blank. GPT-5.6 Sol is the
-    motivating case: the 2026-08-18 pull put it at 161.08, below GPT-5.5 Pro's
-    161.73, so it dropped out of _cc_company_frontier_models entirely and
-    Fairwater Wisconsin matched nothing.
+    under its predecessor (and so out of _cc_company_frontier_models)
+    doesn't leave the step blank.
 
     Keyed on `(Model name, Release date)`, not `Display name`: the ~10
     reasoning-effort rows of one model share a name and a date and must collapse
     to one release (which suffixed variant wins a dedup is arbitrary and flips
     between Epoch pulls), while a redated revision of the same name is a
-    separate release and must not (GPT-4o shipped 2024-05-13 and again
-    2024-08-06, and Epoch keeps both). Returns {lab: [(date, eci, name), …]}
-    sorted by date then descending ECI, so same-day releases are offered
-    strongest first (2026-07-09 ships Sol 161.08, Terra 158.78 and Luna 156.22
-    together). Labels are the bare model name; every caller prints the date
+    separate release and must not (GPT-4o's May and August 2024 releases).
+    Returns {lab: [(date, eci, name), …]} sorted by date then descending ECI,
+    so same-day releases are offered strongest first. Labels are the bare model name; every caller prints the date
     beside it, so two same-named revisions stay distinguishable.
     """
     base = DATA_DIR
@@ -1636,13 +1623,12 @@ def _cc_forward_match(step, frontier, all_rel, fm_resp, today):
     2. failing that, the earliest frontier release the backward match already
        assigned to this exact step. The backward floor (60d) is looser than the
        forward grace (7d), so a release can be tied to a cluster and still sit
-       before its window — Claude Opus 4.8 shipped 24d ahead of New Carlisle's
-       implied date. Without this tier the step drops to tier 3 and cites a
+       before its window. Without this tier the step drops to tier 3 and cites a
        lesser model the backward table doesn't associate with it at all;
     3. failing that, the lab's next release of any kind, so the step renders
        something rather than nothing. Epoch recomputes ECI live, so a real
        flagship can end up scored under its own predecessor and vanish from the
-       running max (Sol, 161.08 vs GPT-5.5 Pro's 161.73) — a fact about
+       running max — a fact about
        rescoring, not about when the lab shipped, and this panel compares dates
        only. Tier 3 is the only one that reports `is_fallback`; those matches are
        labelled wherever they appear and stay out of the headline median, which
