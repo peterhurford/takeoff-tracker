@@ -16,7 +16,7 @@ from tracker.data.datacenters import _DAYS_2MO, _DAYS_6MO
 from tracker.models.eci_metr import _eci_to_metr_p50_min, _eci_to_metr_p80_min
 from tracker.models.datacenters import (
     _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO, _dc_add_projection_band, _DC_CTY_CN_ACCESS,
-    _DC_CTY_CN_DOMESTIC, _DC_CTY_US, _dc_layout, _dc_milestone_dates, _DC_REGION_COLORS,
+    _DC_CTY_CN, _DC_CTY_CN_DOMESTIC, _DC_CTY_US, _dc_layout, _dc_milestone_dates, _DC_REGION_COLORS,
     _dc_through, _PC_HORIZON, _dc_rgba, _dc_legend_topleft,
 )
 from tracker.models.china_sources import (
@@ -29,13 +29,13 @@ from tracker.models.china_sources import (
 )
 from tracker.models.world_compute import _wc_range
 from tracker.models.china import (
-    _CC_CN_CAPACITY_HEADROOM_OOM, _CC_CO_AS_OF, _CC_CO_COLORS, _CC_CO_HEAD, _CC_CO_VIEWS,
+    _CC_CO_AS_OF, _CC_CO_COLORS, _CC_CO_HEAD, _CC_CO_VIEWS,
     _cc_companies, _cc_companies_lead, _cc_compute_vs_us, _cc_country_compute_frontier,
     _cc_country_frontier, _cc_country_pace_check, _CC_DEFAULTS, _CC_END_YEARS,
     _cc_frontier_anchor, _cc_headline, _cc_largest_sites, _CC_LEAD, _cc_logop_yaxis,
     _CC_PROJECTED, _cc_quarter_ends, _CC_RESET_KEYS, _CC_RUN_COMPLETION_LAG,
     _cc_site_companies, _cc_site_gap, _CC_SITE_HEAD, _CC_SITE_PARTY, _CC_SOURCES_HEAD,
-    _CC_US_BAR, _cc_us_compute_band, _CC_VS_US_HEAD, _cc_vs_eci_slopes, _cn_smuggled_share,
+    _cc_trainflop_frontier, _CC_US_BAR, _cc_us_compute_band, _CC_VS_US_HEAD, _cc_vs_eci_slopes, _cn_smuggled_share,
     _co_mtime, load_company_compute,
 )
 from tracker.models.pacing import _PC_RUN_OPTIONS
@@ -298,15 +298,16 @@ def _cc_us_vs_china(cc_rows, today, horizon=datetime(2029, 12, 31),
                                                   run_days)
     us_cap_hist = [(d, np.log10(v), n, sd) for d, v, n, sd in dc_fr if d <= horizon]
     us_cap_lf = next(lf for d, lf, n, sd in reversed(us_cap_hist) if d <= today)
-    # China capacity = its largest *demonstrated* run + modest single-cluster
-    # headroom, anchored at the last run so the fan connects to the data.
-    # run_extra scales the band by the run-window ratio so both countries'
-    # ceilings share the assumption (zero at the 2-month default).
+    # China capacity is read as the US's is: its largest catalogued site's
+    # training capacity over the run window, Epoch's mainland sites only.
+    cn_dc_fr = _cc_trainflop_frontier(
+        [d for d in datasets.dc_all() if d['country'] == _DC_CTY_CN], horizon,
+        with_names=True, key=run_key, run_days=run_days)
+    cn_cap_hist = [(d, np.log10(v), n, sd) for d, v, n, sd in cn_dc_fr if d <= horizon]
+    cn_cap_lf = next((lf for d, lf, n, sd in reversed(cn_cap_hist) if d <= today), cn_run_lf)
     g_cn_lo, g_cn_hi = _CC_CN_COMPUTE_LO, _CC_CN_COMPUTE_HI
-    run_extra = float(np.log10(run_days / _DAYS_2MO))
-    cn_cap = dict(d=cn_cf[-1][0] - _CC_RUN_COMPLETION_LAG,
-                  apex_lo=cn_run_lf + run_extra,
-                  apex_hi=cn_run_lf + _CC_CN_CAPACITY_HEADROOM_OOM + run_extra)
+    cn_cap = dict(d=cn_cf[-1][0] - _CC_RUN_COMPLETION_LAG, apex_lo=cn_run_lf,
+                  apex_hi=max(cn_cap_lf, cn_run_lf), cap_lf=cn_cap_lf, hist=cn_cap_hist)
     d_yrs = (today - cn_cap['d']).days / 365.25
     cn_cap['lo_lf'] = cn_cap['apex_lo'] + g_cn_lo * d_yrs     # capacity range at today
     cn_cap['hi_lf'] = cn_cap['apex_hi'] + g_cn_hi * d_yrs
@@ -380,6 +381,7 @@ def _cc_vs_compute_chart(today, horizon, *, us_cf, cn_cf, us_cap_hist, us_cap_lf
     us_run_lf, cn_run_lf = us_cf[-1][1], cn_cf[-1][1]
     run_gap_oom = us_run_lf - cn_run_lf
     us_cap_end_d, us_cap_end_lf = us_cap_hist[-1][0], us_cap_hist[-1][1]
+    cn_cap_name = next((n for d, lf, n, sd in reversed(cn_cap['hist']) if d <= today), None)
     figc = go.Figure()
     _dc_add_projection_band(figc, today, horizon)
 
@@ -429,12 +431,22 @@ def _cc_vs_compute_chart(today, horizon, *, us_cf, cn_cf, us_cap_hist, us_cap_lf
     us_headroom = us_cap_lf - us_run_lf
     _cap_cone(us_run_d, us_run_lf, us_run_lf + us_headroom, g_us_lo, g_us_hi,
               (31, 119, 180))
-    # China capacity fan: lower edge anchored at its largest demonstrated run (so
-    # it connects to the last red dot), upper edge +headroom; fans by growth range.
+    # China's the same way: its catalogued capacity line, and a fan from its largest
+    # run (the last red dot) up to that capacity, growing at China's pace range.
+    if cn_cap['hist']:
+        figc.add_trace(go.Scatter(
+            x=[d for d, lf, n, sd in cn_cap['hist']],
+            y=[10.0 ** lf for d, lf, n, sd in cn_cap['hist']],
+            mode='lines', line=dict(color='#D62728', width=1.5, dash='dash'),
+            opacity=0.7, name='China capacity (buildout)',
+            text=[f"<b>{n}</b><br>{_logop_lbl(lf)} ({run_days // 30}-mo run)<br>"
+                  f"{_dc_milestone_dates(sd, run_days, run_days)}"
+                  for d, lf, n, sd in cn_cap['hist']],
+            hoverinfo='text'))
     figc.add_trace(go.Scatter(
         x=[today, today], y=[10.0 ** cn_cap['lo_lf'], 10.0 ** cn_cap['hi_lf']],
         mode='lines', line=dict(color='#D62728', width=7), opacity=0.3,
-        hoverinfo='skip', name='China capacity (est.)'))
+        hoverinfo='skip', name='China capacity range today'))
     _cap_cone(cn_cap['d'], cn_cap['apex_lo'], cn_cap['apex_hi'], g_cn_lo, g_cn_hi,
               (214, 39, 40))
 
@@ -470,10 +482,11 @@ def _cc_vs_compute_chart(today, horizon, *, us_cf, cn_cf, us_cap_hist, us_cap_lf
          "models use less than the record run (GPT-5 ~25.8) — efficiency, "
          "not bigger runs."),
         (f"~{_logop_num(cn_run_lf)} (China)",
-         f"Capacity ~{_logop_num(cn_cap['lo_lf'])}–"
-         f"{_logop_num(cn_cap['hi_lf'])} (estimated): plenty of chips (smuggled "
-         "NVIDIA + domestic Ascend), but too dispersed and its networking too "
-         "export-controlled to fuse into one run."),
+         f"Capacity ~{_logop_num(cn_cap['cap_lf'])} today, its largest catalogued "
+         f"site{f' ({cn_cap_name})' if cn_cap_name else ''}, so its runs sit "
+         f"~{10 ** (cn_cap['cap_lf'] - cn_run_lf):.0f}× below it, as the US's do. "
+         "Export controls on networking may keep a site from training as one "
+         "cluster, which would put the real ceiling lower."),
         (_widen_phrase,
          f"Capacity grows {10 ** g_us_lo:.1f}–{10 ** g_us_hi:.1f}"
          f"×/yr (US, measured) vs ~{10 ** g_cn_lo:.1f}–"

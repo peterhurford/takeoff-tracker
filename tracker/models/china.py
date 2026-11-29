@@ -777,23 +777,6 @@ def _cc_country_pace_check(today):
             for label in (_DC_CTY_US, _DC_CTY_CN_ACCESS, _DC_CTY_CN_DOMESTIC)}
 
 
-# China cluster-capacity estimate — largest *single cluster's* 2-month training
-# FLOP, to match the US buildout line (which is the largest single site, not a
-# national total). A judgment (mid-2026) from before Epoch catalogued Chinese
-# sites; its five now (largest 10^26.6 FLOP, VNET Bayin Ulanqab) all sit above
-# this band, so it is due a revisit:
-#  • China's *total* fleet is large — mostly smuggled / third-country-routed
-#    NVIDIA (H100/H800/H20/B200) plus a domestic Huawei Ascend fleet (~250–300k
-#    usable 910C in 2026, HBM-capped; SemiAnalysis). But total compute ≠ one
-#    cluster: smuggled chips arrive dispersed, and the networking gear to fuse
-#    them into one coherent training run is itself export-controlled.
-#  • So the binding constraint is the largest *single* coherent cluster. We anchor
-#    capacity on China's largest *demonstrated* run and add only modest headroom:
-#    being compute-constrained, China likely uses most of its biggest cluster per
-#    run (unlike the US, whose runs sit ~10× below capacity on efficiency slack).
-_CC_CN_CAPACITY_HEADROOM_OOM = 0.5    # ~3× above the largest demonstrated run
-
-
 def _cc_frontier_eci_slope(fr, cutoff):
     """OLS ECI/yr of a country's running-max frontier from `cutoff` onward."""
     pts = [(d, s) for d, s, n in fr if d >= cutoff]
