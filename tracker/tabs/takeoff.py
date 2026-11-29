@@ -33,7 +33,7 @@ from tracker.models.takeoff import (
     _tk_copy_worth_today, _tk_count, _tk_date, _tk_dates, _TK_DC_AVG_YEARS, _TK_DEFAULTS,
     _tk_density, _tk_eci_rate_quantiles, _TK_ECI_RATE_VIEW, _tk_eci_rates, _tk_eci_scale,
     _TK_ECI_TODAY, _TK_ECI_VIEW_PAST_ULTRA, _tk_evidence_chain, _tk_evidence_math,
-    _TK_FACTOR_VIEW, _tk_fit_workflow, _tk_flow_dot, _tk_follow_uplift, _TK_FUTURE_NEIGHBORS,
+    _TK_FACTOR_VIEW, _tk_fit_workflow, _tk_mult_stops, _tk_flow_dot, _tk_follow_uplift, _TK_FUTURE_NEIGHBORS,
     _tk_gap, _tk_hist_compute_rate, _TK_JUMP_ROWS, _tk_ladder_human_share, _tk_ladder_start_row,
     _tk_loading, _TK_LOOP_HTML, _TK_ODDS_CAVEAT, _tk_overall_hours, _TK_PACE_BASE,
     _tk_pace_base_parts, _TK_PACE_COLOR, _tk_pace_comparison, _TK_PACE_GUIDES, _tk_pace_history,
@@ -1069,45 +1069,26 @@ def _tk_cn_sidebar(number):
                "reach; 0 keeps copying a separate stock on top.")
 
 
-def render_takeoff():
-    """The Takeoff tab, behind a loading bar that stays up until its last
-    chart is drawn, whichever way the tab returns."""
-    loading = []
-    try:
-        _render_takeoff(loading)
-    finally:
-        for slot in loading:
-            slot.empty()
+def _tk_number(label, name, low, high, step, help=None, on_change=None):
+    """A Takeoff number box on `tk_<name>`, its session value first reset to the
+    default when malformed or out of range."""
+    key = "tk_" + name
+    value = st.session_state[key]
+    # Discard malformed or stale URL values before Streamlit creates the
+    # widget; combination constraints remain visible and fixable below.
+    if not isinstance(value, (int, float)) or not np.isfinite(value) \
+            or not low <= value <= high:
+        st.session_state[key] = min(max(_TK_DEFAULTS[key], low), high)
+    if isinstance(_TK_DEFAULTS[key], int):
+        st.session_state[key] = int(st.session_state[key])
+    return _ss_number_input(st, label, key, _TK_DEFAULTS[key],
+                            min_value=low, max_value=high, step=step, help=help,
+                            on_change=on_change)
 
 
-def _render_takeoff(loading):
-    # The evidence fans draw from numpy's global generator; the cached coding
-    # dates and the simulator seed their own draws from the same value.
-    np.random.seed(_tk_seed())
-    coding_fit = _tk_follow_uplift()
-    for key, default in _TK_DEFAULTS.items():
-        st.session_state.setdefault(key, default)
-
-    def number(label, name, low, high, step, help=None, on_change=None):
-        key = "tk_" + name
-        value = st.session_state[key]
-        # Discard malformed or stale URL values before Streamlit creates the
-        # widget; combination constraints remain visible and fixable below.
-        if not isinstance(value, (int, float)) or not np.isfinite(value) \
-                or not low <= value <= high:
-            st.session_state[key] = min(max(_TK_DEFAULTS[key], low), high)
-        if isinstance(_TK_DEFAULTS[key], int):
-            st.session_state[key] = int(st.session_state[key])
-        return _ss_number_input(st, label, key, _TK_DEFAULTS[key],
-                                min_value=low, max_value=high, step=step, help=help,
-                                on_change=on_change)
-
-    with st.sidebar:
-        number("Project through (year end)", "end_year", datetime.now().year,
-               _TK_SIM_END_YEAR, 1,
-               "Where the charts stop. The takeoff model's dates, intervals and shares "
-               f"come from scenarios simulated through {_TK_SIM_END_YEAR}, whatever "
-               f"this says; the evidence charts stop by {_RSI_MAX_END_YEAR}.")
+def _tk_render_intro():
+    """The tab's header, the RSI definition, the model's loop and its brakes;
+    returns the slot the RSI odds line fills once the scenarios have run."""
     st.header("Takeoff")
     _data_through(("Epoch ECI", _newest(m['date'] for m in datasets.eci_all())),
                   ("METR AECI", _newest(r['date'] for r in load_metr_aeci())))
@@ -1119,10 +1100,6 @@ def _render_takeoff(loading):
         "AI can build AI+, AI+ can build AI++, all the way to very powerful AI "
         "systems that greatly exceed humans at everything - ultraintelligence.")
     rsi_odds = st.empty()  # _tk_rsi_odds_text, once the scenarios have run
-    # The model's loop is static, so it draws at once; the headline cards need
-    # the evidence's settings first and draw into `top` once computed. The
-    # loading bar, sized to the cards (the `stProgress` style), holds their
-    # place meanwhile; render_takeoff clears it at the end.
     st.markdown(_TK_LOOP_HTML, unsafe_allow_html=True)
     _fn_line(
         "Brakes: **limited compute**, **ideas get harder to find**, and "
@@ -1137,551 +1114,713 @@ def _render_takeoff(loading):
         ("people still check the work",
          "Direction, experiment design and verification each need a falling "
          "share of human hours as models improve."))
-    bar = st.empty()
-    loading.append(bar)
-    _tk_loading(bar, 0)
-    top = st.empty()
-    _tk_render_jump_bar()
-    render_rsi(st.session_state["tk_end_year"])
-    st.markdown("---")
+    return rsi_odds
+
+
+def _tk_sidebar_moves_most(number):
+    """The sidebar's *Moves the dates most*: the three controls that move the RSI
+    and ultraintelligence medians most in a one-at-a-time sweep (docs/takeoff.md)."""
+    with st.expander("Moves the dates most", expanded=True):
+        _j_lo_name, _j_lo, _j_hi_name, _j_hi = _TK_ULTRA_JUMP
+        _jump = _j_hi - _j_lo
+        _trained = _tk_trained_now(float(st.session_state["tk_eci_today"]), _today())
+        _ultra_min = _tk_ultra_min()
+        number("Ultraintelligence threshold (ECI)", "ultra_eci", _ultra_min,
+               _TK_ULTRA_RANGE[1], 5.0,
+               f"The ECI level that counts as ultraintelligence. Default "
+               f"{_TK_ULTRA_ECI:g} is about {(_TK_ULTRA_ECI - _trained) / _jump:.1f} "
+               f"{_j_lo_name}-to-{_j_hi_name}-sized jumps ({_jump:.0f} points each) "
+               f"past today's trained frontier, ~{_trained:.0f}; each extra jump is "
+               f"about +{_jump:.0f}. The lowest setting, {_ultra_min:g}, is the first "
+               "multiple of 5 past a year of today's ECI growth. A model at this "
+               "level also counts as having automated coding, so moving it can move "
+               "RSI too. The Pacing tab's ultraintelligence milestone uses the same "
+               "level.")
+        _base = _tk_pace_base_parts()
+        number("Today's ECI growth (points a year)", "eci_today", 10.0, 60.0, 0.5,
+               on_change=_tk_reread_evidence, help=
+               "How fast the trained frontier's ECI climbs today. This sets today's "
+               "research pace, so it moves every date: pace = (this, less the "
+               f"{_base['compute']:.2f} points a year compute adds) ÷ the "
+               f"{_base['algo']:.2f} algorithmic points a year of the US frontier's "
+               "2024–25 average. The software doubling time under Advanced "
+               "is sped up by that pace. Default: the running best of every US lab's "
+               "models on Epoch's scale, Anthropic's internal ones included, "
+               "smoothed, at the latest model "
+               f"(*Research pace so far*, section 1). The 2024–25 average, "
+               f"{_base['ppy']:.2f}, is 1×. "
+               "Changing it re-reads the evidence at that pace: the judgment and coding "
+               "elasticities and the calibration's capability growth reset.")
+        number("Returns to research (r)", "returns", 0.2, 5.0, 0.1,
+               "How many doublings of algorithmic efficiency each doubling of "
+               "cumulative research effort buys; below 1 ideas get harder faster "
+               "than effort grows. Default 1.0 is where history fits at today's pace "
+               "with experiment compute growing as fast as the frontier's, about "
+               "3\u00d7 a year; 1.5 would need it at 1.2\u00d7. Forethought counts "
+               "researcher effort alone: "
+               "Eth & Davidson 1\u20134, or 0.5\u20132 with hardware fixed; Davidson & "
+               "Houlden 1.2. Sets research difficulty as "
+               f"{_TK_R_REF_PARALLEL:g} / r, independent of the parallelization "
+               "setting.")
+
+
+def _tk_sidebar_ultra(number):
+    """The sidebar's *What decides ultraintelligence*."""
+    with st.expander("What decides ultraintelligence"):
+        number("Extra AI research output that transfers (%)", "transfer", 0, 100, 5,
+               "Discounts coding and judgment gains beyond today. Zero removes "
+               "AI feedback; baseline research and compute can still improve models.")
+        number("Parallelization exponent", "parallelization", 0.1, 1.0, 0.1,
+               "0.5 gives square-root returns to more coding labor or experiment compute.")
+        number("How fast AI research judgment improves", "taste_slope", 0.0, 2.0, 0.1,
+               "Research quality scales as capability raised to this power. The "
+               "default is the geometric mean of three readings: the next-step "
+               "study above (win odds against researchers) and TasteVal's compute "
+               "multiplier before and after its Dec 2025 break, per ECI point.")
+        number("Change in judgment rate per 10\u00d7 capability (%)", "judgment_drift",
+               -90.0, 300.0, 5.0,
+               "Today's judgment rate is measured on today's models. Above 0, judgment "
+               "gains compound as AI passes human level (b falls over time); below 0 "
+               "they fade as easy wins run out (b rises). 0 holds today's rate.")
+        number("Cap on AI research judgment (\u00d7 today's; 0 = none)", "judgment_cap",
+               0.0, 1000.0, 1.0,
+               "Stops AI research judgment improving past this multiple of today's. "
+               "AI Futures caps AI research taste at about 4\u00d7 the best human "
+               "researcher; today's AI judgment sits below the best human's, so their "
+               "cap is a larger number on this scale, by an amount nothing measures. "
+               "0 leaves it uncapped.")
+        number("Labor\u2013compute substitutability (\u03c1)", "substitution", -3.0, 0.5, 0.1,
+               "How research labor and experiment compute combine (CES exponent). "
+               "\u22121 is a harmonic mean, where unlimited labor at most doubles "
+               "output; at the default \u22120.2 (elasticity 0.83: Erdil et al.'s "
+               "chess estimate, Davidson's illustration) it at most multiplies it "
+               "about 30\u00d7; at \u22120.5, 4\u00d7; 0 or above removes the cap, "
+               "which is what a FOOM needs. Contested: Whitfill & Wu's frontier-"
+               "experiments fit sits near complements, their baseline near 2.6; each "
+               "scenario draws its own over that whole range.")
+        number("Algorithmic gains that pay off only at scale (%)", "scale_dependent",
+               0.0, 100.0, 5.0,
+               "Median share of each algorithmic gain worth anything only once models "
+               "train at larger compute (Gundlach et al. 2025: most historical gains, "
+               "like Transformers and Chinchilla scaling, grew with compute; Patel & "
+               "Han: public recipes held at a small scale gain ~40% as fast as the "
+               "frontier). That "
+               "share of a gain counts in full once models train at the compute set "
+               "under Advanced (default 2\u00d7) past the frontier when it was found; "
+               "gains at the pace AI-frozen research would make never wait. The labor"
+               "\u2013compute setting above is about discovering gains; this is about "
+               "when a discovered gain pays off.")
+        number("Algorithmic progress arriving as breakthroughs (%)", "jump_share",
+               0.0, 95.0, 5.0,
+               "This share of expected algorithmic progress comes as rare jumps of "
+               "10\u00d7 or more at random times, on top of today's measured pace: the "
+               "last half year that sets it holds no jump (a 10\u00d7 jump is about 32 "
+               "ECI points; the largest four-month gain since 2024 is 11), so at 35% "
+               "expected progress is 1.54\u00d7 today's, and 2027 has a 48% chance of a "
+               "jump. Jumps come faster as "
+               "research speeds up. 50% would match the historical count, about one "
+               "10\u00d7+ jump every five years at 2012\u20132024's pace (Transformer, "
+               "instruction tuning, reasoning RL), but doubles expected progress "
+               "over today's, and ECI shows no 32-point step since 2024. Gundlach et al. 2025 put two shifts, Transformers and "
+               "Chinchilla scaling, at 88% of measured gains; Ho et al. 2024 put the "
+               "Transformer near 20%. Sizes, resets and the judgment effect are under "
+               "Advanced, *Breakthroughs*. 0 keeps progress smooth.")
+        number("More AI researchers as algorithms improve (power)", "ai_copies",
+               0.0, 2.0, 0.1,
+               "Better algorithms let the same compute run more copies of the AI "
+               "researcher: AI's share of research labor scales with the deployed "
+               "model's algorithmic efficiency to this power, before the square-root "
+               "returns and the compute bottleneck. 1 is one more copy per doubling of "
+               "efficiency, the loop behind software-intelligence-explosion arguments; "
+               "0 keeps the number of copies fixed. While people still do much of the "
+               "work it adds little (about 4% a year today); after RSI it counts in full.")
+        number("Spread on the gains that skip the wait (%)", "fast_share_spread",
+               0, 400, 10,
+               "1\u03c3 of that share in log-odds, \u00d7100, around the setting below. "
+               "100 gives an 80% range of about 8\u201355% around 25%: no source "
+               "measures the share, and it moves ultraintelligence more than any "
+               "other setting.")
+        number("Gains that skip the training-run wait (%)", "fast_share", 0.0, 100.0, 5.0,
+               "Share of efficiency gains deployable at once through tooling, kernels "
+               "and small updates; the rest wait for a successor's training run and "
+               "validation. The same gain never counts in both. With \u03c1 above, this decides most of the gap "
+               "to Forethought, whose model has no wait and gives 57% of scenarios "
+               "3 years of progress in RSI's first year and 18% 10 years. The "
+               "*Progress in RSI's first year* card's help gives this model's shares "
+               "at the current settings.")
+        number("Share of fast gains that wait for scale", "fast_at_scale", 0.0, 1.0, 0.25,
+               "RL post-training needs compute, so at 1 the scale-dependent share of "
+               "fast gains pays off only at the compute it ships on, as trained gains "
+               "do: a compute-poor lab gains less from shipping often. 0 counts them "
+               "all at once, as scale-invariant tooling (the model before this setting).")
+        number("Compute growth after RSI (\u00d7 its rate)", "rsi_compute_boost",
+               0.5, 5.0, 0.25,
+               "Multiplies each scenario's log compute growth after its own RSI "
+               "date: AI speeding chip design, fabs and spending. It waits the delay "
+               "under Advanced (default 18 months: a chip generation, a fab's build), "
+               "then ramps in over a year. 2 turns about 3\u00d7 a year into about "
+               "9\u00d7, roughly undoing the post-2030 slowdown. 1 is no feedback. No "
+               "published estimate gives the size; Forethought's chip-technology and "
+               "chip-production loops say the direction and the lag. The frozen-AI "
+               "comparison never gets it.")
+
+
+def _tk_sidebar_rsi(number):
+    """The sidebar's *What decides RSI*."""
+    with st.expander("What decides RSI"):
+        number("Human work at RSI (%)", "full_human", 1.0, 25.0, 1.0,
+               "RSI is when research direction (choosing what to try next) falls "
+               "to this share of its baseline human hours, after coding is "
+               "automated. This is the median: each scenario draws its own bar, "
+               "90% of them within "
+               f"{float(st.session_state.get('tk_full_human', 5.0)) / _TK_BAR_SPREAD:g}-"
+               f"{float(st.session_state.get('tk_full_human', 5.0)) * _TK_BAR_SPREAD:g}% "
+               "(kept inside 1-25%). Human hours only approach the persistent floor under "
+               "Advanced (now "
+               f"{float(st.session_state.get('tk_human_floor', 0.0)):g}%), so a scenario's bar "
+               "below it is never reached and RSI reads *Beyond horizon*.")
+        st.checkbox("Autopilot from RSI", key="tk_rsi_autopilot",
+                    help="On: once research direction crosses the bar, no research "
+                         "stage needs people at all; the hours left in experiment "
+                         "design and verification are dropped. Off: each stage keeps "
+                         "shedding human hours at its own pace.")
+        number("Delegation follows judgment (power)", "direction_adoption", 0.0, 2.0, 0.1,
+               "Labs hand research direction over faster as AI picks experiments "
+               "better: direction moves along its human-hours curve J^k times as "
+               "fast, J being AI research judgment over today's AI's (1 today, so "
+               "today's share is unchanged). At 0.5, AI judgment 4× today's "
+               "halves direction's halving time. Unmeasured; 0 keeps the curve's "
+               "own pace. It moves RSI more than ultraintelligence, since handing "
+               "direction over buys research only as AI judgment grows.")
+        st.caption("RSI otherwise follows the coding-automation date, and research "
+                   "direction's starting share and halving time under Advanced.")
+
+
+def _tk_adv_compute_workforce(number):
+    """*Advanced*: compute growth, the coding pairing, the software ceiling, staff
+    and the workforce readout, the post-RSI compute boost's timing."""
+    st.checkbox("Use the Data Centers tab's compute projection", key="tk_dc_compute",
+                help="Each scenario's compute grows at the average rate of one "
+                     "sampled US largest-training-run trajectory from the Data "
+                     "Centers tab (planned sites under slip, then the fitted "
+                     f"trend) over the next {_TK_DC_AVG_YEARS} years, whatever the "
+                     "chart horizon. Off: the flat rate below.")
+    number("Compute growth per year (×)", "compute_growth", 1.0, 5.0, 0.1,
+           "Used when the data-center projection is off, as the projection "
+           "only: the growth behind today's ECI trend stays the Data Centers fit.")
+    number("Coding date tracks research direction (correlation)", "coding_pairing",
+           0.0, 1.0, 0.1,
+           "How closely each scenario's coding-automation date, from the RSI "
+           "evidence section, follows when its research direction could be handed over: a "
+           "late date goes with a scenario slow to hand it over. 0 pairs them at "
+           "random; 1 matches them exactly. Either way direction waits for coding. "
+           "The automated coder projection's dates are unchanged. 0.9 is a judgment: "
+           "both read the same progress, but the projection's fits carry "
+           "benchmark-specific noise too.")
+    number("Software ceiling, low end (orders of magnitude)", "ceiling_low_oom",
+           1.0, 60.0, 1.0,
+           "Each scenario's limit on algorithmic efficiency, drawn uniformly "
+           "between these ends, in orders of magnitude above today's. Returns "
+           "to research fall linearly to zero as a scenario nears it, so no "
+           "takeoff runs away without bound. Forethought's range is 6\u201316 "
+           "orders above full automation.")
+    number("Software ceiling, high end (orders of magnitude; 0 = none)",
+           "ceiling_high_oom", 0.0, 60.0, 1.0,
+           "Upper end of the ceiling's range. 0 removes the ceiling: constant "
+           "returns to research forever.")
+    number("Compute a scale-dependent gain waits for (orders of magnitude)",
+           "scale_lag_oom", 0.1, 5.0, 0.1,
+           "How much more compute than the frontier had when a gain was found "
+           "models must train at before its scale-dependent share counts. 0.3 is "
+           "2\u00d7, about 7 months at today's compute growth. Until compute has "
+           "grown this much past today, that share is held to history's ratio of "
+           "software to compute whatever the setting, so it moves later years "
+           "only. Nothing measures it.")
+    number("Human research staff growth until RSI (%/yr)", "hiring_growth",
+           -50.0, 200.0, 5.0,
+           "More staff finish the share of research work people still do sooner. "
+           "Default 100%: Anthropic's headcount grew ~170% in the year to Sep 2026 "
+           "(S-1), all functions. Experiment compute's growth is refitted so history still has a "
+           "steady pace with AI frozen, so faster hiring means slower experiment "
+           "compute, not a faster past.")
+    number("Human research staff change after RSI (%/yr)", "staff_after_rsi",
+           -90.0, 50.0, 5.0,
+           "Negative: staff shrink once autopilot makes them unneeded. On "
+           "autopilot people do no work after RSI, so this only shows on the "
+           "workforce chart.")
+    st.markdown("**Workforce chart (a readout; moves no date)**")
+    number("Human AI researchers today", "wf_humans", 100, 1_000_000, 500,
+           "Anthropic's research staff: the S-1/A's \"majority\" of ~5,300 "
+           "employees in research, engineering and product (Sep 2026).")
+    number("AI research-agent copies today", "wf_copies", 100, 100_000_000, 5000,
+           "Copies running today. Default 45,000: a reported figure for Anthropic we "
+           "could not confirm. Their total worth is set by the automation index's "
+           "share of today's work, so this only splits it into heads.")
+    number("How fast each copy's worth grows with capability (power of ECI)",
+           "wf_power", 0.0, 30.0, 1.0,
+           "Each copy is worth (ECI / today's) to this power times today's worth.")
+    number("Delay before AI speeds compute growth (months after RSI)",
+           "rsi_compute_delay", 0.0, 60.0, 3.0,
+           "How long after a scenario's RSI the compute-growth multiplier "
+           "starts: a chip generation is 1\u20132 years, a new fab 2\u20134.")
+    number("Ramp to the full multiplier (months)", "rsi_compute_ramp",
+           0.0, 60.0, 3.0,
+           "After the delay, the multiplier rises linearly to full strength over "
+           "this long. 0 switches it on at once.")
+    number(f"Compute growth kept after {_TK_COMPUTE_SLOW_YEAR} (%)",
+           "compute_slowdown", 0.0, 100.0, 5.0,
+           "Share of each scenario's log compute growth that continues from the "
+           f"end of {_TK_COMPUTE_SLOW_YEAR}: 50 turns about 3\u00d7 a year into "
+           "about 1.7\u00d7. On the projected trend the largest site costs about "
+           "$340B by 2030, beyond what the labs' revenue (about $0.46T a year by "
+           "then, Revenue tab) and hyperscaler capex can fund; no published "
+           "estimate gives the rate after. 100 keeps today's growth.")
+
+
+def _tk_adv_calibration(number):
+    """*Advanced*: *Feedback starting today* and *Evidence calibration*."""
+    st.markdown("**Feedback starting today**")
+    number("Undeployed research today (months of baseline progress)",
+           "pipeline_months", 0.0, 12.0, 0.5,
+           "Assumed backlog of useful discoveries awaiting fast validation or "
+           "successor incorporation. The same-compute reference starts with "
+           "the identical backlog. Zero starts with an empty pipeline.")
+    number("Coding human hours already automated today (%)", "coding_today", 0.0, 94.0, 1.0,
+           "Assumed share, not code authorship. Each scenario's coding-automation "
+           "date anchors 95% automation. Between today and that date, remaining "
+           "coding hours decline smoothly. For a coding-automation date already "
+           "past, the coding milestone is already satisfied.")
+    number("Fast validation cycle (months)", "fast_months", 0.25, 12.0, 0.25,
+           "Each cycle validates discoveries available at its start. Like successor "
+           "training, unfinished work cannot improve the available research system.")
+    st.markdown("**Evidence calibration**")
+
+    number("Weight on inherited RSI activity trend (%)", "rsi_trend_weight", 0.0, 100.0, 5.0,
+           "Blend the RSI experiment projection with modeled research effort. "
+           "These are alternative estimates, not multiplicative gains. Zero keeps "
+           "the mechanistic model alone. Zero AI transfer also disables this channel.")
+    number("RSI trend weight half-life (months)", "rsi_trend_months", 1.0, 60.0, 1.0,
+           "The weight halves over this time as the takeoff model replaces the "
+           "near-term extrapolation. The inherited activity chart itself is unchanged.")
+    number("Non-compute experiment growth translating to useful effort (%)",
+           "rsi_useful_growth", 0.0, 100.0, 5.0,
+           "Assumed share of compute-adjusted log activity growth that transfers "
+           "to useful research. It does not turn experiment counts into measured "
+           "validated discoveries. Existing activity is normalized at today.")
+    number("Weight on empirical feedback estimate (%)", "cal_weight", 0.0, 100.0, 5.0,
+           "Blends the experiment-based estimate with the research-quality elasticity "
+           "prior. Aggregate observations are confounded, not a causal estimate.")
+    number("Compute growth over evidence window (×)", "cal_compute", 1.0, 20.0, 0.1,
+           "Assumption: OpenAI reports compute growth but does not quantify it here.")
+    number("Effective compute growth over evidence window (×)", "cal_capability", 1.01, 20.0, 0.1,
+           f"Training compute × algorithmic efficiency over {_rsi_experiment_window()}, "
+           "the yardstick "
+           "every evidence reading is measured against. Default: the Data Centers "
+           "compute trend times algorithms at today's pace.")
+    number("Useful yield per experiment: end / start (×)", "cal_yield", 0.1, 5.0, 0.1,
+           "Unmeasured assumption; 1 means unchanged useful yield per experiment.")
+    number("Measured validated progress: end / start (×; 0 = unavailable)",
+           "cal_validated", 0.0, 20.0, 0.1,
+           "Supply a matched-period ratio of independently validated fixed-quality "
+           "algorithmic gains per month. A positive value replaces the experiment proxy. "
+           "METR's Oct 2026 fit of Anthropic's benchmark trend is one line since Oct "
+           "2025, i.e. about 1× over this window, though METR thinks the pace is rising. "
+           "Any value up to ~1.6× here puts the fitted judgment elasticity at zero, "
+           "so the default keeps the experiment ratio.")
+    st.caption("Matched-stage calibration: enter mean human hours, including "
+               "interventions and rescue work, on comparable projects. Zeros mean "
+               "no measurement supplied; no human-hours data are fabricated.")
+    number("Matched projects: baseline human hours", "measure_baseline", 0.0, 10000.0, 0.5)
+    number("Matched projects: earlier human hours", "measure_before", 0.0, 10000.0, 0.5)
+    number("Matched projects: human hours today", "measure_now", 0.0, 10000.0, 0.5)
+    for stage, key in zip(takeoff.WORKFLOW_STAGES, takeoff.WORKFLOW_KEYS):
+        st.button(f"Fit {stage.lower()} from these hours", key="tk_fit_" + key,
+                  on_click=_tk_fit_workflow, args=(key,))
+    if st.session_state.get("_tk_fit_message"):
+        st.caption(st.session_state["_tk_fit_message"])
+
+
+def _tk_adv_human_feedback(number, coding_fit):
+    """*Advanced*: *Human work*, *Validated research progress* and *Research feedback*."""
+    st.markdown("**Human work**")
+
+    for stage, key in zip(takeoff.WORKFLOW_STAGES, takeoff.WORKFLOW_KEYS):
+        number(f"{stage}: human work today (%)", "human_" + key, 0.0, 100.0, 5.0,
+               "Default set from the R&D automation index above: its latest "
+               "month, read through an assumed human-time share per level for "
+               "this stage (the table in section 2).")
+        number(f"{stage}: human-work halving time (months)", "half_" + key, 1.0, 60.0, 1.0,
+               "Sets this stage's pace along its own curve of human hours (the "
+               "automation index's projection read through this stage's hours per "
+               "level: an AL4 plateau, then a drop as AL5 arrives). All default to "
+               "the index's past-year pace; a stage halving faster than the "
+               "stages' weighted average moves along it faster, and only these "
+               "ratios matter. "
+               "Measured in months of capability progress at today's pace, so "
+               "future acceleration shortens calendar time.")
+    number("Persistent human-work floor (%)", "human_floor", 0.0, 25.0, 1.0,
+           "The share of baseline human hours each stage never drops below. "
+           "A scenario whose RSI bar sits under it never reaches RSI; each "
+           "scenario draws its bar around *Human work at RSI* (now "
+           f"{float(st.session_state.get('tk_full_human', 5.0)):g}%, the median), so "
+           "a floor above that rules RSI out in most of them.")
+    st.markdown("**Validated research progress**")
+    number("Baseline software doubling time (months)", "software_months", 1.0, 60.0, 1.0,
+           "Validated algorithmic progress at the 2024–25 average pace, "
+           "measured as training compute saved at fixed quality, at the reference "
+           "40/40/20 compute split. Today's ECI growth above speeds it to today's "
+           "pace; that already includes today's AI assistance, which is not "
+           "multiplied in again. Default: Epoch's estimate (Ho et al. 2024), "
+           "8.4 months, 95% CI 4.5–14.3, from pretraining alone over 2012–2023; "
+           "post-training gains are not in it. Changing it re-reads the evidence "
+           "against the yardstick it sets.", on_change=_tk_reread_evidence)
+    st.markdown("**Research feedback**")
+    number("Coding elasticity to capability", "coding_slope", 0.1,
+           max(2.0, np.ceil(coding_fit * 10) / 10), 0.1,
+           "Default fitted from the staff survey above: the yearly growth in "
+           "self-reported output, read as AI coding labor through the model's "
+           f"labor equation at *Human uplift from AI coding* below ({coding_fit:.2f} "
+           "now), which it follows unless set by hand. The lower the uplift, the "
+           "less of the coding gain reaches people's hours, so the higher the "
+           "elasticity that reproduces the survey; the box's top rises past 2 "
+           "to hold the fit.")
+    number("AI research judgment today (× people's)", "judgment_today", 0.25, 4.0, 0.05,
+           "AI's judgment against people's on the research direction it does "
+           "today. Quality is normalized to 1 today, so it moves only what "
+           "handing direction over buys: above 1 each share handed over speeds "
+           "research, below 1 slows it. Default 1 counts them alike; benchmark "
+           "claims that AI already out-judges experts (TasteVal's 2.3× "
+           "compute multiplier) are deliberately not taken as a level.")
+
+
+
+    number("AI speed on automated work (\u00d7)", "ai_speed", 1.0, 1000.0, 5.0,
+           "How much faster AI does the research work it has taken over. As "
+           "the human share h falls, research labor speeds up by "
+           "(h\u2080 + (1\u2212h\u2080)/s) / (h + (1\u2212h)/s): Amdahl's law, "
+           "so the last stretch to RSI matters most.")
+    number("AI speed rises with capability (power)", "speed_slope", 0.0, 3.0, 0.05,
+           "AI's speed on automated work grows as capability (effective compute "
+           "over today's) to this power, from the speed above: fewer, faster steps "
+           "per task. Each scenario draws its own, lognormal, 1σ ×2. METR's "
+           "50% time horizon grows 0.88 per unit of log effective compute (9.5× a "
+           "year against 12.8×); horizon is task length, not speed, so that is a "
+           "ceiling. 0 holds the speed fixed.")
+    number("AI researchers from inference compute (power)", "copies_compute",
+           0.0, 2.0, 0.1,
+           "AI researcher copies also grow with the compute running them (total "
+           "compute times the agents' share labs re-split toward) to this power, "
+           "on top of the algorithms power above for each hour getting cheaper. "
+           "1: copies proportional to inference compute. 0 off.")
+    number("Experiments cheaper with algorithms (share)", "exp_software",
+           0.0, 0.95, 0.05,
+           "This share of the deployed model's algorithmic efficiency gain also "
+           "multiplies experiment compute: better algorithms make each experiment "
+           "cheaper. Each scenario draws its own share, logit-normal, 1σ 1 in "
+           "log-odds. 0 off.")
+    uplift_lo, uplift_hi = _tk_uplift_band(float(st.session_state["tk_human_uplift"]))
+    number("Human uplift from AI coding", "human_uplift", 0.0, 1.0, 0.05,
+           "Share of AI's coding gain that also speeds up the work people still "
+           "do; the rest speeds only AI's share. 1: every hour speeds up alike. "
+           "0: only AI's share does, so the hours people still do hold research "
+           "back (Amdahl's law). Each scenario draws its own value around this "
+           f"one: 90% between {uplift_lo:.2f} and {uplift_hi:.2f} at this "
+           "setting. Human review held for safety is a separate scenario: "
+           "Pacing's *Ban runaway RSI* phases.")
+    number("Non-AI input growth (% of steady state)", "baseline_inputs", 0.0, 200.0, 10.0,
+           "Growth in researchers and spending. 100% is the growth that would "
+           "hold today's research pace with AI frozen, as the past trend has; "
+           "0 leaves compute as the only growing input.")
+
+
+def _tk_adv_breakthroughs_cycles(number):
+    """*Advanced*: *Breakthroughs* and *Compute and successor cycles*."""
+    st.markdown("**Breakthroughs**")
+    number("Breakthrough size tail (Pareto exponent)", "jump_tail", 0.5, 5.0, 0.1,
+           "Jump sizes above 10\u00d7 fall off as a power law with this exponent: "
+           "at 1.2, 1 in 16 jumps is 100\u00d7 or more. Lower is a heavier tail. "
+           "No study fits a size distribution; 1.2 fits about three 10\u00d7+ "
+           "innovations and one near 100\u00d7 (the Transformer at 2023 compute) "
+           "since 2012.")
+    number("Smallest breakthrough (OOM)", "jump_min_oom", 0.3, 2.0, 0.1,
+           "Where jumps start, in orders of magnitude of algorithmic efficiency: "
+           "1 is 10\u00d7, the size of the Transformer, RLHF and reasoning RL. "
+           "Lower makes jumps smaller and more frequent for the same share of "
+           "progress; must sit at least 0.5 under the largest.")
+    number("Largest breakthrough (OOM)", "jump_cap_oom", 1.5, 6.0, 0.5,
+           "Cap on one jump's size, in orders of magnitude: 3 is 1,000\u00d7. "
+           "Gundlach et al. put the Transformer at ~350\u00d7 extrapolated to "
+           "2023 compute.")
+    number("Breakthroughs rise with AI research judgment (power)", "jump_taste",
+           0.0, 3.0, 0.1,
+           "The jump rate is multiplied by AI research judgment over today's to "
+           "this power, on top of research speed: better judgment finds big ideas "
+           "more than small ones. This adds expected progress. AI helped prove the "
+           "Riemann hypothesis (Nov 2026), while the AI-found ML gains measured so "
+           "far are small (AlphaEvolve's kernel ~1%). Unmeasured; 0 off.")
+    number("Breakthroughs that reset diminishing returns (%)", "reset_chance",
+           0.0, 100.0, 5.0,
+           "Chance a jump is a new paradigm: some orders of magnitude (the "
+           "range below) of past progress stop counting toward ideas getting "
+           "harder, and the software ceiling rises as much. Of the three 10\u00d7+ "
+           "innovations since 2012, the Transformer and reasoning RL each opened "
+           "a new scaling curve and RLHF did not: 2 of 3, on a sample of three. "
+           "Laplace's rule on that count gives the 60% default; three cases make it a judgment. Forethought: leaving paradigm shifts out "
+           "understates the tails both ways. Unmeasured.")
+    number("Smallest reset (OOM)", "reset_min_oom", 0.0, 6.0, 0.5,
+           "A reset forgives a size drawn uniformly between this and the largest "
+           "below.")
+    number("Largest reset (OOM)", "reset_max_oom", 0.0, 6.0, 0.5,
+           "At most this much past progress forgiven, and ceiling raised, by one "
+           "reset; must be at least the smallest.")
+    number("Most resets can raise the ceiling (OOM)", "reset_cap_oom", 0.0, 20.0, 0.5,
+           "Total, per scenario, that resets can raise the software ceiling and "
+           "forgive of past progress. Without it a runaway taking many jumps "
+           "raises its ceiling without limit. 3 is about one more Transformer-"
+           "and-scaling era on top of the drawn ceiling. Unmeasured.")
+
+    st.markdown("**Compute and successor cycles**")
+
+
+    number("Training duration (months)", "training_months", 0.5, 12.0, 0.5,
+           help="How long each successor trains. Shorter runs train on less compute, "
+                "so a shorter run is a smaller model, not a faster route to the same "
+                "one: dates can come later, not sooner.")
+    number("Validation and deployment delay (months)", "validation_months", 0.0, 12.0, 0.5)
+    number("Share of validation before internal use", "internal_validation",
+           0.0, 1.0, 0.25,
+           "How much of validation a finished run waits out before labs use it "
+           "internally for research and start the next run. 0: in use when "
+           "training ends, validation gating only public release (the ship lag "
+           "behind the trained frontier). 1: the whole delay, the model before "
+           "this setting.")
+    st.checkbox("Labs re-split compute as AI changes", key="tk_reallocate_compute",
+                help="On: the compute not used for training is re-split between "
+                     "running AI researchers and running experiments as AI changes "
+                     "what each is worth (the labor-compute mean's first-order "
+                     "condition, anchored at each scenario's split today). When AI "
+                     "labor is "
+                     "abundant and the two are complements, compute moves to "
+                     "experiments. Off: the split stays fixed.")
+    st.checkbox("Cycles speed up with AI", key="tk_serial_speedup",
+                help="On: a model's validation shrinks as AI takes over verification "
+                     "(to about a day on autopilot), and each new training run is "
+                     "shorter when capability is growing faster than today, by "
+                     "today's growth rate over the current one, so a run never "
+                     "outlasts the time better methods take to beat it. Off: every "
+                     "cycle keeps the settings above. Today's first run is the same "
+                     "either way.")
+    number("Compute for training (%)", "training_share", 5, 90, 5)
+    number("Compute for experiments (%)", "experiment_share", 5.0, 90.0, 0.5,
+           "The median scenario's share today; each scenario moves compute "
+           "between experiments and agents by the spread below. The default leaves "
+           "agents 6.3%, the geometric mean of OpenAI's measured 2% of research "
+           "compute (Nov 2026) and the 20% assumed before it.")
+    agents = 100 - st.session_state["tk_training_share"] \
+        - st.session_state["tk_experiment_share"]
+    st.caption(f"Remaining compute for agents, at the median: {agents:g}%.")
+    number("Spread on the agents' share (%)", "agent_share_spread", 0, 400, 10,
+           "1\u03c3 of the agents' share of the non-training compute in log-odds, "
+           "\u00d7100. 110 gives an 80% range of about 1.7\u201319% of all compute "
+           "around 6.3%. Each scenario's inputs are measured from its own split, so "
+           "the share moves dates only through re-splitting: from 2% to 20% it "
+           "moves ultraintelligence about a week and a half.")
+
+
+def _tk_adv_uncertainty(number):
+    """*Advanced*: *Uncertainty*, every spread and correlation, and the seed."""
+    st.markdown("**Uncertainty**")
+    number("Parameter uncertainty (%)", "uncertainty", 0, 100, 5,
+           "Independent lognormal spread on research rates, compute growth, cycle "
+           "times, workflow human hours and workflow learning rates: 40 is a "
+           "1\u03c3 of 0.4 in each log, an 80% range of 0.6\u20131.7\u00d7.")
+    number("Spread on returns to research r (%)", "returns_spread", 0, 200, 5,
+           "1\u03c3 of ln r across scenarios, around the setting above. 65 is a "
+           "~90% range of 0.34\u20132.9\u00d7 the setting, about Davidson & "
+           "Houlden's 0.4\u20133.6 around 1.2.")
+    number("Spread on judgment elasticity (%)", "judgment_spread", 0, 200, 5,
+           "1\u03c3 of the log judgment elasticity. 70 is an 80% range of "
+           "0.4\u20132.5\u00d7, wide enough to hold both TasteVal regimes "
+           "and the next-step fit, which disagree by about 3\u00d7.")
+    number("Spread on judgment-rate change (points)", "drift_spread", 0, 200, 5,
+           "1\u03c3, in percentage points per 10\u00d7 capability, of the "
+           "change in judgment rate. No study measures it; above 0 it is the "
+           "channel by which judgment compounds into a runaway.")
+    number("Spread on the scale-dependent share (%)", "scale_dependent_spread",
+           0, 400, 10,
+           "1\u03c3 of the scale-dependent share in log-odds, \u00d7100. 100 gives an "
+           "80% range of about 22\u201378% around 50%: three measurements on small "
+           "models put it at 44\u201358%, two of them as upper bounds.")
+    number("Correlation: returns to research and the software ceiling",
+           "ceiling_returns_corr", 0.0, 1.0, 0.1,
+           "A nearer ceiling comes with lower returns to research: algorithms "
+           "close to their limits buy less per unit of effort. 0 draws them "
+           "independently.")
+    number("Correlation: substitutability and the scale-dependent share",
+           "compute_bound_corr", 0.0, 1.0, 0.1,
+           "Both read how compute-bound algorithmic progress is, so a scenario "
+           "where labor stands in for compute well tends to have fewer gains that "
+           "need scale. 0 draws them independently. Fattens both tails: more "
+           "scenarios where every brake is weak, and more where every one binds.")
+    number("Spread on the scale-dependent wait (%)", "scale_lag_spread", 0, 400, 10,
+           "1\u03c3 of the log of the compute a scale-dependent gain waits for, "
+           "\u00d7100. 70 gives an 80% range of about 0.4\u20132.5\u00d7 the setting.")
+    number("Spread on labor\u2013compute substitutability (%)",
+           "substitution_spread", 0, 200, 5,
+           "1\u03c3 of the log elasticity of substitution 1/(1\u2212\u03c1). "
+           "80 gives a ~90% range of 0.2\u20132.5 around the \u03c1 setting, "
+           "Whitfill & Wu's two specifications (near 0 and 2.6).")
+    number("Random seed", "seed", 0, 4294967295, 1,
+           "Seeds every random draw on this tab: the evidence fans, the automated "
+           "coder projection's coding dates and the takeoff scenarios, so the same "
+           "settings give the same numbers on every run. Change it to see how much "
+           "a number moves from sampling alone.")
+
+
+def _tk_sidebar_advanced(number, coding_fit):
+    """The sidebar's *Advanced* expander."""
+    with st.expander("Advanced"):
+        _tk_adv_compute_workforce(number)
+        _tk_adv_calibration(number)
+        _tk_adv_human_feedback(number, coding_fit)
+        _tk_adv_breakthroughs_cycles(number)
+        _tk_adv_uncertainty(number)
+
+
+def _tk_render_sidebar(number, coding_fit):
+    """The sidebar's *Takeoff assumptions*, under the evidence settings."""
     with st.sidebar:
         st.subheader("Takeoff assumptions")
         st.button("Reset takeoff assumptions", key="tk_reset", on_click=_tk_reset)
         st.caption("Coding automation comes from the automated coder projection; "
                    "its settings are in the RSI evidence section.")
         _ship_lag_inputs(st, china=False)
-        # The three controls that move the RSI and ultraintelligence medians most
-        # in a one-at-a-time sweep; docs/takeoff.md gives the sweep and its rule.
-        with st.expander("Moves the dates most", expanded=True):
-            _j_lo_name, _j_lo, _j_hi_name, _j_hi = _TK_ULTRA_JUMP
-            _jump = _j_hi - _j_lo
-            _trained = _tk_trained_now(float(st.session_state["tk_eci_today"]), _today())
-            _ultra_min = _tk_ultra_min()
-            number("Ultraintelligence threshold (ECI)", "ultra_eci", _ultra_min,
-                   _TK_ULTRA_RANGE[1], 5.0,
-                   f"The ECI level that counts as ultraintelligence. Default "
-                   f"{_TK_ULTRA_ECI:g} is about {(_TK_ULTRA_ECI - _trained) / _jump:.1f} "
-                   f"{_j_lo_name}-to-{_j_hi_name}-sized jumps ({_jump:.0f} points each) "
-                   f"past today's trained frontier, ~{_trained:.0f}; each extra jump is "
-                   f"about +{_jump:.0f}. The lowest setting, {_ultra_min:g}, is the first "
-                   "multiple of 5 past a year of today's ECI growth. A model at this "
-                   "level also counts as having automated coding, so moving it can move "
-                   "RSI too. The Pacing tab's ultraintelligence milestone uses the same "
-                   "level.")
-            _base = _tk_pace_base_parts()
-            number("Today's ECI growth (points a year)", "eci_today", 10.0, 60.0, 0.5,
-                   on_change=_tk_reread_evidence, help=
-                   "How fast the trained frontier's ECI climbs today. This sets today's "
-                   "research pace, so it moves every date: pace = (this, less the "
-                   f"{_base['compute']:.2f} points a year compute adds) ÷ the "
-                   f"{_base['algo']:.2f} algorithmic points a year of the US frontier's "
-                   "2024–25 average. The software doubling time under Advanced "
-                   "is sped up by that pace. Default: the running best of every US lab's "
-                   "models on Epoch's scale, Anthropic's internal ones included, "
-                   "smoothed, at the latest model "
-                   f"(*Research pace so far*, section 1). The 2024–25 average, "
-                   f"{_base['ppy']:.2f}, is 1×. "
-                   "Changing it re-reads the evidence at that pace: the judgment and coding "
-                   "elasticities and the calibration's capability growth reset.")
-            number("Returns to research (r)", "returns", 0.2, 5.0, 0.1,
-                   "How many doublings of algorithmic efficiency each doubling of "
-                   "cumulative research effort buys; below 1 ideas get harder faster "
-                   "than effort grows. Default 1.0 is where history fits at today's pace "
-                   "with experiment compute growing as fast as the frontier's, about "
-                   "3\u00d7 a year; 1.5 would need it at 1.2\u00d7. Forethought counts "
-                   "researcher effort alone: "
-                   "Eth & Davidson 1\u20134, or 0.5\u20132 with hardware fixed; Davidson & "
-                   "Houlden 1.2. Sets research difficulty as "
-                   f"{_TK_R_REF_PARALLEL:g} / r, independent of the parallelization "
-                   "setting.")
-        with st.expander("What decides ultraintelligence"):
-            number("Extra AI research output that transfers (%)", "transfer", 0, 100, 5,
-                   "Discounts coding and judgment gains beyond today. Zero removes "
-                   "AI feedback; baseline research and compute can still improve models.")
-            number("Parallelization exponent", "parallelization", 0.1, 1.0, 0.1,
-                   "0.5 gives square-root returns to more coding labor or experiment compute.")
-            number("How fast AI research judgment improves", "taste_slope", 0.0, 2.0, 0.1,
-                   "Research quality scales as capability raised to this power. The "
-                   "default is the geometric mean of three readings: the next-step "
-                   "study above (win odds against researchers) and TasteVal's compute "
-                   "multiplier before and after its Dec 2025 break, per ECI point.")
-            number("Change in judgment rate per 10\u00d7 capability (%)", "judgment_drift",
-                   -90.0, 300.0, 5.0,
-                   "Today's judgment rate is measured on today's models. Above 0, judgment "
-                   "gains compound as AI passes human level (b falls over time); below 0 "
-                   "they fade as easy wins run out (b rises). 0 holds today's rate.")
-            number("Cap on AI research judgment (\u00d7 today's; 0 = none)", "judgment_cap",
-                   0.0, 1000.0, 1.0,
-                   "Stops AI research judgment improving past this multiple of today's. "
-                   "AI Futures caps AI research taste at about 4\u00d7 the best human "
-                   "researcher; today's AI judgment sits below the best human's, so their "
-                   "cap is a larger number on this scale, by an amount nothing measures. "
-                   "0 leaves it uncapped.")
-            number("Labor\u2013compute substitutability (\u03c1)", "substitution", -3.0, 0.5, 0.1,
-                   "How research labor and experiment compute combine (CES exponent). "
-                   "\u22121 is a harmonic mean, where unlimited labor at most doubles "
-                   "output; at the default \u22120.2 (elasticity 0.83: Erdil et al.'s "
-                   "chess estimate, Davidson's illustration) it at most multiplies it "
-                   "about 30\u00d7; at \u22120.5, 4\u00d7; 0 or above removes the cap, "
-                   "which is what a FOOM needs. Contested: Whitfill & Wu's frontier-"
-                   "experiments fit sits near complements, their baseline near 2.6; each "
-                   "scenario draws its own over that whole range.")
-            number("Algorithmic gains that pay off only at scale (%)", "scale_dependent",
-                   0.0, 100.0, 5.0,
-                   "Median share of each algorithmic gain worth anything only once models "
-                   "train at larger compute (Gundlach et al. 2025: most historical gains, "
-                   "like Transformers and Chinchilla scaling, grew with compute; Patel & "
-                   "Han: public recipes held at a small scale gain ~40% as fast as the "
-                   "frontier). That "
-                   "share of a gain counts in full once models train at the compute set "
-                   "under Advanced (default 2\u00d7) past the frontier when it was found; "
-                   "gains at the pace AI-frozen research would make never wait. The labor"
-                   "\u2013compute setting above is about discovering gains; this is about "
-                   "when a discovered gain pays off.")
-            number("Algorithmic progress arriving as breakthroughs (%)", "jump_share",
-                   0.0, 95.0, 5.0,
-                   "This share of expected algorithmic progress comes as rare jumps of "
-                   "10\u00d7 or more at random times, on top of today's measured pace: the "
-                   "last half year that sets it holds no jump (a 10\u00d7 jump is about 32 "
-                   "ECI points; the largest four-month gain since 2024 is 11), so at 35% "
-                   "expected progress is 1.54\u00d7 today's, and 2027 has a 48% chance of a "
-                   "jump. Jumps come faster as "
-                   "research speeds up. 50% would match the historical count, about one "
-                   "10\u00d7+ jump every five years at 2012\u20132024's pace (Transformer, "
-                   "instruction tuning, reasoning RL), but doubles expected progress "
-                   "over today's, and ECI shows no 32-point step since 2024. Gundlach et al. 2025 put two shifts, Transformers and "
-                   "Chinchilla scaling, at 88% of measured gains; Ho et al. 2024 put the "
-                   "Transformer near 20%. Sizes, resets and the judgment effect are under "
-                   "Advanced, *Breakthroughs*. 0 keeps progress smooth.")
-            number("More AI researchers as algorithms improve (power)", "ai_copies",
-                   0.0, 2.0, 0.1,
-                   "Better algorithms let the same compute run more copies of the AI "
-                   "researcher: AI's share of research labor scales with the deployed "
-                   "model's algorithmic efficiency to this power, before the square-root "
-                   "returns and the compute bottleneck. 1 is one more copy per doubling of "
-                   "efficiency, the loop behind software-intelligence-explosion arguments; "
-                   "0 keeps the number of copies fixed. While people still do much of the "
-                   "work it adds little (about 4% a year today); after RSI it counts in full.")
-            number("Spread on the gains that skip the wait (%)", "fast_share_spread",
-                   0, 400, 10,
-                   "1\u03c3 of that share in log-odds, \u00d7100, around the setting below. "
-                   "100 gives an 80% range of about 8\u201355% around 25%: no source "
-                   "measures the share, and it moves ultraintelligence more than any "
-                   "other setting.")
-            number("Gains that skip the training-run wait (%)", "fast_share", 0.0, 100.0, 5.0,
-                   "Share of efficiency gains deployable at once through tooling, kernels "
-                   "and small updates; the rest wait for a successor's training run and "
-                   "validation. The same gain never counts in both. With \u03c1 above, this decides most of the gap "
-                   "to Forethought, whose model has no wait and gives 57% of scenarios "
-                   "3 years of progress in RSI's first year and 18% 10 years. The "
-                   "*Progress in RSI's first year* card's help gives this model's shares "
-                   "at the current settings.")
-            number("Share of fast gains that wait for scale", "fast_at_scale", 0.0, 1.0, 0.25,
-                   "RL post-training needs compute, so at 1 the scale-dependent share of "
-                   "fast gains pays off only at the compute it ships on, as trained gains "
-                   "do: a compute-poor lab gains less from shipping often. 0 counts them "
-                   "all at once, as scale-invariant tooling (the model before this setting).")
-            number("Compute growth after RSI (\u00d7 its rate)", "rsi_compute_boost",
-                   0.5, 5.0, 0.25,
-                   "Multiplies each scenario's log compute growth after its own RSI "
-                   "date: AI speeding chip design, fabs and spending. It waits the delay "
-                   "under Advanced (default 18 months: a chip generation, a fab's build), "
-                   "then ramps in over a year. 2 turns about 3\u00d7 a year into about "
-                   "9\u00d7, roughly undoing the post-2030 slowdown. 1 is no feedback. No "
-                   "published estimate gives the size; Forethought's chip-technology and "
-                   "chip-production loops say the direction and the lag. The frozen-AI "
-                   "comparison never gets it.")
-        with st.expander("What decides RSI"):
-            number("Human work at RSI (%)", "full_human", 1.0, 25.0, 1.0,
-                   "RSI is when research direction (choosing what to try next) falls "
-                   "to this share of its baseline human hours, after coding is "
-                   "automated. This is the median: each scenario draws its own bar, "
-                   "90% of them within "
-                   f"{float(st.session_state.get('tk_full_human', 5.0)) / _TK_BAR_SPREAD:g}-"
-                   f"{float(st.session_state.get('tk_full_human', 5.0)) * _TK_BAR_SPREAD:g}% "
-                   "(kept inside 1-25%). Human hours only approach the persistent floor under "
-                   "Advanced (now "
-                   f"{float(st.session_state.get('tk_human_floor', 0.0)):g}%), so a scenario's bar "
-                   "below it is never reached and RSI reads *Beyond horizon*.")
-            st.checkbox("Autopilot from RSI", key="tk_rsi_autopilot",
-                        help="On: once research direction crosses the bar, no research "
-                             "stage needs people at all; the hours left in experiment "
-                             "design and verification are dropped. Off: each stage keeps "
-                             "shedding human hours at its own pace.")
-            number("Delegation follows judgment (power)", "direction_adoption", 0.0, 2.0, 0.1,
-                   "Labs hand research direction over faster as AI picks experiments "
-                   "better: direction moves along its human-hours curve J^k times as "
-                   "fast, J being AI research judgment over today's AI's (1 today, so "
-                   "today's share is unchanged). At 0.5, AI judgment 4× today's "
-                   "halves direction's halving time. Unmeasured; 0 keeps the curve's "
-                   "own pace. It moves RSI more than ultraintelligence, since handing "
-                   "direction over buys research only as AI judgment grows.")
-            st.caption("RSI otherwise follows the coding-automation date, and research "
-                       "direction's starting share and halving time under Advanced.")
-        with st.expander("Advanced"):
-            st.checkbox("Use the Data Centers tab's compute projection", key="tk_dc_compute",
-                        help="Each scenario's compute grows at the average rate of one "
-                             "sampled US largest-training-run trajectory from the Data "
-                             "Centers tab (planned sites under slip, then the fitted "
-                             f"trend) over the next {_TK_DC_AVG_YEARS} years, whatever the "
-                             "chart horizon. Off: the flat rate below.")
-            number("Compute growth per year (×)", "compute_growth", 1.0, 5.0, 0.1,
-                   "Used when the data-center projection is off, as the projection "
-                   "only: the growth behind today's ECI trend stays the Data Centers fit.")
-            number("Coding date tracks research direction (correlation)", "coding_pairing",
-                   0.0, 1.0, 0.1,
-                   "How closely each scenario's coding-automation date, from the RSI "
-                   "evidence section, follows when its research direction could be handed over: a "
-                   "late date goes with a scenario slow to hand it over. 0 pairs them at "
-                   "random; 1 matches them exactly. Either way direction waits for coding. "
-                   "The automated coder projection's dates are unchanged. 0.9 is a judgment: "
-                   "both read the same progress, but the projection's fits carry "
-                   "benchmark-specific noise too.")
-            number("Software ceiling, low end (orders of magnitude)", "ceiling_low_oom",
-                   1.0, 60.0, 1.0,
-                   "Each scenario's limit on algorithmic efficiency, drawn uniformly "
-                   "between these ends, in orders of magnitude above today's. Returns "
-                   "to research fall linearly to zero as a scenario nears it, so no "
-                   "takeoff runs away without bound. Forethought's range is 6\u201316 "
-                   "orders above full automation.")
-            number("Software ceiling, high end (orders of magnitude; 0 = none)",
-                   "ceiling_high_oom", 0.0, 60.0, 1.0,
-                   "Upper end of the ceiling's range. 0 removes the ceiling: constant "
-                   "returns to research forever.")
-            number("Compute a scale-dependent gain waits for (orders of magnitude)",
-                   "scale_lag_oom", 0.1, 5.0, 0.1,
-                   "How much more compute than the frontier had when a gain was found "
-                   "models must train at before its scale-dependent share counts. 0.3 is "
-                   "2\u00d7, about 7 months at today's compute growth. Until compute has "
-                   "grown this much past today, that share is held to history's ratio of "
-                   "software to compute whatever the setting, so it moves later years "
-                   "only. Nothing measures it.")
-            number("Human research staff growth until RSI (%/yr)", "hiring_growth",
-                   -50.0, 200.0, 5.0,
-                   "More staff finish the share of research work people still do sooner. "
-                   "Default 100%: Anthropic's headcount grew ~170% in the year to Sep 2026 "
-                   "(S-1), all functions. Experiment compute's growth is refitted so history still has a "
-                   "steady pace with AI frozen, so faster hiring means slower experiment "
-                   "compute, not a faster past.")
-            number("Human research staff change after RSI (%/yr)", "staff_after_rsi",
-                   -90.0, 50.0, 5.0,
-                   "Negative: staff shrink once autopilot makes them unneeded. On "
-                   "autopilot people do no work after RSI, so this only shows on the "
-                   "workforce chart.")
-            st.markdown("**Workforce chart (a readout; moves no date)**")
-            number("Human AI researchers today", "wf_humans", 100, 1_000_000, 500,
-                   "Anthropic's research staff: the S-1/A's \"majority\" of ~5,300 "
-                   "employees in research, engineering and product (Sep 2026).")
-            number("AI research-agent copies today", "wf_copies", 100, 100_000_000, 5000,
-                   "Copies running today. Default 45,000: a reported figure for Anthropic we "
-                   "could not confirm. Their total worth is set by the automation index's "
-                   "share of today's work, so this only splits it into heads.")
-            number("How fast each copy's worth grows with capability (power of ECI)",
-                   "wf_power", 0.0, 30.0, 1.0,
-                   "Each copy is worth (ECI / today's) to this power times today's worth.")
-            number("Delay before AI speeds compute growth (months after RSI)",
-                   "rsi_compute_delay", 0.0, 60.0, 3.0,
-                   "How long after a scenario's RSI the compute-growth multiplier "
-                   "starts: a chip generation is 1\u20132 years, a new fab 2\u20134.")
-            number("Ramp to the full multiplier (months)", "rsi_compute_ramp",
-                   0.0, 60.0, 3.0,
-                   "After the delay, the multiplier rises linearly to full strength over "
-                   "this long. 0 switches it on at once.")
-            number(f"Compute growth kept after {_TK_COMPUTE_SLOW_YEAR} (%)",
-                   "compute_slowdown", 0.0, 100.0, 5.0,
-                   "Share of each scenario's log compute growth that continues from the "
-                   f"end of {_TK_COMPUTE_SLOW_YEAR}: 50 turns about 3\u00d7 a year into "
-                   "about 1.7\u00d7. On the projected trend the largest site costs about "
-                   "$340B by 2030, beyond what the labs' revenue (about $0.46T a year by "
-                   "then, Revenue tab) and hyperscaler capex can fund; no published "
-                   "estimate gives the rate after. 100 keeps today's growth.")
-            st.markdown("**Feedback starting today**")
-            number("Undeployed research today (months of baseline progress)",
-                   "pipeline_months", 0.0, 12.0, 0.5,
-                   "Assumed backlog of useful discoveries awaiting fast validation or "
-                   "successor incorporation. The same-compute reference starts with "
-                   "the identical backlog. Zero starts with an empty pipeline.")
-            number("Coding human hours already automated today (%)", "coding_today", 0.0, 94.0, 1.0,
-                   "Assumed share, not code authorship. Each scenario's coding-automation "
-                   "date anchors 95% automation. Between today and that date, remaining "
-                   "coding hours decline smoothly. For a coding-automation date already "
-                   "past, the coding milestone is already satisfied.")
-            number("Fast validation cycle (months)", "fast_months", 0.25, 12.0, 0.25,
-                   "Each cycle validates discoveries available at its start. Like successor "
-                   "training, unfinished work cannot improve the available research system.")
-            st.markdown("**Evidence calibration**")
-            
-            number("Weight on inherited RSI activity trend (%)", "rsi_trend_weight", 0.0, 100.0, 5.0,
-                   "Blend the RSI experiment projection with modeled research effort. "
-                   "These are alternative estimates, not multiplicative gains. Zero keeps "
-                   "the mechanistic model alone. Zero AI transfer also disables this channel.")
-            number("RSI trend weight half-life (months)", "rsi_trend_months", 1.0, 60.0, 1.0,
-                   "The weight halves over this time as the takeoff model replaces the "
-                   "near-term extrapolation. The inherited activity chart itself is unchanged.")
-            number("Non-compute experiment growth translating to useful effort (%)",
-                   "rsi_useful_growth", 0.0, 100.0, 5.0,
-                   "Assumed share of compute-adjusted log activity growth that transfers "
-                   "to useful research. It does not turn experiment counts into measured "
-                   "validated discoveries. Existing activity is normalized at today.")
-            number("Weight on empirical feedback estimate (%)", "cal_weight", 0.0, 100.0, 5.0,
-                   "Blends the experiment-based estimate with the research-quality elasticity "
-                   "prior. Aggregate observations are confounded, not a causal estimate.")
-            number("Compute growth over evidence window (×)", "cal_compute", 1.0, 20.0, 0.1,
-                   "Assumption: OpenAI reports compute growth but does not quantify it here.")
-            number("Effective compute growth over evidence window (×)", "cal_capability", 1.01, 20.0, 0.1,
-                   f"Training compute × algorithmic efficiency over {_rsi_experiment_window()}, "
-                   "the yardstick "
-                   "every evidence reading is measured against. Default: the Data Centers "
-                   "compute trend times algorithms at today's pace.")
-            number("Useful yield per experiment: end / start (×)", "cal_yield", 0.1, 5.0, 0.1,
-                   "Unmeasured assumption; 1 means unchanged useful yield per experiment.")
-            number("Measured validated progress: end / start (×; 0 = unavailable)",
-                   "cal_validated", 0.0, 20.0, 0.1,
-                   "Supply a matched-period ratio of independently validated fixed-quality "
-                   "algorithmic gains per month. A positive value replaces the experiment proxy. "
-                   "METR's Oct 2026 fit of Anthropic's benchmark trend is one line since Oct "
-                   "2025, i.e. about 1× over this window, though METR thinks the pace is rising. "
-                   "Any value up to ~1.6× here puts the fitted judgment elasticity at zero, "
-                   "so the default keeps the experiment ratio.")
-            st.caption("Matched-stage calibration: enter mean human hours, including "
-                       "interventions and rescue work, on comparable projects. Zeros mean "
-                       "no measurement supplied; no human-hours data are fabricated.")
-            number("Matched projects: baseline human hours", "measure_baseline", 0.0, 10000.0, 0.5)
-            number("Matched projects: earlier human hours", "measure_before", 0.0, 10000.0, 0.5)
-            number("Matched projects: human hours today", "measure_now", 0.0, 10000.0, 0.5)
-            for stage, key in zip(takeoff.WORKFLOW_STAGES, takeoff.WORKFLOW_KEYS):
-                st.button(f"Fit {stage.lower()} from these hours", key="tk_fit_" + key,
-                          on_click=_tk_fit_workflow, args=(key,))
-            if st.session_state.get("_tk_fit_message"):
-                st.caption(st.session_state["_tk_fit_message"])
-            st.markdown("**Human work**")
-            
-            for stage, key in zip(takeoff.WORKFLOW_STAGES, takeoff.WORKFLOW_KEYS):
-                number(f"{stage}: human work today (%)", "human_" + key, 0.0, 100.0, 5.0,
-                       "Default set from the R&D automation index above: its latest "
-                       "month, read through an assumed human-time share per level for "
-                       "this stage (the table in section 2).")
-                number(f"{stage}: human-work halving time (months)", "half_" + key, 1.0, 60.0, 1.0,
-                       "Sets this stage's pace along its own curve of human hours (the "
-                       "automation index's projection read through this stage's hours per "
-                       "level: an AL4 plateau, then a drop as AL5 arrives). All default to "
-                       "the index's past-year pace; a stage halving faster than the "
-                       "stages' weighted average moves along it faster, and only these "
-                       "ratios matter. "
-                       "Measured in months of capability progress at today's pace, so "
-                       "future acceleration shortens calendar time.")
-            number("Persistent human-work floor (%)", "human_floor", 0.0, 25.0, 1.0,
-                   "The share of baseline human hours each stage never drops below. "
-                   "A scenario whose RSI bar sits under it never reaches RSI; each "
-                   "scenario draws its bar around *Human work at RSI* (now "
-                   f"{float(st.session_state.get('tk_full_human', 5.0)):g}%, the median), so "
-                   "a floor above that rules RSI out in most of them.")
-            st.markdown("**Validated research progress**")
-            number("Baseline software doubling time (months)", "software_months", 1.0, 60.0, 1.0,
-                   "Validated algorithmic progress at the 2024–25 average pace, "
-                   "measured as training compute saved at fixed quality, at the reference "
-                   "40/40/20 compute split. Today's ECI growth above speeds it to today's "
-                   "pace; that already includes today's AI assistance, which is not "
-                   "multiplied in again. Default: Epoch's estimate (Ho et al. 2024), "
-                   "8.4 months, 95% CI 4.5–14.3, from pretraining alone over 2012–2023; "
-                   "post-training gains are not in it. Changing it re-reads the evidence "
-                   "against the yardstick it sets.", on_change=_tk_reread_evidence)
-            st.markdown("**Research feedback**")
-            number("Coding elasticity to capability", "coding_slope", 0.1,
-                   max(2.0, np.ceil(coding_fit * 10) / 10), 0.1,
-                   "Default fitted from the staff survey above: the yearly growth in "
-                   "self-reported output, read as AI coding labor through the model's "
-                   f"labor equation at *Human uplift from AI coding* below ({coding_fit:.2f} "
-                   "now), which it follows unless set by hand. The lower the uplift, the "
-                   "less of the coding gain reaches people's hours, so the higher the "
-                   "elasticity that reproduces the survey; the box's top rises past 2 "
-                   "to hold the fit.")
-            number("AI research judgment today (× people's)", "judgment_today", 0.25, 4.0, 0.05,
-                   "AI's judgment against people's on the research direction it does "
-                   "today. Quality is normalized to 1 today, so it moves only what "
-                   "handing direction over buys: above 1 each share handed over speeds "
-                   "research, below 1 slows it. Default 1 counts them alike; benchmark "
-                   "claims that AI already out-judges experts (TasteVal's 2.3× "
-                   "compute multiplier) are deliberately not taken as a level.")
-            
-            
-            
-            number("AI speed on automated work (\u00d7)", "ai_speed", 1.0, 1000.0, 5.0,
-                   "How much faster AI does the research work it has taken over. As "
-                   "the human share h falls, research labor speeds up by "
-                   "(h\u2080 + (1\u2212h\u2080)/s) / (h + (1\u2212h)/s): Amdahl's law, "
-                   "so the last stretch to RSI matters most.")
-            number("AI speed rises with capability (power)", "speed_slope", 0.0, 3.0, 0.05,
-                   "AI's speed on automated work grows as capability (effective compute "
-                   "over today's) to this power, from the speed above: fewer, faster steps "
-                   "per task. Each scenario draws its own, lognormal, 1σ ×2. METR's "
-                   "50% time horizon grows 0.88 per unit of log effective compute (9.5× a "
-                   "year against 12.8×); horizon is task length, not speed, so that is a "
-                   "ceiling. 0 holds the speed fixed.")
-            number("AI researchers from inference compute (power)", "copies_compute",
-                   0.0, 2.0, 0.1,
-                   "AI researcher copies also grow with the compute running them (total "
-                   "compute times the agents' share labs re-split toward) to this power, "
-                   "on top of the algorithms power above for each hour getting cheaper. "
-                   "1: copies proportional to inference compute. 0 off.")
-            number("Experiments cheaper with algorithms (share)", "exp_software",
-                   0.0, 0.95, 0.05,
-                   "This share of the deployed model's algorithmic efficiency gain also "
-                   "multiplies experiment compute: better algorithms make each experiment "
-                   "cheaper. Each scenario draws its own share, logit-normal, 1σ 1 in "
-                   "log-odds. 0 off.")
-            uplift_lo, uplift_hi = _tk_uplift_band(float(st.session_state["tk_human_uplift"]))
-            number("Human uplift from AI coding", "human_uplift", 0.0, 1.0, 0.05,
-                   "Share of AI's coding gain that also speeds up the work people still "
-                   "do; the rest speeds only AI's share. 1: every hour speeds up alike. "
-                   "0: only AI's share does, so the hours people still do hold research "
-                   "back (Amdahl's law). Each scenario draws its own value around this "
-                   f"one: 90% between {uplift_lo:.2f} and {uplift_hi:.2f} at this "
-                   "setting. Human review held for safety is a separate scenario: "
-                   "Pacing's *Ban runaway RSI* phases.")
-            number("Non-AI input growth (% of steady state)", "baseline_inputs", 0.0, 200.0, 10.0,
-                   "Growth in researchers and spending. 100% is the growth that would "
-                   "hold today's research pace with AI frozen, as the past trend has; "
-                   "0 leaves compute as the only growing input.")
-            
-            st.markdown("**Breakthroughs**")
-            number("Breakthrough size tail (Pareto exponent)", "jump_tail", 0.5, 5.0, 0.1,
-                   "Jump sizes above 10\u00d7 fall off as a power law with this exponent: "
-                   "at 1.2, 1 in 16 jumps is 100\u00d7 or more. Lower is a heavier tail. "
-                   "No study fits a size distribution; 1.2 fits about three 10\u00d7+ "
-                   "innovations and one near 100\u00d7 (the Transformer at 2023 compute) "
-                   "since 2012.")
-            number("Smallest breakthrough (OOM)", "jump_min_oom", 0.3, 2.0, 0.1,
-                   "Where jumps start, in orders of magnitude of algorithmic efficiency: "
-                   "1 is 10\u00d7, the size of the Transformer, RLHF and reasoning RL. "
-                   "Lower makes jumps smaller and more frequent for the same share of "
-                   "progress; must sit at least 0.5 under the largest.")
-            number("Largest breakthrough (OOM)", "jump_cap_oom", 1.5, 6.0, 0.5,
-                   "Cap on one jump's size, in orders of magnitude: 3 is 1,000\u00d7. "
-                   "Gundlach et al. put the Transformer at ~350\u00d7 extrapolated to "
-                   "2023 compute.")
-            number("Breakthroughs rise with AI research judgment (power)", "jump_taste",
-                   0.0, 3.0, 0.1,
-                   "The jump rate is multiplied by AI research judgment over today's to "
-                   "this power, on top of research speed: better judgment finds big ideas "
-                   "more than small ones. This adds expected progress. AI helped prove the "
-                   "Riemann hypothesis (Nov 2026), while the AI-found ML gains measured so "
-                   "far are small (AlphaEvolve's kernel ~1%). Unmeasured; 0 off.")
-            number("Breakthroughs that reset diminishing returns (%)", "reset_chance",
-                   0.0, 100.0, 5.0,
-                   "Chance a jump is a new paradigm: some orders of magnitude (the "
-                   "range below) of past progress stop counting toward ideas getting "
-                   "harder, and the software ceiling rises as much. Of the three 10\u00d7+ "
-                   "innovations since 2012, the Transformer and reasoning RL each opened "
-                   "a new scaling curve and RLHF did not: 2 of 3, on a sample of three. "
-                   "Laplace's rule on that count gives the 60% default; three cases make it a judgment. Forethought: leaving paradigm shifts out "
-                   "understates the tails both ways. Unmeasured.")
-            number("Smallest reset (OOM)", "reset_min_oom", 0.0, 6.0, 0.5,
-                   "A reset forgives a size drawn uniformly between this and the largest "
-                   "below.")
-            number("Largest reset (OOM)", "reset_max_oom", 0.0, 6.0, 0.5,
-                   "At most this much past progress forgiven, and ceiling raised, by one "
-                   "reset; must be at least the smallest.")
-            number("Most resets can raise the ceiling (OOM)", "reset_cap_oom", 0.0, 20.0, 0.5,
-                   "Total, per scenario, that resets can raise the software ceiling and "
-                   "forgive of past progress. Without it a runaway taking many jumps "
-                   "raises its ceiling without limit. 3 is about one more Transformer-"
-                   "and-scaling era on top of the drawn ceiling. Unmeasured.")
-
-            st.markdown("**Compute and successor cycles**")
-            
-            
-            number("Training duration (months)", "training_months", 0.5, 12.0, 0.5,
-                   help="How long each successor trains. Shorter runs train on less compute, "
-                        "so a shorter run is a smaller model, not a faster route to the same "
-                        "one: dates can come later, not sooner.")
-            number("Validation and deployment delay (months)", "validation_months", 0.0, 12.0, 0.5)
-            number("Share of validation before internal use", "internal_validation",
-                   0.0, 1.0, 0.25,
-                   "How much of validation a finished run waits out before labs use it "
-                   "internally for research and start the next run. 0: in use when "
-                   "training ends, validation gating only public release (the ship lag "
-                   "behind the trained frontier). 1: the whole delay, the model before "
-                   "this setting.")
-            st.checkbox("Labs re-split compute as AI changes", key="tk_reallocate_compute",
-                        help="On: the compute not used for training is re-split between "
-                             "running AI researchers and running experiments as AI changes "
-                             "what each is worth (the labor-compute mean's first-order "
-                             "condition, anchored at each scenario's split today). When AI "
-                             "labor is "
-                             "abundant and the two are complements, compute moves to "
-                             "experiments. Off: the split stays fixed.")
-            st.checkbox("Cycles speed up with AI", key="tk_serial_speedup",
-                        help="On: a model's validation shrinks as AI takes over verification "
-                             "(to about a day on autopilot), and each new training run is "
-                             "shorter when capability is growing faster than today, by "
-                             "today's growth rate over the current one, so a run never "
-                             "outlasts the time better methods take to beat it. Off: every "
-                             "cycle keeps the settings above. Today's first run is the same "
-                             "either way.")
-            number("Compute for training (%)", "training_share", 5, 90, 5)
-            number("Compute for experiments (%)", "experiment_share", 5.0, 90.0, 0.5,
-                   "The median scenario's share today; each scenario moves compute "
-                   "between experiments and agents by the spread below. The default leaves "
-                   "agents 6.3%, the geometric mean of OpenAI's measured 2% of research "
-                   "compute (Nov 2026) and the 20% assumed before it.")
-            agents = 100 - st.session_state["tk_training_share"] \
-                - st.session_state["tk_experiment_share"]
-            st.caption(f"Remaining compute for agents, at the median: {agents:g}%.")
-            number("Spread on the agents' share (%)", "agent_share_spread", 0, 400, 10,
-                   "1\u03c3 of the agents' share of the non-training compute in log-odds, "
-                   "\u00d7100. 110 gives an 80% range of about 1.7\u201319% of all compute "
-                   "around 6.3%. Each scenario's inputs are measured from its own split, so "
-                   "the share moves dates only through re-splitting: from 2% to 20% it "
-                   "moves ultraintelligence about a week and a half.")
-            st.markdown("**Uncertainty**")
-            number("Parameter uncertainty (%)", "uncertainty", 0, 100, 5,
-                   "Independent lognormal spread on research rates, compute growth, cycle "
-                   "times, workflow human hours and workflow learning rates: 40 is a "
-                   "1\u03c3 of 0.4 in each log, an 80% range of 0.6\u20131.7\u00d7.")
-            number("Spread on returns to research r (%)", "returns_spread", 0, 200, 5,
-                   "1\u03c3 of ln r across scenarios, around the setting above. 65 is a "
-                   "~90% range of 0.34\u20132.9\u00d7 the setting, about Davidson & "
-                   "Houlden's 0.4\u20133.6 around 1.2.")
-            number("Spread on judgment elasticity (%)", "judgment_spread", 0, 200, 5,
-                   "1\u03c3 of the log judgment elasticity. 70 is an 80% range of "
-                   "0.4\u20132.5\u00d7, wide enough to hold both TasteVal regimes "
-                   "and the next-step fit, which disagree by about 3\u00d7.")
-            number("Spread on judgment-rate change (points)", "drift_spread", 0, 200, 5,
-                   "1\u03c3, in percentage points per 10\u00d7 capability, of the "
-                   "change in judgment rate. No study measures it; above 0 it is the "
-                   "channel by which judgment compounds into a runaway.")
-            number("Spread on the scale-dependent share (%)", "scale_dependent_spread",
-                   0, 400, 10,
-                   "1\u03c3 of the scale-dependent share in log-odds, \u00d7100. 100 gives an "
-                   "80% range of about 22\u201378% around 50%: three measurements on small "
-                   "models put it at 44\u201358%, two of them as upper bounds.")
-            number("Correlation: returns to research and the software ceiling",
-                   "ceiling_returns_corr", 0.0, 1.0, 0.1,
-                   "A nearer ceiling comes with lower returns to research: algorithms "
-                   "close to their limits buy less per unit of effort. 0 draws them "
-                   "independently.")
-            number("Correlation: substitutability and the scale-dependent share",
-                   "compute_bound_corr", 0.0, 1.0, 0.1,
-                   "Both read how compute-bound algorithmic progress is, so a scenario "
-                   "where labor stands in for compute well tends to have fewer gains that "
-                   "need scale. 0 draws them independently. Fattens both tails: more "
-                   "scenarios where every brake is weak, and more where every one binds.")
-            number("Spread on the scale-dependent wait (%)", "scale_lag_spread", 0, 400, 10,
-                   "1\u03c3 of the log of the compute a scale-dependent gain waits for, "
-                   "\u00d7100. 70 gives an 80% range of about 0.4\u20132.5\u00d7 the setting.")
-            number("Spread on labor\u2013compute substitutability (%)",
-                   "substitution_spread", 0, 200, 5,
-                   "1\u03c3 of the log elasticity of substitution 1/(1\u2212\u03c1). "
-                   "80 gives a ~90% range of 0.2\u20132.5 around the \u03c1 setting, "
-                   "Whitfill & Wu's two specifications (near 0 and 2.6).")
-            number("Random seed", "seed", 0, 4294967295, 1,
-                   "Seeds every random draw on this tab: the evidence fans, the automated "
-                   "coder projection's coding dates and the takeoff scenarios, so the same "
-                   "settings give the same numbers on every run. Change it to see how much "
-                   "a number moves from sampling alone.")
+        _tk_sidebar_moves_most(number)
+        _tk_sidebar_ultra(number)
+        _tk_sidebar_rsi(number)
+        _tk_sidebar_advanced(number, coding_fit)
         _tk_cn_sidebar(number)
 
+
+def _tk_date_card(col, label, samples, help, horizon, today, end_date):
+    """A milestone card: the median date, the share by `end_date`, and the 80%
+    and 90% CIs."""
+    col.metric(label, _tk_date(takeoff.quantile(samples, 0.5, horizon), today),
+               help=help + f" {100 * np.mean(samples <= horizon):.0f}% of scenarios "
+                           f"by {end_date:%b %Y}.")
+    for level, lo, hi in ((80, 0.1, 0.9), (90, 0.05, 0.95)):
+        _tk_ci(col, level, label).caption(
+            f"{level}% CI: {_tk_date(takeoff.quantile(samples, lo, horizon), today)}"
+                    f" \u2013 {_tk_date(takeoff.quantile(samples, hi, horizon), today)}")
+
+
+def _tk_gap_card(col, label, earlier, later, help, horizon, end_date):
+    """A card for the time from one milestone to the next, among the scenarios
+    reaching the first by `end_date`."""
+    gap, reached = _tk_gap(earlier, later, horizon)
+    if not reached.any():
+        col.metric(label, "\u2014", help=help + " No scenario reaches the first "
+                   f"milestone by {end_date:%b %Y}.")
+        return
+    # A scenario reaching the second milestone first reads 0, not a
+    # negative span (`test_gap_cards_never_show_a_negative_span`).
+    g = np.maximum(gap[reached], 0.0)
+    col.metric(label, _tk_span(takeoff.quantile(g, 0.5), end_date),
+               help=help + f" Among the {100 * np.mean(reached):.0f}% of scenarios "
+               f"reaching the first by {end_date:%b %Y}; one not reaching the second "
+               "by then counts as longer, so late starters read long, and one "
+               "reaching the second first counts as 0.")
+    for level, lo, hi in ((80, 0.1, 0.9), (90, 0.05, 0.95)):
+        _tk_ci(col, level, label).caption(
+            f"{level}% CI: {_tk_span_bound(takeoff.quantile(g, lo), end_date)}"
+                    f" \u2013 {_tk_span_bound(takeoff.quantile(g, hi), end_date)}")
+
+
+def _tk_render_first_year_card(col, result, eci, eci_base, rsi, end_date):
+    """*Progress in RSI's first year*: years of 2025-level ECI progress made in the
+    year after RSI, drawn into `col` when any scenario reaches RSI."""
+    # In years of 2025-level ECI progress, the yearly chart's unit: 2025's
+    # own gain, as a rate of log effective compute through the ECI mapping.
+    unit_pts = _tk_year_gain(eci.get("trained") or eci["frontier"],
+                             _TK_YEARLY_BASE_YEAR) or eci["ppy"]
+    year_rate = eci_base * unit_pts / eci["ppy"]
+    burst = takeoff.progress_years(result, unit_pts, level=eci["model"])
+    burst = burst[~np.isnan(burst)]
+    if burst.size:
+        def _yrs(v):
+            return "runaway" if not np.isfinite(v) else f"{v:.1f} yr"
+        col.metric(
+            "Progress in RSI's first year", _yrs(takeoff.quantile(burst, 0.5)),
+            help="Forethought's measure of an intelligence explosion: years of "
+                 f"{_TK_YEARLY_BASE_YEAR}-level ECI progress made in the year after RSI, in "
+                 "the unit of the yearly chart in section 3: the "
+                 f"{unit_pts:.1f} ECI points the US frontier gained over "
+                 f"{_TK_YEARLY_BASE_YEAR}, about {np.exp(year_rate):.1f}\u00d7 a year of "
+                 "effective compute in this model. "
+                 f"{100 * np.mean(burst >= 3):.0f}% of scenarios make 3 "
+                 f"years or more and {100 * np.mean(burst >= 10):.0f}% make 10. "
+                 "Forethought's 57% and 18% use a different yardstick, so compare "
+                 "loosely: they count about 10\u00d7 a year of effective compute as a "
+                 "year, hold compute fixed after automation, and start at full "
+                 "automation of AI R&D, not RSI. Among the "
+                 f"{len(burst) / len(rsi):.0%} of scenarios reaching RSI by the end of "
+                 f"{end_date.year - 1}; one whose research runs away counts as more.")
+        for level, lo, hi in ((80, 0.1, 0.9), (90, 0.05, 0.95)):
+            _tk_ci(col, level, "first year").caption(
+                f"{level}% CI: {_yrs(takeoff.quantile(burst, lo))}"
+                      f" – {_yrs(takeoff.quantile(burst, hi))}")
+
+
+def _tk_render_cards(result, eci, params, rsi, eci_base, horizon, today, end_date):
+    """The headline cards: three milestone dates, then two gaps and the first year
+    after RSI."""
+    a, b, c = st.columns(3)
+    _tk_date_card(a, "Full coding automation", result["coding_at"],
+                  "The automated coder projection below, each date paired with a scenario of "
+                  "matching capability growth, or the month the scenario reaches ECI "
+                  f"{eci['ultra_level']:g} if sooner: a model that capable has automated coding.",
+                  horizon, today, end_date)
+    at_rsi = result["outcomes"]["RSI"]
+    with np.errstate(all="ignore"):
+        left = {k: 100 * float(np.nanmedian(at_rsi["human_" + k]))
+                if np.isfinite(at_rsi["human_" + k]).any() else float("nan")
+                for k in ("experiments", "verification")}
+    _tk_date_card(b, "RSI: AI directs research", rsi,
+                  f"Research direction at or under its scenario's bar (median "
+                  f"{params['full_human']:g}%) of its baseline "
+                  "human hours, after coding automation: the AI chooses what to try next. "
+                  f"At that point experiment design still needs {left['experiments']:.0f}% of its "
+                  f"human hours and verification {left['verification']:.0f}% (medians); "
+                  "research direction's hours average the dates two independent sources give, "
+                  "the automation index's projection (when AL5, no-human, tasks arrive, a level "
+                  "never yet rated) and the next-step study (when AI's choice of next step "
+                  "nears what a judge shown the finished session picks); "
+                  + ("on autopilot (the default) those are dropped, so from RSI on no stage needs "
+                     "people." if params["rsi_autopilot"] else
+                     "with autopilot off they keep falling at their own pace."),
+                  horizon, today, end_date)
+    _tk_date_card(c, f"Ultraintelligence: ECI {eci['ultra_level']:g}", eci["ultra"],
+                  f"When a scenario's best trained model first reaches ECI {eci['ultra_level']:g}. "
+                  f"Today's trained frontier is ~{eci['now']:.0f}: the latest US release "
+                  f"({eci['released']:.0f}) plus {_ship_lag('us'):.0f} days of the trend, "
+                  "the US trained-to-release lag.", horizon, today, end_date)
+    a, b, c = st.columns(3)
+    _tk_gap_card(a, "Coding automation \u2192 RSI", result["coding_at"], rsi,
+                 "Time from each scenario's coding-automation date (the automated coder projection's, or the "
+                 f"month its ECI reaches {eci['ultra_level']:g} if sooner) to its RSI date.",
+                 horizon, end_date)
+    _tk_gap_card(b, "RSI \u2192 ultraintelligence", rsi, eci["ultra"],
+                 "How fast the takeoff is: time from each scenario's RSI date to its "
+                 f"ECI reaching {eci['ultra_level']:g}. A model that reaches ECI "
+                 f"{eci['ultra_level']:g} counts as having automated coding, so RSI never waits on "
+                 "a later coding date from the automated coder projection.", horizon, end_date)
+    _tk_render_first_year_card(c, result, eci, eci_base, rsi, end_date)
+
+
+def _tk_render_headline(top, rsi_odds, bar):
+    """Runs the scenarios and draws the headline into `top`: the RSI odds line, the
+    cards and the ultraintelligence explainer. Returns what the sections below read,
+    `result` and `eci` clipped to the sidebar's year, or None when there is no run."""
     with top.container(key="tk_headline"):
         today = _today()
         end_date = datetime(_TK_SIM_END_YEAR, 12, 31)
@@ -1691,7 +1830,7 @@ def _render_takeoff(loading):
         run = _tk_run(today, progress=lambda step: _tk_loading(bar, step))
         if isinstance(run, str) or "error" in run:
             (st.info(run) if isinstance(run, str) else st.error(run["error"]))
-            return
+            return None
         params, result, eci = run["params"], run["result"], run["eci"]
         rsi, eci_base = result["events"]["RSI"], run["eci_base"]
         experiment_starts, pace_today, pace_yield = (
@@ -1699,101 +1838,7 @@ def _render_takeoff(loading):
         with rsi_odds.container():
             st.markdown(_tk_rsi_odds_text(rsi, horizon, today, end_date))
             st.caption(_TK_ODDS_CAVEAT)
-        def _card(col, label, samples, help):
-            col.metric(label, _tk_date(takeoff.quantile(samples, 0.5, horizon), today),
-                       help=help + f" {100 * np.mean(samples <= horizon):.0f}% of scenarios "
-                                   f"by {end_date:%b %Y}.")
-            for level, lo, hi in ((80, 0.1, 0.9), (90, 0.05, 0.95)):
-                _tk_ci(col, level, label).caption(
-                    f"{level}% CI: {_tk_date(takeoff.quantile(samples, lo, horizon), today)}"
-                            f" \u2013 {_tk_date(takeoff.quantile(samples, hi, horizon), today)}")
-
-        def _gap_card(col, label, earlier, later, help):
-            gap, reached = _tk_gap(earlier, later, horizon)
-            if not reached.any():
-                col.metric(label, "\u2014", help=help + " No scenario reaches the first "
-                           f"milestone by {end_date:%b %Y}.")
-                return
-            # A scenario reaching the second milestone first reads 0, not a
-            # negative span (`test_gap_cards_never_show_a_negative_span`).
-            g = np.maximum(gap[reached], 0.0)
-            col.metric(label, _tk_span(takeoff.quantile(g, 0.5), end_date),
-                       help=help + f" Among the {100 * np.mean(reached):.0f}% of scenarios "
-                       f"reaching the first by {end_date:%b %Y}; one not reaching the second "
-                       "by then counts as longer, so late starters read long, and one "
-                       "reaching the second first counts as 0.")
-            for level, lo, hi in ((80, 0.1, 0.9), (90, 0.05, 0.95)):
-                _tk_ci(col, level, label).caption(
-                    f"{level}% CI: {_tk_span_bound(takeoff.quantile(g, lo), end_date)}"
-                            f" \u2013 {_tk_span_bound(takeoff.quantile(g, hi), end_date)}")
-
-        a, b, c = st.columns(3)
-        _card(a, "Full coding automation", result["coding_at"],
-              "The automated coder projection below, each date paired with a scenario of matching "
-              f"capability growth, or the month the scenario reaches ECI {eci['ultra_level']:g} "
-              "if sooner: a model that capable has automated coding.")
-        at_rsi = result["outcomes"]["RSI"]
-        with np.errstate(all="ignore"):
-            left = {k: 100 * float(np.nanmedian(at_rsi["human_" + k]))
-                    if np.isfinite(at_rsi["human_" + k]).any() else float("nan")
-                    for k in ("experiments", "verification")}
-        _card(b, "RSI: AI directs research", rsi,
-              f"Research direction at or under its scenario's bar (median "
-              f"{params['full_human']:g}%) of its baseline "
-              "human hours, after coding automation: the AI chooses what to try next. "
-              f"At that point experiment design still needs {left['experiments']:.0f}% of its "
-              f"human hours and verification {left['verification']:.0f}% (medians); "
-              "research direction's hours average the dates two independent sources give, "
-              "the automation index's projection (when AL5, no-human, tasks arrive, a level "
-              "never yet rated) and the next-step study (when AI's choice of next step "
-              "nears what a judge shown the finished session picks); "
-              + ("on autopilot (the default) those are dropped, so from RSI on no stage needs "
-                 "people." if params["rsi_autopilot"] else
-                 "with autopilot off they keep falling at their own pace."))
-        _card(c, f"Ultraintelligence: ECI {eci['ultra_level']:g}", eci["ultra"],
-              f"When a scenario's best trained model first reaches ECI {eci['ultra_level']:g}. "
-              f"Today's trained frontier is ~{eci['now']:.0f}: the latest US release "
-              f"({eci['released']:.0f}) plus {_ship_lag('us'):.0f} days of the trend, "
-              "the US trained-to-release lag.")
-        a, b, c = st.columns(3)
-        _gap_card(a, "Coding automation \u2192 RSI", result["coding_at"], rsi,
-                  "Time from each scenario's coding-automation date (the automated coder projection's, or the "
-                  f"month its ECI reaches {eci['ultra_level']:g} if sooner) to its RSI date.")
-        _gap_card(b, "RSI \u2192 ultraintelligence", rsi, eci["ultra"],
-                  "How fast the takeoff is: time from each scenario's RSI date to its "
-                  f"ECI reaching {eci['ultra_level']:g}. A model that reaches ECI "
-                  f"{eci['ultra_level']:g} counts as having automated coding, so RSI never waits on "
-                  "a later coding date from the automated coder projection.")
-        # In years of 2025-level ECI progress, the yearly chart's unit: 2025's
-        # own gain, as a rate of log effective compute through the ECI mapping.
-        unit_pts = _tk_year_gain(eci.get("trained") or eci["frontier"],
-                                 _TK_YEARLY_BASE_YEAR) or eci["ppy"]
-        year_rate = eci_base * unit_pts / eci["ppy"]
-        burst = takeoff.progress_years(result, unit_pts, level=eci["model"])
-        burst = burst[~np.isnan(burst)]
-        if burst.size:
-            def _yrs(v):
-                return "runaway" if not np.isfinite(v) else f"{v:.1f} yr"
-            c.metric(
-                "Progress in RSI's first year", _yrs(takeoff.quantile(burst, 0.5)),
-                help="Forethought's measure of an intelligence explosion: years of "
-                     f"{_TK_YEARLY_BASE_YEAR}-level ECI progress made in the year after RSI, in "
-                     "the unit of the yearly chart in section 3: the "
-                     f"{unit_pts:.1f} ECI points the US frontier gained over "
-                     f"{_TK_YEARLY_BASE_YEAR}, about {np.exp(year_rate):.1f}\u00d7 a year of "
-                     "effective compute in this model. "
-                     f"{100 * np.mean(burst >= 3):.0f}% of scenarios make 3 "
-                     f"years or more and {100 * np.mean(burst >= 10):.0f}% make 10. "
-                     "Forethought's 57% and 18% use a different yardstick, so compare "
-                     "loosely: they count about 10\u00d7 a year of effective compute as a "
-                     "year, hold compute fixed after automation, and start at full "
-                     "automation of AI R&D, not RSI. Among the "
-                     f"{len(burst) / len(rsi):.0%} of scenarios reaching RSI by the end of "
-                     f"{end_date.year - 1}; one whose research runs away counts as more.")
-            for level, lo, hi in ((80, 0.1, 0.9), (90, 0.05, 0.95)):
-                _tk_ci(c, level, "first year").caption(
-                    f"{level}% CI: {_yrs(takeoff.quantile(burst, lo))}"
-                          f" – {_yrs(takeoff.quantile(burst, hi))}")
+        _tk_render_cards(result, eci, params, rsi, eci_base, horizon, today, end_date)
         with st.expander(f"What “ultraintelligence” means, and why ECI "
                          f"{_TK_ULTRA_ECI:g}"):
             st.markdown(_tk_ultra_explainer(eci["ultra_level"]))
@@ -1806,7 +1851,15 @@ def _render_takeoff(loading):
         # Charts stop at the sidebar's year; everything quoted above runs to the end.
         result = _tk_clip(result, view_years)
         eci = dict(eci, paths=eci["paths"][:, :len(result["workflow_progress"]["years"])])
+    return dict(run=run, params=params, result=result, eci=eci, rsi=rsi, today=today,
+                view_end=view_end, end_date=end_date, horizon=horizon, markers=markers,
+                medians=medians, pace_today=pace_today, experiment_starts=experiment_starts,
+                pace_yield=pace_yield)
 
+
+def _tk_render_inside(params, result, today, pace_today):
+    """*Inside the takeoff model*: the evidence trends, research pace so far, the
+    evidence-to-pace diagram and its math."""
     st.header("Inside the takeoff model")
     st.subheader("What the evidence feeds in")
     chain = _tk_evidence_chain(params)
@@ -1855,6 +1908,9 @@ def _render_takeoff(loading):
     with st.expander("Why this isn't METR's ~2×"):
         _tk_render_pace_vs_metr()
 
+
+def _tk_render_moves_pace(result, today, pace_today, view_end, medians):
+    """*What moves the pace*: the factor lines, and the multiplication read at one date."""
     with st.expander("What moves the pace", key="tk_ex_moves"):
         _fn_caption(
             "Multiply the five factors and you get the dotted line.",
@@ -1870,26 +1926,14 @@ def _render_takeoff(loading):
              "blended with OpenAI's experiment trend in year one. Research judgment rises with model capability. Harder ideas: each "
              "improvement makes the next harder to find."))
         st.plotly_chart(_tf(_tk_to(_tk_factors_fig(result, today), view_end)), width="stretch")
-        years_ = result["workflow_progress"]["years"]
         meds = dict(medians)
 
         def when(t):
             return f"{today + timedelta(days=float(t * 365.25)):%b %Y}"
-        # The date the multiplication is read at: today or any month's end through
-        # 2030 (`tk_mult_at`); until set, the month-end nearest the median RSI.
-        stops = [("Today", 0.0)]
-        m = datetime(today.year, today.month, 1)
-        while m.year <= 2030:
-            nxt = datetime(m.year + (m.month == 12), m.month % 12 + 1, 1)
-            end_of = nxt - timedelta(days=1)
-            t = (end_of - today).days / 365.25
-            if 0 < t <= years_[-1]:
-                stops.append((f"{end_of:%b %Y}", t))
-            m = nxt
+        # The date the multiplication is read at (`tk_mult_at`).
+        stops, auto = _tk_mult_stops(today, result["workflow_progress"]["years"][-1],
+                                     meds["RSI"])
         labels = [lab for lab, _ in stops]
-        rsi_t = meds["RSI"]
-        auto = min(stops, key=lambda x: abs(x[1] - rsi_t))[0] \
-            if np.isfinite(rsi_t) else labels[-1]
         # The URL omits the param while the slider sits at this computed start.
         st.session_state.setdefault("_url_auto_defaults", {})["tk_mult_at"] = auto
         if st.session_state.get("tk_mult_at") not in labels:
@@ -1928,6 +1972,10 @@ def _render_takeoff(loading):
                 st.plotly_chart(mult_fig, width="stretch")
         _tk_mult_section()
 
+
+def _tk_render_research_speeds(result, today, markers, view_end, experiment_starts,
+                               pace_yield):
+    """Section 1: the pace charts, and the compute going in and how it is split."""
     st.subheader("1. Research speeds up")
     pace_history = _tk_pace_history(np.exp(experiment_starts) * pace_yield, today)
     pace_note = "from today's ECI growth"
@@ -1996,6 +2044,8 @@ def _render_takeoff(loading):
                         width="stretch")
 
 
+def _tk_render_people(result, today, markers, view_end):
+    """Section 2: each stage's human hours falling toward the RSI bar."""
     st.subheader("2. People step out of the loop")
     _fn_caption(
         "RSI is when research direction is under the bar, after coding is automated. "
@@ -2006,6 +2056,12 @@ def _render_takeoff(loading):
          "level leaves people in each stage is assumed (table below)."))
     st.plotly_chart(_tf(_tk_to(_tk_humans_fig(result, today, load_rsi_automation(), markers),
                                view_end)), width="stretch")
+    _tk_render_human_shares()
+
+
+def _tk_render_human_shares():
+    """The expander under section 2: the automation index's human share today, and
+    where people's time goes by activity."""
     with st.expander("Where today's human share comes from, and where people's time goes",
                      key="tk_ex_human"):
         latest = _tk_ladder_start_row()
@@ -2095,6 +2151,8 @@ def _render_takeoff(loading):
             }), hide_index=True, width="stretch")
 
 
+def _tk_render_workforce(result, today, eci, markers, view_end):
+    """The *Anthropic's research workforce* expander: heads and full-time equivalents."""
     with st.expander("Anthropic's research workforce", key="tk_ex_workforce"):
         wf_humans, wf_hiring, wf_decline, wf_copies, wf_power = _tk_workforce_settings()
         _fn_caption(
@@ -2128,6 +2186,8 @@ def _render_takeoff(loading):
                         width="stretch")
 
 
+def _tk_render_eci(result, today, eci, markers, view_end):
+    """Section 3: projected ECI against today's trend, then its pace."""
     st.subheader("3. What it does to capability (ECI)")
     rates = result["eci_rates"]
     _fn_caption(
@@ -2160,6 +2220,11 @@ def _render_takeoff(loading):
                      f"the {_TK_FUTURE_NEIGHBORS} nearest it in RSI rank. The median is "
                      "smooth because scenarios take off at different dates; a single "
                      "future bends after its own RSI.")
+    _tk_render_eci_pace(result, today, eci, markers, view_end)
+
+
+def _tk_render_eci_pace(result, today, eci, markers, view_end):
+    """The expander under section 3: ECI points a year, and 2025-level years per year."""
     with st.expander("How fast ECI climbs, and 2025-level progress each year",
                      key="tk_ex_eci_pace"):
         st.markdown("**How fast ECI climbs**")
@@ -2203,6 +2268,8 @@ def _render_takeoff(loading):
                                        today), width="stretch")
 
 
+def _tk_render_arrivals(rsi, eci, horizon, today, view_end, end_date):
+    """Section 4: arrival dates and the RSI-to-ultraintelligence gap."""
     st.subheader("4. When it happens, and how fast")
     gap, reached = _tk_gap(rsi, eci["ultra"], horizon)
     _fn_caption(
@@ -2218,4 +2285,55 @@ def _render_takeoff(loading):
     st.plotly_chart(_tf(_tk_dist_fig(rsi, eci["ultra"], gap[reached], today, view_end,
                                      end_date)), width="stretch")
 
+
+def render_takeoff():
+    """The Takeoff tab, behind a loading bar that stays up until its last
+    chart is drawn, whichever way the tab returns."""
+    loading = []
+    try:
+        _render_takeoff(loading)
+    finally:
+        for slot in loading:
+            slot.empty()
+
+def _render_takeoff(loading):
+    """The tab's body; `loading` collects the loading bar `render_takeoff` clears."""
+    # The evidence fans draw from numpy's global generator; the cached coding
+    # dates and the simulator seed their own draws from the same value.
+    np.random.seed(_tk_seed())
+    coding_fit = _tk_follow_uplift()
+    for key, default in _TK_DEFAULTS.items():
+        st.session_state.setdefault(key, default)
+    with st.sidebar:
+        _tk_number("Project through (year end)", "end_year", datetime.now().year,
+                   _TK_SIM_END_YEAR, 1,
+                   "Where the charts stop. The takeoff model's dates, intervals and shares "
+                   f"come from scenarios simulated through {_TK_SIM_END_YEAR}, whatever "
+                   f"this says; the evidence charts stop by {_RSI_MAX_END_YEAR}.")
+    rsi_odds = _tk_render_intro()
+    # The headline cards need the evidence's settings first and draw into `top`
+    # once computed; the loading bar, sized to the cards (the `stProgress`
+    # style), holds their place meanwhile.
+    bar = st.empty()
+    loading.append(bar)
+    _tk_loading(bar, 0)
+    top = st.empty()
+    _tk_render_jump_bar()
+    render_rsi(st.session_state["tk_end_year"])
+    st.markdown("---")
+    _tk_render_sidebar(_tk_number, coding_fit)
+    h = _tk_render_headline(top, rsi_odds, bar)
+    if h is None:
+        return
+    run, params, result, eci, rsi = h["run"], h["params"], h["result"], h["eci"], h["rsi"]
+    today, view_end, end_date, horizon = h["today"], h["view_end"], h["end_date"], h["horizon"]
+    markers, pace_today = h["markers"], h["pace_today"]
+    _tk_render_inside(params, result, today, pace_today)
+    _tk_render_moves_pace(result, today, pace_today, view_end, h["medians"])
+    _tk_render_research_speeds(result, today, markers, view_end, h["experiment_starts"],
+                               h["pace_yield"])
+    _tk_render_people(result, today, markers, view_end)
+    _tk_render_workforce(result, today, eci, markers, view_end)
+    _tk_render_eci(result, today, eci, markers, view_end)
+    _tk_render_arrivals(rsi, eci, horizon, today, view_end, end_date)
     _tk_render_china(run, today, view_end, end_date, horizon)
