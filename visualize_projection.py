@@ -25643,7 +25643,7 @@ _TK_DEFAULTS.update({"tk_fast_share": 60.0, "tk_internal_validation": 0.0,
                      "tk_fast_at_scale": 1.0})
 # Breakthroughs (`jump_share`): half of algorithmic progress as 10x+ jumps, a
 # reset chance and a judgment power that are judgments, not fits.
-_TK_DEFAULTS.update({"tk_jump_share": 25.0, "tk_jump_taste": 0.5, "tk_reset_chance": 60.0})
+_TK_DEFAULTS.update({"tk_jump_share": 35.0, "tk_jump_taste": 1.0, "tk_reset_chance": 60.0})
 # China's copied ideas count toward its own difficulty and ceiling (`copied_difficulty`).
 _TK_DEFAULTS["tk_copied_difficulty"] = 1.0
 # `takeoff.DEFAULTS` at the app's defaults, for fits that read "the defaults".
@@ -29691,8 +29691,9 @@ def _render_takeoff(loading):
                    "This share of expected algorithmic progress comes as rare jumps of "
                    "10\u00d7 or more at random times, on top of today's measured pace: the "
                    "last half year that sets it holds no jump (a 10\u00d7 jump is about 32 "
-                   "ECI points; the largest four-month gain since 2024 is 11), so at 25% "
-                   "expected progress is 1.33\u00d7 today's. Jumps come faster as "
+                   "ECI points; the largest four-month gain since 2024 is 11), so at 35% "
+                   "expected progress is 1.54\u00d7 today's, and 2027 has a 48% chance of a "
+                   "jump. Jumps come faster as "
                    "research speeds up. 50% would match the historical count, about one "
                    "10\u00d7+ jump every five years at 2012\u20132024's pace (Transformer, "
                    "instruction tuning, reasoning RL), but doubles expected progress "

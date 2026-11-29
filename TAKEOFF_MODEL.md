@@ -324,8 +324,9 @@ Sizes are Pareto above the smallest with exponent `jump_tail`
 2012-2024's progress of ~0.5 OOM a year, the count of three 10x+ innovations (Transformer,
 instruction tuning, reasoning RL), between Ho et al. 2024 (Transformer ~20% of gains) and
 Gundlach et al. 2025 (two shifts 88%), but on top of today's pace it doubles expected
-progress, and ECI shows no 32-point step since 2024; the app takes 25% (1.33x). The rate is also multiplied by AI research judgment
-over today's to `jump_taste` (app 0.5), which adds expected progress. With chance
+progress, and ECI shows no 32-point step since 2024; the app takes 35% (1.54x; a 48% chance of a 2027 jump, against 40% carved out at
+50%), with the judgment power at 1.0 after AI helped prove the Riemann hypothesis. The rate is also multiplied by AI research judgment
+over today's to `jump_taste` (app 1.0), which adds expected progress. With chance
 `reset_chance` (app 60%) a jump is a paradigm: `reset_min_oom`-`reset_max_oom` (1-3, uniform)
 OOM of past progress stop counting toward difficulty and the ceiling rises as much. Of the
 three 10x+ innovations, two (Transformer, reasoning RL) opened a new scaling curve; 60% is
