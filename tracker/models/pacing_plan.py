@@ -1,16 +1,21 @@
 """Pacing computations that run Takeoff: the US under a plan and China on its own takeoff."""
 
+from datetime import timedelta
+
 import numpy as np
 
 from tracker.dates import _pc_add_months
 from tracker.stats import _seeded_rng
 from tracker.models.china_sources import _cn_src_compute_ratio
-from tracker.models.china import _CC_DIFF_ABSORB_YRS
-from tracker.models.takeoff import _tk_seed
+from tracker.models.datacenters import _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO
+from tracker.models.china import (
+    _cc_cn_crossing_sim, _CC_DIFF_ABSORB_YRS, _cc_frontier_level_sd, _cc_release_gap_days,
+)
+from tracker.models.takeoff import _tk_cut_start, _tk_seed
 from tracker.models.pacing import (
-    _pc_ai_rule, _pc_ban_rule, _pc_cap_rule, _pc_cn_on_grid, _pc_cross_years, _pc_cut_schedule,
-    _PC_DEFAULTS, _pc_first_phase_mo, _pc_pace_plan, _pc_paced_clock, _pc_slow_args,
-    _pc_tk_read,
+    _pc_ai_rule, _pc_ban_rule, _pc_cap_rule, _pc_cn_on_grid, _pc_cross_years,
+    _pc_cut_equivalent, _pc_cut_schedule, _PC_DEFAULTS, _pc_first_phase_mo, _pc_loading,
+    _pc_pace_plan, _pc_paced_clock, _pc_slow_args, _pc_tk_read,
 )
 from tracker.models.takeoff_china import _CN_TK_COMPUTE_OPTIONS, _cn_tk_rows, _cn_tk_settings
 from tracker.models.takeoff_runs import _cn_tk_run, _tk_run_cut, _tk_run_cut_seeded, _tk_run_seeded
@@ -203,3 +208,98 @@ def _pc_cn_takeoff_paths(today, tk, *, n_s, draw, t_day, cn_ship, anchor_eci, cn
     crossed = _pc_cross_years(traj[:, k0:], grid[k0:] - grid[k0],
                               us_path_cn(grid)[0][:, k0:]) + grid[k0]
     return crossed, grid, traj, traj_free, chan
+
+
+def _pc_us_takeoff_runs(today, review, limit, horizon, cap):
+    """(tk, tk_free, eq, slowed): the Takeoff run the pause panel's US follows, under the
+    plan's compute changes, RSI ban, AI R&D limit and capability cap when it has any
+    (`slowed`); the run with none; and the pacing plan nearest them
+    (`_pc_cut_equivalent`), None when there is none to fit."""
+    tk = tk_free = _pc_takeoff_us(today)
+    sched = _pc_cut_schedule(today, tk['day']) if tk is not None else None
+    slow = (_pc_slow_args(tk_free, sched, review, limit, horizon, cap)
+            if tk is not None else None)
+    if slow is None:
+        return tk, tk_free, None, False
+    c0 = min(([_tk_cut_start(sched)] if sched else [])
+             + [r[0] for r in slow[2:] if r])
+    tk = _pc_takeoff_us(today, *slow)
+    return tk, tk_free, _pc_cut_equivalent(tk_free, tk, c0), True
+
+
+def _pc_china_paths(today, horizon, *, us, level_s, teacher_s, anchor_d, anchor_eci,
+                    cn_half, cn_fr, cr, cc, lv, cuts, theft_soft, theft_wt, diff_flow, sec, leak,
+                    us_anchor_cn, g_dom_ref, pure, cn_draw=None):
+    """China's sampled ECI paths under the levers: (years, grid, paths, paths with the US
+    unpaced and every lever off, channels, the sim's settings, whether China's own takeoff
+    ran). Beside each US scenario China runs its own takeoff (`_pc_cn_takeoff_paths`, sample
+    i on China's row `cn_draw[i]`);
+    without a Takeoff run the channel sim (`_cc_cn_crossing_sim`) stands in, its no-lever
+    run from the same draws, so at defaults that line is the projection."""
+    n_s, tk = us.n_s, us.tk
+    kw = dict(us_anchor=us_anchor_cn, us_rate=us.us_rate_s, us_pause_level=level_s,
+              a_partial=cr.a_partial, g_lo=cc.g_lo,
+              g_hi=cc.g_hi, algo_lo=cr.a_lo, algo_mid=cr.a_mid,
+              algo_hi=cr.a_hi, pace_lo=cr.pace_lo, pace_hi=cr.pace_hi,
+              n=n_s, comp_dead=cc.comp_dead,
+              comp_slow=cc.comp_slow,
+              t_dist_stop=(max((cuts.d_dist - anchor_d).days, 0) / 365.25
+                           if lv.stop_dist else None),
+              dist_keep=lv.dist_keep if lv.stop_dist else 0.0,
+              dist_teacher=teacher_s if lv.withhold else None,
+              us_path=us.path_cn, speedup=None,
+              speedup_follow=(0.0, 0.0),
+              speedup_scale=None, diff_flow=diff_flow,
+              dist_sched=sec if cuts.sec_dist else None,
+              theft_soft=theft_soft, theft_weights=theft_wt,
+              comp_cut=(lambda t: cr.a_partial * g_dom_ref * cc.sup(t)),
+              level_sd=_cc_frontier_level_sd(cn_fr), anchor_spread=cn_half,
+              level_ramp_yrs=(_cc_release_gap_days(
+                  cn_fr, since=today - timedelta(days=730)) or 47.5) / 365.25,
+              **({'pure_lo': pure[0], 'pure_hi': pure[1]} if pure else {}))
+    if horizon is not None:
+        # At least a year of grid, so a near-term horizon still draws.
+        kw['horizon_yrs'] = max((horizon - anchor_d).days / 365.25, 1.0)
+    _pc_loading(1)
+    if tk is not None:
+        pace, pace_wins, t_pause_s, t_day = us.pace, us.pace_wins, us.t_pause_s, us.t_day
+        out = _pc_cn_takeoff_paths(
+            today, tk, n_s=n_s, draw=cn_draw,
+            t_day=t_day, cn_ship=us.cn_ship,
+            anchor_eci=anchor_eci, cn_fr=cn_fr, a_partial=cr.a_partial,
+            payoff=lv.payoff_label, horizon_yrs=kw.get('horizon_yrs', 12.0),
+            us_path_cn=us.path_cn,
+            clock=(None if pace >= 1 and not pace_wins else
+                   (lambda u: _pc_paced_clock(
+                       u + t_day, float(t_pause_s[0]) if pace_wins
+                       else t_pause_s[:u.shape[0], None], pace, pace_wins) - t_day)),
+            teacher_cap=teacher_s if lv.withhold else None,
+            dist=((max((cuts.d_dist - anchor_d).days, 0) / 365.25, lv.dist_keep)
+                  if lv.stop_dist else None),
+            sec=sec, sec_dist=cuts.sec_dist, sec_leak=cuts.sec_leak,
+            leak=leak, leak_absorb=lv.leak_absorb,
+            theft_soft=theft_soft, theft_weights=theft_wt,
+            band=(cc.g_lo, cc.g_hi), comp_slow=cc.comp_slow, comp_dead=cc.comp_dead,
+            supply=(g_dom_ref, cc.sup), mix=cc.mix, anchor_d=anchor_d,
+            comp_shadow=cc.comp_shadow, level_sd=kw['level_sd'],
+            ramp=kw['level_ramp_yrs'])
+        years, grid_yrs, traj, traj_free, chan = out
+        return years, grid_yrs, traj, traj_free, chan, kw, True
+    chan = {}
+    rng0 = np.random.get_state()
+    years, grid_yrs, traj = _cc_cn_crossing_sim(
+        anchor_eci, level_s, inno_lo=cr.inno[0], inno_hi=cr.inno[1],
+        channels=chan, comp_shadow=cc.comp_shadow, **kw)
+    rng1 = np.random.get_state()
+    np.random.set_state(rng0)
+    # With no Takeoff run there is no leak path to follow: diffusion runs at its own pace.
+    _, _, traj_free = _cc_cn_crossing_sim(
+        anchor_eci, level_s, inno_lo=cr.inno[0], inno_hi=cr.inno[1],
+        **{**kw, 'us_path': us.path_free_cn,
+           'g_lo': _CC_CN_COMPUTE_LO, 'g_hi': _CC_CN_COMPUTE_HI,
+           'comp_dead': None, 'comp_slow': None, 't_pause': None,
+           't_dist_stop': None, 'dist_teacher': None,
+           'speedup_scale': None, 'comp_cut': None, 'diff_flow': lambda t: 1.0,
+           'dist_sched': None, 'theft_soft': None, 'theft_weights': None})
+    np.random.set_state(rng1)
+    return years, grid_yrs, traj, traj_free, chan, kw, False

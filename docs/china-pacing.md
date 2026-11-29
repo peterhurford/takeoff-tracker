@@ -429,7 +429,7 @@ pace change is drawn as a thin purple rule labelled "pause", "N× slower" or "no
 `_PC_PAUSE_LAST_YM` (Dec 2035), so the bar China crosses moves (`_cc_cn_crossing_sim(us_path=…)` returns trained
 and released paths; released trails trained by the ship lag, which reproduces the old capped
 climb at 0). A phase's compute shares cut or move the compute behind US research while it
-runs (`_no_pace` false). It is not a clock: the Takeoff
+runs (`_pc_plan_levers`' `no_pace` false). It is not a clock: the Takeoff
 run is rerun with `takeoff.simulate(compute_cut=…)` (`_tk_cut_path`, a month's ramp in and
 out; `_tk_run_cut`, memoized per rerun by `_tk_run_cut_seeded`), twice, the second on coding
 dates moved to where the cut run trains the same ECI (`_tk_cut_onset`; the inherited dates
@@ -494,7 +494,7 @@ A *Ban runaway RSI* phase (`pc_win{i}_ban`, `_PC_BAN_OPTIONS`, review months, op
 and fast batch finishing in that span for at least that much human review (1 month is today's
 validation, which AI verification otherwise shrinks toward a day). `_pc_takeoff_us(cut,
 review)` and `_tk_run_cut(run, cut, review)` take both, so the two stack; the labels
-name whichever is on (`_lever`: "US, no RSI ban", "At the RSI ban"). Seed 42, 2,000 samples, ban from Jul 2027: the ultraintelligence
+name whichever is on (`_pc_plan_levers`' `lever`: "US, no RSI ban", "At the RSI ban"). Seed 42, 2,000 samples, ban from Jul 2027: the ultraintelligence
 median moves early Nov 2028 to mid Jan 2029 at 1 month (about 85% pace for 13 months),
 Apr 2029 at 2, Jun 2029 at 3, late Dec 2029 at 6 (25% for 15 months): a review is a delay per step,
 not a cap on how big a step is. Caps on AI instances are not modeled
@@ -610,7 +610,7 @@ compute growth that channel supplies to the horizon
 (`test_smuggling_and_legal_sales_levers_stack_on_the_slowdown`). Beside the legal and
 smuggling levers, `pc_legal_growth` / `pc_smug_growth` (0–50%, default 10%) set how fast
 each channel's chip count grows past 2027 (each chip ×1.37/yr regardless). They are a
-forecast, not a lever: they enter `_mix` and every no-lever comparison
+forecast, not a lever: they enter `_pc_china_compute`'s `mix` and every no-lever comparison
 (`_cn_src_growth_kw`), so they size what a lever removes without counting as one; China
 tab and `_cn_tk_calibration` read the defaults. Moving them off the default moves China's
 takeoff through `_cn_src_compute_ratio`, whose base is the default projection
@@ -663,14 +663,14 @@ at `pc_wt_when`, once or monthly (`pc_wt_mode`), in its own *Theft* row; §10 of
 `CHINA_COMPUTE_JUDGMENTS.md`. The leak also follows the US: at each
 year it is the paced US's ECI/yr on the Takeoff path (AI speed-up included) over today's
 trend, times the share the leak lets through, averaged over that same absorption window
-(`_diff_flow`, passed as `diff_flow`; the pace alone without a Takeoff run), so a pause
+(`_pc_diff_flow`, passed as `diff_flow`; the pace alone without a Takeoff run), so a pause
 dries it up with the lever off, the two never stack, and a speeding US leaks faster
 (`test_the_leak_follows_the_us_ai_speed_up`)
 (`test_a_pause_dries_up_diffusion_without_the_leak_lever`). `pc_sec_sched` (*Defenses tighten over time*, default off) multiplies
 distillation, the leak and the share stolen by `_pc_sec_keep`: a six-month sprint removes `pc_sec_sprint`% (50),
 then the rest halves every `pc_sec_halve` years (1); `pc_sec_on` limits it to distillation or US software
 (`test_defenses_can_cover_software_theft`).
-`_diff_flow` integrates it month by month over the absorption window
+`_pc_diff_flow` integrates it month by month over the absorption window
 (`test_defenses_that_tighten_only_ever_slow_china`; judgment in `CHINA_COMPUTE_JUDGMENTS.md` §9). Each lever's state in
 words (distillation teacher, cut dates, compute band) sits in the "these settings"
 hover under the table. The panel adds **no release-queue
@@ -695,13 +695,13 @@ usable run and its domestic clusters, against a US run frozen at the pause; and 
 installed compute in millions of H100e. The US is its central share of the world outside
 China (`_pc_us_installed`), the world being the Data Centers identity (`_wc_stocks`: Epoch's
 end-2025 chip-sales total plus CTS's US-and-allied output, counted two months after it is made, and China's domestic output since)
-less China's in-China stock under the same `_mix`, still installing through the pause. So
+less China's in-China stock under the same `mix`, still installing through the pause. So
 a smuggling or legal-sales cut keeps those chips in the world outside China and the US gains
 its share of them, while a domestic cut, which removes chips from the world, leaves the US
 alone. China is
-its compute mix under `_mix` (`_pc_cn_installed`: domestic + legal + smuggled + remote from
+its compute mix under `mix` (`_pc_cn_installed`: domestic + legal + smuggled + remote from
 `_cn_src_with_policy`), so every lever moves it exactly once through the mix and none
-through the sim's `dom_keep`/`_sup`, which stay in the crossing only. The in-China and
+through the sim's `dom_keep`/`sup`, which stay in the crossing only. The in-China and
 remote series are each log-linear between Dec-31 stocks and, past the mix's last year
 (2030) while *Project through* runs to 2035, continue at their own 2029→30 log growth, so a
 lever's slower last year carries on. The remote stock drops out at the `remote_cut` date

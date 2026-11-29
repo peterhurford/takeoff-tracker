@@ -2,6 +2,7 @@
 blend (docs/china-pacing.md)."""
 
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 import bisect
 import statistics
 
@@ -18,6 +19,7 @@ from tracker.fmt import fmt_hrs
 from tracker.stats import _logit, _lognormal_around, _lognormal_from_ci, _seeded_rng, fit_line
 from tracker.data.metr import _metr_pos_ci
 from tracker.data.eci import _eci_mtime, load_eci_frontier
+from tracker.data.datacenters import _DAYS_6MO
 from tracker.data.rli import _rli_start_interval
 from tracker.data.rsi import (
     _fan_start_on_trend, _rsi_al5_lag, _RSI_AL5_TARGET, _rsi_al5_tau_draws, _rsi_auto_dt_ci,
@@ -31,24 +33,31 @@ from tracker.data.revenue import _ANTHROPIC_REVENUE, _OPENAI_REVENUE
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS
 from tracker.models.eci import _eci_internal_models
 from tracker.models.datacenters import (
+    _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO, _DC_CN_ACCESS_ABROAD, _DC_CN_USABLE,
+    _DC_CN_USABLE_LOGIT_SD,
     _dc_company_networked_series, _dc_country_groups, _dc_country_steps, _DC_CTY_CN,
-    _DC_CTY_CN_ACCESS, _DC_CTY_CN_DOMESTIC, _DC_CTY_US, _DC_PARTY_OPTIONS, _PC_HORIZON,
-    _pc_projection,
+    _DC_CTY_CN_ACCESS, _DC_CTY_CN_DOMESTIC, _dc_cty_fit, _DC_CTY_PLAN_HORIZON_DAYS, _DC_CTY_US,
+    _DC_DEFAULTS, _DC_PARTY_OPTIONS, _dc_series_for_metric, _dc_site_country, _dc_timing_shift,
+    _PC_HORIZON, _pc_projection,
 )
 from tracker.models.china_sources import (
-    _CN_SRC_LEGAL_COUNT_GROWTH, _CN_SRC_SMUGGLED_COUNT_GROWTH, _DUV_CN_OUTPUT_GROWTH,
+    _cn_src_channel_cut, _CN_SRC_LEGAL_COUNT_GROWTH, _CN_SRC_SMUGGLED_COUNT_GROWTH,
+    _cn_src_supply_cut, _DUV_CN_OUTPUT_GROWTH, _duv_cut_path, _duv_policy_cut,
     _DUV_SERVICE_DECAY_PCT, _DUV_WAFER_SHARE_PCT,
 )
 from tracker.models.china import (
-    _cc_country_frontier, _CC_DIFF_ABSORB_YRS, _cc_frontier_eci_slope, _cc_frontier_grade_algo,
-    _cc_pooled_decomp, _pc_cn_installed, _pc_lead_band_at, _pc_us_installed,
+    _CC_CHANNELS, _cc_cn_channels, _cc_country_frontier, _cc_country_pace_check,
+    _CC_DIFF_ABSORB_YRS,
+    _cc_frontier_eci_slope, _cc_frontier_grade_algo, _cc_iso_compute_rate, _cc_pooled_decomp,
+    _cc_rate_calibration, _cc_us_compute_band, _pc_cn_installed, _pc_lead_band_at,
+    _pc_us_installed,
 )
 from tracker.models.rsi_evidence import (
     _PC_RSI_SURVEY_TARGET_X, _rsi_code_dt_ci, _rsi_code_fit, _RSI_DEFAULTS, _rsi_dir_dt_ci,
     _rsi_dir_fit, _rsi_dir_start, _rsi_dt_ci, _rsi_experiment_draws, _rsi_fit, _rsi_log_gain,
     _rsi_survey_dt_ci, _rsi_survey_fit,
 )
-from tracker.models.takeoff import _PC_HOLD, _tk_path_at, _tk_seed, _tk_staff_al5_note
+from tracker.models.takeoff import _PC_HOLD, _tk_path_at, _tk_seed, _tk_staff_al5_note, _tk_ultra_eci
 
 
 def _pc_rsi_al5_eta(rows, target_pct=_RSI_AL5_TARGET, lag_days=None, n=None,
@@ -2045,3 +2054,564 @@ _PC_SCALE_SENS = (
     f"China catches the US {_PC_SCALE_SENS_AT[50]} at 50%, {_PC_SCALE_SENS_AT[22]} "
     f"at 22%, and {_PC_SCALE_SENS_AT[78]} at 78%, the edges of its 80% range "
     f"(set for both countries; measured {_PC_SCALE_SENS_AT['measured']}).")
+
+
+# ── The pause panel's computation stages (`_pc_render_us_pause` draws them) ──
+# Each keeps its random draws in the panel's order: the US pace (`_pc_us_climb`), the US
+# start (`_PcUsPath`), the usable share of each site abroad and the domestic pace
+# (`_pc_china_compute`), then the China sim.
+
+def _pc_pause_clocks(timing_label, run_days, pause_d):
+    """The lockstep milestone offsets: each side's events move to the sidebar's *Date points
+    at* together, so the US-China gap never depends on it. The pause is a run-finished
+    date; China's ECI data are release dates; a release comes each side's own
+    trained-to-release lag after its run."""
+    shift = _dc_timing_shift(timing_label, run_days)
+    us_lag_d, cn_lag_d = _ship_lag("us"), _ship_lag("cn")
+
+    def to_ms(lag):
+        return lag if timing_label == _PC_TIMING_RELEASE else shift - run_days
+    off_us = timedelta(days=to_ms(us_lag_d))              # US trained events
+    return SimpleNamespace(
+        us_lag_d=us_lag_d, cn_lag_d=cn_lag_d, off_us=off_us,
+        off_us_rel=off_us - timedelta(days=us_lag_d),     # US release dates
+        off_cn=timedelta(days=to_ms(cn_lag_d) - cn_lag_d),  # China release dates
+        d_pause_v=pause_d + off_us)
+
+
+def _pc_plan_levers(today, pace, review, limit, cap):
+    """The plan's compute changes as chart rules [(date, label)], whether the plan does
+    nothing at all, and what the Takeoff rerun is under, in words, or None."""
+    spans = _pc_cut_spans(today)
+    rules = [r for a, b, kept in spans for r in (
+        [(a, _pc_uses_label(kept))] + ([(b, "R&D compute restored")] if b else []))]
+    no_pace = (pace >= 1 and not _pc_pace_windows(today) and not spans
+               and review is None and limit is None and cap is None)
+    lever = (" and ".join(n for n, on in (("compute cut", rules), ("RSI ban", review),
+                                          ("AI R&D ban", limit), ("capability cap", cap))
+                          if on) or None)
+    return SimpleNamespace(spans=spans, rules=rules, no_pace=no_pace, lever=lever)
+
+
+def _pc_supply_cuts(today, lv, end):
+    """Each lever's date, and the share of China's domestic compute growth to `end` each
+    chip-supply lever removes; the DUVi policies and the slider compound."""
+    duv_cut = (_duv_policy_cut(today, end, ban_imports=lv.duv_ban,
+                               decay=(lv.duv_decay / 100.0 if lv.duv_service
+                                      else 0.0), growth=lv.duv_growth,
+                               wafer=lv.duv_wafer / 100.0) or 0.0)
+    d_smug = _pc_when_date(lv.smug_when, today)
+    d_legal = _pc_when_date(lv.legal_when, today)
+    grow = dict(legal_growth=lv.legal_growth / 100.0,
+                smug_growth=lv.smug_growth / 100.0)
+    smug_cut = _cn_src_channel_cut(d_smug, end,
+                                   {"smuggled": lv.cut_smuggling / 100.0},
+                                   **grow)
+    legal_cut = (_cn_src_channel_cut(d_legal, end, {"legal": 1.0},
+                                     **grow)
+                 if lv.stop_legal else 0.0)
+    d_hbm = _pc_when_date(lv.hbm_when, today)
+    hbm_g = (_cn_src_channel_cut(d_hbm, end, {"domestic": _PC_HBM_CUT},
+                                 **grow)
+             if lv.hbm_ctl else 0.0)
+    dom_slow_pct = int(round(100 * (1 - (1 - lv.dom_slow_user / 100.0)
+                                    * (1 - duv_cut) * (1 - smug_cut)
+                                    * (1 - legal_cut) * (1 - hbm_g))))
+    duv_names = " and ".join(n for n, on in (("import", lv.duv_ban),
+                                             ("servicing", lv.duv_service)) if on)
+    supply = ([(f"the DUVi {duv_names} ban"
+                + ("s" if lv.duv_ban and lv.duv_service else ""), duv_cut)]
+              if duv_names else [])
+    if lv.cut_smuggling:
+        supply.append((f"a {lv.cut_smuggling}% smuggling cut", smug_cut))
+    if lv.stop_legal:
+        supply.append(("stopping legal sales", legal_cut))
+    if lv.hbm_ctl:
+        supply.append(("the HBM controls", hbm_g))
+    return SimpleNamespace(
+        d_smug=d_smug, d_legal=d_legal, d_hbm=d_hbm, grow=grow,
+        dom_slow_pct=dom_slow_pct, supply=supply,
+        supply_txt=", ".join(f"{c:.0%} from {n}" for n, c in supply),
+        d_dist=_pc_when_date(lv.dist_when, today),
+        d_leak=_pc_when_date(lv.leak_when, today),
+        d_sec=_pc_when_date(lv.sec_when, today),
+        d_theft=_pc_when_date(lv.theft_when, today),
+        d_wt=_pc_when_date(lv.wt_when, today),
+        sec_dist=lv.sec_sched and lv.sec_on != "US software only",
+        sec_leak=lv.sec_sched and lv.sec_on != "Distillation only",
+        d_remote=_pc_when_date(lv.remote_when, today))
+
+
+def _pc_china_rates(cc_rows, cn_fr, inno, payoff_label, cn_run_mo, us_run_mo):
+    """What compute buys (`a_partial`, ECI per 10x) and China's algorithmic band, sized as
+    on the China tab (`_cc_cn_channels`, the measured bands the fallback).
+
+    A longer Chinese run is a one-off level move, not a faster rate: x(L/L_us) the compute
+    in one model lifts China's whole path by `cn_gain` and shifts it right by `cn_extra`
+    years, read off the same sampled paths against a bar lowered by `cn_gain`."""
+    a_fit, b_algo, us_rate24 = _pc_payoff_fit(cc_rows)
+    a_partial = _pc_compute_payoff(a_fit, us_rate24,
+                                   _PC_PAYOFF_OPTIONS[payoff_label])
+    cn_gain = a_partial * float(np.log10(cn_run_mo / us_run_mo))
+    cn_extra = (cn_run_mo - us_run_mo) * 30.44 / 365.25
+    us_algo, _, _ = _cc_iso_compute_rate(cc_rows, 'United States of America')
+    cn_algo, _, _ = _cc_iso_compute_rate(cc_rows, 'China')
+    if us_algo is None or cn_algo is None:
+        a_lo = a_mid = a_hi = b_algo
+    else:
+        a_lo, a_hi = min(us_algo, cn_algo), max(us_algo, cn_algo)
+        a_mid = cn_algo
+    ch = _cc_cn_channels(cc_rows, cn_fr, a_partial)
+    if ch:
+        a_lo, a_mid, a_hi = ch['algo']
+        inno = ch['inno']
+    return SimpleNamespace(b_algo=b_algo, a_partial=a_partial, cn_gain=cn_gain,
+                           cn_extra=cn_extra, a_lo=a_lo, a_mid=a_mid, a_hi=a_hi,
+                           ch=ch, inno=inno)
+
+
+def _pc_us_climb(today, run_days, us_steps, us_fr, b_algo, a_partial, n_s):
+    """The US compute-derived climb: (China tab's pace check, the US cluster fit, per-sample
+    compute growth or None, ECI/yr, per-sample ECI/yr). The fit is the sidebar-pooled US
+    series (`us_steps`), else the single-site country fit; its growth is sigma-sampled and
+    scaled by the China tab's US calibration, so the climb fits the US frontier's history."""
+    plan_end = today + timedelta(days=_DC_CTY_PLAN_HORIZON_DAYS)
+    chk_pace = _cc_country_pace_check(today)
+    us_fit = None
+    if us_steps:
+        us_fit = _dc_cty_fit(us_steps, since=_DC_DEFAULTS["dc_cty_since"],
+                             t_end=plan_end)
+    if us_fit is None:
+        us_fit = chk_pace.get(_DC_CTY_US)
+    if us_fit is not None:
+        g_s = np.maximum(
+            np.random.normal(us_fit['g'], us_fit['sigma_g'], n_s), 0.05)
+        _, g_lo, g_hi = _cc_us_compute_band(
+            today, datetime(2029, 12, 31),
+            'train_flop_6mo' if run_days == _DAYS_6MO else 'train_flop',
+            run_days)
+        k_us = _cc_rate_calibration(
+            us_fr, b_algo + a_partial * 0.5 * (g_lo + g_hi))
+        us_rate = k_us * (b_algo + a_partial * us_fit['g'])
+        us_rate_s = np.maximum(k_us * (b_algo + a_partial * g_s), 1.0)
+    else:
+        g_s = None
+        us_rate = _cc_frontier_eci_slope(us_fr, datetime(2024, 1, 1)) or 15.0
+        us_rate_s = np.full(n_s, us_rate)
+    return chk_pace, us_fit, g_s, us_rate, us_rate_s
+
+
+class _PcUsPath:
+    """The US frontier China is raced against, per sample (n_s rows), at years from China's
+    anchor on the plan's paced clock (`_pc_paced_clock`). With a Takeoff run (`tk`) each
+    sample follows its scenario (`draw`), so automated coding and RSI speed the US up as on
+    Takeoff; without one, the compute-derived straight climb from `us_best` at `us_rate_s`,
+    each start drawn across `us_half`. `tk_free` is the run with no lever. The bar is the
+    trained frontier (`us_dt` counts from `us_best`'s release plus the ship lag); the
+    released one trails it by `ship`, and a China release at t meets the US as of `cn_ship`
+    earlier, so every crossing is trained against trained."""
+
+    def __init__(self, *, tk, tk_free, draw, t_day, us_best, us_half, us_rate_s, us_dt,
+                 ship, cn_ship, t_pause_s, pace, pace_wins, n_s):
+        self.tk, self.tk_free, self.draw, self.t_day = tk, tk_free, draw, t_day
+        self.us_best, self.us_rate_s, self.us_dt = us_best, us_rate_s, us_dt
+        self.ship, self.cn_ship, self.n_s = ship, cn_ship, n_s
+        self.t_pause_s, self.pace, self.pace_wins = t_pause_s, pace, pace_wins
+        self.start = (np.random.uniform(-us_half, us_half, n_s)
+                      if tk is None and us_half > 0 else np.zeros(n_s))
+        self._eci_memo = {}
+
+    def clock(self, t):
+        """Years of US progress made by `t` under the plan."""
+        return _pc_paced_clock(t, float(self.t_pause_s[0]) if self.pace_wins
+                               else self.t_pause_s[:, None], self.pace, self.pace_wins)
+
+    def trained_unpaced(self, t):
+        """Trained US frontier at `t` (n_s, m), unpaced."""
+        t = np.asarray(t, dtype=float)
+        if self.tk is None:
+            return (self.us_best[1] + self.start[:, None]
+                    + self.us_rate_s[:, None] * (t + self.us_dt))
+        return _pc_tk_interp(self.tk, self.draw, t - self.t_day)
+
+    def trained_free(self, t):
+        """`trained_unpaced` with no R&D compute cut either."""
+        if self.tk is self.tk_free:
+            return self.trained_unpaced(t)
+        return _pc_tk_interp(self.tk_free, self.draw,
+                             np.asarray(t, dtype=float) - self.t_day)
+
+    def path(self, grid):
+        """(trained, released) US frontier on `grid`, paced."""
+        t = np.broadcast_to(np.asarray(grid, dtype=float), (self.n_s, len(grid)))
+        trained = self.trained_unpaced(self.clock(t))
+        released = np.minimum(self.trained_unpaced(self.clock(t - self.ship)), trained)
+        return trained, released
+
+    def path_cn(self, grid):
+        """`path` as a China release at `grid` meets it: the US as of that model's
+        training run finishing."""
+        return self.path(np.asarray(grid, dtype=float) - self.cn_ship)
+
+    def path_free_cn(self, grid):
+        """`path_cn` with the US unpaced and uncut."""
+        t = np.broadcast_to(np.asarray(grid, dtype=float) - self.cn_ship,
+                            (self.n_s, len(grid)))
+        trained = self.trained_free(t)
+        return trained, np.minimum(self.trained_free(t - self.ship), trained)
+
+    def eci_cn(self, x):
+        """The paced US's trained ECI at China's release time `x`, in years of Takeoff's
+        trend (`tk['ppy']`), memoized by month."""
+        k = round(x * 12.0)
+        if k not in self._eci_memo:
+            self._eci_memo[k] = self.trained_unpaced(self.clock(
+                np.full((self.n_s, 1), k / 12.0 - self.cn_ship)))[:, 0] / self.tk['ppy']
+        return self._eci_memo[k]
+
+
+def _pc_diff_flow(us, leak_absorb, t_leak, leak_keep, sec, sec_leak):
+    """Diffusion at year t: the methods that reached China over the absorption window before
+    it, each moment's US pace (a paced US makes fewer) times the share the leak (and, with
+    `sec_leak`, the defenses `sec`) lets through, averaged over the window. One window for
+    both, so a pause and a leak cut never stack into a faster drop than either alone. With
+    a Takeoff path the pace is the US's own ECI/yr against its trend."""
+    def flow(t):
+        a = max(leak_absorb, 1.0 / 12.0)
+        if us.tk is not None:
+            e = np.linspace(t - a, t, max(int(round(a * 12)), 1) + 1)
+            c = np.array([us.eci_cn(x) for x in e])
+            mid = 0.5 * (e[1:] + e[:-1])
+            w = (np.where(mid >= t_leak, leak_keep, 1.0)
+                 * (sec(mid) if sec_leak else 1.0))
+            return np.maximum(np.sum(np.diff(c, axis=0) * w[:, None], axis=0)
+                              / a, 0.0)
+        clk = lambda x: float(_pc_paced_clock(
+            x - us.cn_ship, float(us.t_pause_s[0]), us.pace, us.pace_wins))
+        if not sec_leak:
+            lo, cut = t - a, min(max(t_leak, t - a), t)
+            return ((clk(cut) - clk(lo))
+                    + leak_keep * (clk(t) - clk(cut))) / a
+        e = np.linspace(t - a, t, max(int(round(a * 12)), 1) + 1)
+        c = np.array([clk(x) for x in e])
+        mid = 0.5 * (e[1:] + e[:-1])
+        w = np.where(mid >= t_leak, leak_keep, 1.0) * sec(mid)
+        return float(np.sum(np.diff(c) * w)) / a
+    return flow
+
+
+def _pc_theft_terms(cap_now, b_algo, a_partial, g_s, us_rate, lv, cuts, anchor_d, sec):
+    """(compute gap in OOM, US software share of its ECI growth, the sim's `theft_soft`,
+    `theft_weights`). The software share is the algorithmic term of the US build-up rate;
+    the gap is today's largest trainable runs, the US against all China can use."""
+    us_c, cn_c = (cap_now.get(k) for k in (_DC_CTY_US, _DC_CTY_CN_ACCESS))
+    gap_oom = (float(np.log10(us_c[1] / cn_c[1]))
+               if us_c and cn_c and cn_c[1] > 0 else 0.0)
+    theft_soft = theft_wt = None
+    soft = np.clip(b_algo / np.maximum(b_algo + a_partial * g_s, 1e-9)
+                   if g_s is not None else b_algo / max(us_rate, 1e-9),
+                   0.0, 1.0)
+    if lv.theft_soft:
+        x = lv.theft_share / 100.0
+        theft_soft = (max((cuts.d_theft - anchor_d).days, 0) / 365.25, x,
+                      a_partial * max(gap_oom, 0.0),
+                      a_partial * float(np.log10(1.0 + x * (lv.theft_realloc
+                                                            - 1.0))),
+                      soft)
+        if cuts.sec_leak:
+            theft_soft = theft_soft + (sec,)
+    if lv.theft_weights:
+        theft_wt = (max((cuts.d_wt - anchor_d).days, 0) / 365.25,
+                    lv.wt_mode == "Ongoing")
+    return gap_oom, soft, theft_soft, theft_wt
+
+
+def _pc_china_compute(today, anchor_d, lv, cuts, chk_pace, a_partial, n_s, t_today, g_mid):
+    """China's training-compute band under the chip levers: the band (`g_lo`, `g_hi`), its
+    compute mix (`mix`) and the supply cut by year (`sup`), the remote-access cut's setback
+    (`comp_dead`) or pace change (`comp_slow`), and the domestic-only shadow the breakdown
+    prices access abroad by (`comp_shadow`).
+
+    The domestic-growth slider comes off the domestic component of both bands, so the
+    export-control band keeps the abroad excess; without a catalogued domestic pace the
+    whole band takes it. The domestic counterfactual and its draws (each run's usable share
+    of the Johor campus, `_DC_CN_USABLE`, and the domestic pace) are made whether or not
+    remote access is cut, so ticking it leaves the other draws unchanged. A cut dated later
+    costs more to regrow but never bites before its date."""
+    g_lo_eff, g_hi_eff = _CC_CN_COMPUTE_LO, _CC_CN_COMPUTE_HI
+    # The DUVi cuts go year by year, so a cut that binds in the 2030s costs nothing sooner.
+    duv_path = _duv_cut_path(
+        range(today.year, 2031), lv.duv_ban,
+        lv.duv_decay / 100.0 if lv.duv_service else 0.0, lv.duv_growth,
+        lv.duv_wafer / 100.0)
+    mix = dict(smug_cut=lv.cut_smuggling / 100.0, smug_start=cuts.d_smug,
+               stop_legal=bool(lv.stop_legal), legal_start=cuts.d_legal,
+               remote_cut=cuts.d_remote if lv.stop_remote else None,
+               dom_cut=lv.dom_slow_user / 100.0, dom_cut_path=duv_path,
+               hbm_cut=_PC_HBM_CUT if lv.hbm_ctl else 0.0, hbm_start=cuts.d_hbm,
+               **cuts.grow)
+    sup = _cn_src_supply_cut(
+        today, anchor_d,
+        {k: v for k, v in mix.items() if k not in ("remote_cut", "dom_cut")})
+
+    def regrow_end(t0, oom, g):
+        """When a domestic buildout growing g x (1 - supply cut) OOM/yr has
+        regrown `oom` (scalar or per run) from year `t0`."""
+        ts = t0 + np.arange(1, 60 * 52 + 1) / 52.0
+        lvl = np.cumsum([g * (1.0 - sup(t)) / 52.0 for t in ts])
+        return ts[np.minimum(np.searchsorted(lvl, np.asarray(oom)),
+                             len(ts) - 1)]
+
+    dom_keep = 1.0 - lv.dom_slow_user / 100.0
+    comp_dead, comp_slow, dlvl_oom = None, None, 0.0
+    g_dom_lo = g_dom_hi = None
+    comp_shadow = None
+    t_cut_r = max((cuts.d_remote - anchor_d).days, 0) / 365.25
+    chk_dom = chk_pace.get(_DC_CTY_CN_DOMESTIC)
+    if chk_dom is not None:
+        ser = _dc_series_for_metric(datasets.dc_all(), 'train_flop')
+        cty = {dc['name']: _dc_site_country(dc) for dc in datasets.dc_all()}
+        grp = _dc_country_groups(ser, cty, 'abroad')
+
+        def cur_level(names, share=None):
+            vals = [v for d, v, *_ in
+                    _dc_country_steps(ser, names, 'site', {}, share)
+                    if d <= today and v > 0]
+            return vals[-1] if vals else None
+
+        acc_names = grp.get(_DC_CTY_CN_ACCESS, [])
+        rest = cur_level([n for n in acc_names if n not in _DC_CN_USABLE])
+        acc = np.full(n_s, rest or 0.0)
+        for site, med in _DC_CN_USABLE.items():
+            raw = cur_level([site], share=1.0) if site in acc_names else None
+            if raw:
+                f = 1.0 / (1.0 + np.exp(-(np.log(med / (1.0 - med))
+                                          + _DC_CN_USABLE_LOGIT_SD
+                                          * np.random.normal(size=n_s))))
+                acc = np.maximum(acc, f * raw)
+        dom = cur_level([n for n in ser if cty.get(n) == _DC_CTY_CN])
+        g_dom = max(chk_dom['g'], 0.05)
+        g_dom_hi = min(g_hi_eff, g_dom)
+        g_dom_lo = min(g_lo_eff, g_dom_hi)
+        if dom_keep < 1.0:
+            g_hi_eff = max(g_hi_eff - g_dom_hi * (1.0 - dom_keep), 0.0)
+            g_lo_eff = max(g_lo_eff - g_dom_lo * (1.0 - dom_keep), 0.0)
+            g_dom_hi *= dom_keep
+            g_dom_lo *= dom_keep
+            # Floored so the regrowth window stays finite.
+            g_dom = max(g_dom * dom_keep, 0.01)
+        dlvl_today = (np.maximum(np.log10(np.maximum(acc, dom) / dom), 0.0)
+                      if dom else np.zeros(n_s))
+        comp_shadow = (a_partial * g_dom_hi,
+                       (t_today, regrow_end(t_today, dlvl_today, g_dom))
+                       if dlvl_today.any() else None)
+        dom_draw = a_partial * _pc_tri(g_dom_lo, g_dom_hi, n_s)
+        if lv.stop_remote:
+            if t_cut_r <= t_today:
+                g_lo_eff, g_hi_eff = g_dom_lo, g_dom_hi
+            else:
+                # Export-control band until the cut, domestic band after.
+                comp_slow = (t_cut_r, dom_draw)
+            if dlvl_today.any():
+                # The setback is today's gap, widened by how far the two paces
+                # diverge before the cut bites.
+                dlvl_oom = np.maximum(dlvl_today + (g_mid - g_dom)
+                                      * max(t_cut_r - t_today, 0.0), 0.0)
+                comp_dead = (max(t_cut_r, t_today),
+                             regrow_end(max(t_cut_r, t_today), dlvl_oom,
+                                        g_dom))
+    elif dom_keep < 1.0:
+        g_lo_eff, g_hi_eff = g_lo_eff * dom_keep, g_hi_eff * dom_keep
+    return SimpleNamespace(g_lo=g_lo_eff, g_hi=g_hi_eff, mix=mix, sup=sup,
+                           comp_dead=comp_dead, comp_slow=comp_slow, dlvl_oom=dlvl_oom,
+                           g_dom_lo=g_dom_lo, g_dom_hi=g_dom_hi, comp_shadow=comp_shadow,
+                           t_cut_r=t_cut_r, chk_dom=chk_dom)
+
+
+def _pc_run_length_paths(years, traj, grid_yrs, level_s, us_path_cn, cn_gain, cn_extra,
+                         longer):
+    """The crossing with China's longer run (`longer`): its model lands `cn_extra` later and
+    `cn_gain` higher, so its path at s meets the US bar at s + cn_extra; read off the same
+    sampled paths, so the comparison is paired. Returns (years, paths, grid, bar)."""
+    if not longer:
+        return years, traj, grid_yrs, level_s
+    years = _pc_cross_years(
+        traj, grid_yrs, us_path_cn(grid_yrs + cn_extra)[0] - cn_gain) + cn_extra
+    return years, traj + cn_gain, grid_yrs + cn_extra, level_s - cn_gain
+
+
+def _pc_crossing_stats(years):
+    """(share of samples crossing, whether the cards date a crossing, years with
+    never-crossed as inf). Percentiles run over every sample, a never-crossed one past the
+    window, so a moving bar some samples never catch does not bias dates early; the cards
+    need half the samples to cross."""
+    yr_ok = years[np.isfinite(years)]
+    share_x = len(yr_ok) / len(years)
+    return (share_x, share_x > 0.5 and len(yr_ok) >= 100,
+            np.where(np.isfinite(years), years, np.inf))
+
+
+def _pc_milestone_years(us, traj, grid_yrs, us_tr_grid):
+    """Per milestone, (level per sample, US years, China years) from China's anchor, both
+    trained models, inf when not in the window; and the medians the chart marks,
+    {name: (years, ECI)} for the US and for China. The US takes its Takeoff scenario's own
+    date run through the pacing clock, so unpaced it is Takeoff's date exactly
+    (`test_unpaced_us_milestones_match_takeoff`); China first reaches the ECI that scenario
+    had there; ultraintelligence is Takeoff's threshold (`_tk_ultra_eci`)."""
+    tk, n_s = us.tk, us.n_s
+    ms_levels = {}
+    if tk is not None:
+        ms_levels["automated coder"] = tk["coder"][us.draw]
+        ms_levels["RSI"] = tk["rsi"][us.draw]
+    ms_levels["ultraintelligence"] = np.full(n_s, tk["ultra"] if tk is not None
+                                             else _tk_ultra_eci())
+    ms_years = {}
+    g0 = grid_yrs - grid_yrs[0]
+    # Years of Takeoff progress each sample's paced US has made at each grid point.
+    us_prog = (us.clock(np.broadcast_to(grid_yrs, (n_s, len(grid_yrs)))) - us.t_day
+               if tk is not None else None)
+    for name, lvl in ms_levels.items():
+        lv_ = np.nan_to_num(lvl, nan=np.inf)
+        yc = np.nan_to_num(_pc_cross_years(traj, g0, lv_) + grid_yrs[0], nan=np.inf)
+        if tk is not None:
+            w = np.nan_to_num(np.asarray(tk["when"][name], float)[us.draw], nan=np.inf)
+            yu = _pc_cross_years(us_prog, g0, w) + grid_yrs[0]
+        else:
+            yu = _pc_cross_years(us_tr_grid, g0, lv_) + grid_yrs[0]
+        ms_years[name] = (lvl, np.nan_to_num(yu, nan=np.inf), yc)
+    us_ms, cn_ms = {}, {}
+    for name in _PC_MS_SYMBOL:
+        if name not in ms_years:
+            continue
+        lvl, yu, yc = ms_years[name]
+        for out, y in ((us_ms, yu), (cn_ms, yc)):
+            ym = float(np.percentile(y, 50))
+            if np.isfinite(ym):
+                out[name] = (ym, float(np.nanmedian(lvl)))
+    return ms_years, us_ms, cn_ms
+
+
+def _pc_compute_info(*, today, pause_d, horizon, caps, caps_now, cc, cr, lv, us_fit,
+                     pace, pace_wins, anchor_d, t_pause_s, t_today, g_mid, g_dom_ref,
+                     cross_label):
+    """What the compute ratios, the compute mix and the lead card read
+    (`_pc_ratio_paths`): levels at the pause, the paces after it with these levers and with
+    none, the mix, and the plan's clock in years from today for the trained run."""
+    use_dom = lv.stop_remote and cc.t_cut_r <= max(float(np.median(t_pause_s)),
+                                                   t_today)
+    # The domestic pace as the sim runs it, unslowed: capped by the export-control band,
+    # mid-band.
+    g_dom_base = None
+    if cc.chk_dom is not None:
+        hi = min(_CC_CN_COMPUTE_HI, max(cc.chk_dom['g'], 0.05))
+        g_dom_base = 0.5 * (min(_CC_CN_COMPUTE_LO, hi) + hi)
+    # China's runs grow at one pace from the pause, so the supply cut is averaged from the
+    # pause to the horizon.
+    h = horizon if horizon is not None else _PC_HORIZON
+    ts = np.linspace((pause_d - anchor_d).days / 365.25,
+                     max((h - anchor_d).days / 365.25,
+                         (pause_d - anchor_d).days / 365.25 + 0.1), 24)
+    sup_avg = float(np.mean([cc.sup(t) for t in ts]))
+    return {
+        'us': caps.get(_DC_CTY_US),
+        'cn_use': caps.get(_DC_CTY_CN_DOMESTIC if use_dom
+                           else _DC_CTY_CN_ACCESS),
+        'cn_dom': caps.get(_DC_CTY_CN_DOMESTIC),
+        'g_use': 0.5 * (cc.g_lo + cc.g_hi) - g_dom_ref * sup_avg,
+        'g_dom': (0.5 * (cc.g_dom_lo + cc.g_dom_hi) * (1.0 - sup_avg)
+                  if cc.g_dom_hi is not None else None),
+        'g_use_base': g_mid,
+        'g_dom_base': g_dom_base,
+        'base_cn_use': caps.get(_DC_CTY_CN_ACCESS),
+        'a_partial': cr.a_partial,
+        'levers': bool(lv.stop_remote or lv.duv_ban or lv.duv_service
+                       or lv.dom_slow_user or lv.cut_smuggling or lv.stop_legal
+                       or lv.hbm_ctl),
+        'mix': cc.mix,
+        'now': caps_now or {},
+        'today': today, 'pause_d': pause_d, 'use_dom': use_dom,
+        'horizon': horizon if horizon is not None else _PC_HORIZON,
+        # The US clusters' own pace (log10/yr): capacity keeps growing through a pause; the
+        # run actually trained does not.
+        'g_us': us_fit['g'] if us_fit else None, 'pace': pace,
+        'windowed': bool(pace_wins),
+        'clock': (lambda t: float(_pc_paced_clock(
+            t, max((pause_d - today).days / 365.25, 0.0), pace,
+            [((a - today).days / 365.25, (b - today).days / 365.25, p)
+             for a, b, p in _pc_pace_windows(today)]))),
+        # The crossing card's date, so the table's column names it alike.
+        'cross_label': cross_label,
+    }
+
+
+def _pc_series_shift(series, days_of):
+    """`series` with each site's points moved `days_of(name)` days later."""
+    return {n: {**v, 'pts': [(d + timedelta(days=days_of(n)), val)
+                             for d, val in v['pts']]}
+            for n, v in series.items()}
+
+
+def _pc_series_on_clock(series, shift_days, timing_label, run_days, country_of):
+    """`series` on the sidebar's *Date points at*, as the Data Centers tab dates it; a
+    release comes each side's own trained-to-release lag after the run, China's for
+    mainland sites and the ones abroad its labs use."""
+    if not shift_days:
+        return series
+
+    def days_of(n):
+        if timing_label != _PC_TIMING_RELEASE:
+            return shift_days
+        cn = country_of.get(n) == _DC_CTY_CN or n in _DC_CN_ACCESS_ABROAD
+        return run_days + _ship_lag("cn" if cn else "us")
+    return _pc_series_shift(series, days_of)
+
+
+def _pc_race_records(rows, grid, traj, threshold, today, years, horizon):
+    """Per entity, when it first mounts a run of `threshold`: the plan's own crossing
+    (`_pc_plan_crossing`), the projection's median and 80% range (`_pc_crossing_idx`), its
+    chance by the horizon and by each year-end in `years`; already-crossed first, then by
+    median date."""
+    recs = []
+    for label, kind, steps, names in rows:
+        plan_d, plan_via = _pc_plan_crossing(steps, threshold)
+        idx = _pc_crossing_idx(traj[label], threshold)
+        recs.append({
+            'label': label, 'kind': kind, 'plan': plan_d, 'via': plan_via,
+            'crossed': plan_d is not None and plan_d <= today,
+            'med': _pc_idx_date(idx, grid, 50),
+            'lo': _pc_idx_date(idx, grid, 10),
+            'hi': _pc_idx_date(idx, grid, 90),
+            'share': float((idx < len(grid)).mean()),
+            'p_by': {yr: float((idx <= bisect.bisect_right(
+                         grid, datetime(yr, 12, 31)) - 1).mean())
+                     for yr in years},
+        })
+    recs.sort(key=lambda r: (
+        (0, r['plan']) if r['crossed'] else
+        (1, r['med'] or horizon + timedelta(days=1)), -r['share']))
+    return recs
+
+
+def _pc_why_rates(chan, grid0, t_pause, t_cross, cn_run_mo, us_run_mo, cn_gain):
+    """The breakdown's sources: (accumulated ECI paths, (rate at the pause, at the
+    crossing), ECI closed between them), each by source (`_pc_rate_at`, `_pc_at_years`).
+    With a domestic-only shadow compute splits into domestic and abroad, a counterfactual
+    with no rate of its own; a speed-up China never reached is dropped; a longer Chinese
+    run adds its one-off lift."""
+    keys = _CC_CHANNELS + tuple(k for k in ('speedup', 'theft') if k in chan)
+    cum = {k: chan[k] for k in keys}
+    if 'compute_domestic' in chan:
+        cum['compute_domestic'] = chan['compute_domestic']
+        cum['compute_abroad'] = chan['compute'] - chan['compute_domestic']
+        del cum['compute']
+    rates = {k: tuple(float(np.nanmedian(_pc_rate_at(chan[k], grid0, t)))
+                      for t in (t_pause, t_cross)) for k in keys}
+    after = {k: float(np.nanmedian(_pc_at_years(arr, grid0, t_cross)
+                                   - _pc_at_years(arr, grid0, t_pause)))
+             for k, arr in cum.items()}
+    if 'speedup' in after and after['speedup'] < 0.05 \
+            and max(rates['speedup']) < 0.05:
+        del after['speedup'], rates['speedup']
+    if cn_run_mo != us_run_mo:
+        after['run'] = cn_gain
+    return cum, rates, after
