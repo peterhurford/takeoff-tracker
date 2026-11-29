@@ -28429,8 +28429,8 @@ def _tk_run(today, progress=None):
     # latest half year) holds no 10x jump, so what it measures is the smooth
     # part, and `jump_share` of the expected progress is added as jumps
     # (`test_breakthroughs_add_to_todays_measured_pace`).
-    software_pace = software_pace / (1 - params["jump_share"] / 100)
-    params["software_months"] = params["software_months"] / software_pace
+    on_top = 1 / (1 - params["jump_share"] / 100)
+    params["software_months"] = params["software_months"] / (software_pace * on_top)
     # Today's research pace is that software pace, by definition; scenarios
     # keep the activity draws' spread around it.
     pace_today = round(float(software_pace), 2)

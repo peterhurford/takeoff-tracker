@@ -7516,15 +7516,18 @@ class TestTakeoffEciToday:
 
     def test_breakthroughs_add_to_todays_measured_pace(self, monkeypatch):
         """Today's measured pace is the smooth part (its window holds no
-        jump), so `jump_share` of expected progress comes on top: the pace is
-        the measured one over 1 - share."""
+        jump), so `jump_share` of expected progress comes on top: the software
+        rate is the measured one over 1 - share, while today's pace shown
+        stays the measured one."""
         day = vp._today().replace(hour=0, minute=0, second=0, microsecond=0)
-        pace = {}
+        runs = {}
         for share in (0.0, 25.0):
             monkeypatch.setattr(vp.st, "session_state", {"tk_jump_share": share})
             vp._TK_RUN_MEMO.clear()
-            pace[share] = vp._tk_run_seeded(day)["software_pace"]
-        assert pace[25.0] == pytest.approx(pace[0.0] / 0.75)
+            runs[share] = vp._tk_run_seeded(day)
+        months = {k: r["params"]["software_months"] for k, r in runs.items()}
+        assert months[25.0] == pytest.approx(months[0.0] * 0.75)
+        assert runs[25.0]["pace_today"] == runs[0.0]["pace_today"]
 
     def test_compute_alone_above_the_setting_has_no_pace(self):
         import takeoff_model as tk
