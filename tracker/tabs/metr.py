@@ -99,7 +99,8 @@ def _metr_as_of():
         st.session_state.pop('_proj_as_of', None)
         proj_as_of_name = datasets.frontier_names()[-1]
     proj_as_of_idx = datasets.frontier_names().index(proj_as_of_name)
-    _reset_on_as_of_change("_metr_as_of_seen", proj_as_of_name, [
+    # The fitted defaults also depend on *GPT-4o+ only*, which sets the fit window.
+    _reset_on_as_of_change("_metr_as_of_seen", (proj_as_of_name, bool(st.session_state.get('post_gpt4o'))), [
         "custom_dt_lo", "custom_dt_hi", "superexp_dt_ci_lo", "superexp_dt_ci_hi",
         "bp1_select", "bp2_select",
         *(f"{k}_{r}" for k in ("custom_pos_lo", "custom_pos_hi", "superexp_pos_lo",
@@ -257,13 +258,18 @@ def _metr_sidebar():
     _pre_base = datasets.frontier_all()[0]['date']
     _pre_days = np.array([(m['date'] - _pre_base).days for m in _pre_fr], dtype=float)
     _pre_vals = np.array([np.log2(m['p50_min']) for m in _pre_fr])
-    _pre_params = fit_line(_pre_days, _pre_vals)
+    # The defaults fit the window the trend does: from GPT-4o on under *GPT-4o+ only*
+    # (`test_linear_defaults_fit_the_gpt4o_window`). Breakpoints index the full record.
+    _fit_from = (datasets.gpt4o_idx() if st.session_state.get('post_gpt4o')
+                 and proj_as_of_idx > datasets.gpt4o_idx() else 0)
+    _pre_params = fit_line(_pre_days[_fit_from:], _pre_vals[_fit_from:])
     _pre_ols_dt = round(1.0 / _pre_params[1]) if _pre_params[1] > 0 else 100
 
     if proj_basis in ("Linear", "Piecewise linear"):
         _metr_linear_controls(cfg, _pre_days, _pre_vals, _pre_ols_dt, _sidebar_p80)
     if cfg['superexp']:
-        _metr_superexp_controls(cfg, _pre_days, _pre_vals, _pre_ols_dt, _sidebar_p80)
+        _metr_superexp_controls(cfg, _pre_days[_fit_from:], _pre_vals[_fit_from:],
+                                _pre_ols_dt, _sidebar_p80)
 
     st.markdown("---")
     cfg['milestones'] = st.toggle("Milestones", key="milestones")

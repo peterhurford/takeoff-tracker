@@ -231,6 +231,29 @@ class TestMetrPostGpt4o:
         at.run()
         return at
 
+    def test_linear_defaults_fit_the_gpt4o_window(self):
+        """The doubling-time CI defaults come from the window the trend is fit
+        to, and re-derive when *GPT-4o+ only* flips."""
+        def expected(start):
+            fr = datasets.frontier_all()[start:]
+            base = datasets.frontier_all()[0]['date']
+            days = np.array([(m['date'] - base).days for m in fr], dtype=float)
+            vals = np.array([np.log2(m['p50_min']) for m in fr])
+            dt = round(1.0 / np.polyfit(days, vals, 1)[0])
+            return max(10, int(round(dt / 2))), int(round(dt * 2))
+
+        def shown(at):
+            return (at.number_input(key="custom_dt_lo").value,
+                    at.number_input(key="custom_dt_hi").value)
+        at = _fresh_app()
+        at.query_params["tab"] = "metr"
+        at.query_params["metr_proj_basis"] = "Linear"
+        at.run()
+        _assert_no_error(at, "METR / Linear")
+        assert shown(at) == expected(datasets.gpt4o_idx())
+        at.toggle(key="post_gpt4o").set_value(False).run()
+        assert shown(at) == expected(0)
+
     def test_as_of_options_start_at_gpt4o(self):
         at = self._app()
         at.toggle(key="post_gpt4o").set_value(True).run()
@@ -823,9 +846,11 @@ class TestWidgetPropagation:
 
     def test_metr_segment_change_updates_ci(self):
         """Switching METR from 2-segment to 1-segment should change CI
-        defaults (full OLS vs last-segment OLS)."""
+        defaults (full OLS vs last-segment OLS). With *GPT-4o+ only* on, the
+        default break at GPT-4o makes the two windows one, so it is off here."""
         at = _fresh_app()
         at.query_params["tab"] = "metr"
+        at.query_params["post_gpt4o"] = "0"
         at.run()
         dt_lo_2seg = at.number_input(key="custom_dt_lo").value
         # Switch to 1 segment (uses full OLS, not last-segment)
