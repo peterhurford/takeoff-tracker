@@ -25546,9 +25546,11 @@ def _tk_uplift_band(centre, spread=takeoff.DEFAULTS["human_uplift_spread"]):
     return tuple(float(1 / (1 + np.exp(-(mid + d)))) for d in (-z, z))
 
 
-# Compute growth slows from the end of this year (the edge of Epoch's
-# feasibility analysis); `tk_compute_slowdown` sets by how much.
-_TK_COMPUTE_SLOW_YEAR = 2030
+# Compute growth slows from the end of this year, where the largest site's
+# cost (~$340B in 2030 on the projected trend) outruns what lab revenue
+# (`_REV_HALF_LIFE`'s ~$0.46T) and hyperscaler capex can fund;
+# `tk_compute_slowdown` sets by how much.
+_TK_COMPUTE_SLOW_YEAR = 2029
 # Ultraintelligence, as an ECI level each scenario's capability path must reach:
 # the default of `tk_ultra_eci`, and the range its input accepts.
 _TK_ULTRA_ECI = 250.0
@@ -29786,9 +29788,10 @@ def _render_takeoff(loading):
                    "compute_slowdown", 0.0, 100.0, 5.0,
                    "Share of each scenario's log compute growth that continues from the "
                    f"end of {_TK_COMPUTE_SLOW_YEAR}: 50 turns about 3\u00d7 a year into "
-                   "about 1.7\u00d7. Epoch finds today's scaling feasible through 2030; "
-                   "past it, power and spending limits bind, and no published estimate "
-                   "gives the rate. 100 keeps today's growth.")
+                   "about 1.7\u00d7. On the projected trend the largest site costs about "
+                   "$340B by 2030, beyond what the labs' revenue (about $0.46T a year by "
+                   "then, Revenue tab) and hyperscaler capex can fund; no published "
+                   "estimate gives the rate after. 100 keeps today's growth.")
             st.markdown("**Feedback starting today**")
             number("Undeployed research today (months of baseline progress)",
                    "pipeline_months", 0.0, 12.0, 0.5,

@@ -133,9 +133,9 @@ DEFAULTS = {
     "returns_spread": 65.0, "judgment_spread": 70.0,
     "drift_spread": 15.0, "substitution_spread": 80.0,
     # Compute growth keeps this share of its log rate from `compute_slow_years`
-    # after today (the app sets end-2030, where Epoch's feasibility analysis
-    # stops); an assumption, not a fitted rate.
-    "compute_slowdown": 50.0, "compute_slow_years": 4.0,
+    # after today (the app sets end-2029, where the largest site's cost
+    # outruns what revenue can fund); an assumption, not a fitted rate.
+    "compute_slowdown": 50.0, "compute_slow_years": 3.0,
     # Multiplier on each draw's log compute growth after its own RSI date: AI
     # speeding chip design, fabs and spending. It waits `rsi_compute_delay`
     # months (a chip generation, a fab's build), then ramps in linearly over

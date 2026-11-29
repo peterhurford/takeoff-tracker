@@ -298,7 +298,7 @@ bar takes its place. On any other tab it is `_BOOT_PILL`, a small pill pinned ov
 `_tk_dc_compute` samples the US largest-run projection (`_pc_projection`, as Pacing does)
 and averages each path over a fixed `_TK_DC_AVG_YEARS` (not the chart horizon, which
 must not move dates) into one rate per draw, passed as
-`simulate(compute_rates=…)`. From the end of `_TK_COMPUTE_SLOW_YEAR` (2030) each rate keeps
+`simulate(compute_rates=…)`. From the end of `_TK_COMPUTE_SLOW_YEAR` (2029) each rate keeps
 `compute_slowdown`% of itself (`grown`/`log_level`, exact two-rate integrals;
 `test_compute_slows_to_its_late_rate_from_the_slowdown_date`). The ECI scale then uses that series' historical fit as the
 compute growth behind today's trend, so only a projected change in compute growth moves ECI

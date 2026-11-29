@@ -79,9 +79,10 @@ held back deliberately for safety is a separate policy scenario (Pacing's ban), 
 Compute growth comes from the Data Centers tab by default: each draw takes one sampled US
 largest-training-run trajectory (recorded steps, catalogued plans under slip, then the
 fitted trend) averaged over a fixed five years, whatever the chart horizon. Off, it is the
-flat `compute_growth`, for the projection only: today's trend stays read at the Data Centers fit. From the end of 2030, where Epoch's analysis finds today's scaling
-feasible, compute keeps `compute_slowdown`% (default 50) of its log growth, about 3× a year
-becoming 1.7×. That is an assumption: no published estimate gives the post-2030 rate. From each scenario's own RSI
+flat `compute_growth`, for the projection only: today's trend stays read at the Data Centers fit. From the end of 2029, when the largest site's cost on the projected
+trend (about $340B in 2030) outruns what lab revenue (Revenue tab, about $0.46T a year) and
+hyperscaler capex can fund, compute keeps `compute_slowdown`% (default 50) of its log growth,
+about 3× a year becoming 1.7×. That is an assumption: no published estimate gives the later rate. From each scenario's own RSI
 date, `rsi_compute_boost` (default 2) multiplies its log compute growth, standing in for AI
 speeding chip design, fabs and spending: Forethought's chip-technology and chip-production
 feedback loops. It waits 18 months (a chip generation, a fab's build) and ramps in over a
@@ -122,7 +123,7 @@ default, a research-staff reading of the S-1's ~170% headcount growth; the model
 change -30% a year after); more staff finish the share of work people still do sooner, so
 they matter until autopilot and not after. Experiment compute grows at a fixed share of the
 frontier's log growth, fitted so labor and experiments together hold today's pace steady
-with AI frozen, slowing in step after 2030. Each r implies one share, which moves with
+with AI frozen, slowing in step after 2029. Each r implies one share, which moves with
 today's measured pace: at r = 1.0 about 1.0 of it (3.3x a year), at 1.2 2.0x, at 1.5 1.2x,
 and from about 1.6 none, where the fit floors at zero and the frozen-AI pace accelerates.
 Measured growth is about 3x a year (OpenAI's disclosed compute, 0.2, 0.6 and 1.9 GW over

@@ -251,7 +251,7 @@ def test_compute_boost_waits_its_delay_then_ramps_in():
     linearly to full over `rsi_compute_ramp`: the extra log compute is the
     rate times (ramp / 2 + the time at full strength)."""
     onset = np.array([0.5])
-    base = dict(tk.POINT_ESTIMATE, years=3.5, rsi_compute_boost=1.0)
+    base = dict(tk.POINT_ESTIMATE, years=3.5, rsi_compute_boost=1.0, compute_slow_years=50.0)
     a = tk.simulate(base, n=1, onset_years=onset)
     b = tk.simulate(dict(base, rsi_compute_boost=2.0, rsi_compute_delay=12.0,
                          rsi_compute_ramp=6.0), n=1, onset_years=onset)
