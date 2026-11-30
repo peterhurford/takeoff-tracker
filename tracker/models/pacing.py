@@ -520,8 +520,8 @@ _PC_PRESET_HELP = {
     "Compute buildup, 2 years": (
         "No new US chips or data centers for two years: every use's compute holds "
         "at today's level, then grows again from there, two years behind. "
-        "Research and training go on with the compute already built. Close to "
-        "Yudkowsky's 2023 call to stop large GPU clusters growing."),
+        "Research and training go on with the compute already built. A freeze, "
+        "not a shutdown: today's clusters keep running."),
     "Algorithmic research, 2 years": (
         "No new algorithmic progress for two years, by people or AI: compute "
         "keeps growing and labs keep training bigger models on the algorithms "
@@ -531,8 +531,9 @@ _PC_PRESET_HELP = {
         "every hour. Models still train, and research and compute go on."),
     "All three, 2 years": (
         "Compute buildup, algorithmic research and internal AI use all paused "
-        "for two years. Training goes on, on today's compute and algorithms. "
-        "Close to MIRI's 2025 treaty and ControlAI's ban on automated AI research."),
+        "for two years. Training goes on, on today's compute and algorithms, so "
+        "this is not a treaty that also caps training; add *Cap capability* "
+        "for that."),
     "Training past today's frontier, 2 years": (
         "No US model trained past today's frontier; research, chip buying and "
         "AI use go on. What most pause proposals ask for: FLI's 2023 letter, "
