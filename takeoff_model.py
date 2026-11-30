@@ -1320,6 +1320,8 @@ def _k_draw(i, d, s, a, o):
         log_amount = sr_log + research_log + log_dt
         pace = np.exp(_k_min(research_log - penalty, 700.0))
         updated = init + off + advance(gained, log_x, log_amount, ceil_now)
+        if t >= s.pause_from - 1e-12 and t < s.pause_to - 1e-12:
+            updated = software
         if s.jumping and taken < JUMP_SLOTS and updated < big:
             step_gain = _k_max(updated - init - off - gained, 0.0)
             updated -= s.jump_share * step_gain
@@ -1605,7 +1607,7 @@ _KSettings = namedtuple("_KSettings", (
     "judgment_today", "judgment_cap", "adoption", "coding_today", "coding_slope",
     "reallocate", "has_slopes", "trend_weight", "trend_months", "useful",
     "autopilot", "serial_speedup", "fast_time", "review_from", "review_to", "review_time",
-    "limit_from", "limit_to", "limit_level", "limit_none",
+    "limit_from", "limit_to", "limit_level", "limit_none", "pause_from", "pause_to",
     "difficulty_on", "reference_train_compute", "own_experiments", "floor",
     "reference_half", "has_curve", "has_coding_capability", "has_coding_weights", "cw0",
     "cw1", "has_cpath", "has_epath", "has_cut", "has_use_cut", "follower",
@@ -1631,7 +1633,8 @@ _KOut = namedtuple("_KOut", (
 def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding, rsi,
                 outcomes, histories, pace_history, reference_pace_history,
                 agent_share_history, boost_history, factor_history, follow_history,
-                experiment_slopes, coding_capability, coding_weights, review, limit, v):
+                experiment_slopes, coding_capability, coding_weights, review, limit, v,
+                research_pause=(np.inf, np.inf)):
     """Run `simulate`'s step loop compiled. Arrays it is handed (coding,
     rsi, the histories) are filled in place; the rest comes back in `_KOut`."""
     # One array type per argument (C order, writable), so one compiled
@@ -1686,6 +1689,7 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
         review_to=float(review[1]), review_time=float(review[2]),
         limit_from=float(limit[0]), limit_to=float(limit[1]),
         limit_level=float(limit[2]), limit_none=bool(limit[3]),
+        pause_from=float(research_pause[0]), pause_to=float(research_pause[1]),
         difficulty_on=bool(p["difficulty"] > 0),
         reference_train_compute=float(v["reference_train_compute"]),
         own_experiments=bool(v["own_experiments"]), floor=float(v["floor"]),
@@ -1782,7 +1786,8 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
              coding_weights=None, human_curve=None, software_scale=None, automated_scale=None,
              experiment_rates=None, historical_experiment_rate=None, follower=None,
              compute_path=None, experiment_path=None, draw_rows=None, compute_cut=None,
-             review=None, ai_limit=None, train_hold=None, inbound=None):
+             review=None, ai_limit=None, train_hold=None, inbound=None,
+             research_pause=None):
     """Weekly research and successor cycles, with censored milestone draws.
 
     `inbound` = (times, sizes), each draws x k: ideas found abroad that reach
@@ -1849,6 +1854,11 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     one): no autopilot, and every capability gain waits for at least
     `months` of human review before research builds on it, a successor
     model's validation and each fast cycle alike.
+
+    `research_pause`, (start,) or (start, end), stops algorithmic research
+    from `start` (years) until `end` (for good without one): the software
+    stock holds, by people and AI alike, while compute keeps growing and
+    models keep training on the algorithms already found.
 
     `ai_limit`, (start, level) or (start, level, end), bars AI above a
     capability level from AI R&D from `start` (years) until `end` (for good
@@ -2230,6 +2240,14 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
 
     def under_review(x):
         return (x >= review_from - 1e-12) & (x < review_to - 1e-12)
+    pause_from, pause_to = np.inf, np.inf
+    if research_pause is not None:
+        pause_from = float(research_pause[0])
+        if len(research_pause) > 1 and research_pause[1] is not None:
+            pause_to = float(research_pause[1])
+        if not np.isfinite(pause_from) or pause_from < 0 or not pause_to > pause_from:
+            raise ValueError("A research pause needs a start at or after today and "
+                             "an end after it.")
     limit_from, limit_to, limit_level, limit_none = np.inf, np.inf, 0.0, False
     limit_back = np.ones(n)
     if ai_limit is not None:
@@ -2442,6 +2460,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
             experiment_slopes=experiment_slopes, coding_capability=coding_capability,
             coding_weights=coding_weights, review=(review_from, review_to, review_time),
             limit=(limit_from, limit_to, limit_level, limit_none),
+            research_pause=(pause_from, pause_to),
             v=dict(starts=starts, halves=halves, today_hours=today_hours, auto_log=auto_log,
                    software_rate=software_rate, compute_rate=compute_rate,
                    compute_late=compute_late, exp_rate=exp_rate, exp_late=exp_late,
@@ -2727,6 +2746,9 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
             return progress + np.exp(np.minimum(amount_log, 100))
 
         updated = initial_stock + off + advance(gained, log_x, log_amount, ceiling_now)
+        if research_pause is not None:
+            updated = np.where((t >= pause_from - 1e-12) & (t < pause_to - 1e-12),
+                               software, updated)
         if jumping:
             # Breakthroughs: `jump_share` of the step's smooth progress becomes
             # hazard, each unit of it 1 / `jump_mean` jumps (more with AI

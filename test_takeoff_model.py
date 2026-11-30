@@ -1137,6 +1137,29 @@ def test_a_compute_cut_by_use_moves_only_that_use():
         tk.simulate(params, compute_cut=(grid, {"training": step}), **kw)
 
 
+def test_a_research_pause_holds_the_software_stock_while_compute_grows():
+    """`research_pause` = (start[, end]): the software stock holds from `start`
+    while compute keeps growing, so capability still rises (on training
+    compute) but less than without it, and research resumes at the end."""
+    params = dict(tk.POINT_ESTIMATE, years=5)
+    n = 6
+    kw = dict(n=n, onset_years=np.full(n, 1.5), compute_rates=np.full(n, np.log(2.5)),
+              experiment_slopes=np.full(n, 1.0))
+    plain = tk.simulate(params, **kw)
+    first_year = tk.simulate(dict(params, years=1), **kw)["software_log"]
+    for_good = tk.simulate(params, research_pause=(1.0,), **kw)
+    np.testing.assert_allclose(for_good["software_log"], first_year, rtol=1e-6)
+    ended = tk.simulate(params, research_pause=(1.0, 2.0), **kw)
+    assert np.all(ended["software_log"] > first_year)
+    assert np.all(ended["software_log"] < plain["software_log"])
+    wp, wq = for_good["workflow_progress"], plain["workflow_progress"]
+    np.testing.assert_allclose(wp["compute_log"], wq["compute_log"], atol=1e-3)
+    assert np.all(wp["capability_log"][:, -1] < wq["capability_log"][:, -1])
+    assert np.all(wp["capability_log"][:, -1] > wp["capability_log"][:, 24])
+    with pytest.raises(ValueError):
+        tk.simulate(params, research_pause=(2.0, 1.0), **kw)
+
+
 def test_a_training_hold_freezes_training_compute_alone():
     """`train_hold` = (start[, end]): training compute stays at its level at
     `start` (the reported compute is flat from there) while agents and
@@ -1497,7 +1520,7 @@ def _per_draw_curves(n, rng):
     "human_uplift", "no_ai", "train_hold", "ai_frozen", "ai_frozen_behind",
     "speed_copies_experiments", "speed_copies_experiments_no_ai", "cadence_internal",
     "fast_at_scale", "breakthroughs", "breakthroughs_uncapped", "follower_breakthroughs",
-    "inbound", "follower_theft_once", "follower_theft_ongoing"])
+    "inbound", "follower_theft_once", "follower_theft_ongoing", "research_pause"])
 def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
     rng = np.random.default_rng(11)
     n = 120
@@ -1540,6 +1563,9 @@ def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
     elif case == "speed_copies_experiments_no_ai":
         _loops_agree(monkeypatch, dict(years=6, speed_slope=0.44, copies_compute=1.0,
                                        exp_software=0.5), n, ai_limit=(1.0, None, 4.0), **app)
+    elif case == "research_pause":
+        _loops_agree(monkeypatch, dict(years=6, jump_share=50), n,
+                     research_pause=(1.0, 3.0), **app)
     elif case == "breakthroughs":
         r = _loops_agree(monkeypatch, dict(years=6, jump_share=50, jump_taste=0.5,
                                            reset_chance=40), n, **app)
