@@ -231,6 +231,10 @@ compute) from `start`: hours handed over, coding, copies and judgment read that 
 and the trend proxy are off, and labor never falls below the staff alone. Training goes on and
 the milestones stay capability tests, so RSI is when a model could direct research, used or not
 (`test_an_ai_limit_keeps_ai_above_a_level_out_of_research`).
+A research pause (`simulate(research_pause=(start[, end]))`) stops the software stock, by
+people and AI alike, while compute grows and training goes on; a compute freeze
+(`simulate(compute_freeze=(start[, end]))`) holds every use's compute at its level at `start`
+and grows it from there after `end`, the time lost never made up.
 The stages are direction, experiment design/interpretation, and verification/integration.
 Human hours follow the R&D automation index's own projection rather than an exponential:
 the share of tasks at each level over the coming years (AL4 at the milestone card's median

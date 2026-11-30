@@ -242,6 +242,11 @@ the first card reads *China catches the US (no pacing)* and never advises pacing
 paused US's milestone cells read *paused*. The run-out note, the mix caption and the race
 caption follow the levers set and China's own evidence band (`TestPacingExplains`).
 
+Below the time-bought section everything is collapsed: *Why this US-China gap?*
+(`pc_ex_why`), *Compute: how far ahead the US is* (`pc_ex_compute`, the ratios and the mix)
+and *State of play and the compute race* (`pc_ex_race`), so the open page is the plan, the ECI
+race, its cards, the milestone table and the time bought.
+
 `render_pacing()` renders the pause counterfactual **first**
 (`_pc_render_us_pause()`) and the *Compute Thresholds* race second — the tab's
 question is what a US pause on a chosen date buys, and the race is the per-actor
@@ -406,10 +411,13 @@ attribution; the threshold reaches the display through the chart title.
    release, one click away); the fine print states which milestone the dates mean.
 
 The US plan is the *Pacing plan* expander at the top of the tab (`_pc_render_plan_builder`,
-open by default, `pc_ex_plan`): only its buttons change it, one per kind of phase
-(`_PC_PHASE_KINDS`: *Pace the US*, *Cut US R&D compute*, *Reallocate compute*, *Ban runaway
-RSI*, `_pc_add_phase`, each lever's explanation in its button's help, `_PC_PHASE_HELP`) and
-presets, and whatever they do lands as phases in the list, up to `_PC_WIN_MAX`. Each phase is
+open by default, `pc_ex_plan`). It separates the three things a pause can stop: its add-phase
+buttons stand in columns by `_PC_PHASE_GROUPS` (*Compute buildup*: freeze buildup, freeze
+training compute, cut, reallocate; *Algorithmic research*: pause research; *Internal use of AI*:
+ban AI in AI R&D, ban runaway RSI; *Training and overall pace*: cap capability, slow everything),
+every kind in one (`test_plan_phases_carry_pace_and_compute_into_the_schedule`), each lever's
+explanation in its button's help (`_PC_PHASE_HELP`). Only its buttons change it: the add-phase
+buttons (`_pc_add_phase`) and the presets, and whatever they do lands as phases in the list, up to `_PC_WIN_MAX`. Each phase is
 a row naming its kind, with only that kind's setting(s), its dates and an X
 (`pc_win{i}_kind/pace/cut/start/end/train/exp/agents/ban`, `_PC_PHASE_FIELDS`);
 A cut or ban opens with no end, the others a year long. `_pc_phase_effect` reads only the kind's fields, so the others, kept at their defaults, do
@@ -469,8 +477,8 @@ moving up) lowers. Add a setting to a phase and it must join `_PC_DEFAULTS` and
 `_PC_PAUSE_DEFAULT_YM`, a phase with no end running to the last month on offer; a preset that
 would pass `_PC_WIN_MAX` is disabled, with a caption saying why, since a greyed button alone
 reads as a dead click; *Clear plan* empties the list, and once the plan does anything the box
-draws it (`_pc_plan_fig`: US pace % over the compute kept per use, x-axis ending at the
-projection range; `test_the_plan_builder_sets_phases_presets_and_compute_by_use`).
+draws it (`_pc_plan_fig`: one lane per group, each phase a bar labelled by `_pc_phase_label`,
+x-axis ending at the projection range; `test_the_plan_builder_sets_phases_presets_and_compute_by_use`).
 The compute race and the state-of-play capacities below do not move with the cut: they
 count installed compute, which the cut puts to other uses rather than removes
 (`test_an_rd_compute_cut_slows_the_us_and_quotes_a_pacing_plan`).
@@ -481,11 +489,11 @@ that changes no setting draws none, so opening a section does not flash it
 (`test_pacing_shows_a_loading_pill_only_when_its_settings_change`).
 *Time bought* (`_pc_render_time_bought`, under the milestone table once the plan has a phase) reads the US alone, each Takeoff scenario with and without the plan: median dates, each scenario's own delay (`_pc_time_bought`; the median delay, not the gap between two medians, and *past* the chart's end where the plan's run never arrives) and the chance a milestone comes after `pc_tb_date`. `_pc_plan_when(today, shift)` gives the plan's dates with every phase moved `shift` months, by reading the plan helpers at a moved `today`; shift 0 is the panel's own slowed run (`_pc_slow_args`, shared with `_pc_render_us_pause`), so the table's dates are the milestone table's, and any other shift makes its own run under Takeoff's seed without going through the single-entry cut memo, which would evict the panel's run. `pc_tb_view` picks the chart: the not-yet share over time (no extra runs), or against the start date (`_PC_TB_SHIFTS`, one run per start, only when that view is open) the chance or the median time bought, with `_pc_even_odds_start` naming the latest start that keeps even odds. Dates past *Project through* read as never throughout (`test_time_bought_reads_the_plan_against_no_plan`, `test_time_bought_by_start_date_falls_as_the_plan_waits`, `test_time_bought_reads_delay_per_scenario_and_the_even_odds_start`).
 
-A *Freeze training compute* phase has no setting but its dates: its kept shares are the marker `_PC_HOLD`, so it is a compute span to the labels and rules, `_tk_cut_path` leaves it out, and `_tk_cut_hold` hands `takeoff.simulate(train_hold=…)` one hold over all such phases. A fixed share would be wrong: the freeze is each scenario's own compute growth since the start, which only the rerun knows, so the plan chart (`_pc_plan_fig`) draws training at the median scenario's growth (`test_plan_phases_carry_pace_and_compute_into_the_schedule`, `test_a_training_freeze_slows_the_us_and_deepens_a_ban`).
+A *Freeze training compute* phase has no setting but its dates: its kept shares are the marker `_PC_HOLD`, so it is a compute span to the labels and rules, `_tk_cut_path` leaves it out, and `_tk_cut_hold` hands `takeoff.simulate(train_hold=…)` one hold over all such phases; a fixed share would be wrong, since the freeze is each scenario's own compute growth since the start (`test_a_training_freeze_slows_the_us_and_deepens_a_ban`). *Freeze compute buildup* (`_PC_FREEZE`, `compute_freeze=`) and *Pause algorithmic research* (`_PC_RESEARCH`, `research_pause=`) are marker spans the same way, each opening for two years. The buildup freeze alone also moves the compute half: `_pc_buildup_clock` (the paced clock at pace 0 inside each freeze) is the time US installed compute, cluster capacity and the lead card read at, and `render_pacing` reads every US entity's race projection at it (`_pc_warp_traj`; a company is US when most of its sites are); the lead card's band is left out under a freeze, since its world has none (`test_a_buildup_freeze_holds_us_capacity_a_year_behind`, `test_a_compute_freeze_and_a_research_pause_each_slow_the_us`). Two or more levers read as "the plan" in the dotted line's name, the first card and the state-of-play header (`_pc_plan_levers`).
 
 A *Cap capability* phase (`pc_win{i}_capeci`, `_PC_CAP_OPTIONS`) is the shared limit OpenAI proposed in perplexity, set in ECI: `_pc_cap_rule` makes one cap over its phases at the lowest level, `_pc_slow_args` makes it a gain over today's frontier, and the rerun applies it through `_tk_finish(cap=…)` (`docs/takeoff.md`). A cap phase opens now for two years, since the US passes a fixed level before the other kinds' default start; a US already past the level at the start holds where it stands, and level 0 is today's frontier. *How it lifts* (`pc_win{i}_lift`, `_PC_LIFT_OPTIONS`) ends it at once or raises it from the phase's end at a multiple of today's ECI pace; the rise reshapes the path only (`_tk_cap(rate=…)`), so its delay is a lower bound. China is not capped (`test_plan_phases_carry_pace_and_compute_into_the_schedule`, `test_a_capability_cap_holds_the_us_at_its_level`).
 
-**Kinds of pause.** "Pause" in the literature almost never means a pace of 0%, which stops research, compute buildup and training at once. The presets name four kinds, each two years from now (`_PC_PRESET_HELP`, `test_each_kind_of_pause_runs_and_the_full_stop_buys_most`): a *training pause* (cap at today's frontier: FLI's 2023 letter, whose FAQ leaves research and existing models alone; PauseAI; responsible scaling policies; OpenAI's 2026 perplexity limits), *training + hardware* (plus R&D compute ÷10, for Yudkowsky's 2023 shutdown of large GPU clusters), *training + research* (plus a training-compute freeze and no AI in AI R&D, close to MIRI's 2025 treaty and ControlAI's ban on automated AI research) and a *full stop* (pace 0%, the upper bound). With the cap lifting at once, the training kinds delay ultraintelligence 8–11 months against the full stop's 24: people keep researching and compute returns, so what stops matters less than how the cap ends. No lever stops people's own research short of a full stop.
+**Kinds of pause.** "Pause" in the literature almost never means a pace of 0%, which stops research, compute buildup and training at once. The presets (`_pc_plan_presets`, built from `_pc_phase`) each pause one thing for two years from now, so they compare (`_PC_PRESET_HELP`, `test_each_kind_of_pause_runs_and_the_full_stop_buys_most`): compute buildup, algorithmic research, internal AI use (no AI in AI R&D), all three, training past today's frontier (the cap most proposals ask for: FLI's 2023 letter, PauseAI, RSPs, OpenAI's perplexity limits), and a full stop (pace 0%, the upper bound). Half a year after they end, in the test suite's 400-draw run, the US stands at ECI ~255 (compute), ~252 (research), ~294 (internal AI use), ~216 (all three), ~284 (training cap) and ~194 (full stop).
 
 A *Ban AI in AI R&D* phase (`pc_win{i}_ai`, `_PC_AI_OPTIONS`: 0 for all AI, else the highest ECI allowed) runs on the same rerun path: `_pc_ai_rule` makes one ban over its phases at the strictest level, and `_pc_render_us_pause` hands `takeoff.simulate(ai_limit=…)` that ECI as a gain over today's frontier (the simulator's unit). `_pc_phase_effect` gives the phase no pace, compute or review, so the rule reads the setting itself (`test_plan_phases_carry_pace_and_compute_into_the_schedule`, `test_a_ban_on_ai_in_ai_rd_slows_the_us`).
 A *Ban runaway RSI* phase (`pc_win{i}_ban`, `_PC_BAN_OPTIONS`, review months, opening at 1) runs on the same rerun path: `_pc_ban_rule` makes one ban from the first banning phase's start to the last one's end

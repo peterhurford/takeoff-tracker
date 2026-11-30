@@ -154,6 +154,17 @@ def _plan(at, run=True, **fields):
     return at.run() if run else at
 
 
+def _phases(at, *phases):
+    """Set the Pacing plan to `phases`, each a `m_pacing._pc_phase` dict,
+    and run."""
+    ss = at.session_state
+    ss["pc_win_n"] = len(phases)
+    for i, ph in enumerate(phases, 1):
+        for f, v in ph.items():
+            ss[f"pc_win{i}_{f}"] = v
+    return at.run()
+
+
 # A shared link to the Pacing pause preset: one phase at 0% with no end.
 _PAUSE_URL = {"pc_win_n": "1", "pc_win1_pace": "0",
               "pc_win1_end": str(_PC_PAUSE_MO_MAX)}
@@ -3986,7 +3997,7 @@ class TestPacingTab:
         at.button(key="pc_add_cut").click().run()
         _assert_no_error(at, "Pacing / RSI ban and compute cut")
         assert at.selectbox(key="pc_win2_cut").value == 2
-        assert "US, no compute cut or RSI ban" in traces(at)
+        assert "US, no plan" in traces(at)
 
     def test_a_ban_on_ai_in_ai_rd_slows_the_us(self):
         """A *Ban AI in AI R&D* phase (`_pc_ai_rule`, `takeoff.simulate`'s
@@ -4016,13 +4027,13 @@ class TestPacingTab:
         some = traces(at)["US, projected"]["y"][-1]
         assert none < some < d["US, no AI R&D ban"]["y"][-1]
 
-        # With the deepest compute cut on offer as well: both levers named.
+        # With the deepest compute cut on offer as well: two levers read as the plan.
         at.button(key="pc_add_cut").click().run()
         at.selectbox(key="pc_win2_cut").set_value(30).run()
         _assert_no_error(at, "Pacing / AI R&D ban and compute cut ÷30")
         both = traces(at)
         assert both["US, projected"]["y"][-1] < some
-        assert "US, no compute cut or AI R&D ban" in both
+        assert "US, no plan" in both
 
     def test_a_training_freeze_slows_the_us_and_deepens_a_ban(self):
         """A *Freeze training compute* phase (`_PC_HOLD`, `takeoff.simulate`'s
@@ -4043,13 +4054,45 @@ class TestPacingTab:
         _assert_no_error(at, "Pacing / training freeze")
         held, d = last(at)
         assert held < d["US, no compute cut"]["y"][-1] - 5
-        # The plan chart draws the freeze: training falls, the other uses stay.
-        plan = next(d for d in ({t.get("name"): t for t in json.loads(el.proto.spec)["data"]}
-                                for el in at.get("plotly_chart")) if "US pace" in d)
-        assert plan["Training"]["y"][-1] < 20 and plan["Experiments"]["y"][-1] == 100
         at.button(key="pc_add_noai").click().run()
         _assert_no_error(at, "Pacing / training freeze and AI R&D ban")
         assert last(at)[0] < held
+
+    def test_a_compute_freeze_and_a_research_pause_each_slow_the_us(self):
+        """*Freeze compute buildup* (`takeoff.simulate`'s `compute_freeze`)
+        and *Pause algorithmic research* (`research_pause`) each rerun the US
+        below its no-plan line. The freeze alone also holds US installed
+        compute and the race's US capacity (`_pc_buildup_clock`), so the
+        compute lead card falls."""
+        def chart(at, trace):
+            for el in at.get("plotly_chart"):
+                d = {t.get("name"): t for t in json.loads(el.proto.spec)["data"]}
+                if trace in d:
+                    return d
+            raise AssertionError(f"no chart with {trace}")
+
+        def lead(at):
+            (m,) = [m for m in at.metric if "compute lead" in m.label]
+            return float(m.value.rstrip("×").replace(",", ""))
+
+        at = _fresh_app()
+        at.run()
+        _switch_tab(at, "Pacing")
+        lead0 = lead(at)
+        at.button(key="pc_add_freeze").click().run()
+        _assert_no_error(at, "Pacing / compute freeze")
+        d = chart(at, "China, projected")
+        assert d["US, projected"]["y"][-1] < d["US, no compute freeze"]["y"][-1] - 5
+        assert "US (buildup frozen as planned)" in chart(
+            at, "US (buildup frozen as planned)")
+        assert lead(at) < lead0
+
+        at.button(key="pc_win1_x").click().run()
+        at.button(key="pc_add_research").click().run()
+        _assert_no_error(at, "Pacing / research pause")
+        d = chart(at, "China, projected")
+        assert d["US, projected"]["y"][-1] < d["US, no research pause"]["y"][-1] - 5
+        assert lead(at) == pytest.approx(lead0)
 
     def test_a_capability_cap_holds_the_us_at_its_level(self):
         """A *Cap capability* phase (`_pc_cap_rule`, `_tk_cap`) reruns the US
@@ -4082,10 +4125,11 @@ class TestPacingTab:
         assert free_at[last] > max(held) + 5
 
     def test_each_kind_of_pause_runs_and_the_full_stop_buys_most(self):
-        """The four kinds-of-pause presets (`_PC_PRESET_HELP`) each run
-        without error and carry their help; half a year after they end the
-        US stands lower under the full stop than under the training pause,
-        whose research carried on and shipped at the lift."""
+        """The kinds-of-pause presets (`_PC_PRESET_HELP`) each run without
+        error and carry their help; half a year after they end the US stands
+        lower under the full stop than under the training pause, whose
+        research carried on and shipped at the lift, and lower with compute,
+        research and AI use all paused than with any one of them."""
 
         def us_at(at, when):
             for el in at.get("plotly_chart"):
@@ -4110,7 +4154,11 @@ class TestPacingTab:
             got[name] = us_at(at, end)
         # Half a year after the pause ends, the training pause's backlog has
         # shipped; the full stop is still two years behind.
-        assert got["Full stop, 2 years"] < got["Training pause, 2 years"] - 5
+        assert got["Full stop, 2 years"] < got["Training past today's frontier, 2 years"] - 5
+        # Stopping all three of compute, research and AI use is slower than any one.
+        assert got["All three, 2 years"] < min(
+            got[n] for n in ("Compute buildup, 2 years", "Algorithmic research, 2 years",
+                             "Internal AI use, 2 years"))
 
     def test_time_bought_reads_the_plan_against_no_plan(self):
         """*Time bought* (`_pc_render_time_bought`) appears once the plan does
@@ -4189,6 +4237,14 @@ class TestPacingTab:
             return [d for d in ({t.get("name"): t for t in json.loads(el.proto.spec)["data"]}
                                 for el in at.get("plotly_chart")) if trace in d]
 
+        def lanes(at):
+            """The plan's lanes chart as {trace name: lane}, or None."""
+            for el in at.get("plotly_chart"):
+                spec = json.loads(el.proto.spec)
+                if "Compute buildup" in str(spec["layout"].get("yaxis", {})):
+                    return {t["name"]: t["y"][0] for t in spec["data"]}
+            return None
+
         def preset(at, name):
             j = list(m_pacing._pc_plan_presets(datetime.now())).index(name)
             at.button(key=f"pc_preset_{j}").click().run()
@@ -4197,17 +4253,17 @@ class TestPacingTab:
         at = _fresh_app()
         at.run()
         _switch_tab(at, "Pacing")
-        assert not charts(at, "US pace")
+        assert lanes(at) is None
 
-        preset(at, "Full stop a year, then half speed")
-        assert at.session_state["pc_win_n"] == 2
-        assert at.selectbox(key="pc_win1_pace").value == 0
-        assert at.selectbox(key="pc_win2_pace").value == 50
-        assert (at.selectbox(key="pc_win1_end").value
-                - at.selectbox(key="pc_win1_start").value) == 12
-        assert at.selectbox(key="pc_win2_end").value == m_pacing._PC_PAUSE_MO_MAX
-        (plan,) = charts(at, "US pace")
-        assert {0, 50, 100} <= set(plan["US pace"]["y"])
+        # Each of the three kinds of pause sits in its own lane.
+        preset(at, "All three, 2 years")
+        assert at.session_state["pc_win_n"] == 3
+        assert [at.session_state[f"pc_win{i}_kind"] for i in (1, 2, 3)] == [
+            "freeze", "research", "noai"]
+        assert lanes(at) == {"1. Freeze compute buildup": "Compute buildup",
+                             "2. Pause algorithmic research": "Algorithmic research",
+                             "3. No AI in AI R&D": "Internal use of AI"}
+        assert "US, no plan" in charts(at, "China, projected")[0]
 
         preset(at, "Clear plan")
         at.button(key="pc_add_realloc").click().run()
@@ -4223,16 +4279,13 @@ class TestPacingTab:
         notes = [a.get("text", "") for el in at.get("plotly_chart")
                  for a in json.loads(el.proto.spec)["layout"].get("annotations", [])]
         assert any(f"training 50%, experiments {m_pacing._PC_REALLOC_EXP}%" in t for t in notes)
-
-        preset(at, "Two years of half training compute")
-        assert at.session_state["pc_win_n"] == 2
-        (plan,) = charts(at, "US pace")
-        assert min(plan["Training"]["y"]) == pytest.approx(25)
-        assert max(plan["Experiments"]["y"]) == pytest.approx(m_pacing._PC_REALLOC_EXP)
+        assert lanes(at) == {f"1. training 50%, experiments {m_pacing._PC_REALLOC_EXP}%":
+                             "Compute buildup"}
 
         # A phase's X removes that phase and moves the later ones up.
-        preset(at, "Clear plan")
-        preset(at, "Step down: 75%, 50%, 25%")
+        today = datetime.now()
+        _phases(at, *(m_pacing._pc_phase(today, "pace", 12 * k, 12 * (k + 1), pace=p)
+                      for k, p in enumerate((75, 50, 25))))
         second_start = at.selectbox(key="pc_win2_start").value
         at.button(key="pc_win1_x").click().run()
         _assert_no_error(at, "Pacing / removing phase 1")
@@ -4244,7 +4297,7 @@ class TestPacingTab:
 
         preset(at, "Clear plan")
         assert at.session_state["pc_win_n"] == 0
-        assert not charts(at, "US pace")
+        assert lanes(at) is None
 
     def test_phases_alone_set_the_pacing_date_and_fill_to_the_cap(self):
         """The plan box has no widget outside its phases: the pacing date is
@@ -4272,9 +4325,10 @@ class TestPacingTab:
         assert f"{_pc_add_months(datetime.now(), 30):%b %Y}" in starts(at)
 
         preset(at, "Clear plan")
-        down_up = next(n for n in m_pacing._pc_plan_presets(datetime.now()) if n.startswith("Down-and-up"))
-        preset(at, down_up)
-        preset(at, down_up)
+        for _ in range(3):
+            preset(at, "All three, 2 years")
+        assert at.button(key=f"pc_preset_{list(m_pacing._pc_plan_presets(datetime.now())).index('All three, 2 years')}").disabled
+        at.button(key="pc_add_freeze").click().run()
         assert at.session_state["pc_win_n"] == m_pacing._PC_WIN_MAX == 10
         assert all(at.button(key=f"pc_add_{k}").disabled for k in m_pacing._PC_PHASE_KINDS)
         assert any("plan is full" in str(c.value) for c in at.caption)

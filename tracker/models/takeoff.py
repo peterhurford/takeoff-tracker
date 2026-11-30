@@ -144,6 +144,11 @@ def _tk_pace_comparison(eci_today):
 # but its level at the phase's start, which only the Takeoff rerun knows
 # per scenario (`takeoff.simulate(train_hold=…)`).
 _PC_HOLD = ("hold", 1.0, 1.0)
+# A *Freeze compute buildup* phase's and a *Pause algorithmic research* phase's:
+# rules for `takeoff.simulate`'s `compute_freeze` and `research_pause`, no shares.
+_PC_FREEZE = ("freeze", 1.0, 1.0)
+_PC_RESEARCH = ("research", 1.0, 1.0)
+_PC_MARKERS = (_PC_HOLD, _PC_FREEZE, _PC_RESEARCH)
 
 
 def _tk_ultra_min(today=None):
@@ -2013,7 +2018,7 @@ def _tk_cut_path(cut, horizon):
     1.5 moves half as much again into it): spans that overlap multiply, and
     the result is one log path per use (`takeoff.COMPUTE_USES`), or a single
     path when every span treats the three alike and only cuts. A span whose
-    shares are `_PC_HOLD` is no cut here but `_tk_cut_hold`'s."""
+    shares are one of `_PC_MARKERS` is no cut here but `_tk_cut_hold`'s."""
     if cut is None:
         return None
     years = np.linspace(0, horizon, int(round(horizon * 96)) + 1)
@@ -2025,7 +2030,7 @@ def _tk_cut_path(cut, horizon):
     if not isinstance(cut[0], tuple):
         factor, start, end = cut
         return (years, np.log(factor) * window(start, end)) if factor > 1 else None
-    spans = [s for s in cut if s[2] != _PC_HOLD and any(k != 1 for k in s[2])]
+    spans = [s for s in cut if s[2] not in _PC_MARKERS and any(k != 1 for k in s[2])]
     if not spans:
         return None
     logs = [sum(-np.log(kept[i]) * window(a, b) for a, b, kept in spans) for i in range(3)]
@@ -2034,11 +2039,12 @@ def _tk_cut_path(cut, horizon):
     return years, dict(zip(takeoff.COMPUTE_USES, logs))
 
 
-def _tk_cut_hold(cut):
+def _tk_cut_hold(cut, marker=_PC_HOLD):
     """`takeoff.simulate`'s `train_hold` for `cut` (as `_tk_cut_path` takes
-    it): one hold from the first `_PC_HOLD` span's start to the last one's
-    end (None: for good), or None without one."""
-    holds = ([s for s in cut if s[2] == _PC_HOLD]
+    it), or its `compute_freeze` or `research_pause` for that `marker`: one
+    rule from the first such span's start to the last one's end (None: for
+    good), or None without one."""
+    holds = ([s for s in cut if s[2] == marker]
              if cut is not None and isinstance(cut[0], tuple) else [])
     if not holds:
         return None
@@ -2102,6 +2108,8 @@ def _tk_simulate(params, onset_years, model_source_digest, experiment_starts, ex
                              coding_weights=coding_weights, human_curve=human_curve,
                              compute_cut=_tk_cut_path(cut, cut_years or params["years"]),
                              review=review, ai_limit=limit, train_hold=_tk_cut_hold(cut),
+                             compute_freeze=_tk_cut_hold(cut, _PC_FREEZE),
+                             research_pause=_tk_cut_hold(cut, _PC_RESEARCH),
                              inbound=inbound)
     if capability_at is not None:
         wp = result["workflow_progress"]

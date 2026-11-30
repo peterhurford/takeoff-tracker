@@ -310,6 +310,15 @@ climb to algorithms and bring dates sooner (`test_flat_compute_reads_history_fro
 setup turns it into a per-draw training-only `compute_cut`, the frontier's rise since the start,
 so both loops read it as a by-use cut (`test_a_training_hold_freezes_training_compute_alone`,
 the compiled-loop `train_hold` case).
+`compute_freeze=` (Pacing's *Freeze compute buildup*) is the same kind of setup-time cut on
+every use: the frontier's rise from the start, capped at the end, so growth resumes from the
+frozen level and never makes up the time lost; a `train_hold` inside it holds training at the
+frozen level rather than cutting twice (`test_a_compute_freeze_holds_every_use_and_never_catches_up`).
+`research_pause=` (Pacing's *Pause algorithmic research*) is a step-loop option in both loops:
+inside it the step's research advance is dropped, so the software stock holds while compute
+grows and models train on the algorithms found (`test_a_research_pause_holds_the_software_stock_while_compute_grows`,
+the compiled-loop `research_pause` case). The app hands both over as marker spans in the cut
+schedule (`_PC_FREEZE`, `_PC_RESEARCH`, read by `_tk_cut_hold(cut, marker)`), as `_PC_HOLD` is.
 
 A capability cap (Pacing's *Cap capability*, `_tk_finish(cap=…)`) is no `simulate` option at
 all. The run takes it as an `ai_limit` at the cap's level until `_tk_cap_lift` (a training

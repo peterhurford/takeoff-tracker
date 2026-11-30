@@ -6018,6 +6018,18 @@ class TestPacing:
         assert m_takeoff._tk_cut_hold(sched) == (sched[0][0], sched[1][1])
         assert m_takeoff._tk_cut_hold((6.0, 1.0, None)) is None and m_takeoff._tk_cut_hold(None) is None
         assert m_pacing._pc_uses_label(m_takeoff._PC_HOLD) == "training compute frozen"
+        # A compute freeze and a research pause: marker spans too, each its own
+        # rule for the rerun and none a cut.
+        state.update(pc_win1_kind="freeze", pc_win2_kind="research")
+        assert [s[2] for s in m_pacing._pc_cut_spans(today)] == [
+            m_takeoff._PC_FREEZE, m_takeoff._PC_RESEARCH]
+        sched = m_pacing._pc_cut_schedule(today, today)
+        assert m_takeoff._tk_cut_path(sched, 5.0) is None and m_takeoff._tk_cut_hold(sched) is None
+        assert m_takeoff._tk_cut_hold(sched, m_takeoff._PC_FREEZE) == sched[0][:2]
+        assert m_takeoff._tk_cut_hold(sched, m_takeoff._PC_RESEARCH) == sched[1][:2]
+        assert m_pacing._pc_plan_levers(today, 1.0, None, None, None).lever == "plan"
+        state["pc_win2_kind"] = "freeze"
+        assert m_pacing._pc_plan_levers(today, 1.0, None, None, None).lever == "compute freeze"
         # A capability cap: one rule over its phases, at the lowest level,
         # and nothing else.
         assert m_pacing._pc_cap_rule(today) is None
@@ -6047,37 +6059,48 @@ class TestPacing:
         presets = m_pacing._pc_plan_presets(today)
         assert all(set(ph) == set(m_pacing._PC_PHASE_FIELDS)
                    for phases in presets.values() for ph in phases)
+        # Every preset but *Clear plan* is a kind of pause, two years from now,
+        # with its help; every kind of phase sits in one builder column.
+        assert list(m_pacing._PC_PRESET_HELP) == [n for n in presets if n != "Clear plan"]
+        for phases in presets.values():
+            assert all(ph["start"] == 0 and ph["end"] == 24 for ph in phases)
+        assert sorted(k for ks in m_pacing._PC_PHASE_GROUPS.values() for k in ks) == \
+            sorted(m_pacing._PC_PHASE_KINDS)
         state.clear()
-        m_pacing._pc_apply_preset(presets["No AI in AI R&D, compute ÷30"])   # both levers, for good
-        assert m_pacing._pc_ai_rule(today)[1:] == (None, None)
-        assert m_pacing._pc_cut_spans(today)[0][2] == pytest.approx((1 / 30,) * 3)
-        state.clear()
-        m_pacing._pc_apply_preset(presets["No AI in AI R&D, training compute frozen"])
-        assert m_pacing._pc_ai_rule(today)[1:] == (None, None)
-        assert m_pacing._pc_cut_spans(today)[0][2] == m_takeoff._PC_HOLD
-        state.clear()
-        m_pacing._pc_apply_preset(presets["Cap capability at ECI 185 for two years"])
-        a, b, level, lift = m_pacing._pc_cap_rule(today)
-        assert level == 185 and lift == 0 and (b - a).days == pytest.approx(730, abs=2)
-        # The kinds of pause: each runs two years from now, each has its help,
-        # and the training pauses cap at today's frontier.
-        kinds = [n for n in presets if n.endswith(", 2 years")]
-        assert kinds == list(m_pacing._PC_PRESET_HELP)
-        for name in kinds:
-            assert all(ph["start"] == 0 and ph["end"] == 24 for ph in presets[name])
-            assert name == "Full stop, 2 years" or {"kind": "cap", "capeci": 0}.items() <= \
-                next(ph for ph in presets[name] if ph["kind"] == "cap").items()
-        state.clear()
-        m_pacing._pc_apply_preset(presets["Full stop a year, then half speed"])
+        m_pacing._pc_apply_preset(presets["All three, 2 years"])
+        assert [state[f"pc_win{i}_kind"] for i in (1, 2, 3)] == ["freeze", "research", "noai"]
+        assert m_pacing._pc_ai_rule(today)[2] is None
         m_pacing._pc_add_phase("realloc")      # training compute to experiments
-        assert state["pc_win_n"] == 3 and state["pc_win2_pace"] == 50
-        assert state["pc_win3_kind"] == "realloc"
-        assert m_pacing._pc_compute_total(m_pacing._pc_plan_phases(today)[2][3]) == pytest.approx(1.0, abs=0.005)
-        _patch_everywhere(monkeypatch, "_PC_WIN_MAX", 5)
-        m_pacing._pc_apply_preset(presets["Step down: 75%, 50%, 25%"])   # only two rows left
-        assert state["pc_win_n"] == 5
+        assert state["pc_win_n"] == 4 and state["pc_win4_kind"] == "realloc"
+        assert m_pacing._pc_compute_total(m_pacing._pc_plan_phases(today)[3][3]) == pytest.approx(1.0, abs=0.005)
+        m_pacing._pc_add_phase("research")     # a research pause opens for two years
+        assert state["pc_win5_end"] - state["pc_win5_start"] == 24
+        _patch_everywhere(monkeypatch, "_PC_WIN_MAX", 6)
+        m_pacing._pc_apply_preset(presets["All three, 2 years"])   # only one row left
+        assert state["pc_win_n"] == 6
         m_pacing._pc_apply_preset(presets["Clear plan"])
         assert state["pc_win_n"] == 0
+
+    def test_a_buildup_freeze_holds_us_capacity_a_year_behind(self, monkeypatch):
+        """`_pc_buildup_clock`: no freeze phase, no clock; a freeze holds the
+        clock from its start to its end and runs it on after, as far behind
+        as the freeze was long; `_pc_warp_traj` reads a path at that clock."""
+        today = datetime(2026, 1, 1)
+        state = {"pc_win_n": 1, "pc_win1_kind": "cut", "pc_win1_start": 12,
+                 "pc_win1_end": 24}
+        monkeypatch.setattr(_fake_st, "session_state", state)
+        assert m_pacing._pc_buildup_clock(today) is None
+        state["pc_win1_kind"] = "freeze"
+        clk = m_pacing._pc_buildup_clock(today)
+        assert clk(0.5) == pytest.approx(0.5)
+        assert clk(1.5) == pytest.approx(1.0, abs=0.01)
+        assert clk(3.0) == pytest.approx(2.0, abs=0.01)
+        grid = [datetime(2026 + k // 12, k % 12 + 1, 1) for k in range(48)]
+        traj = np.tile(np.arange(48, dtype=float), (2, 1))
+        warped = m_pacing._pc_warp_traj(traj, grid, today, clk)
+        assert warped[0, 6] == pytest.approx(6, abs=0.1)
+        assert warped[0, 18] == pytest.approx(12, abs=0.2)
+        assert warped[0, 40] == pytest.approx(28, abs=0.2)
 
     def test_a_cut_moves_coding_dates_to_the_same_capability(self):
         """`_tk_cut_onset`: a coding date after the cut's start moves by how

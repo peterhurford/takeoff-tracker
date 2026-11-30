@@ -57,7 +57,7 @@ from tracker.models.rsi_evidence import (
     _rsi_dir_fit, _rsi_dir_start, _rsi_dt_ci, _rsi_experiment_draws, _rsi_fit, _rsi_log_gain,
     _rsi_survey_dt_ci, _rsi_survey_fit,
 )
-from tracker.models.takeoff import _PC_HOLD, _tk_path_at, _tk_seed, _tk_staff_al5_note, _tk_ultra_eci
+from tracker.models.takeoff import _PC_FREEZE, _PC_HOLD, _PC_RESEARCH, _tk_path_at, _tk_seed, _tk_staff_al5_note, _tk_ultra_eci
 
 
 def _pc_rsi_al5_eta(rows, target_pct=_RSI_AL5_TARGET, lag_days=None, n=None,
@@ -253,10 +253,20 @@ _PC_CUT_OPTIONS = [2, 3, 6, 10, 12, 30]
 
 # What a phase does, {kind: its button and row name}: each kind's row shows
 # only its own setting(s) and dates, and `_pc_phase_effect` reads only those.
-_PC_PHASE_KINDS = {"pace": "Pace the US", "cut": "Cut US R&D compute",
-                   "realloc": "Reallocate compute", "ban": "Ban runaway RSI",
-                   "noai": "Ban AI in AI R&D", "hold": "Freeze training compute",
-                   "cap": "Cap capability"}
+_PC_PHASE_KINDS = {"freeze": "Freeze compute buildup", "hold": "Freeze training compute",
+                   "cut": "Cut R&D compute", "realloc": "Reallocate compute",
+                   "research": "Pause algorithmic research",
+                   "noai": "Ban AI in AI R&D", "ban": "Ban runaway RSI",
+                   "cap": "Cap capability", "pace": "Slow everything"}
+
+# The plan builder's columns: the three things a pause can stop, then the
+# levers that stop none of them alone. Every kind sits in one.
+_PC_PHASE_GROUPS = {
+    "Compute buildup": ("freeze", "hold", "cut", "realloc"),
+    "Algorithmic research": ("research",),
+    "Internal use of AI": ("noai", "ban"),
+    "Training and overall pace": ("cap", "pace"),
+}
 
 # Months the time-bought sweep moves the whole plan by, 0 being the plan as set.
 _PC_TB_SHIFTS = tuple(range(-12, 19, 3))
@@ -421,6 +431,10 @@ def _pc_uses_label(kept):
     alike, else each use that changes ("training 50%, experiments 150%")."""
     if kept == _PC_HOLD:
         return "training compute frozen"
+    if kept == _PC_FREEZE:
+        return "compute buildup frozen"
+    if kept == _PC_RESEARCH:
+        return "research paused"
     if len(set(kept)) == 1:
         n = round(1 / kept[0])   # 17% and 33% read as ÷6 and ÷3
         return (f"R&D compute ÷{n if abs(n * kept[0] - 1) < 0.05 else round(1 / kept[0], 1):g}"
@@ -437,6 +451,30 @@ def _pc_cut_spans(today):
             if any(u != 1 for u in uses)]
 
 
+def _pc_buildup_clock(today):
+    """Years of US compute buildup made by `t` years from today under the
+    plan's *Freeze compute buildup* phases (`_pc_paced_clock` at pace 0
+    inside each), so a frozen year is a year behind for good; None without
+    one. Installed compute and cluster capacity read at this clock."""
+    wins = [((a - today).days / 365.25, (b - today).days / 365.25, 0.0)
+            for a, b, kept in _pc_cut_spans(today) if kept == _PC_FREEZE]
+    if not wins:
+        return None
+    t0 = min(w[0] for w in wins)
+    return lambda t: _pc_paced_clock(np.asarray(t, dtype=float), t0, 1.0, wins)
+
+
+def _pc_warp_traj(traj, grid, today, clock):
+    """Projected paths `traj` (draws x `grid` dates) read at `clock`'s time
+    instead of the calendar's, linear between grid points."""
+    g = np.array([(d - today).days / 365.25 for d in grid])
+    pos = np.interp(clock(g), g, np.arange(len(g), dtype=float))
+    lo = np.floor(pos).astype(int)
+    hi = np.minimum(lo + 1, len(g) - 1)
+    f = pos - lo
+    return traj[:, lo] * (1 - f) + traj[:, hi] * f
+
+
 def _pc_cut_schedule(today, day):
     """`_pc_cut_spans` as `_tk_cut_path` takes them, a schedule by use in
     years from `day`; None when the plan leaves compute alone."""
@@ -446,66 +484,63 @@ def _pc_cut_schedule(today, day):
     return tuple((yrs(a), yrs(b), kept) for a, b, kept in spans) or None
 
 
+def _pc_phase(today, kind, start, end=None, **v):
+    """One phase as {field: value} over `_PC_PHASE_FIELDS`, `start` and `end`
+    in months from `_PC_PAUSE_DEFAULT_YM` (no end: the last month on offer,
+    which reads as for good); unnamed settings at their defaults."""
+    t0 = _pc_pause_default_mo(today)
+    return {"kind": kind, "pace": v.get("pace", 50), "cut": v.get("cut", 2),
+            "start": min(t0 + start, _PC_PAUSE_MO_MAX),
+            "end": _PC_PAUSE_MO_MAX if end is None else min(t0 + end, _PC_PAUSE_MO_MAX),
+            **{u: v.get(u, 100) for u in _PC_USES}, "ban": v.get("ban", 1),
+            "ai": v.get("ai", 0), "capeci": v.get("capeci", 185), "lift": v.get("lift", 0)}
+
+
 def _pc_plan_presets(today):
-    """The plan builder's presets, {name: the phases it adds}, each phase a
-    {field: value} over `_PC_PHASE_FIELDS`; *Clear plan* adds none. Dates
-    count from `_PC_PAUSE_DEFAULT_YM`, and a phase with no end runs to the
-    last month on offer, the end of the longest projection, which reads as
-    for good."""
+    """The plan builder's presets, {name: the phases it adds}; *Clear plan*
+    adds none. Each pauses one thing, or all three, for two years from now,
+    so they compare (`_PC_PRESET_HELP`)."""
     t0 = _pc_pause_default_mo(today)
 
-    def phase(kind, start, end=None, **v):
-        return {"kind": kind, "pace": v.get("pace", 50), "cut": v.get("cut", 2),
-                "start": min(t0 + start, _PC_PAUSE_MO_MAX),
-                "end": _PC_PAUSE_MO_MAX if end is None else min(t0 + end, _PC_PAUSE_MO_MAX),
-                **{u: v.get(u, 100) for u in _PC_USES}, "ban": v.get("ban", 1),
-                "ai": v.get("ai", 0), "capeci": v.get("capeci", 185), "lift": v.get("lift", 0)}
-
     def now(kind, **v):
-        # The kinds of pause run two years from now, so they compare.
-        return phase(kind, -t0, 24 - t0, **v)
+        return _pc_phase(today, kind, -t0, 24 - t0, **v)
     return {
         "Clear plan": (),
-        "Training pause, 2 years": (now("cap", capeci=0),),
-        "Training + hardware pause, 2 years": (now("cap", capeci=0), now("cut", cut=10)),
-        "Training + research pause, 2 years": (now("cap", capeci=0), now("hold"), now("noai")),
+        "Compute buildup, 2 years": (now("freeze"),),
+        "Algorithmic research, 2 years": (now("research"),),
+        "Internal AI use, 2 years": (now("noai"),),
+        "All three, 2 years": (now("freeze"), now("research"), now("noai")),
+        "Training past today's frontier, 2 years": (now("cap", capeci=0),),
         "Full stop, 2 years": (now("pace", pace=0),),
-        "Half speed": (phase("pace", 0, pace=50),),
-        "Full stop a year, then half speed": (phase("pace", 0, 12, pace=0),
-                                          phase("pace", 12, pace=50)),
-        "Step down: 75%, 50%, 25%": (phase("pace", 0, 12, pace=75),
-                                     phase("pace", 12, 24, pace=50), phase("pace", 24, pace=25)),
-        "Down-and-up: 75%->50%->25%->50%->75%": tuple(
-            phase("pace", 12 * k, 12 * (k + 1), pace=p)
-            for k, p in enumerate((75, 50, 25, 50, 75))),
-        "Two years of half training compute": (phase("realloc", 0, 24, train=50),),
-        "No AI in AI R&D, compute ÷30": (phase("noai", 0), phase("cut", 0, cut=30)),
-        "No AI in AI R&D, training compute frozen": (phase("noai", 0), phase("hold", 0)),
-        "Cap capability at ECI 185 for two years": (phase("cap", -t0, 24 - t0, capeci=185),),
     }
 
 
 # What each kind of pause preset stands for, on its button.
 _PC_PRESET_HELP = {
-    "Training pause, 2 years": (
+    "Compute buildup, 2 years": (
+        "No new US chips or data centers for two years: every use's compute holds "
+        "at today's level, then grows again from there, two years behind. "
+        "Research and training go on with the compute already built. Close to "
+        "Yudkowsky's 2023 call to stop large GPU clusters growing."),
+    "Algorithmic research, 2 years": (
+        "No new algorithmic progress for two years, by people or AI: compute "
+        "keeps growing and labs keep training bigger models on the algorithms "
+        "they have."),
+    "Internal AI use, 2 years": (
+        "No AI used inside the labs to do AI research for two years: people do "
+        "every hour. Models still train, and research and compute go on."),
+    "All three, 2 years": (
+        "Compute buildup, algorithmic research and internal AI use all paused "
+        "for two years. Training goes on, on today's compute and algorithms. "
+        "Close to MIRI's 2025 treaty and ControlAI's ban on automated AI research."),
+    "Training past today's frontier, 2 years": (
         "No US model trained past today's frontier; research, chip buying and "
-        "AI use go on. What most pause proposals ask for: FLI's 2023 letter "
-        "(its FAQ: research and existing models carry on), PauseAI, "
-        "responsible scaling policies and OpenAI's proposed perplexity limits. "
-        "The cap lifts at once; set *How it lifts* to end it gradually."),
-    "Training + hardware pause, 2 years": (
-        "The training pause, plus R&D compute ÷10 for the two years, standing "
-        "in for Yudkowsky's 2023 call to shut down large GPU clusters."),
-    "Training + research pause, 2 years": (
-        "The training pause, plus training compute frozen and no AI in AI R&D: "
-        "close to MIRI's 2025 treaty (chips, training and research) and "
-        "ControlAI's ban on automated AI research. People's own research goes "
-        "on, which no lever stops apart from a full stop."),
+        "AI use go on. What most pause proposals ask for: FLI's 2023 letter, "
+        "PauseAI, responsible scaling policies and OpenAI's proposed perplexity "
+        "limits. The cap lifts at once; set *How it lifts* to end it gradually."),
     "Full stop, 2 years": (
-        "The US's whole effort waits: research, compute buildup and training "
-        "all stop and pick up where they left off, so every date moves by the "
-        "full two years. No pause proposal asks for this; it is the upper "
-        "bound on what a pause buys."),
+        "The US's whole effort waits and picks up where it left off, so every "
+        "date moves by the full two years: the upper bound on what a pause buys."),
 }
 
 
@@ -539,54 +574,34 @@ def _pc_first_phase_mo():
 
 
 _PC_PHASE_HELP = {
-    "pace": "Adds a phase that runs the US at a share of its own speed: 100% is "
-            "the Takeoff tab's path, 0% a full stop, and 50% runs the US along "
-            "that same path at half speed, so automated coding and RSI "
-            "arrive later too. The pace slows everything at once: research, "
-            "compute buildup and training. A pause on training alone is "
-            "*Cap capability*; see the pause presets.",
-    "cut": "Adds a phase in which US labs put this many times less compute "
-           "into AI research: training runs, experiments and the AI agents "
-           "doing research all shrink by it. This reruns the Takeoff model "
-           "with less compute, so research slows by less than the cut, since "
-           "researchers and algorithms carry on, and China's takeoff follows "
-           "the slower US. When it ends the compute comes back at the level "
-           "it would have had, so research rebounds.",
-    "realloc": "Adds a phase that changes the share of its compute each use "
-               "keeps: under 100% takes compute away, over 100% moves compute "
-               "in. Training sets how large each new model is; experiments "
-               "and AI researchers are the two inputs to research, so compute "
-               "moved from training to them speeds research up while each "
-               "model trains smaller.",
-    "ban": "Adds a phase in which US labs may automate AI research but not let "
-           "it run on its own: people must review each gain in capability "
-           "before research builds on it. No autopilot at RSI, "
-           "and every new model and batch of fast improvements waits at "
-           "least the review time. One month is today's validation; without "
-           "the ban, AI doing the checking shrinks it toward a day.",
-    "noai": "Adds a phase in which US labs may not use AI, or AI above an ECI "
-            "level, to do AI research: research gets only the help an allowed "
-            "model gives (none under *All AI*, which also idles the compute "
-            "that ran AI researchers). Labs still train new models, so "
-            "automated coding and RSI stay dates a model could do them, used "
-            "or not. This reruns the Takeoff model, as a compute cut does.",
-    "hold": "Adds a phase in which US labs may not train on more compute than "
-            "they had when it starts: each model's training compute stays at "
-            "that level while compute for experiments and AI researchers "
-            "keeps growing. Against no plan that is a training cut that "
-            "deepens every month (about ÷3 after a year at 3× a year "
-            "growth). This reruns the Takeoff model, as a compute cut does.",
-    "cap": "Adds a phase in which no US model may be trained past an ECI "
-           "level, the shared limit OpenAI's chief scientist proposed on Nov 22, "
-           "2026 (in perplexity; its next window, 0.68-0.70, is about ECI "
-           "180-182). Research goes on with the capped model's help and "
-           "compute keeps growing, so when the phase ends the next model, a "
-           "training run and validation later, jumps to where research has "
-           "got, unless *How it lifts* raises the cap gradually instead (then "
-           "research uses uncapped models after the phase, so the delay shown "
-           "is a lower bound). A US already past the level when the phase "
-           "starts holds where it stands. China is not capped. This reruns the "
-           "Takeoff model, as a compute cut does.",
+    "freeze": "No new chips or data centers: every use's compute holds at its "
+              "level when the phase starts, and when it ends grows from there, "
+              "never making up the time lost. Research and training go on with "
+              "the compute already built.",
+    "hold": "Training runs may not use more compute than when the phase starts; "
+            "experiments and AI researchers keep growing.",
+    "cut": "US labs put this many times less compute into AI research, every "
+           "use alike. The compute still exists, so when the phase ends it "
+           "comes back at the level it would have had.",
+    "realloc": "Each use keeps this share of its compute: under 100% takes "
+               "compute away, over 100% moves compute in. Training sets how "
+               "large each model is; experiments and AI researchers drive research.",
+    "research": "No new algorithmic progress, by people or AI: compute keeps "
+                "growing and labs keep training bigger models on the algorithms "
+                "they have. When it ends, research resumes from where it stopped.",
+    "noai": "US labs may not use AI, or AI above an ECI level, to do AI "
+            "research: research gets only the help an allowed model gives "
+            "(none under *All AI*). Models still train.",
+    "ban": "Labs may use AI in research but not let it run on its own: each "
+           "gain in capability waits for this much human review. One month is "
+           "today's validation.",
+    "cap": "No US model may be trained past an ECI level (OpenAI's proposed "
+           "perplexity limit; its next window is about ECI 180-182). Research "
+           "and compute go on, so when the cap lifts the next model jumps to "
+           "where research has got, unless *How it lifts* raises it gradually. "
+           "China is not capped.",
+    "pace": "Runs the whole US effort at a share of its own speed: research, "
+            "compute buildup and training together. 0% is a full stop.",
 }
 
 
@@ -607,14 +622,15 @@ def _pc_phase_effect(i):
             get("pace") / 100.0 if kind == "pace" else 1.0,
             tuple(get(u) / 100.0 for u in _PC_USES) if kind == "realloc"
             else (1.0 / get("cut"),) * 3 if kind == "cut"
-            else _PC_HOLD if kind == "hold" else (1.0, 1.0, 1.0),
+            else _PC_HOLD if kind == "hold" else _PC_FREEZE if kind == "freeze"
+            else _PC_RESEARCH if kind == "research" else (1.0, 1.0, 1.0),
             get("ban") if kind == "ban" else 0)
 
 
 def _pc_add_phase(kind):
     """A kind's button: one more row of that kind, at its defaults; a cut
-    or a ban has no end, as those levers last until someone lifts them, and
-    a cap opens now for two years."""
+    or a ban has no end, as those levers last until someone lifts them, a
+    freeze or research pause runs two years, and a cap opens now for two."""
     n = min(st.session_state.get("pc_win_n", 0) + 1, _PC_WIN_MAX)
     st.session_state["pc_win_n"] = n
     for f in _PC_PHASE_FIELDS:
@@ -622,6 +638,9 @@ def _pc_add_phase(kind):
     st.session_state[f"pc_win{n}_kind"] = kind
     if kind in ("cut", "ban", "noai", "hold"):
         st.session_state[f"pc_win{n}_end"] = _PC_PAUSE_MO_MAX
+    elif kind in ("freeze", "research"):
+        st.session_state[f"pc_win{n}_end"] = min(
+            st.session_state[f"pc_win{n}_start"] + 24, _PC_PAUSE_MO_MAX)
     elif kind == "cap":
         # A cap is a level, which the US passes before the usual start: it
         # opens now, for two years.
@@ -1619,18 +1638,20 @@ def _pc_ratio_paths(ci):
         return lp + (g or 0.0) * (t - t_p)
 
     g_us, pace = ci.get('g_us') or 0.0, ci.get('pace', 0.0)
+    bu = ci.get('buildup') or (lambda t: t)
 
     def _us_cap(t):
-        """US cluster capacity, which keeps growing whatever is trained."""
-        return _path(us_0, us_p, g_us, t)
+        """US cluster capacity, which keeps growing whatever is trained,
+        unless the plan freezes buildup."""
+        return _path(us_0, us_p, g_us, float(bu(t)))
 
     def _us(t):
         """The largest run the US trains: capacity to the pacing date, then
         `pace` of the clusters' growth (none under a pause); with pacing
         windows, the capacity it would have on the paced clock."""
         if ci.get('clock'):
-            return _us_cap(ci['clock'](t))
-        return _path(us_0, us_p, pace * g_us, t)
+            return _path(us_0, us_p, g_us, min(float(ci['clock'](t)), float(bu(t))))
+        return _path(us_0, us_p, pace * g_us, float(bu(t)))
 
     series = [  # label, colour, (l0, lp, g), (l0, lp, g) without levers
         ("Largest run China can use", '#D62728',
@@ -1644,7 +1665,7 @@ def _pc_ratio_paths(ci):
           ci.get('g_dom_base'))),
     ]
     return dict(t_p=t_p, t_x=t_x, cross=cross, end_d=end_d, path=_path,
-                us=_us, us_cap=_us_cap, series=series, g_us=g_us, pace=pace)
+                us=_us, us_cap=_us_cap, series=series, g_us=g_us, pace=pace, buildup=bu)
 
 
 def _pc_compute_lead(ci):
@@ -1654,7 +1675,7 @@ def _pc_compute_lead(ci):
     rp = _pc_ratio_paths(ci)
     if rp is None:
         return None
-    return (float(_pc_us_installed(ci['today'], rp['t_x'], ci.get('mix'))
+    return (float(_pc_us_installed(ci['today'], rp['buildup'](rp['t_x']), ci.get('mix'))
                   / _pc_cn_installed(ci['today'], ci.get('mix'), rp['t_x'])),
             rp['end_d'], rp['cross'])
 
@@ -1667,7 +1688,7 @@ def _pc_compute_lead_band(ci, n=None):
     Seeded, and the generator's state put back, so no draw around it moves
     (`test_compute_lead_band_brackets_the_card_and_moves_no_draw`)."""
     lead = _pc_compute_lead(ci)
-    if lead is None:
+    if lead is None or ci.get('buildup'):    # the band's world has no freeze
         return None
     return _pc_lead_band_at(ci['today'], (lead[1] - ci['today']).days / 365.25,
                             ci.get('mix'), n)
@@ -1917,7 +1938,8 @@ def _pc_tb_layout(fig):
     return fig
 
 
-_PC_PLAN_USE_COLORS = ('#1450A3', '#E8871E', '#3A9D5D')   # training, experiments, AI researchers
+# The plan's lanes: compute buildup, research, internal AI use, training and pace.
+_PC_PLAN_LANE_COLORS = ('#1450A3', '#3A9D5D', '#E8871E', '#7B3FA0')
 
 # The breakdown's leftover row: the gap the per-source medians don't cover.
 _PC_WHY_OTHER = "Other: spread across simulated runs"
@@ -1986,10 +2008,10 @@ def _pc_cn_on_grid(cn, draw, grid, t_day, cn_ship, anchor_eci, offset=None, ramp
     return traj, chan
 
 
-_PC_LEAD = ("**If the US slows or pauses frontier AI training, when does China "
-            "reach the US frontier?** Set how hard the US paces and which export "
-            "and security levers are on; the chart shows each side's best trained "
-            "model and the cards show when, and how often, China catches up.")
+_PC_LEAD = ("**If the US pauses, what does it buy, and when does China catch up?** "
+            "A pause can stop three different things: compute buildup, algorithmic "
+            "research, or the labs' own use of AI to do AI research. Pick one in the "
+            "plan below; China's levers are in the sidebar.")
 
 # Steps Pacing's loading pill walks through, each (share done, text).
 _PC_LOADING_STEPS = (
@@ -2079,13 +2101,19 @@ def _pc_plan_levers(today, pace, review, limit, cap):
     """The plan's compute changes as chart rules [(date, label)], whether the plan does
     nothing at all, and what the Takeoff rerun is under, in words, or None."""
     spans = _pc_cut_spans(today)
+    ends = {_PC_RESEARCH: "research resumes", _PC_FREEZE: "buildup resumes"}
     rules = [r for a, b, kept in spans for r in (
-        [(a, _pc_uses_label(kept))] + ([(b, "R&D compute restored")] if b else []))]
+        [(a, _pc_uses_label(kept))]
+        + ([(b, ends.get(kept, "R&D compute restored"))] if b else []))]
     no_pace = (pace >= 1 and not _pc_pace_windows(today) and not spans
                and review is None and limit is None and cap is None)
-    lever = (" and ".join(n for n, on in (("compute cut", rules), ("RSI ban", review),
-                                          ("AI R&D ban", limit), ("capability cap", cap))
-                          if on) or None)
+    kinds = {k for _, _, k in spans}
+    lever = (" and ".join(n for n, on in (
+        ("compute freeze", _PC_FREEZE in kinds), ("research pause", _PC_RESEARCH in kinds),
+        ("compute cut", kinds - {_PC_FREEZE, _PC_RESEARCH}), ("RSI ban", review),
+        ("AI R&D ban", limit), ("capability cap", cap)) if on) or None)
+    if lever and " and " in lever:      # two or more levers read as the plan
+        lever = "plan"
     return SimpleNamespace(spans=spans, rules=rules, no_pace=no_pace, lever=lever)
 
 
@@ -2535,6 +2563,7 @@ def _pc_compute_info(*, today, pause_d, horizon, caps, caps_now, cc, cr, lv, us_
             t, max((pause_d - today).days / 365.25, 0.0), pace,
             [((a - today).days / 365.25, (b - today).days / 365.25, p)
              for a, b, p in _pc_pace_windows(today)]))),
+        'buildup': _pc_buildup_clock(today),
         # The crossing card's date, so the table's column names it alike.
         'cross_label': cross_label,
     }

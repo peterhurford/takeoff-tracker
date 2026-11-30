@@ -8,7 +8,6 @@ import pandas
 import plotly.graph_objects as go
 import streamlit as st
 
-import takeoff_model as takeoff
 
 from tracker import datasets
 from tracker.config import N_SAMPLES
@@ -45,21 +44,21 @@ from tracker.models.china import (
 )
 from tracker.models.rsi_evidence import _RSI_DEFAULTS
 from tracker.models.takeoff import (
-    _PC_HOLD, _tk_seed, _tk_ultra_eci,
+    _tk_seed, _tk_ultra_eci,
 )
 from tracker.models.pacing import (
-    _pc_add_phase, _PC_AI_OPTIONS, _pc_ai_rule, _pc_apply_preset, _pc_at_years, _PC_BAN_OPTIONS,
+    _pc_add_phase, _pc_buildup_clock, _pc_warp_traj, _PC_AI_OPTIONS, _pc_ai_rule, _pc_apply_preset, _pc_at_years, _PC_BAN_OPTIONS,
     _pc_ban_rule, _PC_CAP_OPTIONS, _pc_cap_rule, _pc_capacity_at, _PC_CHANNEL_LABELS,
     _PC_CN_RUN_MAX, _pc_compute_lead, _pc_compute_lead_band, _pc_compute_payoff,
     _pc_compute_total, _PC_CUT_OPTIONS,
-    _pc_cut_spans, _PC_DEFAULTS, _pc_dist_cut_label, _PC_DIST_CUT_OPTIONS,
+    _PC_DEFAULTS, _pc_dist_cut_label, _PC_DIST_CUT_OPTIONS,
     _pc_dist_keep, _PC_DIST_PER_OOM, _PC_DOM_SLOW_MAX, _PC_ECI_VIEW_PAST_ULTRA, _PC_END_YEARS,
     _pc_entity_rows, _pc_eta_dates, _pc_even_odds_start, _pc_first_phase_mo, _pc_fmt_horizon,
     _PC_HBM_CUT, _PC_IFP_MO_PER_OOM, _pc_internal_pts, _PC_LEAD, _PC_LIFT_OPTIONS,
     _pc_loading, _pc_loading_start, _PC_MS_SYMBOL, _pc_pace_changes, _PC_PACE_COLOR,
     _pc_pace_label, _PC_PACE_OPTIONS, _pc_pace_plan, _pc_pace_rule_label, _pc_pace_windows,
     _PC_PARTY_OPTIONS, _PC_PAUSE_MO_MAX, _pc_payoff_fit, _PC_PAYOFF_OPTIONS,
-    _pc_phase_effect, _PC_PHASE_HELP, _pc_phase_kind, _PC_PHASE_KINDS, _pc_plan_phases, _pc_plan_presets, _PC_PLAN_USE_COLORS, _PC_PRESET_HELP, _pc_race_threshold,
+    _pc_phase_effect, _PC_PHASE_HELP, _pc_phase_kind, _PC_PHASE_GROUPS, _PC_PHASE_KINDS, _pc_plan_phases, _pc_plan_presets, _PC_PLAN_LANE_COLORS, _PC_PRESET_HELP, _pc_race_threshold,
     _pc_ratio_paths, _pc_remove_phase, _PC_RESET_KEYS, _pc_rsi_atc_samples,
     _pc_rsi_projection_samples, _PC_RSI_W_KEY, _PC_RSI_WEIGHTS, _PC_RUN_OPTIONS, _PC_SCALE_SENS,
     _pc_sec_keep, _PC_SEC_ON_OPTIONS, _pc_table_years, _PC_TB_COLORS,
@@ -71,7 +70,7 @@ from tracker.models.pacing import (
     _pc_series_on_clock, _pc_series_shift, _pc_why_rates, _pc_yrs_after,
 )
 from tracker.models.takeoff_china import _cn_tk_calibration, _cn_tk_leak, _cn_tk_rows
-from tracker.models.takeoff_runs import _tk_hist_compute, _tk_run_seeded
+from tracker.models.takeoff_runs import _tk_hist_compute
 from tracker.models.pacing_plan import (
     _pc_china_paths, _pc_plan_when, _pc_takeoff_us, _pc_us_takeoff_runs,
 )
@@ -127,21 +126,21 @@ def _pc_render_plan_builder(today):
     win_n = st.session_state.setdefault("pc_win_n", _PC_DEFAULTS["pc_win_n"])
     with st.expander("Pacing plan", expanded=True, key="pc_ex_plan",
                      icon=":material/timeline:"):
-        st.caption("Each button adds to the list of phases below, where "
-                   "each can be adjusted or removed. A phase does one thing "
-                   "between two dates; with no phases the US is not paced.")
-        with st.container(horizontal=True):
-            for kind, name in _PC_PHASE_KINDS.items():
-                st.button(name, key=f"pc_add_{kind}", icon=":material/add:",
-                          disabled=win_n >= _PC_WIN_MAX, help=_PC_PHASE_HELP[kind],
-                          on_click=_pc_add_phase, args=(kind,))
-        st.caption("Or start from a ready-made plan:")
+        st.caption("Pause one thing for two years:")
         with st.container(horizontal=True):
             for j, (name, phases) in enumerate(_pc_plan_presets(today).items()):
                 st.button(name, key=f"pc_preset_{j}", type="tertiary" if not phases else "secondary",
                           help=_PC_PRESET_HELP.get(name),
                           disabled=win_n + len(phases) > _PC_WIN_MAX,
                           on_click=_pc_apply_preset, args=(phases,))
+        st.caption("Or add phases one at a time, each with its own dates:")
+        for col, (group, kinds) in zip(st.columns(len(_PC_PHASE_GROUPS)),
+                                       _PC_PHASE_GROUPS.items()):
+            col.markdown(f"**{group}**")
+            for kind in kinds:
+                col.button(_PC_PHASE_KINDS[kind], key=f"pc_add_{kind}", icon=":material/add:",
+                           disabled=win_n >= _PC_WIN_MAX, help=_PC_PHASE_HELP[kind],
+                           on_click=_pc_add_phase, args=(kind,), width="stretch")
         if win_n + 1 > _PC_WIN_MAX:
             st.caption(f"The plan is full at {_PC_WIN_MAX} phases: remove one "
                        "with its X, or *Clear plan*, to add more.")
@@ -169,7 +168,7 @@ def _pc_render_plan_builder(today):
                      lambda m: f"{m} month" + ("s" if m > 1 else "")),),
             "noai": (("ai", "Banned", _PC_AI_OPTIONS,
                       lambda e: f"AI above ECI {e}" if e else "All AI"),),
-            "hold": (),
+            "hold": (), "freeze": (), "research": (),
             "cap": (("capeci", "Highest ECI", _PC_CAP_OPTIONS,
                      lambda e: f"ECI {e}" if e else "Today's frontier"),
                     ("lift", "How it lifts", _PC_LIFT_OPTIONS,
@@ -199,21 +198,12 @@ def _pc_render_plan_builder(today):
         return pause_mo, st.container(), st.container()
 
 
-def _pc_render_plan_chart(box, today, pause_d, pace, horizon):
-    """The plan's chart, into the builder's `box`, once the plan does anything."""
+def _pc_render_plan_chart(box, today, horizon):
+    """The plan's lanes, into the builder's `box`, once the plan does anything."""
     if not _pc_plan_phases(today):
         return
     with box:
-        st.plotly_chart(_pc_plan_fig(today, pause_d, pace, horizon), width="stretch")
-        _fn_caption(
-            "The plan: the pace the US runs at, and each use's R&D compute "
-            "against no plan.",
-            ("R&D compute", "A training freeze is drawn for the median scenario's "
-             "compute growth; each scenario runs on its own. Compute changes "
-             "rerun the Takeoff model, so the US "
-             "slows by less than a cut (researchers and algorithms carry on) "
-             "and speeds up when compute moves into research. The pace then "
-             "applies on top of that path."))
+        st.plotly_chart(_pc_plan_fig(today, horizon), width="stretch")
 
 
 def _pc_render_rsi_blend(components, origin, survival=None, horizon=None,
@@ -632,17 +622,19 @@ def _pc_render_compute_ratios(ci):
     def _cn_inst(t, m):
         return _pc_cn_installed(today, m, t) / 1e6
 
-    us_tot = _pc_us_installed(today, ts, mix) / 1e6
+    bu = rp['buildup']
+    us_tot = _pc_us_installed(today, bu(ts), mix) / 1e6
     cn_tot = _cn_inst(ts, mix)
     fig2 = go.Figure()
     _unit = "M H100e"
-    _line(fig2, "US (keeps installing whatever it trains)", '#1F77B4',
+    _line(fig2, "US (keeps installing whatever it trains)" if ci.get('buildup') is None
+          else "US (buildup frozen as planned)", '#1F77B4',
           list(us_tot), unit=" " + _unit)
     _line(fig2, "China, incl. remote access abroad", '#D62728', list(cn_tot),
           unit=" " + _unit, ratio=list(us_tot / cn_tot))
     cn_base = _cn_inst(ts, mix_base)
     if levers and not np.allclose(cn_base, cn_tot):
-        us_base = _pc_us_installed(today, ts, mix_base) / 1e6
+        us_base = _pc_us_installed(today, bu(ts), mix_base) / 1e6
         _line(fig2, "China, no compute levers", '#D62728', list(cn_base),
               dash='dash', unit=" " + _unit, ratio=list(us_base / cn_base))
     _marks(fig2)
@@ -668,7 +660,7 @@ def _pc_render_compute_ratios(ci):
         return f"{a:.1f} vs {b:.1f} log OP \u2192 {_ratio(10 ** (a - b), lead)}"
 
     def _inst(t, m):
-        us_v = float(_pc_us_installed(today, t, m)) / 1e6
+        us_v = float(_pc_us_installed(today, bu(t), m)) / 1e6
         cn_v = float(_cn_inst(t, m))
         return (f"{us_v:,.0f}M vs {cn_v:,.0f}M H100e \u2192 "
                 f"{_ratio(us_v / cn_v)}")
@@ -876,67 +868,51 @@ def _pc_render_time_bought(today, horizon, origin, draw=None):
              "table's 80% range and the chance view show it."))
 
 
-def _pc_plan_fig(today, pause_d, pace, horizon):
-    """The plan as two step panels on one time axis: the pace the US runs at
-    (`_pc_pace_changes`) and each use's R&D compute against no plan
-    (`_pc_cut_spans`, overlapping spans multiplying)."""
-    from plotly.subplots import make_subplots
-    chg = _pc_pace_changes(pause_d, pace, _pc_pace_windows(today))
-    spans = _pc_cut_spans(today)
-    dates = sorted({today, horizon, *(d for d, _ in chg),
-                    *(d for a, b, _ in spans for d in (a, b) if d is not None)})
-    # A training freeze deepens month by month: the median scenario's
-    # compute growth since its start, Takeoff's own rate and slowdown.
-    holds = [(a, b) for a, b, k in spans if k == _PC_HOLD]
-    run = _tk_run_seeded(today.replace(hour=0, minute=0, second=0, microsecond=0)) \
-        if holds else None
-    grown = None
-    if isinstance(run, dict) and "error" not in run:
-        prm, rates = run["result"]["params"], run["inputs"]["rest"][3]
-        rate = float(np.median(rates)) if rates is not None else np.log(prm["compute_growth"])
+def _pc_phase_label(i):
+    """Phase `i`'s kind and setting in a few words, for the plan's lanes."""
+    kind = _pc_phase_kind(i)
 
-        def grown(d):
-            return takeoff.log_level(max((d - today).days, 0) / 365.25, rate,
-                                     rate * prm["compute_slowdown"] / 100,
-                                     prm["compute_slow_years"])
-        h0, h1 = min(a for a, _ in holds), max(b for _, b in holds)
-        dates = sorted({*dates, *(_pc_add_months(h0, m) for m in range(
-            1, (min(h1, horizon).year - h0.year) * 12 + min(h1, horizon).month - h0.month + 1))})
-    dates = [d for d in dates if today <= d <= horizon]
+    def get(f):
+        return st.session_state.get(f"pc_win{i}_{f}", _PC_DEFAULTS[f"pc_win{i}_{f}"])
+    return {
+        "pace": lambda: f"{get('pace')}% speed" if get("pace") else "Full stop",
+        "cut": lambda: f"R&D compute ÷{get('cut')}",
+        "realloc": lambda: ", ".join(f"{n} {get(u)}%" for u, n in _PC_USES.items()
+                                     if get(u) != 100) or "Reallocate: no change",
+        "noai": lambda: (f"No AI above ECI {get('ai')}" if get("ai") else "No AI in AI R&D"),
+        "ban": lambda: f"Review {get('ban')} mo per gain",
+        "cap": lambda: f"Cap at ECI {get('capeci')}" if get("capeci") else "Cap at today's frontier",
+    }.get(kind, lambda: _PC_PHASE_KINDS[kind])()
 
-    def pace_at(d):
-        return next((p for when, p in reversed(chg) if when <= d), 1.0)
 
-    def kept_at(d, i):
-        kept = float(np.prod([k[i] for a, b, k in spans
-                              if a <= d and (b is None or d < b) and k != _PC_HOLD]))
-        if i == 0 and grown is not None and h0 <= d < h1:
-            kept *= float(np.exp(-max(grown(d) - grown(h0), 0.0)))
-        return kept
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.12,
-                        row_heights=[0.45, 0.55])
-    fig.add_trace(go.Scatter(
-        x=dates, y=[100 * pace_at(d) for d in dates], mode='lines',
-        line=dict(color=_PC_PACE_COLOR, width=2.5, shape='hv'), name='US pace',
-        fill='tozeroy', fillcolor='rgba(123,63,160,0.12)',
-        hovertemplate='%{x|%b %Y}<br>%{y:.0f}% of its own speed<extra>US pace</extra>'),
-        row=1, col=1)
-    for i, name in enumerate(_PC_USES.values()):
+def _pc_plan_fig(today, horizon):
+    """The plan as lanes on one time axis, one per `_PC_PHASE_GROUPS` entry:
+    each phase a bar from its start to its end in its kind's lane, so which
+    of compute buildup, research and internal AI use a plan stops, and when,
+    reads at a glance."""
+    lanes = list(_PC_PHASE_GROUPS)
+    lane_of = {k: g for g, kinds in _PC_PHASE_GROUPS.items() for k in kinds}
+    fig = go.Figure()
+    for i in range(1, int(st.session_state.get("pc_win_n", 0) or 0) + 1):
+        a, b = _pc_phase_effect(i)[:2]
+        if b <= a:
+            continue
+        a, b = _pc_add_months(today, a), _pc_add_months(today, b)
+        lane = lane_of[_pc_phase_kind(i)]
+        label = _pc_phase_label(i)
+        end = min(b, horizon)
         fig.add_trace(go.Scatter(
-            x=dates, y=[100 * kept_at(d, i) for d in dates], mode='lines',
-            line=dict(color=_PC_PLAN_USE_COLORS[i], width=2, shape='hv',
-                      dash=('solid', 'dash', 'dot')[i]),
-            name=name.capitalize() if i < 2 else name,
-            hovertemplate='%{x|%b %Y}<br>%{y:.0f}% of no-plan compute'
-                          f'<extra>{name}</extra>'), row=2, col=1)
-    top = max(110.0, *(100 * kept_at(d, i) for d in dates for i in range(3)))
-    fig.update_yaxes(title_text="US pace", ticksuffix="%", range=[0, 105], row=1, col=1)
-    fig.update_yaxes(title_text="R&D compute", ticksuffix="%", range=[0, top * 1.05],
-                     row=2, col=1)
+            x=[a, end], y=[lane, lane], mode='lines', name=f"{i}. {label}",
+            line=dict(color=_PC_PLAN_LANE_COLORS[lanes.index(lane)], width=18),
+            opacity=0.75, showlegend=False,
+            hovertemplate=f"{i}. {label}<br>{a:%b %Y} – "
+                          + ("no end" if b > horizon else f"{b:%b %Y}") + "<extra></extra>"))
+        fig.add_annotation(x=a, y=lane, text=f" {i}. {label}", showarrow=False,
+                           xanchor='left', font=dict(size=11, color='white'))
+    fig.update_yaxes(categoryorder='array', categoryarray=lanes[::-1], range=[-0.6, 3.6],
+                     type='category', tickvals=lanes, fixedrange=True)
     fig.update_xaxes(range=[today, horizon])
-    fig.update_layout(height=300, margin=dict(l=10, r=10, t=10, b=10),
-                      legend=dict(orientation='h', yanchor='bottom', y=1.02, x=0),
-                      hovermode='x unified')
+    fig.update_layout(height=210, margin=dict(l=10, r=10, t=10, b=10), hovermode='closest')
     return fig
 
 
@@ -1172,8 +1148,6 @@ def _pc_render_why(chan, grid0, traj0, target0, years, years_base, *,
     # so its date cell is blank.
     rows.append({"Source": "Crossover date", c0: _date(r0), c1: _date(ravg),
                  c2: ""})
-    st.markdown("##### Why this US-China gap?")
-
     _fn_line(
         f"At the {'pacing start' if paced else 'pause'} ({pause_label}) "
         f"China is at ~{cn_at:.0f}, **{gap:.0f} ECI** short"
@@ -1765,6 +1739,7 @@ def _pc_card_texts(*, paused, unpaced, lever, d_pause_v, lvl50, pace, pace_wins,
            + " plus compute, with diffusion and distillation fading as set in "
              "the sidebar."))
     card1 = ("China reaches paused US frontier" if paused
+             else f"China catches the US (with the {lever})" if lever == "plan" and unpaced
              else f"China catches the US ({lever})" if unpaced and lever
              else "China catches the US (no pacing)" if unpaced
              else "China catches the paced US")
@@ -1995,9 +1970,8 @@ def _pc_add_us_free_line(fig, *, us, chg, lever, plan_rules, review, limit, cap,
                          grid_yrs, x_end, date_of):
     """Where the US would be with no pacing and no lever, dotted, from the first change in
     its pace; returns its legend name."""
-    _lever_or = lever and lever.replace(" and ", " or ")
-    free_name = ('US, no pacing' if lever is None else f'US, no {_lever_or}'
-                 if not chg else f'US, no pacing or {_lever_or}')
+    free_name = ('US, no pacing' if lever is None else f'US, no {lever}'
+                 if not chg else 'US, no plan')
     if chg or lever:
         _d0 = min([d for d, _ in chg[:1]] + [d for d, _ in plan_rules]
                   + ([review[0]] if review else [])
@@ -2596,19 +2570,21 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
     # The compute ratios and mix stand without a crossing, running to *Project through*
     # (`test_compute_ratios_show_without_a_crossing`).
     if crossed and ahead < 0.5:
-        _pc_render_why(
-            chan, grid0, traj0, target0, years, years_base,
-            cn_gain=cr.cn_gain, cn_extra=cr.cn_extra, cn_run_mo=cn_run_mo,
-            us_run_mo=us_run_mo, anchor_name=anchor_name, anchor_d=anchor_d,
-            anchor_eci=anchor_eci, horizon_year=yr_end,
-            notes=notes, t_pause=t_pause_s, pause_label=f"{clk.d_pause_v:%b %Y}",
-            us_gain=us_cross_s - level_s, paced=not paused,
-            surpass_mo=s50, withhold=bool(lv.withhold),
-            dist_stop_t=kw.get('t_dist_stop') if lv.dist_keep == 0 else None,
-            remote_stop_t=cc.t_cut_r if lv.stop_remote else None,
-            comp_dead=cd_med, pause_date=clk.d_pause_v, cn_lag_d=clk.cn_lag_d)
-    _pc_render_compute_ratios(compute_info)
-    _pc_render_compute_mix(compute_info)
+        with st.expander("Why this US-China gap?", key="pc_ex_why"):
+            _pc_render_why(
+                chan, grid0, traj0, target0, years, years_base,
+                cn_gain=cr.cn_gain, cn_extra=cr.cn_extra, cn_run_mo=cn_run_mo,
+                us_run_mo=us_run_mo, anchor_name=anchor_name, anchor_d=anchor_d,
+                anchor_eci=anchor_eci, horizon_year=yr_end,
+                notes=notes, t_pause=t_pause_s, pause_label=f"{clk.d_pause_v:%b %Y}",
+                us_gain=us_cross_s - level_s, paced=not paused,
+                surpass_mo=s50, withhold=bool(lv.withhold),
+                dist_stop_t=kw.get('t_dist_stop') if lv.dist_keep == 0 else None,
+                remote_stop_t=cc.t_cut_r if lv.stop_remote else None,
+                comp_dead=cd_med, pause_date=clk.d_pause_v, cn_lag_d=clk.cn_lag_d)
+    with st.expander("Compute: how far ahead the US is", key="pc_ex_compute"):
+        _pc_render_compute_ratios(compute_info)
+        _pc_render_compute_mix(compute_info)
 
 
 def _pc_render_sidebar():
@@ -2882,9 +2858,9 @@ def render_pacing():
                                       cluster_of)
 
     with levers_top:
-        st.markdown("##### Policy levers")
+        st.markdown("##### Levers on China")
     pause_d = _pc_add_months(_today, pause_mo)
-    _pc_render_plan_chart(plan_box, _today, pause_d, pc_pace, pc_horizon)
+    _pc_render_plan_chart(plan_box, _today, pc_horizon)
     # `pause_d` is on the run-finished clock, so the capacity read at it (the race's bar)
     # comes off the series shifted by one run, as the race's rows are under that *Date
     # points at* (`test_paused_us_does_not_cross_its_own_bar_after_the_pause`).
@@ -2921,31 +2897,39 @@ def render_pacing():
     grid, traj = _pc_projection(rows, dc_view, _today,
                                 since=_DC_DEFAULTS["dc_cty_since"],
                                 ref_steps=ref_steps, horizon=pc_horizon)
+    # A frozen buildup holds every US entity's projected capacity, a year behind per year.
+    _bu = _pc_buildup_clock(_today)
+    if _bu is not None:
+        for label, kind, _s, names in rows:
+            us_sites = sum(country_of.get(n) == _DC_CTY_US for n in names)
+            if label == _DC_CTY_US or (kind != 'country' and 2 * us_sites > len(names)):
+                traj[label] = _pc_warp_traj(traj[label], grid, _today, _bu)
     _pc_years = _pc_table_years(pc_end_year, _today)
     recs = _pc_race_records(rows, grid, traj, threshold, _today, _pc_years, pc_horizon)
 
-    # The state of play at the pause sits right above the race it sets the bar for.
-    if state_rows:
-        _when = next(iter(state_rows[0]))
-        st.markdown(f"##### State of play, {_when[0].lower() + _when[1:]}")
-        st.table(state_rows)
+    with st.expander("State of play and the compute race", key="pc_ex_race"):
+        # The state of play at the pause sits right above the race it sets the bar for.
+        if state_rows:
+            _when = next(iter(state_rows[0]))
+            st.markdown(f"##### State of play, {_when[0].lower() + _when[1:]}")
+            st.table(state_rows)
 
-    st.subheader("Compute Thresholds")
-    _pc_render_race_headline(recs, pc_horizon)
-    st.plotly_chart(_tf(_pc_race_fig(recs, grid, _today, pc_horizon, threshold_label)),
-                    width="stretch")
-    _fn_caption(
-        "Filled dot = already crossed · open dot = the plan's crossing "
-        "· diamond + band = projected median and 80% range"
-        + (" · each country is its largest networkable group"
-           if party == 'country' else " · † = no recorded tenant"),
-        ("diamond + band", "Plan slip plus a fitted trend past ~18 months "
-                           "— the Data Centers tab's model. China's "
-                           "rows run on its own evidence band; other non-US "
-                           "entities borrow the US pace, widened by any "
-                           "disagreement with their own."),
-        *([("its largest networkable group",
-            "Unfiltered by host. *China-accessible* adds Chinese labs' sites "
-            "abroad (DayOne Nusajaya, Bridge MY06 in Johor); *domestic only* is the mainland alone.")]
-          if party == 'country' else []))
-    _pc_render_race_table(recs, _pc_years, pc_horizon, timing_label, run_days)
+        st.markdown("##### Compute Thresholds")
+        _pc_render_race_headline(recs, pc_horizon)
+        st.plotly_chart(_tf(_pc_race_fig(recs, grid, _today, pc_horizon, threshold_label)),
+                        width="stretch")
+        _fn_caption(
+            "Filled dot = already crossed · open dot = the plan's crossing "
+            "· diamond + band = projected median and 80% range"
+            + (" · each country is its largest networkable group"
+               if party == 'country' else " · † = no recorded tenant"),
+            ("diamond + band", "Plan slip plus a fitted trend past ~18 months "
+                               "— the Data Centers tab's model. China's "
+                               "rows run on its own evidence band; other non-US "
+                               "entities borrow the US pace, widened by any "
+                               "disagreement with their own."),
+            *([("its largest networkable group",
+                "Unfiltered by host. *China-accessible* adds Chinese labs' sites "
+                "abroad (DayOne Nusajaya, Bridge MY06 in Johor); *domestic only* is the mainland alone.")]
+              if party == 'country' else []))
+        _pc_render_race_table(recs, _pc_years, pc_horizon, timing_label, run_days)
