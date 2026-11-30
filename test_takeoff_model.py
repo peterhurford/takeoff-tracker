@@ -1160,6 +1160,31 @@ def test_a_research_pause_holds_the_software_stock_while_compute_grows():
         tk.simulate(params, research_pause=(2.0, 1.0), **kw)
 
 
+def test_a_compute_freeze_holds_every_use_and_never_catches_up():
+    """`compute_freeze` = (start[, end]): compute holds at its level at
+    `start`, then grows from there at its own rate, a year behind for a
+    year's freeze; with a `train_hold` inside it training is not cut twice."""
+    params = dict(tk.POINT_ESTIMATE, years=5, rsi_compute_boost=1.0, compute_slowdown=100)
+    n, rate = 6, np.log(2.5)
+    kw = dict(n=n, onset_years=np.full(n, 1.5), compute_rates=np.full(n, rate),
+              experiment_slopes=np.full(n, 1.0))
+    plain = tk.simulate(params, **kw)["workflow_progress"]
+    froze = tk.simulate(params, compute_freeze=(1.0, 2.0), **kw)["workflow_progress"]
+    yr = froze["years"]
+    inside = (yr >= 1.0 + 1 / 48) & (yr < 2.0)
+    late = yr >= 2.0 + 1 / 48
+    np.testing.assert_allclose(froze["compute_log"][:, inside], rate * 1.0, atol=0.02)
+    np.testing.assert_allclose(froze["compute_log"][:, late], np.broadcast_to(rate * (yr[late] - 1.0), (n, late.sum())),
+                               atol=0.02)
+    assert np.all(froze["capability_log"][:, -1] < plain["capability_log"][:, -1])
+    both = tk.simulate(params, compute_freeze=(1.0, 2.0), train_hold=(1.5, 2.5),
+                       **kw)["workflow_progress"]
+    mid = (yr >= 1.5 + 1 / 48) & (yr < 2.0)
+    np.testing.assert_allclose(both["compute_log"][:, mid], rate * 1.0, atol=0.02)
+    with pytest.raises(ValueError):
+        tk.simulate(params, compute_freeze=(2.0, 1.0), **kw)
+
+
 def test_a_training_hold_freezes_training_compute_alone():
     """`train_hold` = (start[, end]): training compute stays at its level at
     `start` (the reported compute is flat from there) while agents and

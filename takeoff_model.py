@@ -1787,7 +1787,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
              experiment_rates=None, historical_experiment_rate=None, follower=None,
              compute_path=None, experiment_path=None, draw_rows=None, compute_cut=None,
              review=None, ai_limit=None, train_hold=None, inbound=None,
-             research_pause=None):
+             research_pause=None, compute_freeze=None):
     """Weekly research and successor cycles, with censored milestone draws.
 
     `inbound` = (times, sizes), each draws x k: ideas found abroad that reach
@@ -1854,6 +1854,12 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     one): no autopilot, and every capability gain waits for at least
     `months` of human review before research builds on it, a successor
     model's validation and each fast cycle alike.
+
+    `compute_freeze`, (start,) or (start, end), stops compute buildup from
+    `start` until `end` (for good without one): every use's compute holds at
+    its level at `start`, and after `end` grows from there at the rates it
+    had, never catching up the time lost. A log cut, per draw, added to any
+    `compute_cut`; a `train_hold` holds training at the frozen level.
 
     `research_pause`, (start,) or (start, end), stops algorithmic research
     from `start` (years) until `end` (for good without one): the software
@@ -2287,6 +2293,35 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
             if cut[1].min() < 0:
                 raise ValueError("A compute cut is a log reduction, zero or more.")
 
+    def level(u):
+        if cpath is None:
+            return log_level(u[None, :], compute_rate[:, None], compute_late[:, None],
+                             slow_at)
+        return np.array([np.interp(u, cpath[0], row) for row in cpath[1]])
+
+    def grid_for_cut():
+        # The same points whatever the horizon, so a run stopped early
+        # is the longer run so far.
+        years = np.arange(int(np.ceil(p["years"] * 96)) + 2) / 96
+        return years, (years, np.zeros((n, len(years))))
+    frozen = None
+    if compute_freeze is not None:
+        fz_from = float(compute_freeze[0])
+        fz_to = (np.inf if len(compute_freeze) < 2 or compute_freeze[1] is None
+                 else float(compute_freeze[1]))
+        if not np.isfinite(fz_from) or fz_from < 0 or not fz_to > fz_from:
+            raise ValueError("A compute freeze needs a start at or after today and "
+                             "an end after it.")
+        if cut is None:
+            cut_years, cut = grid_for_cut()
+        u = cut_years
+        # The time lost to the freeze, so growth resumes from the frozen level.
+        frozen = np.maximum(level(np.clip(u, fz_from, fz_to)) - level(np.array([fz_from])),
+                            0.0) * (u >= fz_from)
+        cut = (cut_years, cut[1] + frozen)
+        if use_cut is not None:
+            use_cut = {k: (cut_years, v[1] + frozen) for k, v in use_cut.items()}
+
     if train_hold is not None:
         hold_from = float(train_hold[0])
         hold_to = (np.inf if len(train_hold) < 2 or train_hold[1] is None
@@ -2295,21 +2330,16 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
             raise ValueError("A training hold needs a start at or after today and "
                              "an end after it.")
         if cut is None:
-            # The same points whatever the horizon, so a run stopped early
-            # is the longer run so far.
-            cut_years = np.arange(int(np.ceil(p["years"] * 96)) + 2) / 96
-            cut = (cut_years, np.zeros((n, len(cut_years))))
+            cut_years, cut = grid_for_cut()
         if use_cut is None:
             use_cut = {k: cut for k in COMPUTE_USES}
-
-        def level(u):
-            if cpath is None:
-                return log_level(u[None, :], compute_rate[:, None], compute_late[:, None],
-                                 slow_at)
-            return np.array([np.interp(u, cpath[0], row) for row in cpath[1]])
         held = (cut_years >= hold_from) & (cut_years < hold_to)
+        # Held at the level a compute freeze leaves it, not cut twice.
+        fz = (np.zeros((n, len(cut_years))) if frozen is None else frozen)
+        fz_at = np.array([np.interp(hold_from, cut_years, row) for row in fz])[:, None]
         cut = (cut_years, cut[1] + np.where(
-            held, np.maximum(level(cut_years) - level(np.array([hold_from])), 0.0), 0.0))
+            held, np.maximum(level(cut_years) - fz
+                             - level(np.array([hold_from])) + fz_at, 0.0), 0.0))
         use_cut = dict(use_cut, training=cut)
 
     def cut_log(u, rows=all_rows):
