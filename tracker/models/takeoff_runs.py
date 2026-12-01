@@ -16,8 +16,9 @@ from tracker.models.eci import _eci_entity_data
 from tracker.models.china_sources import _cn_src_mtime
 from tracker.models.china import _CC_CN_HIST_COMPUTE, _CC_DIFF_ABSORB_YRS
 from tracker.models.takeoff import (
+    _PC_RESEARCH,
     _TK_AL_HUMAN_HOURS, _tk_blend_in_time, _tk_cap, _tk_cap_lift, _tk_coding_fit_now,
-    _TK_COMPUTE_SLOW_YEAR, _tk_cut_onset, _tk_cut_start, _tk_cycle_years, _tk_dc_compute,
+    _TK_COMPUTE_SLOW_YEAR, _tk_cut_hold, _tk_cut_onset, _tk_cut_start, _tk_cycle_years, _tk_dc_compute,
     _TK_DEFAULTS, _TK_DRAW_STRIDE, _tk_eci, _TK_ECI_FLOOR_FADE_YEARS, _TK_ECI_FLOOR_YEARS,
     _tk_eci_rates, _tk_eci_scale, _tk_eci_today_pace, _tk_first_reach, _tk_hist_compute_rate,
     _tk_inbound, _tk_ladder_curves, _tk_merge_limits, _tk_nextstep_curves, _TK_NEXTSTEP_WEIGHT,
@@ -207,7 +208,8 @@ def _tk_run(today, progress=None):
     inputs = dict(params=params, rest=rest, hist_compute=hist_compute, eci_rates=eci_rates,
                   eci_lead=eci_lead, eci_start_dev=eci_start_dev, eci_today=eci_today,
                   ultra=ultra, eci_base=eci_base, experiment_starts=experiment_starts,
-                  pace_today=pace_today, pace_yield=pace_yield, software_pace=software_pace)
+                  pace_today=pace_today, pace_yield=pace_yield, software_pace=software_pace,
+                  day=today)
     run = dict(_tk_finish(inputs, onset_years), inputs=inputs, onset=onset_years)
     # Breakthroughs leak back: China's takeoff on this run, then the US again
     # with China's ideas arriving (`_tk_inbound`). One pass each way; every run
@@ -272,11 +274,25 @@ def _tk_run_cut(run, cut, years=None, review=None, limit=None, cap=None):
     before it."""
     start = min(([_tk_cut_start(cut)] if cut else []) + ([review[0]] if review else [])
                 + ([limit[0]] if limit else []) + ([cap[0]] if cap else []))
-    fixed = _tk_finish(run["inputs"], run["onset"], cut, review=review, limit=limit, cap=cap)
+    inputs = run["inputs"]
+    fixed = _tk_finish(inputs, run["onset"], cut, review=review, limit=limit, cap=cap)
     onset = _tk_cut_onset(run["onset"], run, fixed, start)
-    return dict(_tk_finish(run["inputs"], onset, cut, years, review, limit, cap),
-                inputs=run["inputs"],
-                onset=onset)
+    slowed = dict(_tk_finish(inputs, onset, cut, years, review, limit, cap),
+                  inputs=inputs, onset=onset)
+    if inputs.get("inbound") is None:
+        return slowed
+    # China's breakthroughs as `_tk_run` takes them, from China's takeoff on
+    # the slowed US, then the slowed US again: one pass each way
+    # (`test_a_slowed_us_takes_china_breakthroughs_from_china_on_it`).
+    cn = _cn_tk_run(inputs["day"], slowed, {"horizon": years} if years else None)
+    if cn is None:
+        return slowed
+    cfg = _cn_tk_settings()
+    pause = _tk_cut_hold(cut, _PC_RESEARCH) if cut and isinstance(cut[0], tuple) else None
+    inputs = dict(inputs, inbound=_tk_inbound(cn, len(onset), inputs["params"],
+                                              cfg["jump_leak"], cfg["jump_lag"], pause))
+    return dict(_tk_finish(inputs, onset, cut, years, review, limit, cap),
+                inputs=inputs, onset=onset)
 
 
 def _tk_hist_compute(today):

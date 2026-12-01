@@ -1149,6 +1149,10 @@ def test_a_research_pause_holds_the_software_stock_while_compute_grows():
     first_year = tk.simulate(dict(params, years=1), **kw)["software_log"]
     for_good = tk.simulate(params, research_pause=(1.0,), **kw)
     np.testing.assert_allclose(for_good["software_log"], first_year, rtol=1e-6)
+    # An idea from abroad due inside the pause waits for it to end.
+    abroad = (np.full((n, 1), 1.5), np.full((n, 1), 1.0))
+    held = tk.simulate(params, research_pause=(1.0,), inbound=abroad, **kw)
+    np.testing.assert_allclose(held["software_log"], first_year, rtol=1e-6)
     ended = tk.simulate(params, research_pause=(1.0, 2.0), **kw)
     assert np.all(ended["software_log"] > first_year)
     assert np.all(ended["software_log"] < plain["software_log"])

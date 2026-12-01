@@ -2321,17 +2321,24 @@ def _tk_loading(slot, step):
                     + "\u2026")
 
 
-def _tk_inbound(cn, n, params, share, lag=0.5):
+def _tk_inbound(cn, n, params, share, lag=0.5, pause=None):
     """China's breakthroughs as `takeoff.simulate`'s `inbound` for an `n`-draw
     US run: each US scenario takes its China twin's (an unpaired one its
     neighbour's below), `lag` years later, at `share` of the part
-    that is not the same idea as the US's own (1 - `jump_corr`)."""
+    that is not the same idea as the US's own (1 - `jump_corr`). Replicating
+    one is research, so under a US research `pause` (start, end or None) one
+    found before the end and due after the start lands `lag` after the end
+    (`test_a_research_pause_holds_china_breakthroughs_until_it_ends`)."""
     times, sizes = cn["jumps"]
     rows = np.asarray(cn["rows"])
     twin = np.clip(np.searchsorted(rows, np.arange(n), side="right") - 1, 0, len(rows) - 1)
     novel = share * (1 - float(params["jump_corr"]))
-    return (times[twin] + lag,
-            np.where(np.isfinite(times[twin]), sizes[twin] * novel, 0.0))
+    found = times[twin]
+    due = found + lag
+    if pause is not None:
+        end = np.inf if pause[1] is None else float(pause[1])
+        due = np.where((due > pause[0]) & (found < end), end + lag, due)
+    return due, np.where(np.isfinite(found), sizes[twin] * novel, 0.0)
 
 
 def _tk_merge_limits(a, b):

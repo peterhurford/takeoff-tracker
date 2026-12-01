@@ -448,6 +448,11 @@ months (`_tk_finish(years=…)`): the simulation is causal, so those months are 
 run's (`test_a_cut_run_stopped_early_is_the_full_run_so_far`). The first pass cannot stop
 early, since a coding date moved past the stop still ramps coding help before it; a
 milestone's ECI is then the median over the draws reaching it inside the shortened run.
+With China's breakthroughs on, China's takeoff then runs on that slowed US and the US runs
+once more on its breakthroughs, as `_tk_run` does on the free one; under a research pause
+one due during it lands `tk_cn_jump_lag` after it ends (`_tk_inbound(pause=…)`;
+`test_a_slowed_us_takes_china_breakthroughs_from_china_on_it`). This roughly doubles a
+plan's US run (0.5-0.8 s to 1.4-3.1 s at 2,000 draws).
 `_pc_takeoff_us(cut=…)` hands that
 run to the panel as `tk`, so the US line, milestones, paced clock (the two levers stack) and
 China's follower run (`tk['run']` into `_cn_tk_run`) all read it, while the dotted no-lever

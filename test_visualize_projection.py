@@ -6161,6 +6161,21 @@ class TestPacing:
             np.testing.assert_array_equal(a[inside], b[inside])
             assert not np.any(b[~inside] <= years[-1])
 
+    def test_a_slowed_us_takes_china_breakthroughs_from_china_on_it(self, monkeypatch):
+        """`_tk_run_cut`: the slowed US takes China's breakthroughs from China's
+        takeoff on the slowed US, not on the free one, and under a research
+        pause none lands inside it."""
+        monkeypatch.setattr(_fake_st, "session_state", {})
+        run = m_takeoff_runs._tk_run_seeded(tr_dates._today().replace(hour=0, minute=0, second=0, microsecond=0))
+        assert run["inputs"].get("inbound") is not None
+        cut = ((0.5, 2.5, m_takeoff._PC_RESEARCH),)
+        slowed = m_takeoff_runs._tk_run_cut(run, cut)
+        t, s = slowed["inputs"]["inbound"]
+        t0, s0 = run["inputs"]["inbound"]
+        assert not np.any((t >= 0.5) & (t < 2.5) & (s > 0))
+        assert np.any((t0 >= 0.5) & (t0 < 2.5) & (s0 > 0))
+        assert not np.array_equal(s, s0)
+
     def test_an_rsi_ban_delays_ultraintelligence_more_for_longer_reviews(self, monkeypatch):
         """Pacing's US under the RSI ban (`_pc_takeoff_us(review=...)`):
         ultraintelligence's median comes later, and later still with longer
@@ -8550,3 +8565,16 @@ class TestTakeoffInbound:
         np.testing.assert_allclose(t, times[[0, 0, 1, 1]] + 0.25)
         np.testing.assert_allclose(s, [[2.3 * 0.35, 0], [2.3 * 0.35, 0],
                                        [3.0 * 0.35, 2.5 * 0.35], [3.0 * 0.35, 2.5 * 0.35]])
+
+    def test_a_research_pause_holds_china_breakthroughs_until_it_ends(self):
+        """`_tk_inbound(pause=...)`: a breakthrough due before the pause starts
+        or found after it ends keeps its lag; one found before the end and
+        due after the start lands the lag after the end (never, for good)."""
+        times = np.array([[0.1, 0.4, 1.0, 2.5]])
+        cn = {"jumps": (times, np.ones_like(times)), "rows": np.array([0])}
+        t, _ = m_takeoff._tk_inbound(cn, 1, {"jump_corr": 0.0}, 1.0, lag=0.25,
+                                     pause=(0.5, 2.0))
+        np.testing.assert_allclose(t, [[0.35, 2.25, 2.25, 2.75]])
+        t, _ = m_takeoff._tk_inbound(cn, 1, {"jump_corr": 0.0}, 1.0, lag=0.25,
+                                     pause=(0.5, None))
+        assert t[0, 0] == 0.35 and np.all(np.isinf(t[0, 1:]))

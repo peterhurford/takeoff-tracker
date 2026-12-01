@@ -1338,7 +1338,8 @@ def _k_draw(i, d, s, a, o):
                     ceil_now += reset
                 o.jump_times[i, taken] = end
                 taken += 1
-        if s.has_inbound:
+        # Ideas from abroad wait out a research pause, landing when it ends.
+        if s.has_inbound and not (s.pause_from - 1e-12 <= t < s.pause_to - 1e-12):
             m_in = d.in_times.shape[1]
             while arrived < m_in and updated < big and d.in_times[i, arrived] <= end:
                 updated += d.in_sizes[i, arrived]
@@ -2810,8 +2811,10 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         if inbound is not None:
             for _ in range(in_times.shape[1]):
                 slot = np.minimum(arrived, in_times.shape[1] - 1)
+                # Ideas from abroad wait out a research pause, landing when it ends.
                 land = (active & (arrived < in_times.shape[1]) & (updated < 1e6)
-                        & (in_times[draw_index, slot] <= end))
+                        & (in_times[draw_index, slot] <= end)
+                        & ~((t >= pause_from - 1e-12) & (t < pause_to - 1e-12)))
                 if not land.any():
                     break
                 updated = updated + np.where(land, in_sizes[draw_index, slot], 0)
