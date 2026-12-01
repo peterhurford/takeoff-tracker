@@ -8568,13 +8568,14 @@ class TestTakeoffInbound:
 
     def test_a_research_pause_holds_china_breakthroughs_until_it_ends(self):
         """`_tk_inbound(pause=...)`: a breakthrough due before the pause starts
-        or found after it ends keeps its lag; one found before the end and
-        due after the start lands the lag after the end (never, for good)."""
+        or found after it ends keeps its lag; the ones found before the end
+        and due after the start land over the lag after the end, in the
+        order found (never, for good)."""
         times = np.array([[0.1, 0.4, 1.0, 2.5]])
         cn = {"jumps": (times, np.ones_like(times)), "rows": np.array([0])}
         t, _ = m_takeoff._tk_inbound(cn, 1, {"jump_corr": 0.0}, 1.0, lag=0.25,
                                      pause=(0.5, 2.0))
-        np.testing.assert_allclose(t, [[0.35, 2.25, 2.25, 2.75]])
+        np.testing.assert_allclose(t, [[0.35, 2.0, 2.0 + 0.25 / 3, 2.75]])
         t, _ = m_takeoff._tk_inbound(cn, 1, {"jump_corr": 0.0}, 1.0, lag=0.25,
                                      pause=(0.5, None))
         assert t[0, 0] == 0.35 and np.all(np.isinf(t[0, 1:]))

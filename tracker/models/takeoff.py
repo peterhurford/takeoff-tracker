@@ -2326,8 +2326,10 @@ def _tk_inbound(cn, n, params, share, lag=0.5, pause=None):
     US run: each US scenario takes its China twin's (an unpaired one its
     neighbour's below), `lag` years later, at `share` of the part
     that is not the same idea as the US's own (1 - `jump_corr`). Replicating
-    one is research, so under a US research `pause` (start, end or None) one
-    found before the end and due after the start lands `lag` after the end
+    one is research, so under a US research `pause` (start, end or None) the
+    ones found before the end and due after the start land over the `lag`
+    after the end, in the order found: one found at the start lands at the
+    end, one at the end `lag` after it
     (`test_a_research_pause_holds_china_breakthroughs_until_it_ends`)."""
     times, sizes = cn["jumps"]
     rows = np.asarray(cn["rows"])
@@ -2337,7 +2339,10 @@ def _tk_inbound(cn, n, params, share, lag=0.5, pause=None):
     due = found + lag
     if pause is not None:
         end = np.inf if pause[1] is None else float(pause[1])
-        due = np.where((due > pause[0]) & (found < end), end + lag, due)
+        held = (due > pause[0]) & (found < end)
+        with np.errstate(invalid="ignore"):
+            frac = np.clip((found - pause[0]) / (end - pause[0]), 0.0, 1.0)
+        due = np.where(held, end + lag * frac, due)
     return due, np.where(np.isfinite(found), sizes[twin] * novel, 0.0)
 
 
