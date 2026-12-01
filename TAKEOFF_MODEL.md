@@ -232,7 +232,7 @@ and the trend proxy are off, and labor never falls below the staff alone. Traini
 the milestones stay capability tests, so RSI is when a model could direct research, used or not
 (`test_an_ai_limit_keeps_ai_above_a_level_out_of_research`).
 A research pause (`simulate(research_pause=(start[, end]))`) stops the software stock, by
-people and AI alike, while compute grows and training goes on; a compute freeze
+people and AI alike, while compute grows and training goes on at full run length; a compute freeze
 (`simulate(compute_freeze=(start[, end]))`) holds every use's compute at its level at `start`
 and grows it from there after `end`, the time lost never made up.
 The stages are direction, experiment design/interpretation, and verification/integration.

@@ -1502,7 +1502,9 @@ def _k_draw(i, d, s, a, o):
             run_start = end
             reference_at_run_start = reference_gained
             if s.serial_speedup:
-                growth_now = np.exp(sr_log) * pace + (cr if end < s.slow_at else cl)
+                # A research pause finds nothing, so runs need not end early.
+                found = 0.0 if s.pause_from - 1e-12 <= end < s.pause_to - 1e-12 else 1.0
+                growth_now = found * np.exp(sr_log) * pace + (cr if end < s.slow_at else cl)
                 run_len = _k_max(d.train_time[i] * _k_min(1.0, d.bcr[i] / _k_max(growth_now, 1e-9)),
                                  MIN_RUN_YEARS)
             run_start_scale = frontier(end) + boost_log
@@ -2997,8 +2999,10 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         if p["serial_speedup"]:
             # The next run is shorter when capability is growing faster than
             # today: today's growth rate over the current one, capped at 1.
-            growth_now = np.exp(sr_log) * pace + np.where(end < slow_at, compute_rate,
-                                                          compute_late)
+            # A research pause finds nothing, so runs need not end early.
+            found = ~((end >= pause_from - 1e-12) & (end < pause_to - 1e-12))
+            growth_now = found * np.exp(sr_log) * pace + np.where(end < slow_at, compute_rate,
+                                                                  compute_late)
             run_len[ready] = np.maximum(train_time * np.minimum(
                 1.0, baseline_capability_rate / np.maximum(growth_now, 1e-9)), MIN_RUN_YEARS)[ready]
         run_start_scale[ready] = (frontier_log(end) + boost_log)[ready]

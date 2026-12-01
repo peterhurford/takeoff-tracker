@@ -1160,6 +1160,19 @@ def test_a_research_pause_holds_the_software_stock_while_compute_grows():
         tk.simulate(params, research_pause=(2.0, 1.0), **kw)
 
 
+def test_training_runs_keep_full_length_through_a_research_pause():
+    """A research pause finds no algorithms, so runs are not cut short to catch
+    them: the compute part of capability (capability less realized software)
+    grows with at least half of log compute over the pause."""
+    np.random.seed(0)
+    r = tk.simulate(n=100, research_pause=(0.67, 2.67))
+    wp = r["workflow_progress"]
+    a, b = (np.argmin(abs(wp["years"] - x)) for x in (1.0, 2.5))
+    part = wp["capability_log"] - wp["software_realized_log"]
+    assert np.median(part[:, b] - part[:, a]) > 0.5 * np.median(
+        wp["compute_log"][:, b] - wp["compute_log"][:, a])
+
+
 def test_a_compute_freeze_holds_every_use_and_never_catches_up():
     """`compute_freeze` = (start[, end]): compute holds at its level at
     `start`, then grows from there at its own rate, a year behind for a

@@ -317,7 +317,9 @@ frozen level rather than cutting twice (`test_a_compute_freeze_holds_every_use_a
 `research_pause=` (Pacing's *Pause algorithmic research*) is a step-loop option in both loops:
 inside it the step's research advance is dropped, so the software stock holds while compute
 grows and models train on the algorithms found (`test_a_research_pause_holds_the_software_stock_while_compute_grows`,
-the compiled-loop `research_pause` case). The app hands both over as marker spans in the cut
+the compiled-loop `research_pause` case). Runs started inside it keep full length, as no
+algorithms arrive to cut them short for (`test_training_runs_keep_full_length_through_a_research_pause`).
+The app hands both over as marker spans in the cut
 schedule (`_PC_FREEZE`, `_PC_RESEARCH`, read by `_tk_cut_hold(cut, marker)`), as `_PC_HOLD` is.
 
 A capability cap (Pacing's *Cap capability*, `_tk_finish(cap=…)`) is no `simulate` option at
