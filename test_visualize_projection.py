@@ -5163,7 +5163,7 @@ class TestChinaComputeSources:
                 assert base["stock"][p][k][0] == pytest.approx(r[0])
         pol = m_china_sources._cn_src_with_policy(today, smug_start=start, smug_cut=0.5,
                                      legal_start=start,
-                                     stop_legal=True, remote_cut=today,
+                                     legal_cut=1.0, remote_cut=today,
                                      dom_cut=0.4, data=d)
         for p in base["stock"]:
             for k in base["stock"][p]:
@@ -5178,19 +5178,24 @@ class TestChinaComputeSources:
     def test_levers_cut_the_growing_channels_by_their_own_share(self):
         """Faster-growing legal and smuggled channels are still cut: the
         smuggling cut halves its flow from the pacing year, stopping legal
-        sales zeroes it, and the share of China's growth they remove (the
-        supply cut) rises with the channels' growth."""
+        sales zeroes it (a part cut takes that share), and the share of
+        China's growth they remove (the supply cut) rises with the channels'
+        growth."""
         today, start = datetime(2026, 10, 19), datetime(2028, 1, 1)
         d = self._data()
         grow = dict(legal_growth=0.3, smug_growth=0.3)
         base = m_china_sources._cn_src_with_policy(today, data=d, **grow)
         pol = m_china_sources._cn_src_with_policy(today, smug_start=start, smug_cut=0.5,
-                                     legal_start=start, stop_legal=True,
+                                     legal_start=start, legal_cut=1.0,
                                      data=d, **grow)
         for y in ("2029", "2030"):
             assert pol["flow"][y]["smuggled"][0] == pytest.approx(
                 0.5 * base["flow"][y]["smuggled"][0])
             assert pol["flow"][y]["legal"][0] == 0.0
+        part = m_china_sources._cn_src_with_policy(
+            today, legal_start=start, legal_cut=0.25, data=d, **grow)
+        assert part["flow"]["2030"]["legal"][0] == pytest.approx(
+            0.75 * base["flow"]["2030"]["legal"][0])
         e = datetime(2031, 12, 31)
         for ch in ({"smuggled": 1.0}, {"legal": 1.0}):
             assert (m_china_sources._cn_src_channel_cut(start, e, ch, **grow)
@@ -5922,7 +5927,7 @@ class TestPacing:
         today = datetime(2026, 10, 23)
         t = (datetime(2030, 12, 31) - today).days / 365.25
         base = m_china._pc_cn_installed(today, {}, t)
-        for m in (dict(smug_cut=0.5), dict(stop_legal=True),
+        for m in (dict(smug_cut=0.5), dict(legal_cut=1.0),
                   dict(remote_cut=today), dict(dom_cut=0.3),
                   dict(hbm_cut=m_pacing._PC_HBM_CUT),
                   dict(dom_cut_path={"2028": 0.3, "2029": 0.3, "2030": 0.3}),
@@ -5932,7 +5937,7 @@ class TestPacing:
         us = m_china._pc_us_installed(today, t)
         assert m_china._pc_us_installed(today, t, dict(dom_cut=0.3)) == \
             pytest.approx(us)
-        for m in (dict(smug_cut=0.5), dict(stop_legal=True)):
+        for m in (dict(smug_cut=0.5), dict(legal_cut=1.0)):
             assert m_china._pc_us_installed(today, t, m) > us, m
 
     def test_race_bar_is_the_us_median_run_at_the_pause(self):

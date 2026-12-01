@@ -1294,15 +1294,18 @@ def _pc_render_chip_levers(lv, today, end):
     _legal_cut = _cn_src_channel_cut(
         _pc_when_date(st.session_state.get("pc_legal_when"), today),
         end, {"legal": 1.0}, **_grow)
-    lv.stop_legal = st.checkbox(
-        "Stop legal US chip sales to China", key="pc_stop_legal",
-        help="No more H200 licences or RTX gaming and workstation cards, "
-             "IFP's [package]"
-             f"({_CN_SRC_SOURCE_IFP}): legal sales are ~25% of what China "
+    lv.cut_legal = st.slider(
+        "Cut legal US chip sales to China by", 0, 100,
+        value=_PC_DEFAULTS["pc_cut_legal"], step=5, format="%d%%",
+        key="pc_cut_legal",
+        help="The share of legal sales stopped. 100% is no more H200 "
+             "licences or RTX gaming and workstation cards, IFP's [package]"
+             f"({_CN_SRC_SOURCE_IFP}); less is a rule that stops one and "
+             "not the other. Legal sales are ~25% of what China "
              "adds at home in 2026 (China tab, *Where China's compute "
-             f"comes from*). **{_legal_cut:.0%}** less domestic compute "
-             f"growth to {end.year}, compounding with the other chip "
-             "levers. "
+             f"comes from*). Stopping them all is **{_legal_cut:.0%}** less "
+             f"domestic compute growth to {end.year}, compounding with "
+             "the other chip levers. "
              "From today unless dated later under *Advanced*.")
     _hbm_g = _cn_src_channel_cut(
         _pc_when_date(st.session_state.get("pc_hbm_when"), today),
@@ -1448,9 +1451,9 @@ def _pc_render_lever_dates(lv, today, no_pace):
     lv.legal_when = st.select_slider(
         "Legal sales stop", options=_opts,
         value=_PC_DEFAULTS["pc_legal_when"], key="pc_legal_when",
-        disabled=not lv.stop_legal,
+        disabled=not lv.cut_legal,
         help="The date licences stop being granted. Needs the "
-             "checkbox above.")
+             "legal-sales slider above.")
     lv.hbm_when = st.select_slider(
         "HBM controls start", options=_opts,
         value=_PC_DEFAULTS["pc_hbm_when"], key="pc_hbm_when",

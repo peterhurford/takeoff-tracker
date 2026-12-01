@@ -284,7 +284,7 @@ _PC_RESET_KEYS = ["pc_run", "pc_pool", "pc_party", "pc_tb_date", "pc_tb_view",
                   "pc_timing", "pc_end_year", "pc_stop_dist",
                   "pc_stop_remote", "pc_withhold", "pc_dom_slow", "pc_duv_ban",
                   "pc_internal",
-                  "pc_cut_smuggling", "pc_stop_legal", "pc_dist_cut",
+                  "pc_cut_smuggling", "pc_cut_legal", "pc_dist_cut",
                   "pc_legal_growth", "pc_smug_growth",
                   "pc_duv_service", "pc_duv_decay", "pc_duv_wafer",
                   "pc_duv_growth",
@@ -684,7 +684,7 @@ _PC_DEFAULTS = {"pc_run": "2-month run",
                 "pc_stop_dist": False, "pc_stop_remote": False,
                 "pc_withhold": False, "pc_dom_slow": 0, "pc_duv_ban": False,
                 "pc_internal": True,
-                "pc_cut_smuggling": 0, "pc_stop_legal": False,
+                "pc_cut_smuggling": 0, "pc_cut_legal": 0,
                 "pc_legal_growth": round(100 * _CN_SRC_LEGAL_COUNT_GROWTH),
                 "pc_smug_growth": round(100 * _CN_SRC_SMUGGLED_COUNT_GROWTH),
                 "pc_dist_cut": 95,
@@ -2135,9 +2135,8 @@ def _pc_supply_cuts(today, lv, end):
     smug_cut = _cn_src_channel_cut(d_smug, end,
                                    {"smuggled": lv.cut_smuggling / 100.0},
                                    **grow)
-    legal_cut = (_cn_src_channel_cut(d_legal, end, {"legal": 1.0},
-                                     **grow)
-                 if lv.stop_legal else 0.0)
+    legal_cut = _cn_src_channel_cut(d_legal, end,
+                                    {"legal": lv.cut_legal / 100.0}, **grow)
     d_hbm = _pc_when_date(lv.hbm_when, today)
     hbm_g = (_cn_src_channel_cut(d_hbm, end, {"domestic": _PC_HBM_CUT},
                                  **grow)
@@ -2152,8 +2151,9 @@ def _pc_supply_cuts(today, lv, end):
               if duv_names else [])
     if lv.cut_smuggling:
         supply.append((f"a {lv.cut_smuggling}% smuggling cut", smug_cut))
-    if lv.stop_legal:
-        supply.append(("stopping legal sales", legal_cut))
+    if lv.cut_legal:
+        supply.append(("stopping legal sales" if lv.cut_legal >= 100
+                       else f"a {lv.cut_legal}% legal-sales cut", legal_cut))
     if lv.hbm_ctl:
         supply.append(("the HBM controls", hbm_g))
     return SimpleNamespace(
@@ -2373,7 +2373,7 @@ def _pc_china_compute(today, anchor_d, lv, cuts, chk_pace, a_partial, n_s, t_tod
         lv.duv_decay / 100.0 if lv.duv_service else 0.0, lv.duv_growth,
         lv.duv_wafer / 100.0)
     mix = dict(smug_cut=lv.cut_smuggling / 100.0, smug_start=cuts.d_smug,
-               stop_legal=bool(lv.stop_legal), legal_start=cuts.d_legal,
+               legal_cut=lv.cut_legal / 100.0, legal_start=cuts.d_legal,
                remote_cut=cuts.d_remote if lv.stop_remote else None,
                dom_cut=lv.dom_slow_user / 100.0, dom_cut_path=duv_path,
                hbm_cut=_PC_HBM_CUT if lv.hbm_ctl else 0.0, hbm_start=cuts.d_hbm,
@@ -2553,7 +2553,7 @@ def _pc_compute_info(*, today, pause_d, horizon, caps, caps_now, cc, cr, lv, us_
         'base_cn_use': caps.get(_DC_CTY_CN_ACCESS),
         'a_partial': cr.a_partial,
         'levers': bool(lv.stop_remote or lv.duv_ban or lv.duv_service
-                       or lv.dom_slow_user or lv.cut_smuggling or lv.stop_legal
+                       or lv.dom_slow_user or lv.cut_smuggling or lv.cut_legal
                        or lv.hbm_ctl),
         'mix': cc.mix,
         'now': caps_now or {},

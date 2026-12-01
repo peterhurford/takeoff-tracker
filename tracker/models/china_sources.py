@@ -321,7 +321,7 @@ def _cn_src_channel_cut(start, end, cuts, data=None,
 
 
 def _cn_src_with_policy(today, *, smug_cut=0.0, smug_start=None,
-                        stop_legal=False, legal_start=None, remote_cut=None,
+                        legal_cut=0.0, legal_start=None, remote_cut=None,
                         dom_cut=0.0, dom_cut_path=None, hbm_cut=0.0,
                         hbm_start=None, data=None,
                         legal_growth=_CN_SRC_LEGAL_COUNT_GROWTH,
@@ -330,8 +330,8 @@ def _cn_src_with_policy(today, *, smug_cut=0.0, smug_start=None,
     `_cn_src_projection` at the chip-count growth rates given.
 
     Smuggling falls by `smug_cut` (0-1) from `smug_start` and legal sales
-    stop from `legal_start` (dates; None is today), each year prorated by
-    the share of it after its date. `hbm_cut` removes that share of
+    by `legal_cut` (0-1) from `legal_start` (dates; None is today), each
+    year prorated by the share of it after its date. `hbm_cut` removes that share of
     domestic output from `hbm_start` (None is today). From `remote_cut`
     (a date, or None): no new remote access, and the remote stock is lost.
     Domestic output's growth since today's year is slowed by `dom_cut`
@@ -354,8 +354,7 @@ def _cn_src_with_policy(today, *, smug_cut=0.0, smug_start=None,
     out_f, out_s, cut_by = {}, {}, {}
     dom_ratio, v_prev = 1.0, None
     for p, rows in flow.items():
-        mult = {"legal": 1.0 - (_after(legal_start or today, p)
-                                if stop_legal else 0.0),
+        mult = {"legal": 1.0 - legal_cut * _after(legal_start or today, p),
                 "smuggled": 1.0 - smug_cut * _after(smug_start or today, p),
                 "remote": 1.0 - _after(remote_cut, p),
                 "domestic": 1.0}

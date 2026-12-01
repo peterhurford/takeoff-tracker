@@ -3704,7 +3704,7 @@ class TestPacingTab:
         assert " vs " in over.iloc[1] and "log OP" in over.iloc[1]
         # The DUVi bans bind only from ~2030, past this crossing, so cut legal
         # sales and smuggling instead, which bite from today.
-        at.checkbox(key="pc_stop_legal").check().run()
+        at.slider(key="pc_cut_legal").set_value(100).run()
         at.slider(key="pc_cut_smuggling").set_value(100).run()
         cut = ratios(at)
         assert cut["cross"] > cut["base"]
@@ -4552,7 +4552,7 @@ class TestPacingTab:
             return int(m.group(1)) if m else 0
 
         assert _pct(at) == 0
-        at.checkbox(key="pc_stop_legal").check().run()
+        at.slider(key="pc_cut_legal").set_value(100).run()
         assert _pct(at) < 0
 
     def test_chip_growth_sliders_move_the_mix_with_and_without_levers(self):
@@ -4597,9 +4597,14 @@ class TestPacingTab:
         at.select_slider(key="pc_smug_when").set_value(late).run()
         assert _slowed(at) < smug
         at.select_slider(key="pc_smug_when").set_value("Now").run()
-        at.checkbox(key="pc_stop_legal").check().run()
+        at.slider(key="pc_cut_legal").set_value(50).run()
+        part = _slowed(at)
+        assert part > smug
+        assert "50% legal-sales cut" in " ".join(str(c.value)
+                                                 for c in at.caption)
+        at.slider(key="pc_cut_legal").set_value(100).run()
         _assert_no_error(at, "Pacing / legal sales stopped")
-        assert _slowed(at) > smug
+        assert _slowed(at) > part
         assert "stopping legal sales" in " ".join(str(c.value)
                                                   for c in at.caption)
         both = _slowed(at)
