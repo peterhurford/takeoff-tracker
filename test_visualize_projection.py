@@ -6183,7 +6183,7 @@ class TestPacing:
         """Pacing's US under the RSI ban (`_pc_takeoff_us(review=...)`):
         ultraintelligence's median comes later, and later still with longer
         reviews; nothing comes sooner; stacked on a cut it is later than
-        the cut alone."""
+        the cut alone. The 2-week option survives a URL as 0.5."""
         monkeypatch.setattr(_fake_st, "session_state", {})
         today = tr_dates._today()
         base = m_pacing_plan._pc_takeoff_us(today)
@@ -6195,10 +6195,12 @@ class TestPacing:
             ok = np.isfinite(v) & (v > 0.5)
             with np.errstate(invalid="ignore"):
                 return float(np.median((tk["when"][k] - v)[ok]))
-        one, three = delay(review=(0.5, 1.0)), delay(review=(0.5, 3.0))
-        assert 0.05 < one < three
+        half, one, three = (delay(review=(0.5, m)) for m in (0.5, 1.0, 3.0))
+        assert 0 <= half <= one and 0.05 < one < three
         assert all(delay(review=(0.5, 3.0), k=k) >= 0 for k in base["when"])
         assert delay((3.0, 0.5, None), (0.5, 3.0)) > delay((3.0, 0.5, None))
+        from tracker.url_state import _coerce_url_value
+        assert _coerce_url_value("0.5", m_pacing._PC_DEFAULTS["pc_win1_ban"]) == 0.5
 
     def test_a_capability_cap_holds_the_path_and_moves_milestones_past_it(self):
         """`_tk_cap`: from the start to the lift each draw's path and model

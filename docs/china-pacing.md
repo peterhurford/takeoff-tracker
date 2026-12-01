@@ -502,16 +502,15 @@ A *Cap capability* phase (`pc_win{i}_capeci`, `_PC_CAP_OPTIONS`) is the shared l
 **Kinds of pause.** "Pause" in the literature almost never means a pace of 0%, which stops research, compute buildup and training at once. The presets (`_pc_plan_presets`, built from `_pc_phase`) each pause one thing for two years from now, so they compare (`_PC_PRESET_HELP`, `test_each_kind_of_pause_runs_and_the_full_stop_buys_most`): compute buildup, algorithmic research, internal AI use (no AI in AI R&D), all three, training past today's frontier (the cap most proposals ask for: FLI's 2023 letter, PauseAI, RSPs, OpenAI's perplexity limits), and a full stop (pace 0%, the upper bound). Half a year after they end, in the test suite's 400-draw run, the US stands at ECI ~254 (compute), ~256 (research), ~295 (internal AI use), ~206 (all three), ~281 (training cap) and ~194 (full stop).
 
 A *Ban AI in AI R&D* phase (`pc_win{i}_ai`, `_PC_AI_OPTIONS`: 0 for all AI, else the highest ECI allowed) runs on the same rerun path: `_pc_ai_rule` makes one ban over its phases at the strictest level, and `_pc_render_us_pause` hands `takeoff.simulate(ai_limit=…)` that ECI as a gain over today's frontier (the simulator's unit). `_pc_phase_effect` gives the phase no pace, compute or review, so the rule reads the setting itself (`test_plan_phases_carry_pace_and_compute_into_the_schedule`, `test_a_ban_on_ai_in_ai_rd_slows_the_us`).
-A *Ban runaway RSI* phase (`pc_win{i}_ban`, `_PC_BAN_OPTIONS`, review months, opening at 1) runs on the same rerun path: `_pc_ban_rule` makes one ban from the first banning phase's start to the last one's end
+A *Ban runaway RSI* phase (`pc_win{i}_ban`, `_PC_BAN_OPTIONS`, review months as floats so a URL's 0.5 (*2 weeks*, Anthropic's voluntary 14 days) survives `_coerce_url_value`, opening at 1) runs on the same rerun path: `_pc_ban_rule` makes one ban from the first banning phase's start to the last one's end
 (for good when that is the last month on offer) at the longest review, and
 `takeoff.simulate(review=(start, months, end))` ends autopilot and holds every successor model
 and fast batch finishing in that span for at least that much human review (1 month is today's
 validation, which AI verification otherwise shrinks toward a day). `_pc_takeoff_us(cut,
 review)` and `_tk_run_cut(run, cut, review)` take both, so the two stack; the labels
-name whichever is on (`_pc_plan_levers`' `lever`: "US, no RSI ban", "At the RSI ban"). Seed 42, 2,000 samples, ban from Jul 2027: the ultraintelligence
-median moves early Nov 2028 to mid Jan 2029 at 1 month (about 85% pace for 13 months),
-Apr 2029 at 2, Jun 2029 at 3, late Dec 2029 at 6 (25% for 15 months): a review is a delay per step,
-not a cap on how big a step is. Caps on AI instances are not modeled
+name whichever is on (`_pc_plan_levers`' `lever`: "US, no RSI ban", "At the RSI ban"). Measured Dec 2026, 2,000 samples, ban from Jul 2027: the ultraintelligence
+median moves Aug 2028 to Sep 2028 at 2 weeks, Oct 2028 at 1 month, Dec 2028 at 2, Mar 2029
+at 3 and Aug 2029 at 6: a review is a delay per step, not a cap on how big a step is. Caps on AI instances are not modeled
 (`test_an_rsi_ban_slows_the_us_and_quotes_a_pacing_plan`,
 `test_an_rsi_ban_delays_ultraintelligence_more_for_longer_reviews`).
 Crossing dates are percentiles over every sample, a never-crossed one counting as

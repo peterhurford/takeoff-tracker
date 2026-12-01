@@ -165,7 +165,7 @@ def _pc_render_plan_builder(today):
             "realloc": tuple((u, f"Compute for {name}", _PC_USE_OPTIONS, lambda p: f"{p}%")
                              for u, name in _PC_USES.items()),
             "ban": (("ban", "Review per gain", _PC_BAN_OPTIONS,
-                     lambda m: f"{m} month" + ("s" if m > 1 else "")),),
+                     _pc_review_label),),
             "noai": (("ai", "Banned", _PC_AI_OPTIONS,
                       lambda e: f"AI above ECI {e}" if e else "All AI"),),
             "hold": (), "freeze": (), "research": (),
@@ -196,6 +196,11 @@ def _pc_render_plan_builder(today):
             elif kind == "realloc":
                 _pc_compute_total_note(uses)
         return pause_mo, st.container(), st.container()
+
+
+def _pc_review_label(m):
+    """A review option's text: "2 weeks" for half a month, else whole months."""
+    return "2 weeks" if m == 0.5 else f"{m:g} month" + ("s" if m > 1 else "")
 
 
 def _pc_render_plan_chart(box, today, horizon):

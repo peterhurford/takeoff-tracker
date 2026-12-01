@@ -232,7 +232,9 @@ _PC_USE_OPTIONS = sorted({10, 17, 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, _
 # A phase's ban on runaway RSI: the least human review, in months, each
 # capability gain waits for before research builds on it (a successor
 # model's validation and each batch of fast improvements); 0 is no ban.
-_PC_BAN_OPTIONS = [1, 2, 3, 6]
+# Half a month is Anthropic's voluntary 14 days; 2-3 months Amodei's proposed
+# 60-90 day speed limit. Floats, so a URL's 0.5 survives `_coerce_url_value`.
+_PC_BAN_OPTIONS = [0.5, 1.0, 2.0, 3.0, 6.0]
 
 # A *Ban AI in AI R&D* phase: 0 bans all AI from AI research, else the
 # highest ECI a model doing it may have.
@@ -595,7 +597,8 @@ _PC_PHASE_HELP = {
             "(none under *All AI*). Models still train.",
     "ban": "Labs may use AI in research but not let it run on its own: each "
            "gain in capability waits for this much human review. One month is "
-           "today's validation.",
+           "today's validation, so 2 weeks (Anthropic's voluntary 14 days) binds "
+           "only once AI verification gets faster than that.",
     "cap": "No US model may be trained past an ECI level (OpenAI's proposed "
            "perplexity limit; its next window is about ECI 180-182). Research "
            "and compute go on, so when the cap lifts the next model jumps to "
@@ -716,7 +719,7 @@ _PC_DEFAULTS = {"pc_run": "2-month run",
                                            _PC_PAUSE_MO_MAX)),
                     # Reallocating opens on training compute moved to experiments.
                     (f"pc_win{i}_train", 50), (f"pc_win{i}_exp", _PC_REALLOC_EXP),
-                    (f"pc_win{i}_agents", 100), (f"pc_win{i}_ban", 1),
+                    (f"pc_win{i}_agents", 100), (f"pc_win{i}_ban", 1.0),
                     (f"pc_win{i}_ai", 0), (f"pc_win{i}_capeci", 185),
                     (f"pc_win{i}_lift", 0))},
                 **{_PC_RSI_W_KEY + s: w for s, w in _PC_RSI_WEIGHTS.items()}}
