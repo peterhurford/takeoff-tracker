@@ -153,8 +153,10 @@ def _pc_cn_takeoff_paths(today, tk, *, n_s, draw, t_day, cn_ship, anchor_eci, cn
     def rate(yrs, oom):
         g = np.broadcast_to(np.asarray(oom, dtype=float)[:, None], (n_tk, len(yrs))).copy()
         if comp_slow is not None:
-            g = np.where(ta[None, :] >= comp_slow[0],
-                         (per_draw(comp_slow[1]) / a_partial)[:, None], g)
+            after = (per_draw(comp_slow[1]) / a_partial)[:, None]
+            if len(comp_slow) > 2:      # plus a share of the draw's own pace
+                after = after + per_draw(comp_slow[2])[:, None] * g
+            g = np.where(ta[None, :] >= comp_slow[0], after, g)
         g = g - cut[None, :]
         if comp_dead is not None:
             g = np.where((ta[None, :] >= comp_dead[0]) & (ta[None, :] < per_draw(comp_dead[1])[:, None]),

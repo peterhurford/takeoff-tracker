@@ -603,15 +603,23 @@ anchor date (`us_anchor_cn`), not the US's later best. Three scenario checkboxes
 distillation's teacher is the released frontier as of run start (`dist_teacher`, ~one
 run's climb + ship lag below the bar); labs do ship during big runs, so this is a
 policy assumption, not a pipeline fact — hence the label says freeze;
-`pc_stop_dist` and `pc_stop_remote` (default off) — cut the
+`pc_stop_dist` (default off) and `pc_cut_remote` (0–100%, default 0) — cut the
 distillation channel at today (`t_dist_stop` in `_cc_cn_crossing_sim`) to `dist_keep` of
 its rate, set by `pc_dist_cut` (share of harvested data stopped, default 95%) through
 `_pc_dist_keep`: ~25% less per 10× less data (IFP), so only 100% stops it
 (`test_distillation_keeps_a_quarter_less_per_tenfold_data_cut`); and cut remote
-compute as a *level setback* (`comp_dead`): China's largest run falls back to its
+compute as a *level setback* (`comp_dead`): at 100% China's largest run falls back to its
 biggest domestic cluster, the compute term is dead until the domestic buildout regrows
 the lost OOMs at its catalogued pace, domestic band thereafter (also suppresses the
-China-accessible sensitivity, whose premise it removes). The pace band deliberately
+China-accessible sensitivity, whose premise it removes). A part cut of share s leaves each
+run the larger of (1 − s) of what it used abroad and its domestic cluster: the setback is
+min(−log10(1 − s), gap to domestic), dead until whichever regains the old level first (the
+rest abroad at `g_mid`, or domestic at its pace), and only a run that fell to domestic
+moves to the domestic band, keeping its place in it (`comp_slow`'s third entry). So the
+crossing stops responding once the cut exceeds the gap, by design: the race reads the
+largest run, and a deeper cut then costs only total compute, which the mix
+(`remote_share`) and the lead card take in proportion
+(`test_part_remote_cut_sets_back_less_than_a_full_one`). The pace band deliberately
 stays on the default compute band — it is shared with the CC crossing.
 Beside them, `pc_duv_ban` and `pc_duv_service` (default off) compound the CTS-derived
 DUVi import and servicing cuts into it (see *lithography ceiling* above), as do
@@ -640,7 +648,7 @@ remote cut's setback takes proportionally longer to regrow, and the breakdown's
 against, the whole band scales by `1−p`.
 An *Advanced* expander dates the two cuts (`pc_dist_when` / `pc_remote_when`,
 `_pc_when_options` month labels — strings, so they round-trip through the URL and
-reset to a constant `Now` = the checkbox alone; a stale label is dropped). Sliders are `disabled` without their checkbox. It also carries
+reset to a constant `Now` = the lever alone; a stale label is dropped). Sliders are `disabled` without their lever. It also carries
 `pc_cn_run` (2–12 months, min = the bar's own run length, default = it): China need
 not match the length the bar was set at. A longer run is a one-off **level** move,
 never a faster rate — ×(L/L_us) compute into one model, worth `a_partial` per ×10 —
@@ -657,8 +665,9 @@ A dated remote cut
 must not slow the years *before* it: the band stays on the export-control default
 until the cut and `comp_slow=(t_cut, a_partial·g_domestic)` takes over after, while
 the setback is sized at the cut date (today's OOM gap widened by `(g_mid − g_dom)`
-per year of lead), so a later cut costs more to regrow but is never worse for China
-overall. Cutting *at* today keeps the old global band cap instead. Above the milestone table under the chart
+per year of lead, so it grows with the delay only while clusters abroad outgrow domestic
+ones), and a later cut is never worse for China
+overall. A full cut *at* today keeps the old global band cap instead. Above the milestone table under the chart
 sits an `st.warning` that it assumes ~SL5 secure weights, shown while `pc_theft_weights` is
 off. *US software reaching China* is one channel, `diffusion`, its breakdown row *US software,
 leaked or stolen*, cut two ways (both sliders default 0). `pc_theft_share` is the share of US
@@ -717,8 +726,8 @@ its compute mix under `mix` (`_pc_cn_installed`: domestic + legal + smuggled + r
 through the sim's `dom_keep`/`sup`, which stay in the crossing only. The in-China and
 remote series are each log-linear between Dec-31 stocks and, past the mix's last year
 (2030) while *Project through* runs to 2035, continue at their own 2029→30 log growth, so a
-lever's slower last year carries on. The remote stock drops out at the `remote_cut` date
-rather than year-end. `pc_dom_slow` now slows domestic output's growth from next year
+lever's slower last year carries on. The remote stock loses `remote_share` of itself at the
+`remote_cut` date rather than year-end. `pc_dom_slow` now slows domestic output's growth from next year
 (`dom_cut`), not the whole mainland's world-share rate. Dashed lines and a last table column
 give the same date with no compute levers (the mix at the chip-growth sliders only). The table (`Compares` column)
 gives one row per comparison, each cell both values then the ratio, columns dated by the

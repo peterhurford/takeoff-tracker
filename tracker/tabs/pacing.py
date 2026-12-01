@@ -1043,8 +1043,8 @@ def _pc_render_why_legend(rows, other, notes, *, withhold, dist_stop_t, remote_s
         legend.append("<b>Stopped</b>: cut by the " + " and ".join(cut)
                       + (" levers." if len(cut) > 1 else " lever."))
     if "Regrowing" in tags:
-        legend.append("<b>Regrowing</b>: rebuilding on domestic clusters to "
-                      "the run size it had abroad, which adds no capability, "
+        legend.append("<b>Regrowing</b>: rebuilding to the run size it "
+                      "had abroad before the cut, which adds no capability, "
                       f"until {anchor_d + timedelta(days=comp_dead[1] * 365.25):%b %Y}.")
     if "Dried up" in tags:
         dry = {row["Source"].split(",")[0] for row in rows
@@ -1245,13 +1245,20 @@ def _pc_render_chip_levers(lv, today, end):
     smuggling, each help quoting its cut to China's domestic compute growth to `end`.
     Settings drawn below their help text (under *Advanced*) are read from session state, a
     rerun early."""
-    lv.stop_remote = st.checkbox(
-        "Cut Chinese remote access to compute abroad", key="pc_stop_remote",
-        help="Chinese labs lose the Johor sites and rented "
-             "clusters abroad: their largest run falls back to the biggest "
-             "domestic cluster (a level setback the domestic buildout must "
-             "first regrow), and grows at the domestic catalogued pace "
-             "thereafter.")
+    lv.cut_remote = st.slider(
+        "Cut Chinese remote access to compute abroad by", 0, 100,
+        value=_PC_DEFAULTS["pc_cut_remote"], step=5, format="%d%%",
+        key="pc_cut_remote",
+        help="The share of the Johor sites and rented clusters abroad that "
+             "Chinese labs lose. Their largest run falls to the larger of "
+             "what is left abroad and the biggest domestic cluster, a level "
+             "setback that must be regrown before compute adds capability "
+             "again. At 100% the run falls to the domestic cluster and grows "
+             "at the domestic catalogued pace thereafter. The effect on the "
+             "crossing levels off well before 100%: once the cut takes the "
+             "run abroad below the domestic cluster, a deeper cut costs "
+             "China no more in its largest run, only in total compute. "
+             "From today unless dated later under *Advanced*.")
     _imp_cut = _duv_policy_cut(today, end, growth=_pc_setting("pc_duv_growth")) or 0.0
     lv.duv_ban = st.checkbox(
         "Ban DUV immersion lithography exports to China from 2027",
@@ -1437,11 +1444,12 @@ def _pc_render_lever_dates(lv, today, no_pace):
     lv.remote_when = st.select_slider(
         "Remote access cut off", options=_opts,
         value=_PC_DEFAULTS["pc_remote_when"], key="pc_remote_when",
-        disabled=not lv.stop_remote,
+        disabled=not lv.cut_remote,
         help="China's compute grows on the export-control band until "
-             "this date, then takes the setback and continues at the "
-             "domestic pace — so a later cut costs more OOM to regrow. "
-             "Needs the checkbox above.")
+             "this date, then takes the setback. The setback is the gap "
+             "to the domestic cluster on that date, so a later cut costs "
+             "more to regrow only while clusters abroad outgrow domestic "
+             "ones. Needs the remote-access slider above.")
     lv.smug_when = st.select_slider(
         "Smuggling cut starts", options=_opts,
         value=_PC_DEFAULTS["pc_smug_when"], key="pc_smug_when",
@@ -1863,16 +1871,23 @@ def _pc_assumption_lines(today, lv, cuts, cc, teach50):
     cd_med = (None if cc.comp_dead is None else
               (cc.comp_dead[0], float(np.median(cc.comp_dead[1]))))
     dl_med = float(np.median(cc.dlvl_oom))
-    if cc.comp_dead is not None:
+    if cc.comp_dead is not None and lv.cut_remote < 100:
+        asm_comp = (f"Compute: from {_when_r}, a {lv.cut_remote}% cut to "
+                    f"remote access sets the largest run back ~{dl_med:.2f} "
+                    "OOM (median: the smaller of the cut and the gap to the "
+                    "largest domestic cluster), "
+                    f"~{cd_med[1] - cd_med[0]:.1f} yr to regrow "
+                    f"(remote-access slider{_slow}).")
+    elif cc.comp_dead is not None:
         asm_comp = (f"Compute: from {_when_r}, falls back ~{dl_med:.1f} OOM "
                     "(median; it depends on how much of the Johor campus "
                     "China could use) to the largest domestic cluster, "
                     f"~{cd_med[1] - cd_med[0]:.1f} yr to regrow at "
-                    f"×{10 ** _dom_hi:.1f}/yr (checkbox{_slow}).")
-    elif lv.stop_remote:
+                    f"×{10 ** _dom_hi:.1f}/yr (remote-access slider{_slow}).")
+    elif lv.cut_remote >= 100:
         asm_comp = (f"Compute: domestic pace only from {_when_r}, "
                     f"×{10 ** _dom_lo:.1f}–{10 ** _dom_hi:.1f}/yr "
-                    f"(checkbox{_slow}).")
+                    f"(remote-access slider{_slow}).")
     else:
         asm_comp = (f"Compute: keeps growing ×{10 ** cc.g_lo:.1f}–"
                     f"{10 ** cc.g_hi:.1f}/yr (export-control band{_slow}).")
@@ -2253,8 +2268,8 @@ def _pc_why_notes(*, today, lv, cuts, cc, anchor_d, cd_med, dl_med, theft_gap_oo
             "The two compute rows split China's cluster growth into what "
             "its domestic buildout alone would have delivered and what "
             "access to clusters abroad adds on top — the same "
-            "domestic-only counterfactual the remote-access checkbox "
-            "applies, which is why ticking it zeroes that row.")
+            "domestic-only counterfactual the remote-access slider "
+            "applies at 100%, which is why that setting zeroes the row.")
     if lv.stop_leak:
         _notes.append(
             f"The methods leak is cut {lv.leak_cut}% "
@@ -2291,7 +2306,7 @@ def _pc_why_notes(*, today, lv, cuts, cc, anchor_d, cd_med, dl_med, theft_gap_oo
             f"{anchor_d + timedelta(days=cd_med[0] * 365.25):%b %Y} and "
             f"{anchor_d + timedelta(days=cd_med[1] * 365.25):%b %Y} "
             f"(median) while the ~{dl_med:.1f} OOM setback is regrown.")
-    elif lv.stop_remote:
+    elif lv.cut_remote >= 100:
         _notes.append("Compute runs at the domestic pace only.")
     if cuts.dom_slow_pct or cuts.supply:
         _notes.append(
@@ -2588,7 +2603,7 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
                 us_gain=us_cross_s - level_s, paced=not paused,
                 surpass_mo=s50, withhold=bool(lv.withhold),
                 dist_stop_t=kw.get('t_dist_stop') if lv.dist_keep == 0 else None,
-                remote_stop_t=cc.t_cut_r if lv.stop_remote else None,
+                remote_stop_t=cc.t_cut_r if lv.cut_remote >= 100 else None,
                 comp_dead=cd_med, pause_date=clk.d_pause_v, cn_lag_d=clk.cn_lag_d)
     with st.expander("Compute: how far ahead the US is", key="pc_ex_compute"):
         _pc_render_compute_ratios(compute_info)

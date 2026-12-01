@@ -4399,7 +4399,7 @@ class TestPacingTab:
 
         assert at.checkbox(key="pc_withhold").value is True
         assert at.checkbox(key="pc_stop_dist").value is False
-        assert at.checkbox(key="pc_stop_remote").value is False
+        assert at.slider(key="pc_cut_remote").value == 0
         base = _surpass_mo(self._paired(at))
         # Serving the paused frontier publicly restores the full teacher:
         # China can only cross sooner (or the same, within rounding).
@@ -4419,11 +4419,38 @@ class TestPacingTab:
         dist_off = _surpass_mo(at)
         assert dist_off > base
         assert "cut today" in _md(at)
-        self._paired(at.checkbox(key="pc_stop_remote").check())
+        self._paired(at.slider(key="pc_cut_remote").set_value(100))
         _assert_no_error(at, "Pacing / remote compute cut")
         assert _surpass_mo(at) >= dist_off - 1  # rounding guard
         assert ("largest domestic cluster" in _md(at)
                 or "domestic pace only" in _md(at))
+
+    def test_part_remote_cut_sets_back_less_than_a_full_one(self):
+        """A 20% remote-access cut delays China's crossing no less than none
+        and no more than a full cut, says its size in the hover, and leaves
+        the abroad row standing: only a full cut reads Stopped."""
+        at = self._app()
+
+        def _surpass_mo(at):
+            m = next(m for m in at.metric
+                     if "Time for China to surpass" in str(m.label))
+            return _span_mo(m.value)
+
+        def _abroad(at):
+            tbl = next(x.value for x in at.table if "Source" in x.value.columns)
+            row = tbl[tbl["Source"].str.startswith("Compute, clusters abroad")]
+            return list(row.iloc[0][1:])
+
+        base = _surpass_mo(self._paired(at))
+        self._paired(at.slider(key="pc_cut_remote").set_value(20))
+        _assert_no_error(at, "Pacing / remote access cut 20%")
+        part = _surpass_mo(at)
+        assert "20% cut to remote access" in " ".join(
+            str(c.value) for c in at.caption)
+        assert "Stopped" not in _abroad(at)
+        self._paired(at.slider(key="pc_cut_remote").set_value(100))
+        assert base - 1 <= part <= _surpass_mo(at) + 1
+        assert _abroad(at) == ["Stopped"] * 3
 
     def test_advanced_cutoff_dates_delay_the_controls(self):
         """The advanced sliders date each control. Default is 'Now' (= the
@@ -4452,7 +4479,7 @@ class TestPacingTab:
         assert f"cut {late}".lower() in md
         at.checkbox(key="pc_stop_dist").uncheck().run()
 
-        self._paired(at.checkbox(key="pc_stop_remote").check())
+        self._paired(at.slider(key="pc_cut_remote").set_value(100))
         _assert_no_error(at, "Pacing / remote cut today")
         now_r = _surpass_mo(at)
         self._paired(at.select_slider(key="pc_remote_when").set_value(late))
@@ -4672,7 +4699,7 @@ class TestPacingTab:
 
         # Cutting remote access collapses exactly the row that prices it:
         # the shadow the breakdown subtracts becomes the run itself.
-        self._paired(at.checkbox(key="pc_stop_remote").check())
+        self._paired(at.slider(key="pc_cut_remote").set_value(100))
         _assert_no_error(at, "Pacing / why with remote access cut")
         rem = _rows(at)
         rem_after = dict(at.session_state["_pc_why_after"])
@@ -4702,7 +4729,7 @@ class TestPacingTab:
         # More than a cut today leaves.
         assert later_after["compute_abroad"] > rem_after["compute_abroad"]
         at.select_slider(key="pc_remote_when").set_value("Now").run()
-        at.checkbox(key="pc_stop_remote").uncheck().run()
+        at.slider(key="pc_cut_remote").set_value(0).run()
 
         self._paired(at.slider(key="pc_cn_run").set_value(6))
         _assert_no_error(at, "Pacing / why with a 6-month run")

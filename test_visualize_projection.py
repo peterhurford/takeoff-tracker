@@ -2847,6 +2847,12 @@ class TestCcCnCrossingSim:
             150.0, 160.0, comp_slow=(0.5, slow), **common)
         assert np.nanmedian(y_none) <= np.nanmedian(y_mid) + 0.06
         assert np.nanmedian(y_mid) <= np.nanmedian(y_now) + 0.06
+        # A third entry keeps that share of each sample's own term: all of it
+        # and nothing added is no change.
+        n = self.KW['n']
+        y_keep, _, _ = m_china._cc_cn_crossing_sim(
+            150.0, 160.0, comp_slow=(0.0, np.zeros(n), np.ones(n)), **common)
+        assert abs(np.nanmedian(y_keep) - np.nanmedian(y_none)) < 0.06
 
 
 class TestCcReleaseGapDays:
@@ -5172,6 +5178,12 @@ class TestChinaComputeSources:
         # from its own cut date; legal sales stop after it.
         assert pol["stock"]["2028"]["legal"] == base["stock"]["2028"]["legal"]
         assert pol["stock"]["2026"]["remote"][0] == 0.0
+        # A part cut takes that share of the remote stock and of new access.
+        part = m_china_sources._cn_src_with_policy(
+            today, remote_cut=today, remote_share=0.25, data=d)
+        for tbl in ("stock", "flow"):
+            assert part[tbl]["2030"]["remote"][0] == pytest.approx(
+                0.75 * base[tbl]["2030"]["remote"][0])
         assert (pol["flow"]["2030"]["legal"][0] == 0.0
                 < base["flow"]["2030"]["legal"][0])
 
@@ -5934,6 +5946,10 @@ class TestPacing:
                   dict(smug_growth=0.0), dict(legal_growth=0.0)):
             assert m_china._pc_cn_installed(today, m, t) < base, m
         assert m_china._pc_cn_installed(today, dict(legal_growth=0.3), t) > base
+        full = m_china._pc_cn_installed(today, dict(remote_cut=today), t)
+        half = m_china._pc_cn_installed(
+            today, dict(remote_cut=today, remote_share=0.5), t)
+        assert half == pytest.approx(0.5 * (full + base))
         us = m_china._pc_us_installed(today, t)
         assert m_china._pc_us_installed(today, t, dict(dom_cut=0.3)) == \
             pytest.approx(us)

@@ -1100,7 +1100,9 @@ def _cc_cn_crossing_sim(anchor_eci, target, *, us_anchor, us_rate, a_partial,
     `comp_slow` (t_cut, comp_after) replaces the
     compute term from `t_cut` on — the slower pace left once a channel
     closes — so a cut dated years out doesn't retroactively slow the years
-    before it.
+    before it. A third entry, `keep`, makes it `comp_after + keep × the
+    sample's own term`, so a sample can keep its pace (0, 1) or have it
+    mapped onto another band.
     `dist_teacher` (scalar or per-sample) caps the level the distillation
     gap sees: the best *queryable* model when the true frontier is withheld,
     so distillation dries up at the teacher's level, below the bar.
@@ -1278,8 +1280,9 @@ def _cc_cn_rate_parts(t, gap, *, pace, comp, pure, diffu, dist, gap0, tp,
             else dist_keep)
     if dist_sched is not None:
         d_on = d_on * dist_sched(t)
-    comp_t = (comp if comp_slow is None or t < comp_slow[0]
-              else comp_slow[1])
+    comp_t = comp
+    if comp_slow is not None and t >= comp_slow[0]:
+        comp_t = comp_slow[1] + (comp_slow[2] * comp if len(comp_slow) > 2 else 0.0)
     cut_t = comp_cut(t) if comp_cut is not None else 0.0
     comp_t = np.maximum(comp_t - cut_t, 0.0)
     c_on = (1.0 if comp_dead is None else
@@ -1939,10 +1942,11 @@ def _pc_cn_installed(today, mix, years):
     """China's total installed AI compute (H100e), `years` from today: the
     compute mix's in-China and remote stocks under `mix`
     (`_cn_src_with_policy`), each log-linear between year-ends and, past the
-    mix's last year, on at its own last-year growth; the remote stock counts
-    until a remote cut."""
+    mix's last year, on at its own last-year growth; from a remote cut the
+    remote stock counts less the share cut (`remote_share`, all of it by
+    default)."""
     m = dict(mix or {})
-    cut = m.pop("remote_cut", None)
+    cut, share = m.pop("remote_cut", None), m.pop("remote_share", 1.0)
     pol = _cn_src_with_policy(today, **m)["stock"]
     ps = sorted(pol, key=int)
     t = np.array([(datetime(int(p), 12, 31) - today).days / 365.25
@@ -1958,7 +1962,8 @@ def _pc_cn_installed(today, mix, years):
     in_cn = _path([sum(pol[p][k][0] for k in _CN_SRC_IN_CHINA) for p in ps])
     remote = _path([pol[p]["remote"][0] for p in ps])
     if cut is not None:
-        remote = np.where(yrs >= (cut - today).days / 365.25, 0.0, remote)
+        remote = np.where(yrs >= (cut - today).days / 365.25,
+                          (1.0 - share) * remote, remote)
     return in_cn + remote
 
 

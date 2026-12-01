@@ -282,7 +282,7 @@ _PC_PHASE_FIELDS = ("kind", "pace", "cut", "start", "end", *_PC_USES, "ban", "ai
                     "lift")
 _PC_RESET_KEYS = ["pc_run", "pc_pool", "pc_party", "pc_tb_date", "pc_tb_view",
                   "pc_timing", "pc_end_year", "pc_stop_dist",
-                  "pc_stop_remote", "pc_withhold", "pc_dom_slow", "pc_duv_ban",
+                  "pc_cut_remote", "pc_withhold", "pc_dom_slow", "pc_duv_ban",
                   "pc_internal",
                   "pc_cut_smuggling", "pc_cut_legal", "pc_dist_cut",
                   "pc_legal_growth", "pc_smug_growth",
@@ -681,7 +681,7 @@ _PC_DEFAULTS = {"pc_run": "2-month run",
                 "pc_party": "Tenant (who trains there)",
                 "pc_timing": "Training run finished",
                 "pc_end_year": _PC_HORIZON.year,
-                "pc_stop_dist": False, "pc_stop_remote": False,
+                "pc_stop_dist": False, "pc_cut_remote": 0,
                 "pc_withhold": False, "pc_dom_slow": 0, "pc_duv_ban": False,
                 "pc_internal": True,
                 "pc_cut_smuggling": 0, "pc_cut_legal": 0,
@@ -1629,6 +1629,7 @@ def _pc_ratio_paths(ci):
 
     us_p, us_0 = _lv(us), _lv(now.get(_DC_CTY_US)) or _lv(us)
     use_key = _DC_CTY_CN_DOMESTIC if ci.get('use_dom') else _DC_CTY_CN_ACCESS
+    use_now = ci['cn_use_now'] if 'cn_use_now' in ci else now.get(use_key)
 
     def _path(l0, lp, g, t):
         """Log level at `t` years: today -> pause along the projection, then
@@ -1659,7 +1660,7 @@ def _pc_ratio_paths(ci):
 
     series = [  # label, colour, (l0, lp, g), (l0, lp, g) without levers
         ("Largest run China can use", '#D62728',
-         (_lv(now.get(use_key)), _lv(ci.get('cn_use')), ci.get('g_use')),
+         (_lv(use_now), _lv(ci.get('cn_use')), ci.get('g_use')),
          (_lv(now.get(_DC_CTY_CN_ACCESS)), _lv(ci.get('base_cn_use')),
           ci.get('g_use_base'))),
         ("Largest run on domestic clusters", '#FF9896',
@@ -2364,8 +2365,14 @@ def _pc_china_compute(today, anchor_d, lv, cuts, chk_pace, a_partial, n_s, t_tod
     export-control band keeps the abroad excess; without a catalogued domestic pace the
     whole band takes it. The domestic counterfactual and its draws (each run's usable share
     of the Johor campus, `_DC_CN_USABLE`, and the domestic pace) are made whether or not
-    remote access is cut, so ticking it leaves the other draws unchanged. A cut dated later
-    costs more to regrow but never bites before its date."""
+    remote access is cut, so the slider leaves the other draws unchanged. A cut never
+    bites before its date.
+
+    A cut of share s leaves each run the larger of (1 - s) of what it could use abroad and
+    its domestic cluster: the setback is the smaller of -log10(1 - s) and the gap to
+    domestic, over when whichever of the two regains the old level first, and a run that
+    fell to domestic takes its place in the domestic band after. At s = 1 that is the fall to domestic
+    alone (`test_part_remote_cut_sets_back_less_than_a_full_one`)."""
     g_lo_eff, g_hi_eff = _CC_CN_COMPUTE_LO, _CC_CN_COMPUTE_HI
     # The DUVi cuts go year by year, so a cut that binds in the 2030s costs nothing sooner.
     duv_path = _duv_cut_path(
@@ -2374,13 +2381,15 @@ def _pc_china_compute(today, anchor_d, lv, cuts, chk_pace, a_partial, n_s, t_tod
         lv.duv_wafer / 100.0)
     mix = dict(smug_cut=lv.cut_smuggling / 100.0, smug_start=cuts.d_smug,
                legal_cut=lv.cut_legal / 100.0, legal_start=cuts.d_legal,
-               remote_cut=cuts.d_remote if lv.stop_remote else None,
+               remote_cut=cuts.d_remote if lv.cut_remote else None,
+               remote_share=lv.cut_remote / 100.0,
                dom_cut=lv.dom_slow_user / 100.0, dom_cut_path=duv_path,
                hbm_cut=_PC_HBM_CUT if lv.hbm_ctl else 0.0, hbm_start=cuts.d_hbm,
                **cuts.grow)
     sup = _cn_src_supply_cut(
         today, anchor_d,
-        {k: v for k, v in mix.items() if k not in ("remote_cut", "dom_cut")})
+        {k: v for k, v in mix.items()
+         if k not in ("remote_cut", "remote_share", "dom_cut")})
 
     def regrow_end(t0, oom, g):
         """When a domestic buildout growing g x (1 - supply cut) OOM/yr has
@@ -2434,20 +2443,33 @@ def _pc_china_compute(today, anchor_d, lv, cuts, chk_pace, a_partial, n_s, t_tod
                        (t_today, regrow_end(t_today, dlvl_today, g_dom))
                        if dlvl_today.any() else None)
         dom_draw = a_partial * _pc_tri(g_dom_lo, g_dom_hi, n_s)
-        if lv.stop_remote:
-            if t_cut_r <= t_today:
+        if lv.cut_remote:
+            share = lv.cut_remote / 100.0
+            t0 = max(t_cut_r, t_today)
+            # OOM the cut takes off the run abroad; the gap to domestic is today's,
+            # widened by how far the two paces diverge before the cut bites.
+            lost = -np.log10(1.0 - share) if share < 1.0 else np.inf
+            gap = np.maximum(dlvl_today + (g_mid - g_dom)
+                             * max(t_cut_r - t_today, 0.0), 0.0)
+            if share < 1.0:
+                # Only the runs that fall to domestic change pace: each keeps its
+                # place in the band, mapped onto the domestic one.
+                width = g_hi_eff - g_lo_eff
+                k = (g_dom_hi - g_dom_lo) / width if width > 1e-6 else 0.0
+                at_lo = g_dom_lo if width > 1e-6 else 0.5 * (g_dom_lo + g_dom_hi)
+                falls = lost >= gap
+                comp_slow = (t_cut_r,
+                             np.where(falls, a_partial * (at_lo - k * g_lo_eff), 0.0),
+                             np.where(falls, k, 1.0))
+            elif t_cut_r <= t_today:
                 g_lo_eff, g_hi_eff = g_dom_lo, g_dom_hi
             else:
                 # Export-control band until the cut, domestic band after.
                 comp_slow = (t_cut_r, dom_draw)
             if dlvl_today.any():
-                # The setback is today's gap, widened by how far the two paces
-                # diverge before the cut bites.
-                dlvl_oom = np.maximum(dlvl_today + (g_mid - g_dom)
-                                      * max(t_cut_r - t_today, 0.0), 0.0)
-                comp_dead = (max(t_cut_r, t_today),
-                             regrow_end(max(t_cut_r, t_today), dlvl_oom,
-                                        g_dom))
+                dlvl_oom = np.minimum(lost, gap)
+                comp_dead = (t0, np.minimum(regrow_end(t0, gap, g_dom),
+                                            t0 + lost / max(g_mid, 1e-9)))
     elif dom_keep < 1.0:
         g_lo_eff, g_hi_eff = g_lo_eff * dom_keep, g_hi_eff * dom_keep
     return SimpleNamespace(g_lo=g_lo_eff, g_hi=g_hi_eff, mix=mix, sup=sup,
@@ -2525,8 +2547,20 @@ def _pc_compute_info(*, today, pause_d, horizon, caps, caps_now, cc, cr, lv, us_
     """What the compute ratios, the compute mix and the lead card read
     (`_pc_ratio_paths`): levels at the pause, the paces after it with these levers and with
     none, the mix, and the plan's clock in years from today for the trained run."""
-    use_dom = lv.stop_remote and cc.t_cut_r <= max(float(np.median(t_pause_s)),
-                                                   t_today)
+    cut_in = bool(lv.cut_remote) and cc.t_cut_r <= max(float(np.median(t_pause_s)),
+                                                       t_today)
+    use_dom = cut_in and lv.cut_remote >= 100
+
+    def cn_use(at):
+        """The largest run China can use among the readings `at`: what a remote cut
+        already in force leaves abroad, or its domestic cluster if larger."""
+        acc, dom = at.get(_DC_CTY_CN_ACCESS), at.get(_DC_CTY_CN_DOMESTIC)
+        if not cut_in:
+            return acc
+        if use_dom or acc is None:
+            return dom
+        left = tuple(v * (1.0 - lv.cut_remote / 100.0) for v in acc)
+        return left if dom is None else tuple(max(a, d) for a, d in zip(left, dom))
     # The domestic pace as the sim runs it, unslowed: capped by the export-control band,
     # mid-band.
     g_dom_base = None
@@ -2542,8 +2576,7 @@ def _pc_compute_info(*, today, pause_d, horizon, caps, caps_now, cc, cr, lv, us_
     sup_avg = float(np.mean([cc.sup(t) for t in ts]))
     return {
         'us': caps.get(_DC_CTY_US),
-        'cn_use': caps.get(_DC_CTY_CN_DOMESTIC if use_dom
-                           else _DC_CTY_CN_ACCESS),
+        'cn_use': cn_use(caps), 'cn_use_now': cn_use(caps_now or {}),
         'cn_dom': caps.get(_DC_CTY_CN_DOMESTIC),
         'g_use': 0.5 * (cc.g_lo + cc.g_hi) - g_dom_ref * sup_avg,
         'g_dom': (0.5 * (cc.g_dom_lo + cc.g_dom_hi) * (1.0 - sup_avg)
@@ -2552,7 +2585,7 @@ def _pc_compute_info(*, today, pause_d, horizon, caps, caps_now, cc, cr, lv, us_
         'g_dom_base': g_dom_base,
         'base_cn_use': caps.get(_DC_CTY_CN_ACCESS),
         'a_partial': cr.a_partial,
-        'levers': bool(lv.stop_remote or lv.duv_ban or lv.duv_service
+        'levers': bool(lv.cut_remote or lv.duv_ban or lv.duv_service
                        or lv.dom_slow_user or lv.cut_smuggling or lv.cut_legal
                        or lv.hbm_ctl),
         'mix': cc.mix,

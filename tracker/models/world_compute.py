@@ -296,6 +296,7 @@ def _wc_stocks(today, years, mix=None, z_us=0.0, z_dom=0.0, z_smug=0.0,
     """
     m = dict(mix or {})
     m.pop("remote_cut", None)
+    m.pop("remote_share", None)
     stock = _cn_src_with_policy(today, **m)["stock"]
     us = {y: (p50, lo, hi) if y < _WC_US_WIDE_FROM
           else (p50, min(lo, p50 * _WC_US_LOW_RATIO),

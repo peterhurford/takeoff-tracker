@@ -322,6 +322,7 @@ def _cn_src_channel_cut(start, end, cuts, data=None,
 
 def _cn_src_with_policy(today, *, smug_cut=0.0, smug_start=None,
                         legal_cut=0.0, legal_start=None, remote_cut=None,
+                        remote_share=1.0,
                         dom_cut=0.0, dom_cut_path=None, hbm_cut=0.0,
                         hbm_start=None, data=None,
                         legal_growth=_CN_SRC_LEGAL_COUNT_GROWTH,
@@ -333,7 +334,8 @@ def _cn_src_with_policy(today, *, smug_cut=0.0, smug_start=None,
     by `legal_cut` (0-1) from `legal_start` (dates; None is today), each
     year prorated by the share of it after its date. `hbm_cut` removes that share of
     domestic output from `hbm_start` (None is today). From `remote_cut`
-    (a date, or None): no new remote access, and the remote stock is lost.
+    (a date, or None): `remote_share` (0-1) of new remote access and of the
+    remote stock is lost.
     Domestic output's growth since today's year is slowed by `dom_cut`
     (0-1, the further-slowdown slider) and, year by year, by `dom_cut_path`
     ({year: 0-1}, the DUVi cuts): each year's flow growth g becomes
@@ -356,7 +358,7 @@ def _cn_src_with_policy(today, *, smug_cut=0.0, smug_start=None,
     for p, rows in flow.items():
         mult = {"legal": 1.0 - legal_cut * _after(legal_start or today, p),
                 "smuggled": 1.0 - smug_cut * _after(smug_start or today, p),
-                "remote": 1.0 - _after(remote_cut, p),
+                "remote": 1.0 - remote_share * _after(remote_cut, p),
                 "domestic": 1.0}
         v = rows["domestic"][0]
         if int(p) > today.year and v_prev and v > 0:
@@ -374,7 +376,9 @@ def _cn_src_with_policy(today, *, smug_cut=0.0, smug_start=None,
                    for k in rows}
         lost = (remote_cut is not None
                 and remote_cut < datetime(int(p) + 1, 1, 1))
-        out_s[p] = {k: ((0.0, 0.0, 0.0, r[3]) if k == "remote" and lost
+        left = 1.0 - remote_share
+        out_s[p] = {k: ((r[0] * left, r[1] * left, r[2] * left, r[3])
+                        if k == "remote" and lost
                         else (max(r[0] - removed[k], 0.0),
                               max(r[1] - removed[k], 0.0),
                               max(r[2] - removed[k], 0.0), r[3]))
@@ -410,7 +414,8 @@ def _cn_src_supply_cut(today, origin, mix):
     chip-count growth rates. Remote access is
     left out (the Pacing sim handles it as a setback); held at the last
     year's value after it, 0 before the first."""
-    keep = {k: v for k, v in mix.items() if k != "remote_cut"}
+    keep = {k: v for k, v in mix.items()
+            if k not in ("remote_cut", "remote_share")}
     base = _cn_src_with_policy(today, **_cn_src_growth_kw(mix))
     pol = _cn_src_with_policy(today, **keep)
 
