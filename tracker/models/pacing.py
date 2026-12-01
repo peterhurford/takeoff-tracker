@@ -2400,7 +2400,7 @@ def _pc_china_compute(today, anchor_d, lv, cuts, chk_pace, a_partial, n_s, t_tod
                              len(ts) - 1)]
 
     dom_keep = 1.0 - lv.dom_slow_user / 100.0
-    comp_dead, comp_slow, dlvl_oom = None, None, 0.0
+    comp_dead, comp_slow, dlvl_oom, g_dom = None, None, 0.0, None
     g_dom_lo = g_dom_hi = None
     comp_shadow = None
     t_cut_r = _pc_yrs_after(cuts.d_remote, anchor_d)
@@ -2475,7 +2475,7 @@ def _pc_china_compute(today, anchor_d, lv, cuts, chk_pace, a_partial, n_s, t_tod
     return SimpleNamespace(g_lo=g_lo_eff, g_hi=g_hi_eff, mix=mix, sup=sup,
                            comp_dead=comp_dead, comp_slow=comp_slow, dlvl_oom=dlvl_oom,
                            g_dom_lo=g_dom_lo, g_dom_hi=g_dom_hi, comp_shadow=comp_shadow,
-                           t_cut_r=t_cut_r, chk_dom=chk_dom)
+                           t_cut_r=t_cut_r, chk_dom=chk_dom, g_regrow=g_dom)
 
 
 def _pc_run_length_paths(years, traj, grid_yrs, level_s, us_path_cn, cn_gain, cn_extra,

@@ -1882,8 +1882,9 @@ def _pc_assumption_lines(today, lv, cuts, cc, teach50):
         asm_comp = (f"Compute: from {_when_r}, falls back ~{dl_med:.1f} OOM "
                     "(median; it depends on how much of the Johor campus "
                     "China could use) to the largest domestic cluster, "
-                    f"~{cd_med[1] - cd_med[0]:.1f} yr to regrow at "
-                    f"×{10 ** _dom_hi:.1f}/yr (remote-access slider{_slow}).")
+                    f"~{cd_med[1] - cd_med[0]:.1f} yr to regrow at the "
+                    f"domestic buildout's ×{10 ** cc.g_regrow:.1f}/yr "
+                    f"(remote-access slider{_slow}).")
     elif lv.cut_remote >= 100:
         asm_comp = (f"Compute: domestic pace only from {_when_r}, "
                     f"×{10 ** _dom_lo:.1f}–{10 ** _dom_hi:.1f}/yr "
