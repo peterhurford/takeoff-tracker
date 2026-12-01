@@ -9,6 +9,11 @@ The code comments at each constant carry the short version; this is the long one
   - Figures quoted in prose are exact. Figures marked *(chart)* were read off bar charts and are good to roughly ±0.1 GW.
   - It cannot be ingested as data, only cited.
 - **Epoch Frontier Data Centers catalogue** (`data_centers.csv`, `data_center_timelines.csv`), pull of 2026-09-22.
+- **BIS interim final rule on remote access** ([Federal Register 2026-23529](https://www.federalregister.gov/d/2026-23529), RIN 0694-AK50; effective Nov 19, 2026, comments to Jan 19, 2027). It adds EAR § 744.24.
+  - A license is needed to export, reexport or transfer (in-country) advanced chips (ECCN 3A090 other than .c, 4A090 and related items) with knowledge that they go to a data center anywhere that gives more than 12,000,000 aggregate TPP (about 750 H100s), at one site or across linked sites, to or for companies headquartered in, or with an ultimate parent in, Macau or Country Group D:5 (China included). Review is case by case and no license exception applies.
+  - A site already serving such companies must get a license within 90 days of the effective date (by Feb 17, 2027) "or face future export restrictions". A change to a covered use after delivery is itself a transfer needing a license.
+  - Access used only for a commercial recommender system is excluded if reported to BIS; anything that generates text, images, audio, video or software is not.
+  - The same rule requires a license for advanced chips to Indonesia, Malaysia, Singapore, Thailand and Brazil, and rescinds the Jan 2025 AI Diffusion rule.
 
 ## Principle
 
@@ -61,8 +66,8 @@ Coverage of China does not matter much for these tabs. What they plot and race i
   - For comparison: the domestic band gives Jun 2030 (~17×), and the borrowed US pace gave Mar 2029 (5.8×).
 - **What it omits:**
   - GPUs rented from Western clouds ("hundreds of thousands"). They are dispersed, so they don't form one site.
-  - Any change to the legality of remote access. Pausing's `pc_stop_remote` lever is that downside case.
-- **Revisit when:** remote-access rules change, a Chinese tenant is documented on a second large offshore campus (see 4), or SemiAnalysis revises the offshore leasing path.
+  - The BIS remote-access rule (Sources). Both Johor sites are far above its threshold (DayOne Nusajaya ~584k H100e against about 750) and in Malaysia, one of the five destinations it puts under license, so the offshore path now turns on licensing: whether the sites are licensed by Feb 17, 2027, and whether the "future export restrictions" on an unlicensed one stop the compute already installed or only its growth. SemiAnalysis's leasing path (Sep 2026) predates the rule. The band and the baseline do not price it; Pacing's `pc_cut_remote` slider (0–100% of remote access lost, default 0) is how to.
+- **Revisit when:** BIS grants or denies licenses for the Johor sites, the Feb 17, 2027 deadline passes, the final rule follows the comment period, a Chinese tenant is documented on a second large offshore campus (see 4), or SemiAnalysis revises the offshore leasing path.
 
 ### 3. World-share growth rates (`_WC_GROWTH`)
 
@@ -103,7 +108,8 @@ Rates are power growth times compute per watt (×1.3–1.6/yr, as in 2). They sp
 - **The projection hinges on the domestic rate.** At 1.6×/yr, domestic chips are 49% of the 2030 stock (~27M H100e, remote included; 22.6M in China). IFP's own 2026→27 domestic growth is ~1.3×, because HBM binds.
 - **Cross-check, not an input:** Epoch's [AI Chip Imports explorer](https://epoch.ai/latest/introducing-the-ai-chip-imports-explorer) ([methodology](https://epoch.ai/data/ai-chip-imports-documentation/methodology)) puts China, domestic production included, at 2.637M H100e at end-Jun 2026 (conditional 90% 2.26–2.96M; 1.90–4.19M across its assumptions on what the trade contains), 9.63% of 27.39M arrived worldwide, and the US at 19.8M. At that date our in-China stock, world and share read 2.54M, 28.5M and 8.9% (Nov 2026), the share's gap split about evenly between the China count and the world total. The China tab's share chart prints both shares (`_WC_CHIP_IMPORTS_CHINA`; `test_china_share_is_near_epochs_chip_imports_reading` fails past 2 points). Epoch's GPU-clusters data is a sample of clusters, not a chip count: not a source.
 - **Cross-check on smuggling, not an input:** WSJ (Nov 2026) reports shipment records of Megaspeed orders for ~$12B of top Nvidia chips, "several hundred thousand," to Chinese companies from Mar 2024 to Jun 2025; delivered volume and origin unknown. Epoch's smuggling model takes Megaspeed as 0-50k diverted chips (~111k H100e, ~$1.7B, mostly B200; its footnote 17), and our rows give ~370k H100e of smuggling from all channels over that window. At $30-40k per GPU, $12B is ~300-400k chips, ~300-900k H100e by the Hopper/Blackwell mix: if mostly delivered into China (Epoch excludes offshore clusters, which would be our remote row), smuggling sits in the upper half of its range.
-- **Revisit when:** Epoch publishes 2026 smuggling or revises its Megaspeed case, IFP or SemiAnalysis revise their channel estimates, or US policy changes on H200 or RTX sales, remote access or HBM.
+- **Not priced, the BIS remote-access rule (Sources):** IFP's remote stocks for 2026–27 (Oct 2026) predate it, and the 2028–30 remote row grows from them. A stock that only stops growing and one that is switched off are both consistent with the rule's text until licensing decisions are known (see 2); `pc_cut_remote` takes a share off the row's stock and flow.
+- **Revisit when:** Epoch publishes 2026 smuggling or revises its Megaspeed case, IFP or SemiAnalysis revise their channel estimates, BIS's licensing of offshore sites under the remote-access rule becomes known (from Feb 17, 2027), or US policy changes on H200 or RTX sales or HBM.
 
 ### 7. Share of the Johor campus usable for one Chinese run (`_DC_CN_USABLE`)
 
