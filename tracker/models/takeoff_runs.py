@@ -279,16 +279,17 @@ def _tk_run_cut(run, cut, years=None, review=None, limit=None, cap=None):
     onset = _tk_cut_onset(run["onset"], run, fixed, start)
     slowed = dict(_tk_finish(inputs, onset, cut, years, review, limit, cap),
                   inputs=inputs, onset=onset)
-    if inputs.get("inbound") is None:
+    pause = _tk_cut_hold(cut, _PC_RESEARCH) if cut and isinstance(cut[0], tuple) else None
+    if inputs.get("inbound") is None or pause is None:
         return slowed
-    # China's breakthroughs as `_tk_run` takes them, from China's takeoff on
-    # the slowed US, then the slowed US again: one pass each way
-    # (`test_a_slowed_us_takes_china_breakthroughs_from_china_on_it`).
+    # Under a research pause, China's breakthroughs as `_tk_run` takes them,
+    # from China's takeoff on the slowed US, then the slowed US again: one
+    # pass each way; other plans keep the free run's, as the pass doubles a
+    # plan's run (`test_a_slowed_us_takes_china_breakthroughs_from_china_on_it`).
     cn = _cn_tk_run(inputs["day"], slowed, {"horizon": years} if years else None)
     if cn is None:
         return slowed
     cfg = _cn_tk_settings()
-    pause = _tk_cut_hold(cut, _PC_RESEARCH) if cut and isinstance(cut[0], tuple) else None
     inputs = dict(inputs, inbound=_tk_inbound(cn, len(onset), inputs["params"],
                                               cfg["jump_leak"], cfg["jump_lag"], pause))
     return dict(_tk_finish(inputs, onset, cut, years, review, limit, cap),

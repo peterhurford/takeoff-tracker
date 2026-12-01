@@ -6175,6 +6175,9 @@ class TestPacing:
         assert not np.any((t >= 0.5) & (t < 2.5) & (s > 0))
         assert np.any((t0 >= 0.5) & (t0 < 2.5) & (s0 > 0))
         assert not np.array_equal(s, s0)
+        # A plan with no research pause keeps the free run's arrivals.
+        cut_only = m_takeoff_runs._tk_run_cut(run, ((0.5, 2.5, (0.5, 0.5, 0.5)),))
+        assert cut_only["inputs"]["inbound"] is run["inputs"]["inbound"]
 
     def test_an_rsi_ban_delays_ultraintelligence_more_for_longer_reviews(self, monkeypatch):
         """Pacing's US under the RSI ban (`_pc_takeoff_us(review=...)`):
