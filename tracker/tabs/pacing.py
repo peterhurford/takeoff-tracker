@@ -1783,7 +1783,8 @@ def _pc_card_texts(*, paused, unpaced, lever, d_pause_v, lvl50, pace, pace_wins,
 def _pc_crossing_cards(*, crossed, share_x, yr_all, anchor_d, off_cn, t_pause_s, today,
                        cn_lag_d, yr_end, paused, unpaced, pause_d, card1, setup, clock,
                        method):
-    """The crossing date and time-to-surpass cards, (label, value, delta, help) each; and
+    """The crossing date, chance of crossing by *Project through* and time-to-surpass cards,
+    (label, value, delta, help) each; and
     the 10th/50th/90th-percentile crossing dates on the sidebar's clock, the median months
     to surpass and the share of samples already level by the pacing date. Months are
     trained against trained whatever the clock, matched per sample, so China's release lag
@@ -1843,6 +1844,13 @@ def _pc_crossing_cards(*, crossed, share_x, yr_all, anchor_d, off_cn, t_pause_s,
         if _left <= 0:
             cards[1] = ("Time for China to surpass", f"{_start.title()} after {yr_end}",
                         "move the date earlier or widen Project through", method)
+    _pct = ("<1%" if 0 < share_x < 0.005 else ">99%" if 0.995 <= share_x < 1
+            else f"{share_x:.0%}")
+    cards.insert(1, (
+        f"Chance China surpasses by {yr_end}", _pct, f"of samples, by end-{yr_end}",
+        f"Share of samples in which China's trained frontier reaches {_bar} by the "
+        f"end of {yr_end} (*Project through*), a sample already level by the "
+        f"{_start} counted. " + clock))
     return cards, v10, v50, v90, s50, ahead
 
 

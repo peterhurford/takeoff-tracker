@@ -3636,14 +3636,17 @@ class TestPacingTab:
         assert cell.endswith("US " + lead.value)
 
     def test_crossing_cards_sit_above_the_milestone_table(self):
-        """Crossing date, time to surpass and the US compute lead at the
-        crossing, all three above the milestone table; the first card's
-        title leaves the pacing settings to its hover."""
+        """Crossing date, chance of crossing by the horizon, time to surpass
+        and the US compute lead at the crossing, all four above the milestone
+        table; the first card's title leaves the pacing settings to its
+        hover."""
         at = self._app()
         labels = [str(m.label) for m in at.metric]
-        assert labels[-3:] == ["China reaches paused US frontier",
+        assert labels[-4:] == ["China reaches paused US frontier",
+                               f"Chance China surpasses by {labels[-3][-4:]}",
                                "Time for China to surpass",
                                "US compute lead at the crossing"]
+        assert at.metric[-3].value.endswith("%")
         tbl = next(x.value for x in at.table if "Compares" in x.value.columns)
         cross = next(c for c in tbl.columns if c.startswith("China catches up"))
         row = tbl[tbl["Compares"].str.startswith("Installed compute")].iloc[0]
@@ -3659,8 +3662,8 @@ class TestPacingTab:
                 if type(e).__name__ in ("Metric", "Warning", "Table")]
         ms = next(i for i, e in enumerate(body) if type(e).__name__ == "Table"
                   and "Milestone" in e.value.columns)
-        assert [type(e).__name__ for e in body[ms - 4:ms]] == [
-            "Metric", "Metric", "Metric", "Warning"]
+        assert [type(e).__name__ for e in body[ms - 5:ms]] == [
+            "Metric", "Metric", "Metric", "Metric", "Warning"]
         assert any(md.value == "##### China's compute by source"
                    for md in at.markdown)
         # The mix links to the China tab section that sources it.
