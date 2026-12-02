@@ -1847,7 +1847,7 @@ def _pc_crossing_cards(*, crossed, share_x, yr_all, anchor_d, off_cn, t_pause_s,
     _pct = ("<1%" if 0 < share_x < 0.005 else ">99%" if 0.995 <= share_x < 1
             else f"{share_x:.0%}")
     cards.insert(1, (
-        f"Chance China surpasses by {yr_end}", _pct, f"of samples, by end-{yr_end}",
+        f"Chance China surpasses by {yr_end}EOY", _pct, "of samples",
         f"Share of samples in which China's trained frontier reaches {_bar} by the "
         f"end of {yr_end} (*Project through*), a sample already level by the "
         f"{_start} counted. " + clock))

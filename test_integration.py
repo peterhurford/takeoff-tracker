@@ -3643,7 +3643,7 @@ class TestPacingTab:
         at = self._app()
         labels = [str(m.label) for m in at.metric]
         assert labels[-4:] == ["China reaches paused US frontier",
-                               f"Chance China surpasses by {labels[-3][-4:]}",
+                               f"Chance China surpasses by {labels[-3][-7:-3]}EOY",
                                "Time for China to surpass",
                                "US compute lead at the crossing"]
         assert at.metric[-3].value.endswith("%")
