@@ -938,11 +938,18 @@ recomputes as of today and rewrites the table and the doc's tags.
   claim no run reproduces is cut or rewritten without its number, not left typed. The
   words around a tag ("later", "more than") are not rewritten: read each changed tag's
   sentence after a `--write`.
+- **A help text or caption** in `tracker/tabs/takeoff.py` types no model number: it reads
+  the constant itself, the run's own result, or `num(name)`, which is `live()`'s value,
+  else the table's, so rendering never runs the model. A table value is the defaults' as of
+  `as_of`, not the session's; a number that must follow the session comes from the run's
+  result. An outside source's figure, or what a setting's value means, stays typed and is
+  listed in the test's `_TYPED_OK`.
 - **`test_takeoff_numbers.py`**: every doc tag holds the table's value; the table matches
   the model with `_VP_SAMPLES=400` set, ablations aside
   (`test_table_matches_the_model_at_any_sample_count`, which runs the checker's `--quick`
-  in a child process). The ablation runs are checked by the tool (~30 s), or with
-  `_TK_NUMBERS_FULL=1`.
+  in a child process); no help text types a number outside the listed shapes and phrases
+  (`test_help_texts_type_no_model_number`); every `num()` name is in the table. The
+  ablation runs are checked by the tool (~30 s), or with `_TK_NUMBERS_FULL=1`.
 
 ## Out-of-sample check: METR's doubling time
 

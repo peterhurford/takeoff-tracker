@@ -167,6 +167,11 @@ month, and `_tk_span_bound` prints an interval bound under half a day as "<1 d",
 and prose durations are not routed through it. `TestConsistentFormats` holds all three
 on every tab.
 
+A Takeoff help text or caption types no model number: a default, fit or model output is
+computed (`num(name)` from `tracker/models/takeoff_numbers.py`, the constant, or the run's
+result); an outside source's figure or a setting's meaning stays typed and joins
+`_TYPED_OK` (`test_help_texts_type_no_model_number`; `docs/takeoff.md`, *Quoted numbers*).
+
 ## Light theme only
 
 `.streamlit/config.toml` sets `[theme] base = "light"` and no `[theme.dark]`, which
