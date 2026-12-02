@@ -61,7 +61,7 @@ from tracker.models.pacing import (
     _pc_phase_effect, _PC_PHASE_HELP, _pc_phase_kind, _PC_PHASE_GROUPS, _PC_PHASE_KINDS, _pc_plan_phases, _pc_plan_presets, _PC_PLAN_LANE_COLORS, _PC_PRESET_HELP, _pc_race_threshold,
     _pc_ratio_paths, _pc_remove_phase, _PC_RESET_KEYS, _pc_rsi_atc_samples,
     _pc_rsi_projection_samples, _PC_RSI_W_KEY, _PC_RSI_WEIGHTS, _PC_RUN_OPTIONS, _PC_SCALE_SENS,
-    _pc_sec_keep, _PC_SEC_ON_OPTIONS, _pc_table_years, _PC_TB_COLORS,
+    _pc_sec_keep, _PC_SEC_ON_OPTIONS, _pc_vendor_keep, _pc_table_years, _PC_TB_COLORS,
     _pc_tb_layout, _PC_TB_SHIFTS, _PC_TB_VIEWS, _pc_time_bought, _PC_USE_OPTIONS, _PC_USES, _pc_when, _pc_when_date,
     _pc_when_options, _PC_WHY_OTHER, _PC_WIN_MAX, _PC_WT_MODES,
     _pc_china_compute, _pc_china_rates, _pc_compute_info, _pc_crossing_stats, _pc_diff_flow,
@@ -1435,6 +1435,16 @@ def _pc_render_software_levers(lv):
              f"what already leaked over ~{_absorb:g} yr (set under "
              "*Advanced*). 0%: the leak runs at full rate.")
     lv.stop_leak = lv.leak_cut > 0
+    lv.vendor_cut = st.checkbox(
+        "Stop US data vendors selling to Chinese labs", key="pc_vendor_cut",
+        disabled=lv.theft_share >= 100 or lv.leak_cut >= 100,
+        help="Expert post-training data, rubrics and RL environments bought "
+             "from the US vendors that sell them to US labs. Nothing measures "
+             "what they add to China, so it is a judged share of the leak, "
+             f"{_pc_setting('pc_vendor_share')}% (set under *Advanced*, with "
+             "when it starts and how long China's own vendors take to replace "
+             f"them, {_pc_setting('pc_vendor_replace'):g} yr). Data China "
+             "already bought keeps its value.")
     lv.sec_sched = st.checkbox(
         "Defenses tighten over time", key="pc_sec_sched",
         help="Security against distillation and US software reaching "
@@ -1461,7 +1471,7 @@ def _pc_render_lever_dates(lv, today, no_pace):
     st.markdown("**When the controls bite**")
     _opts = _pc_when_options(today)
     _pc_drop_stale(("pc_dist_when", "pc_leak_when", "pc_remote_when", "pc_smug_when",
-                    "pc_legal_when", "pc_hbm_when", "pc_sec_when"), _opts)
+                    "pc_legal_when", "pc_hbm_when", "pc_sec_when", "pc_vendor_when"), _opts)
     lv.dist_when = st.select_slider(
         "Distillation cut off", options=_opts,
         value=_PC_DEFAULTS["pc_dist_when"], key="pc_dist_when",
@@ -1546,6 +1556,28 @@ def _pc_render_lever_dates(lv, today, no_pace):
         key="pc_wt_mode", disabled=not lv.theft_weights,
         help="Once: China gets that month's best US model and "
              "carries on from it. Ongoing: it gets every new one.")
+    st.divider()
+    st.markdown("**US data vendors**")
+    lv.vendor_when = st.select_slider(
+        "Vendor sales stop", options=_opts,
+        value=_PC_DEFAULTS["pc_vendor_when"], key="pc_vendor_when",
+        disabled=not lv.vendor_cut,
+        help="Until this date Chinese labs keep buying US expert data "
+             "and RL environments. Needs the checkbox above.")
+    lv.vendor_share = st.slider(
+        "Vendors' share of US software reaching China", 5, 60,
+        value=_PC_DEFAULTS["pc_vendor_share"], step=5, format="%d%%",
+        key="pc_vendor_share", disabled=not lv.vendor_cut,
+        help="The share of the leak that is bought data rather than "
+             "papers and people. Unmeasured: 10-50% is the plausible "
+             "range, 25% the middle.")
+    lv.vendor_replace = st.slider(
+        "Years for China's own vendors to replace them", 0.5, 5.0,
+        value=float(_PC_DEFAULTS["pc_vendor_replace"]), step=0.5,
+        format="%.2g yr", key="pc_vendor_replace", disabled=not lv.vendor_cut,
+        help="The lost share returns linearly over this long as Chinese "
+             "vendors catch up. 1.5 yr is the 12-18 months a data "
+             "vendor's brief assumes; 5 yr is close to a lasting cut.")
     st.divider()
     st.markdown("**Defenses that tighten over time**")
     lv.sec_when = st.select_slider(
@@ -2336,6 +2368,13 @@ def _pc_why_notes(*, today, lv, cuts, cc, anchor_d, cd_med, dl_med, theft_gap_oo
             + _pc_since(cuts.d_leak, today)
             + f"; diffusion fades over ~{lv.leak_absorb:g} yr to "
             f"{1 - lv.leak_cut / 100:.0%} of its rate.")
+    if lv.vendor_cut and lv.theft_share < 100 and lv.leak_cut < 100:
+        _notes.append(
+            "US data vendors stop selling to Chinese labs "
+            + _pc_since(cuts.d_vendor, today)
+            + f": the {lv.vendor_share}% of the leak judged to be bought data "
+            f"stops, returning over {lv.vendor_replace:g} yr as China's own "
+            "vendors replace it.")
     if lv.theft_soft:
         _notes.append(
             f"China steals {lv.theft_share}% of US software from "
@@ -2536,7 +2575,14 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
 
     def sec(t):
         return _pc_sec_keep(t, t_sec, lv.sec_sprint / 100.0, lv.sec_halve)
-    diff_flow = _pc_diff_flow(us, lv.leak_absorb, t_leak, leak_keep, sec, cuts.sec_leak)
+    vend = None
+    if lv.vendor_cut and lv.theft_share < 100 and lv.leak_cut < 100:
+        t_vend = _pc_yrs_after(cuts.d_vendor, anchor_d)
+
+        def vend(t):
+            return _pc_vendor_keep(t, t_vend, lv.vendor_share / 100.0, lv.vendor_replace)
+    diff_flow = _pc_diff_flow(us, lv.leak_absorb, t_leak, leak_keep, sec, cuts.sec_leak,
+                              vend)
     theft_gap_oom, soft, theft_soft, theft_wt = _pc_theft_terms(
         caps_now or caps, cr.b_algo, cr.a_partial, g_s, us_rate, lv, cuts, anchor_d, sec)
     cc = _pc_china_compute(today, anchor_d, lv, cuts, chk_pace, cr.a_partial, n_s,
@@ -2554,7 +2600,7 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
         anchor_eci=anchor_eci, cn_half=cn_half, cn_fr=cn_fr, cr=cr, cc=cc, lv=lv,
         cuts=cuts, theft_soft=theft_soft, theft_wt=theft_wt, diff_flow=diff_flow,
         sec=sec, leak=(t_leak, leak_keep), us_anchor_cn=us_anchor_cn,
-        g_dom_ref=g_dom_ref, pure=pure,
+        g_dom_ref=g_dom_ref, pure=pure, vend=vend,
         cn_draw=np.arange(n_s) % len(cn_rows) if tk is not None else None)
     # The organic paths stay for the breakdown, whose channels accumulated on them.
     years_base, traj0, grid0 = years, traj, grid_yrs

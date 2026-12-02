@@ -700,7 +700,11 @@ dries it up with the lever off, the two never stack, and a speeding US leaks fas
 (`test_a_pause_dries_up_diffusion_without_the_leak_lever`). `pc_sec_sched` (*Defenses tighten over time*, default off) multiplies
 distillation, the leak and the share stolen by `_pc_sec_keep`: a six-month sprint removes `pc_sec_sprint`% (50),
 then the rest halves every `pc_sec_halve` years (1); `pc_sec_on` limits it to distillation or US software
-(`test_defenses_can_cover_software_theft`).
+(`test_defenses_can_cover_software_theft`). `pc_vendor_cut` (*Stop US data vendors selling to
+Chinese labs*, default off) multiplies the leak by `_pc_vendor_keep` from `pc_vendor_when`:
+`pc_vendor_share`% (25) gone, returning linearly over `pc_vendor_replace` years (1.5); it
+greys out when the leak is fully cut or fully stolen (`test_a_vendor_cutoff_only_ever_slows_china`;
+judgment in `CHINA_COMPUTE_JUDGMENTS.md` §15).
 `_pc_diff_flow` integrates it month by month over the absorption window
 (`test_defenses_that_tighten_only_ever_slow_china`; judgment in `CHINA_COMPUTE_JUDGMENTS.md` §9). Each lever's state in
 words (distillation teacher, cut dates, compute band) sits in the "these settings"

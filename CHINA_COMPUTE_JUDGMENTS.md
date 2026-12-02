@@ -143,7 +143,8 @@ Rates are power growth times compute per watt (×1.3–1.6/yr, as in 2). They sp
 ### 9. Defenses that tighten over time (`pc_sec_sched`, `_pc_sec_keep`)
 
 - **Value:** off by default. When on, from `pc_sec_when` a sprint removes `pc_sec_sprint` (default 50%) of distillation and US software reaching China (the leak and the share stolen) over six months, then what is left halves every `pc_sec_halve` (default 1 yr). It multiplies the step cuts, and `pc_sec_on` can restrict it to one channel.
-- **Why these defaults:** the ambitious schedule in a draft pacing analysis we reviewed (Oct 2026), so its result can be reproduced here. It is a judgment with no measured security track record behind it. Distillation defenses can't reach ideas that spread through papers and vendors, so the leak half is the more optimistic one.
+- **Why these defaults:** the ambitious schedule in a draft pacing analysis we reviewed (Oct 2026), so its result can be reproduced here. Distillation defenses can't reach ideas that spread through papers and vendors, so the leak half is the more optimistic one.
+- **The one measurement, and how far the schedule is past it:** Anthropic reports its classifiers cut the reasoning tokens distillers extract from its platform 10–100× (90–99%), in "recent months" to Oct 2026, for Anthropic only, with no sophisticated circumvention yet seen and no claim it lasts ([distillation-defenses](https://www.anthropic.com/news/distillation-defenses)). At IFP's ~25% of the channel per 10× of data, that is the one-off *Cut Chinese distillation* lever at 90–99%, keeping 75–50% of the channel. At defaults (Dec 15 2026) it lengthens China's coder / RSI / ultraintelligence lag from 15 / 12 / 12 months to 16 / 14 / 13 at 90% and 17 / 15 / 15 at 99%, and assumes every US lab matches Anthropic. This schedule on distillation alone gives 18 / 16 / 17; on both channels, 24 months / 2.2 / 2.8 yr. Nothing measured supports the yearly halving.
 - **It is the same whatever the US does,** which flatters pacing if a racing US's more capable AIs would speed up security work.
 - **Effect (2,000 draws, US at 45% pace from Jan 2027, through 2035):** at ultraintelligence China goes from 11 months ahead to 5 months behind (1 month behind at a 2-yr halving); with no pacing, from 11 months to 2.9 yr behind. With a US pause today, China reaches the paused frontier in Dec 2027 instead of Nov 2027.
 - **Revisit when:** labs publish measured distillation-defense results over time, or a security standard (SL4/SL5) is adopted with a timetable.
@@ -276,6 +277,14 @@ Rates are power growth times compute per watt (×1.3–1.6/yr, as in 2). They sp
   user-side, which flatters the Chinese firms.
 - **Revisit when:** a per-company estimate of Chinese fleets is published (Epoch's chip
   users adding Chinese labs would replace this outright), or a firm discloses its compute.
+
+### 15. US data vendors' share of the leak (`pc_vendor_share`, 25%; `pc_vendor_replace`, 1.5 yr)
+
+- **Value:** the *Stop US data vendors selling to Chinese labs* lever (off by default) removes 25% of the leak, for ideas leaving the US from its date, and China's own vendors restore that share linearly over 1.5 yr.
+- **Why the leak and not distillation:** vendors sell China copies of what they build for US labs as they build it, so the flow follows US progress, not the gap. Some of it may sit in the measured distillation channel instead (fixed-compute gains are pooled); nothing separates the two.
+- **Why 25%:** unmeasured. The range 10–50% brackets the view that papers and people carry most methods (10%) and the view that post-training data now drives most frontier gains (50%). The 1.5 yr is the 12–18 months micro1's brief ([Dec 2026](https://www.micro1.ai/blog/protecting-the-american-data-moat)) assumes, their own assumption; micro1 sells this data. Its ~$500M/yr of Chinese purchases traces to Forbes (Aug 2026, method unknown), and the claim that vendor RL environments drove Kimi K2 Thinking and GLM-4.6 to SemiAnalysis's stated belief.
+- **Effect (defaults, Dec 15 2026):** coder / RSI / ultraintelligence lag 15 / 12 / 12 months moves at most 0.2 months at 25%, and to 16 / 14 / 14 at 50% with a 5-year replacement. Stopping the whole leak for good gives 18 / 16 / 17, so micro1's +3 to +5 months needs vendors to be the entire leak with no replacement.
+- **Revisit when:** a measurement of Chinese labs' vendor purchases, or of a model's gain from bought RL environments, appears; or a sales restriction takes effect and Chinese capability at fixed compute can be read before and after.
 
 ## Checked and deliberately left alone
 

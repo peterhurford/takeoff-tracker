@@ -3745,6 +3745,32 @@ class TestPacingTab:
         self._paired(at.slider(key="pc_sec_halve").set_value(0.5))
         assert base < on <= surpass(at)
 
+    def test_a_vendor_cutoff_only_ever_slows_china(self):
+        """At quarter pace, stopping US data vendors delays China's catch-up,
+        a larger vendor share or slower replacement delays it more, and the
+        breakdown's notes say so; the checkbox greys out with the leak fully cut."""
+        at = _fresh_app()
+        at.run()
+        _switch_tab(at, "Pacing")
+        at.selectbox(key="pc_end_year").set_value(2035).run()
+        _plan(at, pace=25)
+
+        def surpass(at):
+            m = next(m for m in at.metric
+                     if "Time for China to surpass" in str(m.label))
+            return _span_mo(m.value)
+        base = surpass(self._paired(at))
+        self._paired(at.checkbox(key="pc_vendor_cut").check())
+        _assert_no_error(at, "Pacing / vendor cutoff")
+        on = surpass(at)
+        assert any("US data vendors stop selling" in str(e.value)
+                   for e in [*at.caption, *at.markdown])
+        at.slider(key="pc_vendor_share").set_value(60).run()
+        self._paired(at.slider(key="pc_vendor_replace").set_value(5.0))
+        assert base <= on <= surpass(at) and base < surpass(at)
+        at.slider(key="pc_leak_cut").set_value(100).run()
+        assert at.checkbox(key="pc_vendor_cut").disabled
+
     def test_theft_levers_speed_china_and_lift_the_sl5_caveat(self):
         """With the US paused, stolen software brings China's catch-up
         sooner, counted in the US-software row with the leak, whose slider

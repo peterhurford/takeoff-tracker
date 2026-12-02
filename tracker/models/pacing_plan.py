@@ -90,6 +90,7 @@ def _pc_cn_takeoff_paths(today, tk, *, n_s, draw, t_day, cn_ship, anchor_eci, cn
                          a_partial, payoff, horizon_yrs, us_path_cn, clock=None,
                          teacher_cap=None, dist=None, sec=None, sec_dist=False,
                          sec_leak=False, leak=(np.inf, 1.0), leak_absorb=_CC_DIFF_ABSORB_YRS,
+                         vend=None,
                          theft_soft=None, theft_weights=None, band=None, comp_slow=None,
                          comp_dead=None, supply=None, mix=None, anchor_d=None,
                          comp_shadow=None, level_sd=0.0, ramp=0.5, **_unused):
@@ -106,7 +107,8 @@ def _pc_cn_takeoff_paths(today, tk, *, n_s, draw, t_day, cn_ship, anchor_eci, cn
     the release freeze; `dist` (time, share kept) and `sec` (defenses, on
     distillation with `sec_dist`, on US software with `sec_leak`) scale
     distillation and the leak (`leak` = (time cut, share kept), by the month an
-    idea left the US); `theft_soft` / `theft_weights` as in the sim; the
+    idea left the US), as does `vend`, a vendor cutoff's share kept by that month;
+    `theft_soft` / `theft_weights` as in the sim; the
     training band, `comp_slow`, `comp_dead` and `supply` = (domestic OOM/yr,
     cut share by year) bend China's training compute, `mix` its installed
     compute for experiments. AI's speed-up is the model's own."""
@@ -129,6 +131,8 @@ def _pc_cn_takeoff_paths(today, tk, *, n_s, draw, t_day, cn_ship, anchor_eci, cn
     soft = np.where(ta >= leak[0], leak[1], 1.0)
     if sec is not None and sec_leak:
         soft = soft * np.array([sec(x) for x in ta])
+    if vend is not None:
+        soft = soft * vend(ta)
     if np.any(soft != 1.0):
         pc["leak_scale"] = soft
     if theft_soft is not None:
@@ -233,7 +237,7 @@ def _pc_us_takeoff_runs(today, review, limit, horizon, cap, lag=None):
 
 def _pc_china_paths(today, horizon, *, us, level_s, teacher_s, anchor_d, anchor_eci,
                     cn_half, cn_fr, cr, cc, lv, cuts, theft_soft, theft_wt, diff_flow, sec, leak,
-                    us_anchor_cn, g_dom_ref, pure, cn_draw=None):
+                    us_anchor_cn, g_dom_ref, pure, cn_draw=None, vend=None):
     """China's sampled ECI paths under the levers: (years, grid, paths, paths with the US
     unpaced and every lever off, channels, the sim's settings, whether China's own takeoff
     ran). Beside each US scenario China runs its own takeoff (`_pc_cn_takeoff_paths`, sample
@@ -281,7 +285,7 @@ def _pc_china_paths(today, horizon, *, us, level_s, teacher_s, anchor_d, anchor_
             dist=((_pc_yrs_after(cuts.d_dist, anchor_d), lv.dist_keep)
                   if lv.stop_dist else None),
             sec=sec, sec_dist=cuts.sec_dist, sec_leak=cuts.sec_leak,
-            leak=leak, leak_absorb=lv.leak_absorb,
+            leak=leak, leak_absorb=lv.leak_absorb, vend=vend,
             theft_soft=theft_soft, theft_weights=theft_wt,
             band=(cc.g_lo, cc.g_hi), comp_slow=cc.comp_slow, comp_dead=cc.comp_dead,
             supply=(g_dom_ref, cc.sup), mix=cc.mix, anchor_d=anchor_d,

@@ -4903,6 +4903,13 @@ class TestChinaComputeSources:
         assert k(9.0, 1.0, 0.0, np.inf) == 1.0
         assert k(9.0, 1.0, 0.5, np.inf) == 0.5
 
+    def test_vendor_cutoff_removes_its_share_then_recovers(self):
+        """Before the cutoff the leak is whole; at it the vendors' share goes,
+        and China's own vendors restore it linearly over the replace time."""
+        k = m_pacing._pc_vendor_keep
+        np.testing.assert_allclose(k([-1.0, 1.0, 1.75, 2.5, 9.0], 1.0, 0.4, 1.5),
+                                   [1.0, 0.6, 0.8, 1.0, 1.0])
+
     def test_channel_cut_grows_with_the_cut_and_vanishes_without_one(self):
         """Stopping a channel removes a share of China's in-China compute
         growth: none for no cut or an empty window, more for a deeper cut,

@@ -309,6 +309,8 @@ _PC_RESET_KEYS = ["pc_run", "pc_pool", "pc_party", "pc_tb_date", "pc_tb_view",
                   "pc_leak_cut", "pc_leak_when", "pc_leak_absorb",
                   "pc_sec_sched", "pc_sec_when", "pc_sec_sprint",
                   "pc_sec_halve", "pc_sec_on",
+                  "pc_vendor_cut", "pc_vendor_share", "pc_vendor_when",
+                  "pc_vendor_replace",
                   "pc_theft_when", "pc_theft_share",
                   "pc_theft_realloc", "pc_theft_weights", "pc_wt_when",
                   "pc_wt_mode",
@@ -394,6 +396,22 @@ def _pc_sec_keep(t, start, sprint, halve):
     ramp = np.clip((t - start) / _PC_SEC_SPRINT_YRS, 0.0, 1.0)
     after = np.maximum(t - start - _PC_SEC_SPRINT_YRS, 0.0)
     return (1.0 - sprint * ramp) * 0.5 ** (after / halve)
+
+
+# Stopping US data vendors' sales to Chinese labs (expert data, rubrics, RL
+# environments): a judged share of the leak, unmeasured (CHINA_COMPUTE_JUDGMENTS.md
+# §15), that China's own vendors replace over `pc_vendor_replace` years.
+_PC_VENDOR_SHARE = 25
+_PC_VENDOR_REPLACE_YRS = 1.5
+
+
+def _pc_vendor_keep(t, start, share, replace):
+    """Share of the leak a vendor cutoff leaves for ideas leaving the US at year `t`: 1
+    before `start`, then 1 - `share`, recovering linearly to 1 over `replace` years
+    as China's own vendors replace the US ones."""
+    t = np.asarray(t, dtype=float)
+    gone = np.clip(1.0 - (t - start) / max(float(replace), 1e-9), 0.0, 1.0)
+    return np.where(t >= start, 1.0 - share * gone, 1.0)
 
 
 def _pc_dist_cut_label(cut_pct):
@@ -746,6 +764,9 @@ _PC_DEFAULTS = {"pc_run": "2-month run",
                 "pc_sec_sched": False, "pc_sec_when": _PC_WHEN_NOW,
                 "pc_sec_sprint": 50, "pc_sec_halve": 1.0,
                 "pc_sec_on": "Distillation and US software",
+                "pc_vendor_cut": False, "pc_vendor_share": _PC_VENDOR_SHARE,
+                "pc_vendor_when": _PC_WHEN_NOW,
+                "pc_vendor_replace": _PC_VENDOR_REPLACE_YRS,
                 "pc_theft_when": _PC_WHEN_NOW, "pc_theft_share": 0,
                 "pc_theft_realloc": _PC_THEFT_REALLOC,
                 "pc_theft_weights": False, "pc_wt_when": _PC_WHEN_NOW,
@@ -2233,6 +2254,7 @@ def _pc_supply_cuts(today, lv, end):
         d_wt=_pc_when_date(lv.wt_when, today),
         sec_dist=lv.sec_sched and lv.sec_on != "US software only",
         sec_leak=lv.sec_sched and lv.sec_on != "Distillation only",
+        d_vendor=_pc_when_date(lv.vendor_when, today),
         d_remote=_pc_when_date(lv.remote_when, today))
 
 
@@ -2364,10 +2386,11 @@ class _PcUsPath:
         return self._eci_memo[k]
 
 
-def _pc_diff_flow(us, leak_absorb, t_leak, leak_keep, sec, sec_leak):
+def _pc_diff_flow(us, leak_absorb, t_leak, leak_keep, sec, sec_leak, vend=None):
     """Diffusion at year t: the methods that reached China over the absorption window before
     it, each moment's US pace (a paced US makes fewer) times the share the leak (and, with
-    `sec_leak`, the defenses `sec`) lets through, averaged over the window. One window for
+    `sec_leak`, the defenses `sec`, and a vendor cutoff `vend`) lets through, averaged
+    over the window. One window for
     both, so a pause and a leak cut never stack into a faster drop than either alone. With
     a Takeoff path the pace is the US's own ECI/yr against its trend."""
     def flow(t):
@@ -2377,19 +2400,21 @@ def _pc_diff_flow(us, leak_absorb, t_leak, leak_keep, sec, sec_leak):
             c = np.array([us.eci_cn(x) for x in e])
             mid = 0.5 * (e[1:] + e[:-1])
             w = (np.where(mid >= t_leak, leak_keep, 1.0)
-                 * (sec(mid) if sec_leak else 1.0))
+                 * (sec(mid) if sec_leak else 1.0)
+                 * (vend(mid) if vend is not None else 1.0))
             return np.maximum(np.sum(np.diff(c, axis=0) * w[:, None], axis=0)
                               / a, 0.0)
         clk = lambda x: float(_pc_paced_clock(
             x - us.cn_ship, float(us.t_pause_s[0]), us.pace, us.pace_wins))
-        if not sec_leak:
+        if not sec_leak and vend is None:
             lo, cut = t - a, min(max(t_leak, t - a), t)
             return ((clk(cut) - clk(lo))
                     + leak_keep * (clk(t) - clk(cut))) / a
         e = np.linspace(t - a, t, max(int(round(a * 12)), 1) + 1)
         c = np.array([clk(x) for x in e])
         mid = 0.5 * (e[1:] + e[:-1])
-        w = np.where(mid >= t_leak, leak_keep, 1.0) * sec(mid)
+        w = (np.where(mid >= t_leak, leak_keep, 1.0) * (sec(mid) if sec_leak else 1.0)
+             * (vend(mid) if vend is not None else 1.0))
         return float(np.sum(np.diff(c) * w)) / a
     return flow
 
