@@ -163,9 +163,11 @@ the shape.
 6. **Refit ECI to METR.** After a METR or ECI refresh, run `python refit_eci_metr.py --write` (seconds): it refits `_ECI_METR_FIT`, the ECI-to-METR horizon conversion, and lists any METR model it could not match to an ECI score. Report the old and new fit. When METR has new 2027 frontier models, also check them against the doubling-time prediction in `docs/takeoff.md` (*Out-of-sample check*) and report it.
 7. **Rerun China's scale-dependence range.** After any change that reaches the Takeoff or Pacing defaults, run `cpu-slots --slots 3 -- python scale_sens.py --write` (~10 min): it measures China's crossing at the scale-dependent share's median and 80% edges and rewrites `_PC_SCALE_SENS_AT`, the Pacing card's help. Report the old and new line.
 
-8. **Report.** Give a per-source table: Updated / Already current / Skipped (with reason). For updates, list the specific new entries (name, value, date). For "already current," state you verified against the canonical source. Surface any judgment calls and anything you deliberately left out.
+8. **Refresh the Takeoff numbers.** After any data refresh, or a change to a Takeoff default or `takeoff_model.py`, run `cpu-slots --slots 2 -- python check_takeoff_numbers.py --write` (~30 s): it recomputes every model number `TAKEOFF_MODEL.md` and the Takeoff help texts quote, and rewrites `takeoff_numbers.json` and the doc's tags. Report the numbers it lists as changed, and read each changed tag's sentence in `TAKEOFF_MODEL.md`: the words around a number are not rewritten. Without `--write` it checks and changes nothing (`test_takeoff_numbers.py` runs the fast part).
 
-9. **Analyze implications.** Based on the report, see if any key assumptions in e.g. RSI timelines or the pacing plan change.
+9. **Report.** Give a per-source table: Updated / Already current / Skipped (with reason). For updates, list the specific new entries (name, value, date). For "already current," state you verified against the canonical source. Surface any judgment calls and anything you deliberately left out.
+
+10. **Analyze implications.** Based on the report, see if any key assumptions in e.g. RSI timelines or the pacing plan change.
 
 ## Guardrails
 

@@ -51,6 +51,7 @@ Test deps: `pip install -r requirements-dev.txt` (adds `pytest-xdist`). Unit tes
 - **`china_compute_sources.csv`** — China's AI compute by source (domestic, legal sales, smuggled, remote access), flow and stock in H100e: Epoch to 2025, CTS's no-new-controls path for 2026–30, which `_cn_src_projection()` tilts under Pacing's growth sliders. Drawn by `_render_cc_compute_sources()` as 100% mixes with totals; derivations in the file's `#` header
 - **`company_compute.csv`** — end-2025 AI compute by company: Epoch's chip users (US labs) and owners, plus published Chinese figures; the China tab's *Compute by company* (`_cc_companies`)
 - **`refit_eci_metr.py`** — refits `_ECI_METR_FIT`, the ECI-to-METR horizon conversion, after a METR or ECI refresh (`--write`)
+- **`check_takeoff_numbers.py`** — checks, or with `--write` refreshes, the model numbers `TAKEOFF_MODEL.md` and the Takeoff help texts quote (`takeoff_numbers.json`; `docs/takeoff.md`, *Quoted numbers*)
 - **`.streamlit/config.toml`** — turns on websocket compression (~4× less chart JSON on the wire)
 - **`openai_perplexity.csv`** — OpenAI's base-model log-perplexity by model (Pachocki, Nov 2026), values from Anthropic's redraw; display only, in Takeoff's evidence half
 - **`anthropic_pretraining_loss.csv`** — Anthropic's base-model loss by model (Kaplan, Dec 2026), values embedded in the post's HTML; display only, beside OpenAI's

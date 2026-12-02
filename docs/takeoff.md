@@ -184,9 +184,8 @@ Non-AI inputs (all scaled by `baseline_inputs`): staff headcount (`hiring_growth
 inside the Amdahl term, and experiment compute grows at `exp_share` of the frontier's log
 growth, fitted against `historical_compute_rate` so the frozen-AI pace stays steady
 (`test_headcount_and_experiment_compute_hold_history_steady`); the fit floors at zero, so
-a draw with r above about 1.6 at today's pace has an accelerating reference. The share is
-near 1.0 at r = 1.0 and today's pace, and at r = 0.7 and the 2024–25 average pace, the
-range the default rests on (`TAKEOFF_MODEL.md`). The frozen-AI reference is
+a draw with a high enough r has an accelerating reference. Each r implies one share, which
+moves with today's pace (`TAKEOFF_MODEL.md`). The frozen-AI reference is
 integrated step by step alongside the actual path (`reference_gained`), not by the
 closed-form `reference_software`, since its labor and experiments now grow differently. The
 pace chart's factors split exactly: compute with neither AI help nor extra staff, staff's
@@ -199,7 +198,8 @@ default to a low and a high: its documented range scaled to 80% where one exists
 (`software_months`: Epoch's 95% CI), else default ∓ 25% of the widget span, clipped; ranked
 by the larger absolute month move. `cal_capability` was left out: its large move comes only
 from the clipped low end, the widget floor of 1.01×, which the measured window it is computed
-from rules out. No sweep result is quoted in the app, since it would go stale silently.
+from rules out. No sweep result is quoted in the app, since it would go stale silently;
+`TAKEOFF_MODEL.md` quotes ablation results from the checked table (*Quoted numbers* below).
 Rerun the sweep, and retarget the group, after a model or default change. The boost
 (`rsi_compute_boost`) multiplies each draw's log compute growth after its own
 RSI date (a supplied `compute_path`'s own rise, none where it is flat:
@@ -920,6 +920,29 @@ The RSI blend's *Capabilities Milestones* row dates the CoBench and next-step
 bars through `_pc_rsi_eta()` and `_pc_nextstep_eta()`, which reuse this tab's own
 fits and rate CIs rather than fitting their own. Guarded by `TestRsi`,
 `TestRsiDirection` and `TestRsiTab`.
+
+## Quoted numbers: `TAKEOFF_MODEL.md` and the help texts
+
+`tracker/models/takeoff_numbers.py` computes, by name, every model number the two quote.
+`live()` is the cheap tier no session setting moves (the app's defaults as `d.<key>`, the
+model file's as `m.<key>`, spread ranges, the automation ladder, the hand-set tables) and
+draws nothing. `fits()`, `evidence()`, `baseline()` (the default run, made as `_tk_run`
+makes it) and `ablations()` (one run per `ABLATIONS` entry) are computed only by
+`check_takeoff_numbers.py`, at production samples whatever `_VP_SAMPLES` says, into
+`takeoff_numbers.json` with the day they were computed (`as_of`). The check holds the clock
+at that day, so it fails on a code, default or data change and not on the date; `--write`
+recomputes as of today and rewrites the table and the doc's tags.
+
+- **`TAKEOFF_MODEL.md`** carries each number as `<!--=name-->value<!--/-->`. A model default,
+  fit or output is tagged; an outside source's figure or fixed history is plain text. A
+  claim no run reproduces is cut or rewritten without its number, not left typed. The
+  words around a tag ("later", "more than") are not rewritten: read each changed tag's
+  sentence after a `--write`.
+- **`test_takeoff_numbers.py`**: every doc tag holds the table's value; the table matches
+  the model with `_VP_SAMPLES=400` set, ablations aside
+  (`test_table_matches_the_model_at_any_sample_count`, which runs the checker's `--quick`
+  in a child process). The ablation runs are checked by the tool (~30 s), or with
+  `_TK_NUMBERS_FULL=1`.
 
 ## Out-of-sample check: METR's doubling time
 
