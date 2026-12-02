@@ -4017,6 +4017,8 @@ class TestPacingTab:
         at.button(key="pc_add_noai").click().run()
         _assert_no_error(at, "Pacing / AI R&D ban")
         assert at.selectbox(key="pc_win1_ai").value == 0
+        # *Time bought* says to read the ban in the Ultraintelligence row.
+        assert any("used or not" in c.value for c in at.caption)
         d = traces(at)
         assert d["US, no AI R&D ban"]["line"]["dash"] == "dot"
         none = d["US, projected"]["y"][-1]

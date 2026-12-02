@@ -798,6 +798,14 @@ def _pc_render_time_bought(today, horizon, origin, draw=None):
         ("every scenario", "The plan is assumed to be perfectly enforced and "
          "to bind only the US; China's dates under it are in the milestone "
          "table above."))
+    if _pc_ai_rule(today) is not None:
+        _fn_caption(
+            "The RSI date marks when a model could improve itself, used or not. "
+            "A ban on AI in AI R&D mostly slows what comes after, so read its "
+            "effect in the Ultraintelligence row.",
+            ("used or not", "Milestones are capability tests. The ban keeps the "
+             "model out of research, including running it on its own after RSI, "
+             "so it slows progress past RSI more than it delays RSI itself."))
     fig = go.Figure()
     if view == _PC_TB_VIEWS[0]:
         grid = np.linspace(0.0, end_yrs, int(end_yrs * 12) + 1)
