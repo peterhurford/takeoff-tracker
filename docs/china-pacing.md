@@ -480,7 +480,7 @@ count a kind's button (`_pc_add_phase`) raises and a row's X (`_pc_remove_phase`
 moving up) lowers. Add a setting to a phase and it must join `_PC_DEFAULTS` and
 `_PC_PHASE_FIELDS` (`_PC_RESET_KEYS` reads the latter). The preset buttons
 (`_pc_plan_presets`, `_pc_apply_preset`) each add their phases to the end of the list, from
-`_PC_PAUSE_DEFAULT_YM`, a phase with no end running to the last month on offer; a preset that
+`_PC_PAUSE_DEFAULT_YM`, a phase with no end running to the last month on offer (a link's end past it, as that month counts down from today, reads as no end: `_pc_clamp_end`); a preset that
 would pass `_PC_WIN_MAX` is disabled, with a caption saying why, since a greyed button alone
 reads as a dead click; *Clear plan* empties the list, and once the plan does anything the box
 draws it (`_pc_plan_fig`: one lane per group, each phase a bar labelled by `_pc_phase_label`,

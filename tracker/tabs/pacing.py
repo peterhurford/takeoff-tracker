@@ -47,7 +47,7 @@ from tracker.models.takeoff import (
     _tk_seed, _tk_ultra_eci,
 )
 from tracker.models.pacing import (
-    _pc_add_phase, _pc_buildup_clock, _pc_warp_traj, _PC_AI_OPTIONS, _pc_ai_rule, _pc_apply_preset, _pc_at_years, _PC_BAN_OPTIONS,
+    _pc_add_phase, _pc_buildup_clock, _pc_clamp_end, _pc_warp_traj, _PC_AI_OPTIONS, _pc_ai_rule, _pc_apply_preset, _pc_at_years, _PC_BAN_OPTIONS,
     _pc_ban_rule, _PC_CAP_OPTIONS, _pc_cap_rule, _pc_capacity_at, _PC_CHANNEL_LABELS,
     _PC_CN_RUN_MAX, _pc_compute_lead, _pc_compute_lead_band, _pc_compute_payoff,
     _pc_compute_total, _PC_CUT_OPTIONS,
@@ -184,6 +184,8 @@ def _pc_render_plan_builder(today):
             for col, (f, label, options, fmt) in zip(
                     cols[1:1 + len(vals)] + cols[4:6], vals + dates):
                 key = f"pc_win{i}_{f}"
+                if f == "end" and key in st.session_state:
+                    st.session_state[key] = _pc_clamp_end(st.session_state[key])
                 if st.session_state.get(key) not in options:
                     st.session_state[key] = _PC_DEFAULTS[key]
                 col.selectbox(label, options, key=key, format_func=fmt)

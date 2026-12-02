@@ -6001,7 +6001,7 @@ class TestPacing:
         `_pc_cut_spans`, `_pc_cut_schedule`, `_pc_ban_rule`); a lone pacing
         phase with no end that starts the plan is the plan's pace
         (`_pc_pace_plan`); a phase reads only its kind's fields
-        (`_pc_phase_effect`). A preset adds its phases to the end of the list
+        (`_pc_phase_effect`), an end past the last month reading as no end. A preset adds its phases to the end of the list
         up to the cap, a *Reallocate compute* phase opens keeping the total
         (`_pc_compute_total`), and *Clear plan* empties it."""
         state = {"pc_win_n": 2, "pc_win1_pace": 0, "pc_win1_start": 6, "pc_win1_end": 18,
@@ -6023,6 +6023,11 @@ class TestPacing:
         assert m_pacing._pc_cut_spans(today) == [(phases[1][0], phases[1][1], (1 / 6,) * 3)]
         state.update(pc_win2_kind="ban", pc_win1_kind="ban")
         assert m_pacing._pc_ban_rule(today) == (phases[0][0], phases[1][1], 3)
+        # A link's end past the last month on offer is "no end", not the default.
+        state["pc_win2_end"] = m_pacing._PC_PAUSE_MO_MAX + 12
+        assert m_pacing._pc_phase_effect(2)[1] == m_pacing._PC_PAUSE_MO_MAX
+        assert m_pacing._pc_ban_rule(today)[1] is None
+        state["pc_win2_end"] = 30
         # A ban on AI in AI R&D: one rule over its phases, at the strictest level.
         assert m_pacing._pc_ai_rule(today) is None
         state.update(pc_win1_kind="noai", pc_win1_ai=180, pc_win2_kind="noai", pc_win2_ai=160)

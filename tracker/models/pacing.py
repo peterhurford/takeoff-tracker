@@ -615,6 +615,13 @@ def _pc_phase_kind(i):
     return kind if kind in _PC_PHASE_KINDS else "pace"
 
 
+def _pc_clamp_end(end):
+    """A phase's end, a link's past the last month on offer read as that
+    month, "no end": the last month counts down from today, so a shared
+    link's "no end" would otherwise outlive the option and reset."""
+    return min(end, _PC_PAUSE_MO_MAX) if isinstance(end, (int, float)) else end
+
+
 def _pc_phase_effect(i):
     """Phase `i` as (start month, end month, pace 0–1, kept share of compute
     per use in `_PC_USES` order, review months or 0), reading only its
@@ -622,7 +629,7 @@ def _pc_phase_effect(i):
     def get(f):
         return st.session_state.get(f"pc_win{i}_{f}", _PC_DEFAULTS[f"pc_win{i}_{f}"])
     kind = _pc_phase_kind(i)
-    return (get("start"), get("end"),
+    return (get("start"), _pc_clamp_end(get("end")),
             get("pace") / 100.0 if kind == "pace" else 1.0,
             tuple(get(u) / 100.0 for u in _PC_USES) if kind == "realloc"
             else (1.0 / get("cut"),) * 3 if kind == "cut"
