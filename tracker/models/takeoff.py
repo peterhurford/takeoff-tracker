@@ -1826,6 +1826,32 @@ def _tk_year_gain(frontier, year):
     return None if lo is None or hi is None else hi - lo
 
 
+def _tk_first_burst(result, eci, multiples, window=1.0):
+    """({multiple: per draw, the year offset where the first `window`-long
+    stretch gaining at least `multiple` x the frontier's `_TK_YEARLY_BASE_YEAR`
+    ECI gain begins, +inf if none begins on the grid}, the last offset a
+    stretch can begin and still end on the grid). A draw that has run away
+    gains without bound from its stop on."""
+    fr = eci.get("trained") or eci["frontier"]
+    unit = _tk_year_gain(fr, _TK_YEARLY_BASE_YEAR) or eci["ppy"]
+    years = result["workflow_progress"]["years"]
+    stop = np.asarray(result["stopped_at"], dtype=float)
+    level = np.where(years[None, :] >= stop[:, None], np.inf,
+                     np.asarray(eci["paths"], dtype=float))
+    ends = np.searchsorted(years, years + window - 1e-9)
+    starts = np.flatnonzero(ends < len(years))
+    if not starts.size:
+        return {m: np.full(len(level), np.inf) for m in multiples}, -np.inf
+    with np.errstate(invalid="ignore"):
+        gain = level[:, ends[starts]] - level[:, starts]
+    out = {}
+    for m in multiples:
+        # inf - inf: both ends past the stop, where an earlier stretch already hit.
+        hit = (gain >= m * unit) | np.isnan(gain)
+        out[m] = np.where(hit.any(axis=1), years[starts][hit.argmax(axis=1)], np.inf)
+    return out, float(years[starts[-1]])
+
+
 def _tk_yearly_progress(result, eci, today, last_year):
     """[(year, per-draw years of 2025-level ECI progress made that year, kind)]
     from the last full measured year to `last_year`; kind is 'measured',

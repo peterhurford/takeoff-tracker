@@ -7591,6 +7591,30 @@ class TestTakeoffYearlyProgress:
         assert rows[-1][0] == 2030
 
 
+class TestTakeoffFirstBurst:
+    """The first 12 months gaining at least a multiple of 2025's ECI gain:
+    where they begin, per draw, and a runaway counting from its stop."""
+
+    def test_the_first_stretch_reaching_each_multiple(self):
+        years = np.arange(0, 6, 1 / 12)
+        frontier = [{"date": datetime(2024, 12, 1), "eci_score": 140.0},
+                    {"date": datetime(2025, 12, 1), "eci_score": 152.0}]
+        # 12 points a year (1x) until year 2, then 30 a year (2.5x).
+        speedup = 152 + 12 * years + 18 * np.maximum(years - 2, 0)
+        paths = np.vstack([152 + 12 * years, speedup, 152 + 12 * years])
+        result = {"workflow_progress": {"years": years},
+                  "stopped_at": np.array([np.inf, np.inf, 3.0])}
+        eci = {"paths": paths, "ppy": 15.0, "frontier": frontier, "now": 152.0}
+        starts, last = m_takeoff._tk_first_burst(result, eci, (2, 3))
+        assert last == pytest.approx(5 - 1 / 12)
+        assert np.isinf(starts[2][0]) and np.isinf(starts[3][0])
+        # 2x once 12 + 18 * (t + 1 - 2) >= 24, so t >= 5/3; 3x never.
+        assert starts[2][1] == pytest.approx(5 / 3)
+        assert np.isinf(starts[3][1])
+        # The runaway's stretch ending at its stop is the first to reach any multiple.
+        assert starts[2][2] == pytest.approx(2.0) and starts[3][2] == pytest.approx(2.0)
+
+
 class TestTakeoffEciRates:
     """ECI reading: compute at the Compute/capabilities tab's frontier-grade
     exchange rate, algorithms at whatever fits the frontier's climb."""

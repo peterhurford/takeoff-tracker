@@ -42,7 +42,7 @@ from tracker.models.takeoff import (
     _tk_to, _tk_trained_now, _TK_ULTRA_COLOR, _TK_ULTRA_ECI, _tk_ultra_explainer,
     _TK_ULTRA_JUMP, _tk_ultra_min, _TK_ULTRA_RANGE, _tk_uplift_band, _TK_US, _tk_workforce,
     _tk_workforce_settings, _tk_year_gain, _TK_YEARLY_BASE_YEAR, _TK_YEARLY_COLORS,
-    _tk_yearly_progress, _TK_YEARLY_VIEW, _tk_yrs,
+    _tk_yearly_progress, _TK_YEARLY_VIEW, _tk_yrs, _tk_first_burst,
 )
 from tracker.models.takeoff_china import (
     _CN_TK_COMPUTE_OPTIONS, _CN_TK_EXP_FWD_YEARS, _CN_TK_EXP_HIST_YEARS, _cn_tk_pace,
@@ -2252,6 +2252,41 @@ def _tk_render_eci_pace(result, today, eci, markers, view_end):
              f"more than any number; the axis stops at {_TK_YEARLY_VIEW}."))
         st.plotly_chart(_tk_yearly_fig(_tk_yearly_progress(result, eci, today, view_end.year),
                                        today), width="stretch")
+        _tk_render_first_burst(result, eci, today)
+
+
+# The multiples of 2025's ECI gain the first-burst table reads, and how many
+# year-ends from this one it reads them by.
+_TK_BURST_MULTIPLES = (2, 3)
+_TK_BURST_YEARS = 3
+
+
+def _tk_render_first_burst(result, eci, today):
+    """The share of scenarios whose first 12 months gaining at least 2x (3x)
+    2025's ECI gain begin by each of the next year-ends; a year-end whose
+    stretches would end past the chart's range is left out."""
+    starts, last = _tk_first_burst(result, eci, _TK_BURST_MULTIPLES)
+    ends = [(y, (datetime(y + 1, 1, 1) - today).total_seconds() / (365.25 * 86400))
+            for y in range(today.year, today.year + _TK_BURST_YEARS)]
+    ends = [(y, t) for y, t in ends if t <= last]
+    if not ends:
+        return
+    st.markdown("**When the first 2\u00d7 and 3\u00d7 year begins**")
+    _fn_caption(
+        "Take the first 12 months in which frontier ECI gains at least X times what it "
+        f"gained in all of {_TK_YEARLY_BASE_YEAR}: the share of scenarios in which that "
+        "stretch begins before each year-end.",
+        ("first 12 months",
+         "Any 12 months, not a calendar year: every start date is tried, and the "
+         "earliest whose 12 months reach the multiple counts. The unit is the chart "
+         "above's. A scenario whose research runs away counts once it does. "
+         f"The first column counts stretches beginning between today and the end of "
+         f"{today.year}."))
+    head = "| At least | " + " | ".join(f"Before end of {y}" for y, _ in ends) + " |"
+    rows = [f"| {m}\u00d7 {_TK_YEARLY_BASE_YEAR}'s gain | "
+            + " | ".join(f"{100 * np.mean(starts[m] < t):.0f}%" for _, t in ends) + " |"
+            for m in _TK_BURST_MULTIPLES]
+    st.markdown("\n".join([head, "|---|" + "--:|" * len(ends), *rows]))
 
 
 def _tk_render_arrivals(rsi, eci, horizon, today, view_end, end_date):
