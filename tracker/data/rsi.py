@@ -902,3 +902,44 @@ def load_rsi_data():
             max_score = m['cobench']
 
     return models
+
+
+# Scale Labs' RSI Bench: 45 LLM R&D tasks (pre-/post-training, data, architecture,
+# evals, infra, ...), each with a working baseline and up to 12 H100-hours; the
+# submission is rerun on a hidden test. Score = 100 x (s - b) / (s* - b): 0 is
+# the task's baseline, 100 its theoretical best ("isn't always achievable"),
+# regressions kept to -100. Mean of 3 attempts per task, then over tasks; one
+# harness per model (`harness`), so a score is model and harness together.
+# No human baseline. Transcribed from the leaderboard's text, "±" level unstated.
+_RSIBENCH_SOURCE_URL = "https://labs.scale.com/blog/rsi-bench"
+_RSIBENCH_BOARD_URL = "https://labs.scale.com/leaderboard/rsi-bench"
+_RSIBENCH_PUBLISHED = datetime(2026, 12, 2)
+_RSIBENCH_TARGET = 90.0
+# Terminus 2 is a generic open-source harness Scale used for the open-weight
+# models; they are left out (`load_rsibench`), so every point is a lab's own agent.
+_RSIBENCH_GENERIC_HARNESS = "terminus-2"
+# (model, harness, score, ±, Epoch `Model version`)
+_RSIBENCH_RAW = [
+    ("GPT-6.2 Astra", "codex", 29.7, 1.9, "GPT-6.2 Astra"),
+    ("Claude Fable 5.2", "claude-code", 27.4, 1.7, "Claude Fable 5.2"),
+    ("Claude Opus 5.5", "claude-code", 26.4, 0.7, "Claude Opus 5.5"),
+    ("Claude Sonnet 5.5", "claude-code", 26.3, 0.9, "Claude Sonnet 5.5"),
+    ("GPT-6 Astra", "codex", 24.9, 1.3, "GPT-6 Astra"),
+    ("GPT-6.1 Sol", "codex", 20.5, 1.5, "GPT-6.1 Sol"),
+    ("Gemini 4 Carbon", "antigravity-sdk", 18.1, 2.0, "Gemini 4 Carbon"),
+    ("Muse Wonder", "muse-code", 15.7, 1.1, "Muse Wonder"),
+    ("GLM-5.3", "terminus-2", 9.1, 1.3, "GLM-5.3"),
+    ("Kimi K3", "terminus-2", 8.4, 1.6, "Kimi K3"),
+    ("Qwen3.8-Max", "terminus-2", 7.3, 1.9, "Qwen3.8 Max (0902)"),
+    ("DeepSeek V4.1 Flash", "terminus-2", 5.3, 1.2, "DeepSeek V4.1 Flash"),
+    ("Grok 4.7", "grok-build", 4.7, 2.0, "Grok 4.7"),
+]
+
+
+def load_rsibench():
+    """RSI Bench rows run in their lab's own agent, joined to Epoch's ECI and
+    release date: [{'name', 'harness', 'score', 'pm', 'eci', 'date'}], best first."""
+    eci = {r['version']: r for r in _eci_rows_by_version()}
+    return [{'name': n, 'harness': h, 'score': s, 'pm': pm, 'eci': eci[v]['eci'],
+             'date': eci[v]['date']}
+            for n, h, s, pm, v in _RSIBENCH_RAW if h != _RSIBENCH_GENERIC_HARNESS]

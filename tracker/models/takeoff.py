@@ -58,6 +58,7 @@ _TK_JUMP_ROWS = (
                   ("OpenAI internal task horizon", "Internal horizon"),
                   ("Research direction", "Direction"),
                   ("Research taste (TasteVal)", "TasteVal"),
+                  ("AI R&D tasks (Scale's RSI Bench)", "RSI Bench"),
                   ("OpenAI base-model perplexity", "Perplexity"),
                   ("Capabilities Milestones", "Milestones"),
                   ("Automated coder projection", "Coder projection"),

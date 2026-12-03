@@ -14,7 +14,7 @@ from tracker.data.rsi import (
     _fan_start_on_trend, _RSI_AUTO_TARGET, _RSI_CODE_TARGET, _RSI_DIR_POS_CI, _RSI_DIR_TARGET,
     _RSI_EXPERIMENT_POS_FACTOR, _RSI_EXPERIMENT_TARGET, _RSI_HORIZON_TARGET_HRS,
     _RSI_SUBSTITUTION_BAR, load_rsi_automation, load_rsi_code, load_rsi_experiments,
-    load_rsi_horizon, load_rsi_survey, load_tasteval,
+    load_rsi_horizon, load_rsi_survey, load_rsibench, _RSIBENCH_PUBLISHED, _RSIBENCH_TARGET, load_tasteval,
 )
 from tracker.models.eci import _METR_BREAK, _tk_trained_frontier
 
@@ -235,6 +235,10 @@ def _rsi_evidence_summary(key):
     if key == "tasteval":
         r = max(load_tasteval(), key=lambda r: r['mult'])
         return reading(f"{r['mult']:g}×", f"expert compute, {r['name']}, {when(r)}")
+    if key == "rsibench":
+        r = max(load_rsibench(), key=lambda r: r['score'])
+        return reading(f"{r['score']:g}", f"{r['name']}, gap closed, {_RSIBENCH_PUBLISHED:%b %Y}",
+                       f"{_RSIBENCH_TARGET:.0f}", r['score'] >= _RSIBENCH_TARGET)
     if key == "perplexity":
         r = min(load_openai_perplexity(), key=lambda r: r['ppl'])
         lo, hi = _PPL_WINDOW
@@ -349,6 +353,41 @@ def _ppl_eci_rate(rows, since=_PPL_TREND_FROM):
     slope = np.polyfit([p for p, _, _ in pts], [e for _, e, _ in pts], 1)[0]
     last = max(pts, key=lambda x: x[2])
     return float(-slope), (last[0], last[1])
+
+
+def _rsibench_eci_fit(rows):
+    """OLS of RSI Bench's logit score on Epoch ECI across the models:
+    {'slope', 'lo', 'hi' (logit per ECI point, 80% t-interval), 'x0', 'y0' (the
+    means it pivots on), 'r', 'n'}."""
+    x = np.array([r['eci'] for r in rows])
+    y = np.array([_logit(r['score'] / 100) for r in rows])
+    slope, icpt = np.polyfit(x, y, 1)
+    dof = len(x) - 2
+    se = np.sqrt(((y - (icpt + slope * x)) ** 2).sum() / dof / ((x - x.mean()) ** 2).sum())
+    return {'slope': float(slope), 'lo': float(slope - _t80(dof) * se),
+            'hi': float(slope + _t80(dof) * se), 'x0': float(x.mean()), 'y0': float(y.mean()),
+            'r': float(np.corrcoef(x, y)[0, 1]), 'n': len(x)}
+
+
+def _rsibench_eci_at(fit, pct, slope=None):
+    """The ECI where the fit (at `slope`, default its own) reaches `pct`;
+    None for a slope that is not rising."""
+    b = fit['slope'] if slope is None else slope
+    return fit['x0'] + (_logit(pct / 100) - fit['y0']) / b if b > 0 else None
+
+
+def _rsibench_eta(rows, ppy, start, pct=_RSIBENCH_TARGET):
+    """When the cross-model ECI fit reaches `pct`, climbing `ppy` ECI points a
+    year from `start` (date, ECI): (early, mid, late) dates across the slope's
+    80% interval, late None when that edge is flat; a level already passed
+    gives `start`'s date."""
+    fit = _rsibench_eci_fit(rows)
+    t0, e0 = start
+
+    def at(b):
+        e = _rsibench_eci_at(fit, pct, b)
+        return None if e is None else t0 + timedelta(days=365.25 * max(e - e0, 0) / ppy)
+    return at(fit['hi']), at(fit['slope']), at(fit['lo'])
 
 
 _METR_ACCEL_SOURCE_URL = (

@@ -605,7 +605,7 @@ pair. `test_default_render_and_stable_rerun` lists them.
 `render_rsi()` runs the R&D automation index, then CoBench,
 then the staff survey, then
 merged code per person, OpenAI experiment velocity, OpenAI's internal task horizon, research direction, then TasteVal
-(`_render_rsi_tasteval()`), then *Capabilities Milestones* + *Automated coder projection* (`_pc_render_milestones()`,
+(`_render_rsi_tasteval()`), RSI Bench, OpenAI perplexity, then *Capabilities Milestones* + *Automated coder projection* (`_pc_render_milestones()`,
 moved here from the Pacing tab), then METR's assessment and the research pace it implies
 (`_render_rsi_metr`), last; the pace it implies opens section 1 (`_tk_render_pace_so_far`).
 Tests find the takeoff model's charts after that pace chart (`_evidence_end_index`). The CoBench section plots that eval — Anthropic's
@@ -874,6 +874,16 @@ draws, the post's 0.68–0.70 window, and an OLS trend over the public models si
 from the internal model (`_ppl_window_dates`). `_ppl_eci_rate` puts the window on ECI at
 2026's exchange rate, which does not hold across eras (reasoning gains move ECI, not
 perplexity), so nothing here feeds the model (`TestOpenAIPerplexity`).
+
+`_render_rsi_rsibench()` charts Scale's RSI Bench (`_RSIBENCH_RAW`, `load_rsibench`, joined to
+Epoch's ECI) by release date, models in their lab's own agent only (the open-weight models ran
+in the generic Terminus 2 and are left out). One route to 90: `_rsibench_eci_fit` fits logit
+score on ECI across the models (80% t-interval on the slope), and `_rsibench_eta` runs it from
+the internal frontier's ECI today (`_tk_trained_now`) at `_TK_ECI_TODAY`, so it dates a model in
+hand, not a release. The leading models alone gain about a third as much score per ECI point
+(90 near 2030); a footnote says so rather than drawing a second route. 100 is each task's
+theoretical best, not a human level, so the section is display only and stays out of the coder
+blend (`TestRsiBench`).
 
 The RSI blend's *Capabilities Milestones* row dates the CoBench and next-step
 bars through `_pc_rsi_eta()` and `_pc_nextstep_eta()`, which reuse this tab's own

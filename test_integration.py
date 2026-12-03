@@ -2235,7 +2235,7 @@ class TestTakeoffTab:
         naming its latest reading; the chart sits inside."""
         at = self._app()
         folds = [e for e in at.expander if e.label.endswith("*chart and details*")]
-        assert len(folds) == 9
+        assert len(folds) == 10
         assert all(e.label.startswith("Latest **") for e in folds)
         assert all(e.get("plotly_chart") for e in folds)
         heads = [h.value for h in at.subheader]

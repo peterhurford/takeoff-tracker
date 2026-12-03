@@ -50,7 +50,10 @@ from tracker.models.rsi_evidence import (
     _rsi_dir_fit, _rsi_dir_label_positions, _rsi_dir_start, _rsi_dt_ci, _rsi_evidence_summary,
     _rsi_experiment_draws, _rsi_experiment_fit, _rsi_fit, _RSI_HORIZON_TICKS, _rsi_log_gain,
     _RSI_MAX_END_YEAR, _RSI_RESET_KEYS, _rsi_survey_dt_ci, _rsi_survey_fit,
-    load_openai_perplexity,
+    load_openai_perplexity, _rsibench_eci_at, _rsibench_eci_fit, _rsibench_eta,
+)
+from tracker.data.rsi import (
+    load_rsibench, _RSIBENCH_BOARD_URL, _RSIBENCH_SOURCE_URL, _RSIBENCH_TARGET,
 )
 from tracker.models.takeoff import _TK_ECI_TODAY, _TK_NUMBER_WORDS, _tk_trained_now
 from tracker.models.pacing import (
@@ -165,6 +168,8 @@ def render_rsi(end_year):
         _render_rsi_direction(rsi_end_year)
     with _evidence_section("Research taste (TasteVal)", "tasteval"):
         _render_rsi_tasteval(rsi_end_year)
+    with _evidence_section("AI R&D tasks (Scale's RSI Bench)", "rsibench"):
+        _render_rsi_rsibench()
     with _evidence_section("OpenAI base-model perplexity", "perplexity"):
         _render_rsi_perplexity(rsi_end_year)
 
@@ -1243,6 +1248,103 @@ def _render_rsi_perplexity(end_year):
                       f"scores: {per / 100:.1f} ECI points per 0.01 drop. It does not hold "
                       "across eras: from GPT-4 to GPT-5.2 ECI rose 33 points while "
                       "log-perplexity fell 0.025."))
+    _fn_caption(text, *notes)
+
+
+def _render_rsi_rsibench():
+    """Scale's RSI Bench by release date: each model's gap-closed score, and the
+    cross-model ECI fit run from the internal frontier's ECI today at today's
+    pace to the 90% bar. Display only: nothing here feeds the takeoff model."""
+    rows = load_rsibench()
+    fit = _rsibench_eci_fit(rows)
+    today = _today()
+    start = (today, _tk_trained_now(_TK_ECI_TODAY, today))
+    early, mid, late = _rsibench_eta(rows, _TK_ECI_TODAY, start)
+    _fn_line(
+        "How much of the gap from a working baseline to the best possible result an "
+        "agent closes on 45 short LLM research tasks, scored on a hidden test.",
+        ("45 short LLM research tasks",
+         "Pre- and post-training, data, architecture, evals, inference and infra, from "
+         "about 60 researchers. Each starts from a working baseline with up to 12 "
+         "H100-hours; 0 is the baseline, 100 the task's theoretical best, which is not "
+         "always reachable. Mean of 3 attempts per task. Pre-training is the hard "
+         "corner: no model averages above 6.2."))
+
+    def _build():
+        fig = go.Figure()
+        t_end = min((late or mid) + timedelta(days=365), datetime(_RSI_MAX_END_YEAR, 12, 31))
+        days = np.arange(0, (t_end - start[0]).days + 1, 7)
+        dates = [start[0] + timedelta(days=int(d)) for d in days]
+        eci = start[1] + _TK_ECI_TODAY * days / 365.25
+
+        def on_fit(b):
+            return 100 / (1 + np.exp(-(fit['y0'] + b * (eci - fit['x0']))))
+        a, b = on_fit(fit['lo']), on_fit(fit['hi'])
+        fig.add_trace(go.Scatter(x=dates + dates[::-1],
+                                 y=np.r_[np.maximum(a, b), np.minimum(a, b)[::-1]],
+                                 fill='toself', fillcolor='rgba(79,141,253,0.15)',
+                                 line=dict(width=0), name="Slope's 80% CI",
+                                 hoverinfo='skip'))
+        fig.add_trace(go.Scatter(
+            x=dates, y=on_fit(fit['slope']), mode='lines',
+            line=dict(color='#4F8DFD', width=2, dash='dash'),
+            name=f"Internal frontier on the cross-model fit, {_TK_ECI_TODAY:g} ECI/yr",
+            customdata=eci, hovertemplate='%{x|%b %Y}: %{y:.0f} (ECI %{customdata:.0f})'
+                                          '<extra></extra>'))
+        fig.add_hline(y=_RSIBENCH_TARGET, line=dict(color='#c0392b', dash='dot', width=1.5))
+        fig.add_annotation(xref='x domain', x=0.01, y=_RSIBENCH_TARGET, yanchor='bottom',
+                           xanchor='left', showarrow=False, text='90% of the gap',
+                           font=dict(color='#c0392b', size=11))
+        fig.add_trace(go.Scatter(
+            x=[r['date'] for r in rows], y=[r['score'] for r in rows], mode='markers',
+            name='Released models, scored Dec 2026', marker=dict(color='#4F8DFD', size=10),
+            error_y=dict(type='data', array=[r['pm'] for r in rows], color='#999999',
+                         thickness=1, width=0),
+            customdata=[[r['name'], r['harness'], r['pm'], r['eci']] for r in rows],
+            hovertemplate='%{customdata[0]} (%{customdata[1]})<br>Released %{x|%b %d, %Y}'
+                          '<br>ECI %{customdata[3]:.1f}<br>Score %{y:.1f} '
+                          '± %{customdata[2]}<extra></extra>'))
+        _add_today_vline(fig)
+        fig.update_layout(
+            height=480, margin=dict(l=60, r=30, t=70, b=40),
+            xaxis=dict(title='Release date (all scored Dec 2026)',
+                       range=[datetime(2026, 6, 1), t_end],
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
+            yaxis=dict(title='RSI Bench score (% of gap closed)', range=[0, 100],
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
+            hovermode='closest', plot_bgcolor='white', paper_bgcolor='white',
+            font=dict(color='#1a1a2e'),
+            legend=dict(orientation='h', x=0, xanchor='left', y=1.02, yanchor='bottom',
+                        font=dict(color='#1a1a2e', size=11)),
+            hoverlabel=dict(bgcolor='#ffffff', font_color='#1a1a2e',
+                            bordercolor='#5c6370'))
+        return fig
+    st.plotly_chart(_fig_memo(_build), width='stretch', theme=None)
+
+    e50, e90 = _rsibench_eci_at(fit, 50), _rsibench_eci_at(fit, _RSIBENCH_TARGET)
+    rng = f"{early:%b %Y} to {late:%b %Y}" if late else f"from {early:%b %Y}"
+    text = (f"Source: [Scale Labs, *RSI Bench*]({_RSIBENCH_SOURCE_URL}) "
+            f"([leaderboard]({_RSIBENCH_BOARD_URL}), Dec 2 2026), one evaluation of "
+            f"{len(rows)} models. The fit across them reaches 50 at ECI {e50:.0f} and 90 at ECI "
+            f"{e90:.0f}; the internal frontier, at ECI {start[1]:.0f} now, gets to 90 "
+            f"around {mid:%b %Y} ({rng}).")
+    notes = [
+        ("internal frontier",
+         f"The line starts at the takeoff model's estimate of today's best trained model "
+         f"(ECI {start[1]:.0f}, ahead of the best released, {max(r['eci'] for r in rows):.0f}) "
+         f"and climbs at its {_TK_ECI_TODAY:g} ECI points a year, so it starts above every "
+         f"released model's score and dates when a lab has a 90 model in hand, not when one "
+         f"ships. Range: the fit's slope 80% interval only. The leading models alone gain "
+         f"about a third as much score per ECI point, which would put 90 near 2030; the "
+         f"all-model fit is kept because one evaluation can't yet tell a plateau from noise."),
+        ("one evaluation of",
+         "Each model in its lab's own agent, at high to maximum effort; the four "
+         "open-weight models, run in a generic agent, are left out; ± as the "
+         "leaderboard prints it, level unstated. No human "
+         "baseline is published, and 100 is a theoretical best, so 90 may sit above what "
+         "is reachable.")]
     _fn_caption(text, *notes)
 
 

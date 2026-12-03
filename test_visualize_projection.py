@@ -7856,6 +7856,33 @@ class TestOpenAIPerplexity:
         assert "**0.732**" in line and "internal model" in line and "0.68–0.70" in line
 
 
+class TestRsiBench:
+    """Scale's RSI Bench (`_RSIBENCH_RAW`), the Takeoff evidence section that
+    draws it against ECI."""
+
+    def test_every_model_joins_epoch_and_the_board_reads_as_printed(self):
+        rows = {r['name']: r for r in d_rsi.load_rsibench()}
+        assert len(rows) == 9 and 'Kimi K3' not in rows   # generic-agent rows left out
+        assert rows['GPT-6.2 Astra']['score'] == 29.7
+        assert rows['GPT-6 Astra']['score'] == 24.9
+
+    def test_the_cross_model_fit_reaches_90_near_eci_198(self):
+        """The logit fit over the 9 puts 90 near ECI 198 and 50 near 179; from
+        ECI 180 at 23.5 a year, 90 comes in 2027 and 50 is already passed."""
+        rows = d_rsi.load_rsibench()
+        fit = m_rsi_evidence._rsibench_eci_fit(rows)
+        assert m_rsi_evidence._rsibench_eci_at(fit, 90) == pytest.approx(198.3, abs=0.5)
+        assert m_rsi_evidence._rsibench_eci_at(fit, 50) == pytest.approx(179.4, abs=0.5)
+        start = (datetime(2026, 12, 3), 180.0)
+        early, mid, late = m_rsi_evidence._rsibench_eta(rows, 23.5, start)
+        assert early < mid < late and mid.year == 2027
+        assert m_rsi_evidence._rsibench_eta(rows, 23.5, start, 50.0)[1] == start[0]
+
+    def test_the_section_summary_reads_the_top_score(self):
+        line = m_rsi_evidence._rsi_evidence_summary("rsibench")
+        assert "**29.7**" in line and "GPT-6.2 Astra" in line and "bar 90" in line
+
+
 class TestMetrAeci:
     """METR's AECI points, pixel-digitized: the refit must reproduce the slopes
     and the Model 4 value METR prints."""
