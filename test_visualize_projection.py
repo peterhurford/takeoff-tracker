@@ -7658,6 +7658,41 @@ class TestMetrAeci:
         assert 170 < m4['eci'] < 177
 
 
+class TestAnthropicAeci:
+    """Anthropic's own AECI chart (Kaplan, Dec 2026): exact values, matched
+    names, and its newer internal models joining METR's on Epoch's scale."""
+
+    def test_values_the_post_prints_in_its_text(self):
+        aeci = {r['model']: r['aeci'] for r in d_aeci.load_anthropic_aeci()}
+        assert (aeci['Claude 3.5 Sonnet'], aeci['GPT-4o'], aeci['o1'], aeci['o3']) == \
+            (130.0, 127.3, 142.5, 148.8)
+
+    def test_every_matched_model_exists(self):
+        rows = d_aeci.load_anthropic_aeci()
+        versions = {m['version'] for m in d_eci._eci_rows_by_version()}
+        metr = {r['model'] for r in d_aeci.load_metr_aeci()}
+        assert {r['epoch_model'] for r in rows if r['epoch_model']} <= versions
+        assert {r['metr_model'] for r in rows if r['metr_model']} <= metr
+
+    def test_shared_internal_model_lands_at_the_same_eci_from_either_chart(self):
+        """Model 4 projected from METR's chart and from Anthropic's agree."""
+        eci = {m['version']: m['eci'] for m in d_eci._eci_rows_by_version()}
+        rows = d_aeci.load_anthropic_aeci()
+        f52 = next(r for r in rows if r['epoch_model'] == 'Claude Fable 5.2')
+        sep = next(r for r in rows if r['metr_model'] == 'Model 4')
+        m4 = next(p for p in m_eci._metr_on_eci() if p['model'] == 'Model 4')
+        assert sep['aeci'] - (f52['aeci'] - eci['Claude Fable 5.2']) == \
+            pytest.approx(m4['eci'], abs=0.3)
+
+    def test_newer_internal_model_joins_the_trained_frontier_but_not_metrs_fits(self):
+        later = [p for p in m_eci._metr_on_eci() if p['model'] == 'Nov 2026 model']
+        assert len(later) == 1 and later[0]['projected'] and 178 < later[0]['eci'] < 182
+        assert m_eci._tk_trained_frontier()[-1]['name'] == 'Nov 2026 model'
+        assert 'Nov 2026 model (internal)' in m_eci._eci_training_finish()
+        assert all(p['model'] != 'Nov 2026 model'
+                   for p in m_eci._metr_on_eci(d_aeci.load_metr_aeci()))
+
+
 class TestTakeoffHumanSpeedup:
     """Hours per stage and automation level: the activity priors as they
     stand, AL5 at 0; no speed-up setting rescales them."""
@@ -7855,7 +7890,7 @@ class TestTakeoffRsiCalibration:
         growth = np.exp(m_rsi_evidence._rsi_survey_fit(d_rsi.load_rsi_survey())[2] * 365.25) / copies
         e1 = float(np.log(growth) / np.log(cap ** (1 / years)))
         fit = lambda u: m_takeoff._tk_coding_fit(u, cap, comp, months)
-        assert fit(1.0) == round(e1, 2) == 1.0
+        assert fit(1.0) == round(e1, 2) == 0.94
         assert fit(1 - 1e-9) == fit(1.0)
         assert fit(0.5) > fit(0.75) > fit(0.85) > fit(1.0)
         T = d["tk_transfer"] / 100

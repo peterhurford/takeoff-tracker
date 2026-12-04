@@ -10,7 +10,7 @@ from tracker import datasets
 from tracker.stats import fit_line
 from tracker.widgets import _default_end_year
 from tracker.data.eci import _eci_mtime, _eci_rows_by_version, _mark_eci_frontier, load_eci_frontier
-from tracker.data.aeci import load_metr_aeci
+from tracker.data.aeci import load_anthropic_aeci, load_metr_aeci
 from tracker.ship_lag import _ship_lag
 
 
@@ -317,8 +317,11 @@ def _eci_redate_trained(models):
 
 
 def _eci_training_finish():
-    """{Epoch version or internal display name: METR's estimated finish}."""
-    out = {}
+    """{Epoch version or internal display name: METR's estimated finish}; the
+    internal models after METR's assessment (`_aeci_later_internal`) finish
+    `_AECI_FINISH_LEAD` before their internal release, METR's central lead."""
+    out = {f"{r['model']} (internal)": r['date'] - _AECI_FINISH_LEAD
+           for r in _aeci_later_internal(0.0)}
     for r in load_metr_aeci():
         if r['chart'] != 'anthropic' or r['produced'] is None:
             continue
@@ -444,12 +447,36 @@ def _metr_gap_trend(rows=None):
     return float(icpt), float(slope), sd
 
 
+_AECI_FINISH_LEAD = timedelta(days=14)
+
+
+def _aeci_later_internal(sd):
+    """Anthropic's internal models from its own AECI chart (`anthropic_aeci.csv`)
+    dated after every Anthropic row of METR's, in `_metr_on_eci`'s shape: AECI
+    less the gap of the newest model that chart and Epoch both score, as
+    `_metr_on_eci` treats METR's newest, with residual sd `sd`."""
+    rows = [r for r in load_anthropic_aeci() if r['lab'] == 'Anthropic']
+    eci = {m['version']: m['eci'] for m in _eci_rows_by_version()}
+    scored = [r for r in rows if r['epoch_model'] in eci]
+    if not scored:
+        return []
+    anchor = max(scored, key=lambda r: (r['date'], r['aeci']))
+    gap = anchor['aeci'] - eci[anchor['epoch_model']]
+    newest = max(r['date'] for r in load_metr_aeci() if r['chart'] == 'anthropic')
+    return [{'model': r['model'], 'date': r['date'], 'kind': 'internal',
+             'eci': r['aeci'] - gap, 'projected': True, 'sd': sd}
+            for r in rows if r['kind'] == 'internal' and r['date'] > newest]
+
+
 def _metr_on_eci(rows=None):
     """METR's Anthropic rows on Epoch's scale: [{'model', 'date' (METR's),
     'eci', 'projected', 'sd', 'kind'}]. A model Epoch scores keeps its score;
     the rest are AECI less Claude's gap trend at their date
     (`_metr_gap_trend`), or, after the newest scored Claude model, less that
-    model's own gap; either way with the trend's residual sd."""
+    model's own gap; either way with the trend's residual sd. Called without
+    `rows`, it appends the internal models newer than METR's assessment
+    (`_aeci_later_internal`); with `rows`, METR's rows alone, for METR's fits."""
+    later = rows is None
     rows = rows or load_metr_aeci()
     eci = {m['version']: m['eci'] for m in _eci_rows_by_version()}
     icpt, slope, sd = _metr_gap_trend(rows)
@@ -470,7 +497,7 @@ def _metr_on_eci(rows=None):
         out.append({'model': r['model'], 'date': r['date'], 'kind': r['kind'],
                     'eci': eci[r['epoch_model']] if known else r['aeci'] - gap,
                     'projected': not known, 'sd': 0.0 if known else sd})
-    return out
+    return out + (_aeci_later_internal(sd) if later else [])
 
 
 def _tk_trained_frontier(since=datetime(2023, 6, 1)):

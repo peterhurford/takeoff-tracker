@@ -1,4 +1,4 @@
-"""METR's AECI points (`metr_aeci.csv`)."""
+"""AECI points: METR's (`metr_aeci.csv`) and Anthropic's own (`anthropic_aeci.csv`)."""
 
 from datetime import datetime
 import csv
@@ -17,4 +17,14 @@ def load_metr_aeci():
                  'epoch_model': r['epoch_model'] or None,
                  'produced': day(r.get('produced')), 'produced_lo': day(r.get('produced_lo')),
                  'produced_hi': day(r.get('produced_hi'))}
+                for r in csv.DictReader(line for line in f if not line.startswith('#'))]
+
+
+def load_anthropic_aeci():
+    """Anthropic's AECI points, exact (`anthropic_aeci.csv`; source in its header)."""
+    with data_path('anthropic_aeci.csv').open() as f:
+        return [{'lab': r['lab'], 'model': r['model'],
+                 'date': datetime.strptime(r['date'], '%Y-%m-%d'),
+                 'aeci': float(r['aeci']), 'kind': r['kind'],
+                 'epoch_model': r['epoch_model'] or None, 'metr_model': r['metr_model'] or None}
                 for r in csv.DictReader(line for line in f if not line.startswith('#'))]
