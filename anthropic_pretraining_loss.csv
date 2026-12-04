@@ -1,0 +1,35 @@
+# Anthropic, "Measuring model capabilities for pacing the frontier" (Jared Kaplan,
+# 2026-12-04), https://www.anthropic.com/research/measuring-capabilities-pacing-frontier
+# Figure 1, left panel (the right panel redraws `openai_perplexity.csv`). Base-model loss on
+# Anthropic's codebase; units are Anthropic's and not comparable with OpenAI's.
+# Exact values: the page's HTML embeds each chart's data as CSV (series,x,y,label,..., x in
+# decimal years); take the block whose first row is Claude 1. Dates are x converted to a day.
+# date: internal release, except Claude 1 and 2 (public release); Fable 5.1 at an earlier
+#   internal version. So most sit a week or more before Epoch's public date. Claude 1, 3 Opus
+#   and 3.7 Sonnet were measured on a near-final checkpoint. The lowest internal model is
+#   Anthropic's most capable internally deployed model; the post names none.
+# kind: frontier (series rel: released, lowest loss so far), other (oth), internal (int).
+# epoch_model: the matching `Model version` in epoch_capabilities_index.csv, blank if none.
+model,date,loss,kind,epoch_model
+Claude 1,2023-03-13,0.3133,frontier,
+Claude 2,2023-07-10,0.3079,frontier,Claude 2
+Claude 3 Opus,2024-02-29,0.2949,frontier,Claude 3 Opus
+Claude 3.5 Sonnet,2024-06-16,0.2787,frontier,Claude 3.5 Sonnet
+Claude 3.6 Sonnet,2024-10-10,0.2787,frontier,Claude 3.5 Sonnet (October 2024)
+Claude 3.7 Sonnet,2025-02-18,0.2787,frontier,Claude 3.7 Sonnet
+Claude Opus 4,2025-05-18,0.2693,frontier,Claude Opus 4
+Claude Opus 4.1,2025-07-28,0.2693,frontier,Claude Opus 4.1
+Claude Sonnet 4.5,2025-09-21,0.2697,other,Claude Sonnet 4.5
+Claude Opus 4.5,2025-11-18,0.2639,frontier,Claude Opus 4.5
+Claude Opus 4.6,2026-01-23,0.2639,frontier,Claude Opus 4.6
+Claude Mythos Preview,2026-03-31,0.2503,frontier,
+Claude Opus 4.7,2026-04-11,0.259,other,Claude Opus 4.7
+Claude Opus 4.8,2026-05-18,0.2579,other,Claude Opus 4.8
+Claude Fable 5,2026-05-31,0.2502,frontier,Claude Fable 5
+Claude Opus 5,2026-07-16,0.2551,other,Claude Opus 5
+Claude Fable 5.1,2026-08-06,0.2481,frontier,Claude Fable 5.1
+Claude Opus 5.5,2026-09-08,0.2429,frontier,Claude Opus 5.5
+Claude Fable 5.2,2026-09-21,0.2367,frontier,Claude Fable 5.2
+Internal model,2026-08-06,0.2381,internal,
+Internal model,2026-09-24,0.2305,internal,
+Internal model,2026-11-09,0.2246,internal,

@@ -868,12 +868,16 @@ its 40h card share `_rsi_horizon_draws`, on its own generator so the cards after
 draws; the card is in the coder blend at equal weight (`TestRsiHorizon`).
 
 `_render_rsi_perplexity()` charts OpenAI's base-model log-perplexity (`openai_perplexity.csv`,
-`load_openai_perplexity`, read from the post's SVG), the capability lines OpenAI's chart
+`load_openai_perplexity`, the data Anthropic's redraw embeds), the capability lines OpenAI's chart
 draws, the post's 0.68–0.70 window, and an OLS trend over the public models since
 `_PPL_TREND_FROM` (`_ppl_trend`), run into the window from the fit and, at the same slope,
 from the internal model (`_ppl_window_dates`). `_ppl_eci_rate` puts the window on ECI at
 2026's exchange rate, which does not hold across eras (reasoning gains move ECI, not
 perplexity), so nothing here feeds the model (`TestOpenAIPerplexity`).
+`_render_anthropic_loss()` draws Anthropic's loss below it (`anthropic_pretraining_loss.csv`,
+`load_anthropic_loss`, the data Kaplan's page embeds with Figure 1; dates are internal release). `_loss_eci_fit` fits
+ECI on *log* loss, so a rate is ECI points per 1% drop and the two labs' datasets share a
+unit; `_loss_eci_at` runs the 2026 rate to the newest internal model (`TestAnthropicLoss`).
 
 `_render_rsi_rsibench()` charts Scale's RSI Bench (`_RSIBENCH_RAW`, `load_rsibench`, joined to
 Epoch's ECI) by release date, models in their lab's own agent only (the open-weight models ran

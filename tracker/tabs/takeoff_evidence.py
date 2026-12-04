@@ -50,6 +50,7 @@ from tracker.models.rsi_evidence import (
     _rsi_dir_fit, _rsi_dir_label_positions, _rsi_dir_start, _rsi_dt_ci, _rsi_evidence_summary,
     _rsi_experiment_draws, _rsi_experiment_fit, _rsi_fit, _RSI_HORIZON_TICKS, _rsi_log_gain,
     _RSI_MAX_END_YEAR, _RSI_RESET_KEYS, _rsi_survey_dt_ci, _rsi_survey_fit,
+    _ANTH_LOSS_SOURCE_URL, load_anthropic_loss, _loss_eci_at, _loss_eci_fit,
     load_openai_perplexity, _rsibench_eci_at, _rsibench_eci_fit, _rsibench_eta,
 )
 from tracker.data.rsi import (
@@ -170,7 +171,7 @@ def render_rsi(end_year):
         _render_rsi_tasteval(rsi_end_year)
     with _evidence_section("AI R&D tasks (Scale's RSI Bench)", "rsibench"):
         _render_rsi_rsibench()
-    with _evidence_section("OpenAI base-model perplexity", "perplexity"):
+    with _evidence_section("Base-model perplexity (OpenAI, Anthropic)", "perplexity"):
         _render_rsi_perplexity(rsi_end_year)
 
     st.markdown("---")
@@ -1221,12 +1222,13 @@ def _render_rsi_perplexity(end_year):
     t = np.array([(r['date'] - old_rows[0]['date']).days / 365.25 for r in old_rows])
     old_slope = float(np.polyfit(t, [r['ppl'] for r in old_rows], 1)[0])
     text = (f"Source: [Pachocki, *Perplexity and Intelligence*]({_PPL_SOURCE_URL}) "
-            "(OpenAI, Nov 22 2026), read from the chart. One lab on its own dataset, so "
+            "(OpenAI, Nov 22 2026), with values from Anthropic's redraw. One lab on its own dataset, so "
             "not comparable across labs.")
-    notes = [("read from the chart",
-              "From the chart's SVG, three decimals and month resolution "
-              "(`openai_perplexity.csv`). The text gives GPT-3.5 ~0.99, GPT-4 ~0.91 and the "
-              "Millennium Prize model ~0.76; the internal model is otherwise undescribed.")]
+    notes = [("Anthropic's redraw",
+              "Kaplan's [Figure 1](" + _ANTH_LOSS_SOURCE_URL + ") embeds OpenAI's chart as "
+              "data (`openai_perplexity.csv`). Pachocki's text gives GPT-3.5 ~0.99, GPT-4 "
+              "~0.91 and the Millennium Prize model ~0.76; the internal model is otherwise "
+              "undescribed.")]
     if when:
         pub, internal = when['public'], when['internal']
         text += (f" On the 2026 trend the public models reach 0.70 in {pub[0]:%b %Y} and "
@@ -1248,6 +1250,93 @@ def _render_rsi_perplexity(end_year):
                       f"scores: {per / 100:.1f} ECI points per 0.01 drop. It does not hold "
                       "across eras: from GPT-4 to GPT-5.2 ECI rose 33 points while "
                       "log-perplexity fell 0.025."))
+    _fn_caption(text, *notes)
+    _render_anthropic_loss()
+
+
+def _render_anthropic_loss():
+    """Anthropic's base-model loss by model, released and internal, and
+    what 2026's ECI-per-loss rate makes of its newest internal model, beside
+    OpenAI's. Display only: nothing here feeds the takeoff model."""
+    rows = load_anthropic_loss()
+    _fn_line("Anthropic's base models on its own codebase (lower is better).",
+             ("its own codebase",
+              "Loss on a held-out snapshot of Anthropic's codebase, in Anthropic's units: "
+              "the heights do not compare with OpenAI's chart above."))
+
+    def _build():
+        fig = go.Figure()
+        for kind, name, mode, marker in (
+                ('frontier', 'Released, lowest loss so far', 'markers+lines',
+                 dict(color='#D97757', size=9)),
+                ('other', 'Other released models', 'markers',
+                 dict(color='white', size=9, line=dict(color='#D97757', width=2))),
+                ('internal', 'Internal models',  'markers',
+                 dict(color='white', size=11, symbol='circle-dot',
+                      line=dict(color='#2c3e50', width=2)))):
+            pts = [r for r in rows if r['kind'] == kind]
+            fig.add_trace(go.Scatter(
+                x=[r['date'] for r in pts], y=[r['loss'] for r in pts], mode=mode, name=name,
+                line=dict(color='rgba(217,119,87,0.6)', width=1.5), marker=marker,
+                customdata=[[r['model']] for r in pts],
+                hovertemplate='%{customdata[0]}<br>%{x|%b %Y}<br>'
+                              'Loss: %{y:.4f}<extra></extra>'))
+        _add_today_vline(fig)
+        fig.update_layout(
+            height=450, margin=dict(l=60, r=30, t=50, b=40),
+            xaxis=dict(title='Date', range=[datetime(2023, 1, 1), datetime(2027, 3, 1)],
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
+            yaxis=dict(title='Loss on Anthropic\'s codebase (log)', type='log',
+                       range=[np.log10(0.215), np.log10(0.325)],
+                       tickvals=[0.22, 0.24, 0.26, 0.28, 0.30, 0.32],
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
+            hovermode='closest', plot_bgcolor='white', paper_bgcolor='white',
+            font=dict(color='#1a1a2e'),
+            legend=dict(orientation='h', x=0, xanchor='left', y=1.02, yanchor='bottom',
+                        font=dict(color='#1a1a2e', size=11)),
+            hoverlabel=dict(bgcolor='#ffffff', font_color='#1a1a2e',
+                            bordercolor='#5c6370'))
+        return fig
+    st.plotly_chart(_fig_memo(_build), width='stretch', theme=None)
+
+    eci = {m['version']: m['eci'] for m in _eci_rows_by_version()}
+    by = {r['model']: r for r in rows}
+    flat = eci[by['Claude 3.7 Sonnet']['epoch_model']] - eci[by['Claude 3.5 Sonnet']['epoch_model']]
+    a26, a_old = _loss_eci_fit(rows, 'loss', _PPL_TREND_FROM), _loss_eci_fit(rows, 'loss', until=_PPL_TREND_FROM)
+    opn = load_openai_perplexity()
+    o26, o_old = _loss_eci_fit(opn, 'ppl', _PPL_TREND_FROM), _loss_eci_fit(opn, 'ppl', until=_PPL_TREND_FROM)
+    newest = max((r for r in rows if r['kind'] == 'internal'), key=lambda r: r['date'])
+    est = _loss_eci_at(a26, newest['loss'])
+    o_int = max((r for r in opn if r['kind'] == 'internal'), key=lambda r: r['date'])
+    tk_now = _tk_trained_now(float(st.session_state.get("tk_eci_today", _TK_ECI_TODAY)),
+                             _today())
+    p0, e0 = a26['anchor']
+    text = (f"Source: [Kaplan, *Measuring model capabilities for pacing the frontier*]"
+            f"({_ANTH_LOSS_SOURCE_URL}) (Anthropic, Dec 4 2026), Figure 1. "
+            f"Four times loss holds flat across releases while ECI rises (3.5 to 3.7 "
+            f"Sonnet: +{flat:.0f} points), the RL gain loss does not see. Since "
+            f"Dec 2025 each 1% drop in loss has come with {a26['per_pct']:.1f} ECI points "
+            f"(OpenAI: {o26['per_pct']:.1f}); at that rate the newest internal model, "
+            f"{newest['loss']:.3f} in {newest['date']:%b %Y}, is about ECI {est:.0f}.")
+    notes = [
+        ("Figure 1",
+         "The values the page embeds with the chart (`anthropic_pretraining_loss.csv`). "
+         "Dates are internal release, so most sit a week or more before Epoch's public dates."),
+        (f"{a26['per_pct']:.1f} ECI points",
+         f"OLS of Epoch's ECI on log loss over Anthropic's released models since Dec 2025 "
+         f"(n={a26['n']}, r={a26['r']:.2f}); before then {a_old['per_pct']:.1f} "
+         f"(r={a_old['r']:.2f}). OpenAI's: {o26['per_pct']:.1f} (r={o26['r']:.2f}) and "
+         f"{o_old['per_pct']:.1f} (r={o_old['r']:.2f}), its 2024-25 loss barely moving while "
+         "reasoning raised ECI. A percent of each lab's loss is the nearest the two "
+         "datasets come to one unit; each has its own entropy floor."),
+        (f"about ECI {est:.0f}",
+         f"Run from Fable 5.2 ({p0:.3f}, ECI {e0:.0f}). The post calls this model Anthropic's "
+         "most capable internally deployed one, and loss a lower bound on capability, "
+         "not an upper one. OpenAI's internal model on its own "
+         f"2026 rate: about ECI {_loss_eci_at(o26, o_int['ppl']):.0f}. The takeoff model "
+         f"puts today's internal frontier at ECI {tk_now:.0f}.")]
     _fn_caption(text, *notes)
 
 

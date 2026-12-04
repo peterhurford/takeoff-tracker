@@ -243,8 +243,10 @@ def _rsi_evidence_summary(key):
         r = min(load_openai_perplexity(), key=lambda r: r['ppl'])
         lo, hi = _PPL_WINDOW
         name = r['model'].lower() if r['kind'] == 'internal' else r['model']
-        return (reading(f"{r['ppl']:.3f}", f"{name}, {when(r)}")
-                + f" · next window {lo:.2f}–{hi:.2f}" + (", entered" if r['ppl'] <= hi else ""))
+        a = min(load_anthropic_loss(), key=lambda a: a['loss'])
+        return (reading(f"{r['ppl']:.3f}", f"OpenAI {name}, {when(r)}")
+                + f" · next window {lo:.2f}–{hi:.2f}" + (", entered" if r['ppl'] <= hi else "")
+                + f" · Anthropic **{a['loss']:.3f}** ({a['model'].lower()}, {when(a)})")
     return ""
 
 
@@ -301,8 +303,8 @@ _PPL_TREND_FROM = datetime(2025, 12, 1)
 
 
 def load_openai_perplexity():
-    """OpenAI's base-model log-perplexity per model, digitized
-    (`openai_perplexity.csv`; method in its header)."""
+    """OpenAI's base-model log-perplexity per model
+    (`openai_perplexity.csv`; source in its header)."""
     with data_path('openai_perplexity.csv').open() as f:
         return [{'model': r['model'], 'date': datetime.strptime(r['date'], '%Y-%m-%d'),
                  'ppl': float(r['log_ppl']), 'kind': r['kind'],
@@ -353,6 +355,43 @@ def _ppl_eci_rate(rows, since=_PPL_TREND_FROM):
     slope = np.polyfit([p for p, _, _ in pts], [e for _, e, _ in pts], 1)[0]
     last = max(pts, key=lambda x: x[2])
     return float(-slope), (last[0], last[1])
+
+
+_ANTH_LOSS_SOURCE_URL = "https://www.anthropic.com/research/measuring-capabilities-pacing-frontier"
+
+
+def load_anthropic_loss():
+    """Anthropic's base-model loss on its codebase per model
+    (`anthropic_pretraining_loss.csv`; source in its header)."""
+    with data_path('anthropic_pretraining_loss.csv').open() as f:
+        return [{'model': r['model'], 'date': datetime.strptime(r['date'], '%Y-%m-%d'),
+                 'loss': float(r['loss']), 'kind': r['kind'], 'epoch_model': r['epoch_model'] or None}
+                for r in csv.DictReader(line for line in f if not line.startswith('#'))]
+
+
+def _loss_eci_fit(rows, key, since=None, until=None):
+    """OLS of Epoch's ECI on ln(loss) over the released models Epoch scores
+    with dates in [since, until): {'per_pct' (ECI points per 1% drop in
+    loss), 'r', 'n', 'anchor' (the newest such model as (loss, ECI))}, or
+    None under three. Log loss puts the two labs' datasets on one footing,
+    a share of the loss, though each dataset has its own entropy floor."""
+    eci = {m['version']: m['eci'] for m in _eci_rows_by_version()}
+    pts = [(r[key], eci[r['epoch_model']], r['date']) for r in rows
+           if r['kind'] != 'internal' and r['epoch_model'] in eci
+           and (since is None or r['date'] >= since) and (until is None or r['date'] < until)]
+    if len(pts) < 3:
+        return None
+    x, y = np.log([p for p, _, _ in pts]), np.array([e for _, e, _ in pts])
+    slope = np.polyfit(x, y, 1)[0]
+    last = max(pts, key=lambda p: p[2])
+    return {'per_pct': float(-slope * np.log(1 / 0.99)), 'r': float(np.corrcoef(x, y)[0, 1]),
+            'n': len(pts), 'anchor': (last[0], last[1])}
+
+
+def _loss_eci_at(fit, loss):
+    """The ECI `fit` puts at `loss`, run from its anchor."""
+    p0, e0 = fit['anchor']
+    return e0 + fit['per_pct'] * np.log(p0 / loss) / np.log(1 / 0.99)
 
 
 def _rsibench_eci_fit(rows):

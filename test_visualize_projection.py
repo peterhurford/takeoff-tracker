@@ -7571,6 +7571,41 @@ class TestOpenAIPerplexity:
     def test_the_section_summary_reads_the_lowest_value(self):
         line = m_rsi_evidence._rsi_evidence_summary("perplexity")
         assert "**0.732**" in line and "internal model" in line and "0.68–0.70" in line
+        assert "Anthropic **0.225**" in line and "Nov 2026" in line
+
+
+class TestAnthropicLoss:
+    """Anthropic's base-model loss (`anthropic_pretraining_loss.csv`), drawn
+    in the perplexity section beside OpenAI's, and the ECI-per-loss fits."""
+
+    def test_digitized_values_match_the_posts_text(self):
+        """Kaplan's text prints OpenAI's 4o/o1 ~0.904, o3 0.902 and GPT-4.5
+        ~0.876, calls the three Sonnets near-identical, and puts its most
+        capable internal model lowest."""
+        opn = {r['model']: r['ppl'] for r in m_rsi_evidence.load_openai_perplexity()}
+        assert [opn[m] for m in ('GPT-4o / o1', 'GPT-4.1 / o3', 'GPT-4.5')] == pytest.approx(
+            [0.904, 0.902, 0.876], abs=0.0006)
+        rows = m_rsi_evidence.load_anthropic_loss()
+        by = {r['model']: r for r in rows}
+        sonnets = [by[f'Claude 3.{v} Sonnet']['loss'] for v in (5, 6, 7)]
+        assert max(sonnets) - min(sonnets) < 0.001
+        assert min(rows, key=lambda r: r['loss'])['kind'] == 'internal'
+        assert by['Claude Fable 5.2']['loss'] == 0.2367
+        eci = {m['version'] for m in d_eci._eci_rows_by_version()}
+        assert all(r['epoch_model'] in eci for r in rows if r['epoch_model'])
+
+    def test_2026_rates_put_the_internal_model_near_eci_181(self):
+        """Since Dec 2025, 1.5 ECI points per 1% drop in Anthropic's loss and
+        1.1 in OpenAI's; Anthropic's newest internal model runs to ECI ~181."""
+        since = m_rsi_evidence._PPL_TREND_FROM
+        rows = m_rsi_evidence.load_anthropic_loss()
+        a = m_rsi_evidence._loss_eci_fit(rows, 'loss', since)
+        o = m_rsi_evidence._loss_eci_fit(m_rsi_evidence.load_openai_perplexity(), 'ppl', since)
+        assert a['per_pct'] == pytest.approx(1.5, abs=0.1) and a['r'] < -0.9
+        assert o['per_pct'] == pytest.approx(1.1, abs=0.1)
+        newest = min(rows, key=lambda r: r['loss'])
+        assert m_rsi_evidence._loss_eci_at(a, newest['loss']) == pytest.approx(181, abs=1.5)
+        assert m_rsi_evidence._loss_eci_fit(rows, 'loss', datetime(2030, 1, 1)) is None
 
 
 class TestRsiBench:

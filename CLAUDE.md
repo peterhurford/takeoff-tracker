@@ -52,7 +52,8 @@ Test deps: `pip install -r requirements-dev.txt` (adds `pytest-xdist`). Unit tes
 - **`company_compute.csv`** — end-2025 AI compute by company: Epoch's chip users (US labs) and owners, plus published Chinese figures; the China tab's *Compute by company* (`_cc_companies`)
 - **`refit_eci_metr.py`** — refits `_ECI_METR_FIT`, the ECI-to-METR horizon conversion, after a METR or ECI refresh (`--write`)
 - **`.streamlit/config.toml`** — turns on websocket compression (~4× less chart JSON on the wire)
-- **`openai_perplexity.csv`** — OpenAI's base-model log-perplexity by model (Pachocki, Nov 2026), read from the post's chart SVG; display only, in Takeoff's evidence half
+- **`openai_perplexity.csv`** — OpenAI's base-model log-perplexity by model (Pachocki, Nov 2026), values from Anthropic's redraw; display only, in Takeoff's evidence half
+- **`anthropic_pretraining_loss.csv`** — Anthropic's base-model loss by model (Kaplan, Dec 2026), values embedded in the post's HTML; display only, beside OpenAI's
 - **`metr_aeci.csv`** — METR's AECI points for Anthropic and the all-developer frontier, chart-digitized; read by Takeoff's *METR's acceleration assessment* section, beside Epoch's ECI
 
 No build system, no CI/CD, no package manager beyond requirements.txt (`streamlit`, `numpy`, `plotly`, `pyyaml`, `numba`: it compiles the Takeoff step loop, `docs/takeoff.md`).

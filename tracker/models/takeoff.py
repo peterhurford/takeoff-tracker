@@ -59,7 +59,7 @@ _TK_JUMP_ROWS = (
                   ("Research direction", "Direction"),
                   ("Research taste (TasteVal)", "TasteVal"),
                   ("AI R&D tasks (Scale's RSI Bench)", "RSI Bench"),
-                  ("OpenAI base-model perplexity", "Perplexity"),
+                  ("Base-model perplexity (OpenAI, Anthropic)", "Perplexity"),
                   ("Capabilities Milestones", "Milestones"),
                   ("Automated coder projection", "Coder projection"),
                   ("METR's acceleration assessment", "METR"))),
