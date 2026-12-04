@@ -605,7 +605,7 @@ pair. `test_default_render_and_stable_rerun` lists them.
 `render_rsi()` runs the R&D automation index, then CoBench,
 then the staff survey, then
 merged code per person, OpenAI experiment velocity, OpenAI's internal task horizon, research direction, then TasteVal
-(`_render_rsi_tasteval()`), RSI Bench, OpenAI perplexity, then *Capabilities Milestones* + *Automated coder projection* (`_pc_render_milestones()`,
+(`_render_rsi_tasteval()`), RSI Bench, base-model perplexity, Anthropic vs OpenAI on ECI, then *Capabilities Milestones* + *Automated coder projection* (`_pc_render_milestones()`,
 moved here from the Pacing tab), then METR's assessment and the research pace it implies
 (`_render_rsi_metr`), last; the pace it implies opens section 1 (`_tk_render_pace_so_far`).
 Tests find the takeoff model's charts after that pace chart (`_evidence_end_index`). The CoBench section plots that eval — Anthropic's
@@ -889,6 +889,19 @@ perplexity), so nothing here feeds the model (`TestOpenAIPerplexity`).
 `load_anthropic_loss`, the data Kaplan's page embeds with Figure 1; dates are internal release). `_loss_eci_fit` fits
 ECI on *log* loss, so a rate is ECI points per 1% drop and the two labs' datasets share a
 unit; `_loss_eci_at` runs the 2026 rate to the newest internal model (`TestAnthropicLoss`).
+
+`_render_lab_race()` (*Anthropic vs OpenAI on ECI*) draws each lab's released record-setters
+on Epoch's ECI from 2024 (`_race_frontiers`). OpenAI's Pro variants sit off the line as
+hollow markers: a separate higher-inference product with no Anthropic equivalent, none scored
+after GPT-5.5, and left out of the loss fit too. Anthropic's internal models come from
+`_metr_on_eci` (80% bars from its residual sd), OpenAI's one internal model from
+`_loss_eci_predict` on its 2026 loss fit (80% prediction interval). Every internal point is
+an estimate by a different method per lab; the caption gives the both-from-loss gap beside
+the chart's. A lead is measured, not points over a pace:
+`_race_leads` gives the months until the other lab's frontier reached each record, a score it
+already had being no lead and an unmatched one counted to today. OpenAI shows only one
+internal model, so the with-internal comparison holds like for like only at Nov 2026
+(`TestLabRace`).
 
 `_render_rsi_rsibench()` charts Scale's RSI Bench (`_RSIBENCH_RAW`, `load_rsibench`, joined to
 Epoch's ECI) by release date, models in their lab's own agent only (the open-weight models ran

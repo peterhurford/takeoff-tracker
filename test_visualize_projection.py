@@ -7630,6 +7630,43 @@ class TestAnthropicLoss:
         assert m_rsi_evidence._loss_eci_fit(rows, 'loss', datetime(2030, 1, 1)) is None
 
 
+class TestLabRace:
+    """Anthropic vs OpenAI on Epoch's ECI (`_race_frontiers`, `_race_leads`):
+    leads are measured months until the other lab's frontier reached them."""
+
+    def test_frontiers_and_the_openai_internal_estimate(self):
+        f = m_rsi_evidence._race_frontiers()
+        assert [n for _, _, n in f['openai']][-2:] == ['GPT-6 Astra', 'GPT-6.2 Astra']
+        assert not any('Pro' in n or 'pro' in n for _, _, n in f['openai'])
+        assert [n for _, _, n in f['openai_pro']][-1] == 'GPT-5.5 Pro'
+        assert f['anthropic_pro'] == []
+        assert f['anthropic'][-1][2] == 'Claude Fable 5.2'
+        assert f['anthropic_internal'][0][1] == pytest.approx(159.4, abs=0.1)
+        assert f['anthropic_internal'][-1][1] == pytest.approx(179.77, abs=0.1)
+        assert f['anthropic_internal'][-1][3] == pytest.approx(1.75, abs=0.05)
+        _, eci, half, _ = f['openai_internal']
+        assert eci == pytest.approx(175.87, abs=0.1) and half == pytest.approx(1.0, abs=0.1)
+
+    def test_leads_are_measured_months_to_match(self):
+        """Fable 5 (Jun 9) held until GPT-6 Astra (Sep 3): 2.8 months; a score
+        the other lab already had is no lead; Fable 5.2's lead is still open."""
+        f = m_rsi_evidence._race_frontiers()
+        a, o = f['anthropic'], f['openai']
+        leads = {r[2]: r for r in m_rsi_evidence._race_leads(a, o, datetime(2025, 1, 1))}
+        assert leads['Claude Fable 5'][3] == pytest.approx(2.8, abs=0.05)
+        assert 'Claude Opus 4.1' not in leads             # o3 was already higher
+        assert leads['Claude Fable 5.2'][4]               # open
+        o_leads = {r[2]: r[3] for r in m_rsi_evidence._race_leads(o, a, datetime(2025, 1, 1))}
+        assert o_leads['GPT-6 Astra'] == pytest.approx(2.2, abs=0.05)
+        assert m_rsi_evidence._race_records([(datetime(2026, 1, 1), 1.0, 'x')], []) == [
+            (datetime(2026, 1, 1), 1.0, 'x', None)]
+
+    def test_the_section_summary_names_the_leader(self):
+        line = m_rsi_evidence._rsi_evidence_summary("labrace")
+        assert line.startswith("Latest **Anthropic** ahead") and "172.9" in line
+        assert "internal, estimated" in line and "OpenAI ~176" in line
+
+
 class TestRsiBench:
     """Scale's RSI Bench (`_RSIBENCH_RAW`), the Takeoff evidence section that
     draws it against ECI."""

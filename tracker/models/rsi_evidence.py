@@ -7,6 +7,7 @@ import csv
 import numpy as np
 
 from tracker import datasets
+from tracker.dates import _today
 from tracker.config import data_path, N_SAMPLES
 from tracker.stats import _dt_ci_t_widened, _DT_T80, _dt_t_interval, _logit, fit_line
 from tracker.data.eci import _eci_rows_by_version
@@ -239,6 +240,15 @@ def _rsi_evidence_summary(key):
         r = max(load_rsibench(), key=lambda r: r['score'])
         return reading(f"{r['score']:g}", f"{r['name']}, gap closed, {_RSIBENCH_PUBLISHED:%b %Y}",
                        f"{_RSIBENCH_TARGET:.0f}", r['score'] >= _RSIBENCH_TARGET)
+    if key == "labrace":
+        f = _race_frontiers()
+        (_, ea, na), (_, eo, no) = f['anthropic'][-1], f['openai'][-1]
+        lab, a, b = ("Anthropic", f['anthropic'], f['openai']) if ea >= eo else (
+            "OpenAI", f['openai'], f['anthropic'])
+        lead = _race_leads(a, b, _RACE_FROM)[-1]
+        return (f"Latest **{lab}** ahead: {na} {ea:.1f} vs {no} {eo:.1f}, "
+                f"unmatched for {lead[3]:.1f} months · internal, estimated: Anthropic "
+                f"~{f['anthropic_internal'][-1][1]:.0f}, OpenAI ~{f['openai_internal'][1]:.0f}")
     if key == "perplexity":
         r = min(load_openai_perplexity(), key=lambda r: r['ppl'])
         lo, hi = _PPL_WINDOW
@@ -382,16 +392,98 @@ def _loss_eci_fit(rows, key, since=None, until=None):
     if len(pts) < 3:
         return None
     x, y = np.log([p for p, _, _ in pts]), np.array([e for _, e, _ in pts])
-    slope = np.polyfit(x, y, 1)[0]
+    slope, icpt = np.polyfit(x, y, 1)
     last = max(pts, key=lambda p: p[2])
     return {'per_pct': float(-slope * np.log(1 / 0.99)), 'r': float(np.corrcoef(x, y)[0, 1]),
-            'n': len(pts), 'anchor': (last[0], last[1])}
+            'n': len(pts), 'anchor': (last[0], last[1]), 'slope': float(slope),
+            'icpt': float(icpt), 'x_mean': float(x.mean()),
+            'sxx': float(((x - x.mean()) ** 2).sum()),
+            'resid_sd': float(np.sqrt(((y - icpt - slope * x) ** 2).sum() / (len(x) - 2)))}
 
 
 def _loss_eci_at(fit, loss):
     """The ECI `fit` puts at `loss`, run from its anchor."""
     p0, e0 = fit['anchor']
     return e0 + fit['per_pct'] * np.log(p0 / loss) / np.log(1 / 0.99)
+
+
+def _loss_eci_predict(fit, loss):
+    """The fitted line's ECI at `loss` and its 80% prediction half-width
+    (a new model's spread about the line, the slope's error included)."""
+    x0 = np.log(loss)
+    se = fit['resid_sd'] * np.sqrt(1 + 1 / fit['n'] + (x0 - fit['x_mean']) ** 2 / fit['sxx'])
+    return fit['icpt'] + fit['slope'] * x0, _t80(fit['n'] - 2) * se
+
+
+_RACE_FROM = datetime(2024, 1, 1)
+
+
+def _race_frontiers():
+    """Anthropic and OpenAI on Epoch's ECI from `_RACE_FROM`: {'anthropic',
+    'openai'}: each lab's released record-setters as [(date, eci, name)],
+    Pro variants left out (a separate, higher-inference product with no
+    Anthropic equivalent) and listed under '<lab>_pro'; 'anthropic_internal',
+    Anthropic's internal models from `_metr_on_eci` as (date, eci, name,
+    80% half-width, 0 where Epoch scores it); and 'openai_internal', OpenAI's
+    newest internal model mapped from loss on OpenAI's 2026 fit, which also
+    leaves Pro out: (date, eci, 80% half-width, name)."""
+    from tracker.models.eci import _eci_entity_models, _metr_on_eci
+    out = {}
+    for lab, key in (("Anthropic", 'anthropic'), ("OpenAI", 'openai')):
+        models = sorted(((m['date'], m['eci_score'], m['display_name'])
+                         for m in _eci_entity_models(lab, internal=False, trained=False)
+                         if m['date'] >= _RACE_FROM), key=lambda p: p[0])
+        out[key] = _race_merge([p for p in models if not _race_is_pro(p[2])], [])
+        out[key + '_pro'] = [p for p in models if _race_is_pro(p[2])]
+    out['anthropic_internal'] = [(r['date'], r['eci'], r['model'], _t80_inf * r['sd'])
+                                 for r in _metr_on_eci()
+                                 if r['kind'] == 'internal' and r['date'] >= _RACE_FROM]
+    rows = load_openai_perplexity()
+    r = max((r for r in rows if r['kind'] == 'internal'), key=lambda r: r['date'])
+    eci, half = _loss_eci_predict(_loss_eci_fit(rows, 'ppl', _PPL_TREND_FROM), r['ppl'])
+    out['openai_internal'] = (r['date'], float(eci), float(half), 'OpenAI internal model')
+    return out
+
+
+_t80_inf = 1.2816   # the 80% normal quantile, for `_metr_on_eci`'s residual sd
+
+
+def _race_is_pro(name):
+    return name.endswith(' Pro') or name.endswith('-pro')
+
+
+def _race_records(lead, other):
+    """Each of `lead`'s record-setters and when `other` first reached its
+    score: [(date, eci, name, matched date or None)]. Both are [(date, eci,
+    name)] in date order. A score `other` already had is matched on the
+    record's own date (no lead); None is a lead still open."""
+    out = []
+    for d, e, n in lead:
+        hit = next((d2 for d2, e2, _ in other if e2 >= e), None)
+        out.append((d, e, n, None if hit is None else max(hit, d)))
+    return out
+
+
+def _race_leads(lead, other, since):
+    """`lead`'s spells ahead of `other` from `since`: the record-setters
+    `other` had not reached, as [(date, eci, name, months to match, open)],
+    an open lead counted to today."""
+    today = datetime.combine(_today(), datetime.min.time())
+    out = []
+    for d, e, n, hit in _race_records(lead, other):
+        if d >= since and hit != d:
+            out.append((d, e, n, ((hit or today) - d).days / 30.44, hit is None))
+    return out
+
+
+def _race_merge(pub, internal):
+    """`pub` and `internal` points as one record-setting series, date order."""
+    best, out = float('-inf'), []
+    for d, e, n, *_ in sorted(pub + internal, key=lambda p: (p[0], -p[1])):
+        if e > best:
+            best = e
+            out.append((d, e, n))
+    return out
 
 
 def _rsibench_eci_fit(rows):

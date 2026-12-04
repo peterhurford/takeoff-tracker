@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 import numpy as np
+import pandas
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -50,7 +51,8 @@ from tracker.models.rsi_evidence import (
     _rsi_dir_fit, _rsi_dir_label_positions, _rsi_dir_start, _rsi_dt_ci, _rsi_evidence_summary,
     _rsi_experiment_draws, _rsi_experiment_fit, _rsi_fit, _RSI_HORIZON_TICKS, _rsi_log_gain,
     _RSI_MAX_END_YEAR, _RSI_RESET_KEYS, _rsi_survey_dt_ci, _rsi_survey_fit,
-    _ANTH_LOSS_SOURCE_URL, load_anthropic_loss, _loss_eci_at, _loss_eci_fit,
+    _ANTH_LOSS_SOURCE_URL, load_anthropic_loss, _loss_eci_at, _race_frontiers, _race_leads,
+    _race_merge, _RACE_FROM, _loss_eci_predict, _loss_eci_fit,
     load_openai_perplexity, _rsibench_eci_at, _rsibench_eci_fit, _rsibench_eta,
 )
 from tracker.data.rsi import (
@@ -173,6 +175,8 @@ def render_rsi(end_year):
         _render_rsi_rsibench()
     with _evidence_section("Base-model perplexity (OpenAI, Anthropic)", "perplexity"):
         _render_rsi_perplexity(rsi_end_year)
+    with _evidence_section("Anthropic vs OpenAI on ECI", "labrace"):
+        _render_lab_race()
 
     st.markdown("---")
     # The conditioning controls render inside the blend's weights expander,
@@ -1337,6 +1341,132 @@ def _render_anthropic_loss():
          "not an upper one. OpenAI's internal model on its own "
          f"2026 rate: about ECI {_loss_eci_at(o26, o_int['ppl']):.0f}. The takeoff model "
          f"puts today's internal frontier at ECI {tk_now:.0f}.")]
+    _fn_caption(text, *notes)
+
+
+_RACE_COLORS = {'anthropic': '#D97757', 'openai': '#10a37f'}
+
+
+def _race_lead_since(lead, other):
+    """When `lead`'s current spell ahead began: the day `other`'s last lead
+    was matched, or `_RACE_FROM`."""
+    prior = [r for r in _race_leads(other, lead, _RACE_FROM) if not r[4]]
+    return prior[-1][0] + timedelta(days=30.44 * prior[-1][3]) if prior else _RACE_FROM
+
+
+def _render_lab_race():
+    """Anthropic and OpenAI on Epoch's ECI: each lab's released record-setters,
+    Anthropic's internal models and OpenAI's one internal model mapped from
+    loss, and each lead as the months the other lab took to match it.
+    Display only: nothing here feeds the takeoff model."""
+    f = _race_frontiers()
+    od, oe, oh, on = f['openai_internal']
+    _fn_line("Each lab's best released model on Epoch's ECI, OpenAI's Pro variants apart, "
+             "with the internal models each has shown.",
+             ("internal models",
+              "Anthropic's from METR's and Kaplan's AECI points put on Epoch's scale "
+              "(`_metr_on_eci`), bars 80% from that mapping's residual sd. OpenAI's one internal "
+              "model is estimated from its base-model loss on OpenAI's 2026 ECI-per-loss fit "
+              "(non-Pro models, like the line), with an 80% prediction interval. Pro variants "
+              "are a separate higher-inference product with no Anthropic equivalent, and Epoch "
+              "scores none after GPT-5.5, so they sit off the line."))
+
+    def _build():
+        fig = go.Figure()
+        for key, lab in (('anthropic', 'Anthropic'), ('openai', 'OpenAI')):
+            pts = f[key]
+            fig.add_trace(go.Scatter(
+                x=[d for d, _, _ in pts] + [datetime.combine(_today(), datetime.min.time())],
+                y=[e for _, e, _ in pts] + [pts[-1][1]], mode='lines+markers',
+                line=dict(color=_RACE_COLORS[key], width=2, shape='hv'),
+                marker=dict(color=_RACE_COLORS[key], size=[7] * len(pts) + [0]),
+                name=f'{lab}, released', customdata=[[n] for _, _, n in pts] + [['today']],
+                hovertemplate='%{customdata[0]}<br>%{x|%b %d %Y}<br>ECI %{y:.1f}<extra></extra>'))
+        pro = f['openai_pro']
+        fig.add_trace(go.Scatter(
+            x=[d for d, _, _ in pro], y=[e for _, e, _ in pro], mode='markers',
+            marker=dict(color='white', size=8, line=dict(color=_RACE_COLORS['openai'], width=1.5)),
+            name='OpenAI Pro (off the line)', customdata=[[n] for _, _, n in pro],
+            hovertemplate='%{customdata[0]}<br>%{x|%b %d %Y}<br>ECI %{y:.1f}<extra></extra>'))
+        pts = f['anthropic_internal']
+        fig.add_trace(go.Scatter(
+            x=[p[0] for p in pts], y=[p[1] for p in pts], mode='markers',
+            error_y=dict(type='data', array=[p[3] for p in pts],
+                         color='rgba(217,119,87,0.6)', width=4),
+            marker=dict(color='white', size=9, symbol='circle-dot',
+                        line=dict(color=_RACE_COLORS['anthropic'], width=2)),
+            name='Anthropic, internal', customdata=[[p[2]] for p in pts],
+            hovertemplate='%{customdata[0]} (internal)<br>%{x|%b %d %Y}<br>'
+                          'ECI %{y:.1f}<extra></extra>'))
+        fig.add_trace(go.Scatter(
+            x=[od], y=[oe], mode='markers', name='OpenAI, internal (estimated from loss)',
+            error_y=dict(type='data', array=[oh], color=_RACE_COLORS['openai'], width=6),
+            marker=dict(color='white', size=10, symbol='diamond',
+                        line=dict(color=_RACE_COLORS['openai'], width=2)),
+            hovertemplate=f'{on}, estimated from loss<br>%{{x|%b %d %Y}}<br>'
+                          f'ECI %{{y:.1f}} ± {oh:.1f} (80%)<extra></extra>'))
+        _add_today_vline(fig)
+        fig.update_layout(
+            height=480, margin=dict(l=60, r=30, t=60, b=40),
+            xaxis=dict(title='Release date (internal models: first internal use)',
+                       range=[_RACE_FROM, datetime(2027, 1, 31)],
+                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
+            yaxis=dict(title="Epoch's ECI", tickfont=dict(color='#1a1a2e'),
+                       title_font=dict(color='#1a1a2e'), gridcolor='rgba(0,0,0,0.12)',
+                       zeroline=False),
+            hovermode='closest', plot_bgcolor='white', paper_bgcolor='white',
+            font=dict(color='#1a1a2e'),
+            legend=dict(orientation='h', x=0, xanchor='left', y=1.02, yanchor='bottom',
+                        font=dict(color='#1a1a2e', size=11)),
+            hoverlabel=dict(bgcolor='#ffffff', font_color='#1a1a2e', bordercolor='#5c6370'))
+        return fig
+    st.plotly_chart(_fig_memo(_build), width='stretch', theme=None)
+
+    a, o = f['anthropic'], f['openai']
+    since = datetime(2025, 1, 1)
+    la, lo = _race_leads(a, o, since), _race_leads(o, a, since)
+    rows = sorted([("Anthropic", *r) for r in la] + [("OpenAI", *r) for r in lo],
+                  key=lambda r: r[1])
+    st.dataframe(pandas.DataFrame({
+        "Lab": [r[0] for r in rows], "Record": [r[3] for r in rows],
+        "Released": [f"{r[1]:%b %d %Y}" for r in rows], "ECI": [round(r[2], 1) for r in rows],
+        "Months until the other lab matched": [
+            f"{r[4]:.1f}" + (" so far" if r[5] else "") for r in rows]}),
+        hide_index=True, width='stretch')
+
+    def spells(leads):
+        return [r[3] for r in leads if not r[4]]
+    med_a, med_o = np.median(spells(la)), np.median(spells(lo))
+    a_int = _race_merge(a, f['anthropic_internal'])
+    top_a = a[-1][1] >= o[-1][1]
+    ahead = "Anthropic" if top_a else "OpenAI"
+    since_pub = _race_lead_since(a, o) if top_a else _race_lead_since(o, a)
+    text = (f"Measured on released models since 2025, Pro apart: each Anthropic lead lasted a median "
+            f"{med_a:.1f} months before OpenAI matched it, each OpenAI lead {med_o:.1f}. "
+            f"{ahead} has been ahead since {since_pub:%b} {since_pub.day}, by "
+            f"{abs(a[-1][1] - o[-1][1]):.1f} points. Counting internal models, all "
+            f"estimated, Anthropic's newest is about {a_int[-1][1]:.1f} and OpenAI's "
+            f"estimated {oe:.1f} ± {oh:.1f}.")
+    a_loss = min(load_anthropic_loss(), key=lambda r: r['loss'])
+    a_by_loss, _ = _loss_eci_predict(_loss_eci_fit(load_anthropic_loss(), 'loss', _PPL_TREND_FROM),
+                                     a_loss['loss'])
+    notes = [("Counting internal models",
+              "Every internal point is an estimate: Epoch scores no unreleased model. "
+              "Anthropic's are its AECI less the AECI-to-Epoch gap; OpenAI's is mapped from its "
+              "loss. Mapped from loss the same way, Anthropic's newest is "
+              f"{a_by_loss:.1f}: a gap of {a_by_loss - oe:.1f} points with both from loss, "
+              f"{a_int[-1][1] - oe:.1f} on the chart's mix. The released lead above is the "
+              "measured one. "
+              "Anthropic shows every internal model METR and Kaplan dated; OpenAI shows one, "
+              f"in {od:%b %Y}. OpenAI's earlier internal models are missing, so its standing "
+              "through 2026 is understated, and the two compare like for like only there: "
+              f"Anthropic's {a_int[-1][1]:.1f} ({a_int[-1][0]:%b} {a_int[-1][0].day}) against "
+              f"OpenAI's {oe:.1f} ({od:%b} {od.day})."),
+             (f"estimated {oe:.1f}",
+              "OLS of Epoch's ECI on log loss over OpenAI's released models since Dec 2025, "
+              "read at the internal model's loss. The ± is an 80% prediction interval; a few "
+              "points on a near-straight line make it narrower than the truth.")]
     _fn_caption(text, *notes)
 
 

@@ -60,6 +60,7 @@ _TK_JUMP_ROWS = (
                   ("Research taste (TasteVal)", "TasteVal"),
                   ("AI R&D tasks (Scale's RSI Bench)", "RSI Bench"),
                   ("Base-model perplexity (OpenAI, Anthropic)", "Perplexity"),
+                  ("Anthropic vs OpenAI on ECI", "Lab race"),
                   ("Capabilities Milestones", "Milestones"),
                   ("Automated coder projection", "Coder projection"),
                   ("METR's acceleration assessment", "METR"))),
