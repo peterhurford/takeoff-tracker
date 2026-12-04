@@ -54,6 +54,7 @@ Test deps: `pip install -r requirements-dev.txt` (adds `pytest-xdist`). Unit tes
 - **`.streamlit/config.toml`** — turns on websocket compression (~4× less chart JSON on the wire)
 - **`openai_perplexity.csv`** — OpenAI's base-model log-perplexity by model (Pachocki, Nov 2026), values from Anthropic's redraw; display only, in Takeoff's evidence half
 - **`anthropic_pretraining_loss.csv`** — Anthropic's base-model loss by model (Kaplan, Dec 2026), values embedded in the post's HTML; display only, beside OpenAI's
+- **`anthropic_aeci.csv`** — Anthropic's own AECI per model (Kaplan, Dec 2026), exact from the page; its internal models newer than METR's join the internal models (`docs/takeoff.md`)
 - **`metr_aeci.csv`** — METR's AECI points for Anthropic and the all-developer frontier, chart-digitized; read by Takeoff's *METR's acceleration assessment* section, beside Epoch's ECI
 
 No build system, no CI/CD, no package manager beyond requirements.txt (`streamlit`, `numpy`, `plotly`, `pyyaml`, `numba`: it compiles the Takeoff step loop, `docs/takeoff.md`).

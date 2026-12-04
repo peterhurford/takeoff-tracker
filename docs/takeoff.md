@@ -860,6 +860,14 @@ own gap (2.9) instead of the trend's (~4.4), since it sits under the line where 
 AECI points, METR's fit carried to today, and where the takeoff model's ECI starts. Its
 caption says why the indexes differ (shape is the index, colour the models, grey diamonds today's estimates). `TestMetrAeci` holds the digitization to METR's printed slopes and Model 4.
 
+Internal models newer than METR's assessment come from Anthropic's own AECI chart
+(`anthropic_aeci.csv`, Kaplan, Dec 2026): `_metr_on_eci()` called without rows appends them
+(`_aeci_later_internal`), on Epoch's scale as AECI less that chart's own Fable 5.2 gap, with
+training finish 14 days before internal release. So they reach the trained frontier, today's
+pace (`_TK_ECI_TODAY`), the start draws, Release Lag and Pacing, but not METR's fits, which
+pass METR's rows explicitly. The two charts put Model 4 within 0.2 ECI of each other this way
+(`TestAnthropicAeci`).
+
 `_render_rsi_horizon()` charts OpenAI's internal 50% task horizon (`openai_task_success.csv`,
 `load_rsi_horizon`): each month's horizon is fitted here (the 80% horizon, `h80_min`, is the same fit read at 80%, drawn without a fan), an OLS of log-odds success on log2
 duration across the post's seven bins at their geometric midpoints (`_rsi_horizon_of`), with

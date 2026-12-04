@@ -1,0 +1,52 @@
+# Anthropic, Jared Kaplan, "Measuring model capabilities for pacing the frontier" (2026-12-04),
+# https://www.anthropic.com/research/measuring-capabilities-pacing-frontier, Figure 2.
+# AECI: Anthropic's internal version of Epoch's Capabilities Index. Exact values: the page embeds
+# the chart's data as CSV (x in decimal years to 3 places, so dates are +/-1 day).
+# A later fit than METR's (`metr_aeci.csv`): the same models read 0-1.5 points higher through
+# Opus 4.8 and 2-3 higher from Fable 5.1 on, so the two files' values are not mixed.
+# Claude models are dated at internal release and tested at their best internal settings;
+# OpenAI's are at public release, public settings (not like-for-like, per the post).
+# Fable 5.1 is dated at an earlier internal version of that model.
+# model: the chart labels the internal models "Internal model <Mon YYYY>"; here "<Mon YYYY> model".
+# kind: frontier (each lab's top released line), other (released, off it), internal.
+# epoch_model: the matching `Model version` in epoch_capabilities_index.csv, blank if none
+#   (Opus 4.1 is plotted without thinking, so left unmatched).
+# metr_model: the same model in `metr_aeci.csv`, matched by date (Aug: Model 2 on 2026-08-06;
+#   Sep: Model 4 on 2026-09-25; Fable 5.2: Model 3 on 2026-09-21, though Fable 5.2's system
+#   card calls the snapshot METR evaluated "Model 3 Early"). The Nov 2026 model is newer than
+#   anything in METR's assessment; `_metr_on_eci` adds it to the internal models.
+lab,model,date,aeci,kind,epoch_model,metr_model
+Anthropic,Claude 2,2023-07-11,117.0,frontier,Claude 2,
+Anthropic,Claude 3 Opus,2024-02-29,124.2,frontier,Claude 3 Opus,Claude 3 Opus
+Anthropic,Claude 3.5 Sonnet,2024-06-16,130.0,frontier,Claude 3.5 Sonnet,Claude 3.5 Sonnet
+Anthropic,Claude 3.6 Sonnet,2024-10-11,132.9,frontier,Claude 3.5 Sonnet (October 2024),Claude 3.5 Sonnet New
+Anthropic,Claude 3.7 Sonnet,2025-02-19,140.5,frontier,Claude 3.7 Sonnet,Claude 3.7 Sonnet
+Anthropic,Claude Opus 4,2025-05-19,143.5,frontier,Claude Opus 4,Claude Opus 4
+Anthropic,Claude Sonnet 4.5,2025-09-22,148.0,frontier,Claude Sonnet 4.5,Claude Sonnet 4.5
+Anthropic,Claude Opus 4.5,2025-11-19,151.8,frontier,Claude Opus 4.5,Claude Opus 4.5
+Anthropic,Claude Opus 4.6,2026-01-24,157.6,frontier,Claude Opus 4.6,Claude Opus 4.6
+Anthropic,Claude Opus 4.7,2026-04-11,161.1,frontier,Claude Opus 4.7,Claude Opus 4.7
+Anthropic,Claude Opus 4.8,2026-05-19,164.4,frontier,Claude Opus 4.8,Claude Opus 4.8
+Anthropic,Claude Fable 5,2026-06-01,169.9,frontier,Claude Fable 5,Mythos 5
+Anthropic,Claude Opus 5,2026-07-17,170.7,frontier,Claude Opus 5,Claude Opus 5
+Anthropic,Claude Fable 5.1,2026-08-07,174.6,frontier,Claude Fable 5.1,Mythos 5.1
+Anthropic,Claude Opus 5.5,2026-09-09,177.4,frontier,Claude Opus 5.5,Claude Opus 5.5
+Anthropic,Claude Fable 5.2,2026-09-22,179.4,frontier,Claude Fable 5.2,Model 3
+OpenAI,GPT-4,2023-06-13,120.2,frontier,GPT-4 (Jun 2023),
+OpenAI,GPT-4 Turbo,2023-11-06,123.3,frontier,GPT-4 Turbo (Nov 2023),
+OpenAI,GPT-4o,2024-05-13,127.3,frontier,GPT-4o (May 2024),
+OpenAI,o1-preview,2024-09-12,134.4,frontier,o1-preview,
+OpenAI,o1,2024-12-18,142.5,frontier,o1,
+OpenAI,o3,2025-04-16,148.8,frontier,o3,
+OpenAI,GPT-5,2025-08-07,151.6,frontier,GPT-5,
+OpenAI,GPT-5.2,2025-12-11,156.4,frontier,GPT-5.2,
+OpenAI,GPT-5.4,2026-03-05,160.2,frontier,GPT-5.4,
+OpenAI,GPT-5.5,2026-04-23,162.6,frontier,GPT-5.5,
+OpenAI,GPT-5.6 Sol,2026-07-09,165.8,frontier,GPT-5.6 Sol,
+OpenAI,GPT-6 Astra,2026-09-03,173.6,frontier,GPT-6 Astra,
+OpenAI,GPT-6.2 Astra,2026-11-17,176.4,frontier,GPT-6.2 Astra,
+Anthropic,Claude Opus 4.1 (no thinking),2025-07-29,139.4,other,,
+Anthropic,Mythos Preview,2026-04-01,168.0,other,,Mythos Preview
+Anthropic,Aug 2026 model,2026-08-07,175.8,internal,,Model 2
+Anthropic,Sep 2026 model,2026-09-25,181.8,internal,,Model 4
+Anthropic,Nov 2026 model,2026-11-10,186.3,internal,,

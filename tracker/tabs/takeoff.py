@@ -19,7 +19,7 @@ from tracker.url_state import _sync_session_to_url
 from tracker.data.rsi import (
     _rsi_experiment_window, load_rsi_automation, load_rsi_experiments, load_rsi_survey,
 )
-from tracker.data.aeci import load_metr_aeci
+from tracker.data.aeci import load_anthropic_aeci, load_metr_aeci
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS, _SHIP_LAG_MAX
 from tracker.models.eci import _eci_entity_data, _metr_on_eci
 from tracker.models.china import _CC_CALIB_SINCE, _CC_CN_HIST_COMPUTE, _CC_DIFF_ABSORB_YRS
@@ -1086,7 +1086,8 @@ def _tk_render_intro():
     returns the slot the RSI odds line fills once the scenarios have run."""
     st.header("Takeoff")
     _data_through(("Epoch ECI", _newest(m['date'] for m in datasets.eci_all())),
-                  ("METR AECI", _newest(r['date'] for r in load_metr_aeci())))
+                  ("METR AECI", _newest(r['date'] for r in load_metr_aeci())),
+                  ("Anthropic AECI", _newest(r['date'] for r in load_anthropic_aeci())))
     st.markdown(
         "**\"Runaway recursive self-improvement (RSI)\"** is the idea that, at some "
         "point, an AI system can be as good as or better than top human experts at "

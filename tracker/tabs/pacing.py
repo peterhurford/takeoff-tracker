@@ -1966,13 +1966,14 @@ def _pc_add_us_lines(fig, *, today, x_end, clk, us_fr, us_best, anchor_d, grid_y
         marker=dict(size=4, color='#1F77B4', line=dict(color='white', width=0.5)),
         text=[h for x, s, h in _us_act],
         hoverinfo='text', name='US (actual)'))
-    # The sim's months start at China's anchor; the climb is drawn from the last US
-    # release to them, so it joins the actual line.
+    # The sim's months start at China's anchor; the climb is drawn from the last
+    # actual point (a release or an internal model) to the months after it, so it
+    # joins the actual line and never runs back in time.
     t0_us = max(us_best[0] + clk.off_us_rel, anchor_d + clk.off_us)
     _us_last = _us_act[-1][:2]
     d_pause_v = clk.d_pause_v
     _ck = [i for i, t in enumerate(grid_yrs)
-           if t < tp50 and date_of(t) > t0_us]
+           if t < tp50 and date_of(t) > max(t0_us, _us_last[0])]
     if d_pause_v > t0_us:
         _cx = ([_us_last[0]] + [date_of(grid_yrs[i]) for i in _ck]
                + [d_pause_v])

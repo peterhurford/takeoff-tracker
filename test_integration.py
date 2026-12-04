@@ -3516,6 +3516,7 @@ class TestPacingTab:
         assert climb["x"][0] == actual["x"][-1]
         assert climb["y"][0] == pytest.approx(actual["y"][-1])
         assert climb["y"][1] >= climb["y"][0]
+        assert climb["x"] == sorted(climb["x"])     # never runs back in time
 
     def test_the_pacing_date_and_model_access_grey_out_with_no_pacing(self):
         """With no phases nothing starts on a pacing date: the state of play
