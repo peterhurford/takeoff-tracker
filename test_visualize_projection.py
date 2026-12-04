@@ -3788,27 +3788,42 @@ class TestTasteVal:
         assert (rows["Claude Opus 5.5"]['mult'], rows["Claude Opus 5.5"]['lo'],
                 rows["Claude Opus 5.5"]['hi']) == (2.30, 1.15, 4.37)
         assert rows["o1"]['mult'] == 0.07
+        # Scored after the paper, off P-Zero's leaderboard; the frontier two are fitted.
+        board = {"Inkling": (0.08, 0.04, 0.16), "Kimi K3.1 Pro": (0.78, 0.49, 1.37),
+                 "Claude Fable 5.2": (2.54, 1.38, 4.83), "GPT-6.2 Astra": (4.86, 2.14, 11.16)}
+        for name, score in board.items():
+            assert (rows[name]['mult'], rows[name]['lo'], rows[name]['hi']) == score
         assert {n for n, r in rows.items() if not r['fitted']} == {
             "Kimi K2.5", "Kimi K3", "GLM-5.3", "GPT-3.5 Turbo Instruct",
-            "Llama 3.1 70B", "Kimi K3.1 Pro"}
+            "Llama 3.1 70B", "Inkling", "Kimi K3.1 Pro"}
 
     def test_fit_reproduces_the_papers_doubling_times(self):
         """The calibration guard on the transcription and the frontier set:
-        14.0 months a doubling before GPT-5.2, 3.0 from it."""
-        (_, _, _, before), (_, _, _, after) = d_rsi._tasteval_fit(d_rsi.load_tasteval())
+        on the paper's models, 14.0 months a doubling before GPT-5.2 and 3.0
+        from it. The live fit adds the frontier models scored since (2.7
+        months; retarget when a new frontier score lands)."""
+        rows = d_rsi.load_tasteval()
+        last = datetime.strptime(d_rsi._TASTEVAL_PAPER_LAST, '%Y-%m-%d')
+        paper = [r for r in rows if r['date'] <= last]
+        (_, _, _, before), (_, _, _, after) = d_rsi._tasteval_fit(paper)
         assert abs(12 / before - 14.0) < 1.0
         assert abs(12 / after - 3.0) < 0.15
+        (_, _, _, live_before), (_, d1, _, live) = d_rsi._tasteval_fit(rows)
+        assert live_before == before and d1 == rows[-1]['date']
+        assert 12 / live == pytest.approx(2.74, abs=0.02)
 
-    def test_unscored_models_are_estimated_from_eci(self):
-        """Fable 5.2 reads ~4× off the post-break ECI line, inside its 80%
-        range, and drops out once a measured row for it lands."""
+    def test_unscored_models_are_estimated_from_eci(self, monkeypatch):
+        """A named unscored model (Gemini 4 Neon here; none is listed now)
+        reads ~3× off the post-break ECI line, inside its 80% range, and one
+        with a measured row (Fable 5.2) drops out."""
         rows = d_rsi.load_tasteval()
+        assert d_rsi._tasteval_eci_estimate(rows) == []
+        monkeypatch.setattr(d_rsi, "_TASTEVAL_ESTIMATE",
+                            ["Gemini 4 Neon", "Claude Fable 5.2"])
         (est,) = d_rsi._tasteval_eci_estimate(rows)
-        assert est['name'] == "Claude Fable 5.2"
-        assert 3.0 < est['mult'] < 5.5 and est['lo'] < est['mult'] < est['hi']
+        assert est['name'] == "Gemini 4 Neon"
+        assert 2.0 < est['mult'] < 4.5 and est['lo'] < est['mult'] < est['hi']
         assert 4.0 < est['per_doubling'] < 6.0
-        scored = rows + [{**rows[-1], 'name': "Claude Fable 5.2"}]
-        assert d_rsi._tasteval_eci_estimate(scored) == []
 
     def test_dates_are_epochs_release_dates(self):
         with open(os.path.join(_APP_DIR,
@@ -8133,16 +8148,18 @@ class TestTakeoffRsiCalibration:
         cap, comp, months = d["tk_cal_capability"], d["tk_cal_compute"], d["tk_software_months"]
         ex, rows = d_rsi.load_rsi_experiments(), d_rsi.load_rsi_automation()
         years = (ex[-1]['date'] - ex[0]['date']).days / 365.25
-        copies = m_takeoff._tk_copies_yearly(rows, dict(tk.DEFAULTS, software_months=months))
+        model = m_takeoff._TK_MODEL_DEFAULTS      # what `_tk_coding_fit` reads
+        copies = m_takeoff._tk_copies_yearly(rows, dict(model, software_months=months))
         growth = np.exp(m_rsi_evidence._rsi_survey_fit(d_rsi.load_rsi_survey())[2] * 365.25) / copies
         e1 = float(np.log(growth) / np.log(cap ** (1 / years)))
         fit = lambda u: m_takeoff._tk_coding_fit(u, cap, comp, months)
-        assert fit(1.0) == round(e1, 2) == 0.99
+        assert fit(1.0) == round(e1, 2) == 1.0
         assert fit(1 - 1e-9) == fit(1.0)
         assert fit(0.5) > fit(0.75) > fit(0.85) > fit(1.0)
         T = d["tk_transfer"] / 100
-        amdahl = m_takeoff._tk_window_amdahl(rows, ex, tk.DEFAULTS["ai_speed"], cap / comp,
-                                      m_takeoff._TK_AL_HUMAN_HOURS)
+        amdahl = m_takeoff._tk_window_amdahl(
+            rows, ex, model["ai_speed"], m_takeoff._tk_window_speedup(model, cap, comp),
+            m_takeoff._TK_AL_HUMAN_HOURS)
         draws = m_takeoff._tk_uplift_draws(0.5)
         part = lambda e: np.mean(tk.coding_labor(cap, e, T, draws, amdahl)
                                  / tk.coding_labor(cap, 0.0, T, draws, amdahl))

@@ -34,6 +34,7 @@ _RLI_RAW = [
     {"name": "DeepSeek V4.1 Flash", "date": "2026-09-09", "rli_score": 9.58},  # Scale may have run the later 1017 checkpoint (Epoch: 2026-10-17)
     {"name": "Gemini 4 Carbon", "date": "2026-11-10", "rli_score": 20.00},
     {"name": "Gemini 4 Hydrogen", "date": "2026-11-12", "rli_score": 15.00},  # Scale only (11-29); not on CAIS
+    {"name": "Gemini 4 Neon",   "date": "2026-11-18", "rli_score": 23.33},  # Scale only (seen 12-03, createdAt 10-08); not on CAIS
 ]
 
 

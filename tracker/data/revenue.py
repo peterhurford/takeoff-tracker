@@ -154,8 +154,9 @@ _CN_REVENUE = {
             # Excluded (checked 2026-10-08): Rhodium's ~$2.4B for August (via ifeng,
             # 2026-09-21), a third-party estimate for a month already carried.
             # Checked 2026-11-23: the September-quarter release, 6-K and slides (11-19) state no
-            # MaaS ARR. On the call Wu restated RMB 20B dated to August (21jingji, 11-20), which
-            # contradicts the CFO's RMB 16B for August, so the 09-22 point stands; the RMB 30B
+            # MaaS ARR. On the call "RMB 20B in August" is the Jefferies analyst's premise, not
+            # Wu's (official transcript; 21jingji, 11-20, misattributes it), and contradicts the
+            # CFO's RMB 16B for August, so the 09-22 point stands; the RMB 30B
             # fiscal-year-end target is guidance. AI-related product revenue (RMB 17.9B, run rate
             # RMB 71.7B) includes GPU rental. Next call ~late Feb; that release's rate, not 6.7045.
         ],

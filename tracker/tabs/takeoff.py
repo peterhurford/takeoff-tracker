@@ -1484,7 +1484,7 @@ def _tk_adv_human_feedback(number, coding_fit):
            "today. Quality is normalized to 1 today, so it moves only what "
            "handing direction over buys: above 1 each share handed over speeds "
            "research, below 1 slows it. Default 1 counts them alike; benchmark "
-           "claims that AI already out-judges experts (TasteVal's 2.3× "
+           "claims that AI already out-judges experts (TasteVal's 4.9× "
            "compute multiplier) are deliberately not taken as a level.")
 
 

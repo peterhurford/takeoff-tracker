@@ -71,7 +71,7 @@ speeds up alike (the earlier model); at 0 the gain stays under Amdahl's bound
 calibration reads coding through the same split: the coding elasticity is the one slope at
 which the evidence window's coding labor multiple, K^theta (1 - T + T A) over the same
 without coding, averaged over quantiles of the theta draws, matches what the uplift-1 fit
-gives (0.99; 1.28 at the default 0.75, `test_coding_fit_follows_uplift`), and the experiment
+gives (1.00; 1.30 at the default 0.75, `test_coding_fit_follows_uplift`), and the experiment
 calibration's labor term is that average
 (`test_calibration_reads_coding_through_the_uplift_draws`). Human review
 held back deliberately for safety is a separate policy scenario (Pacing's ban), not this.
@@ -102,7 +102,7 @@ Two settings tie that handoff to judgment. `judgment_today` (default 1) is AI ju
 people's today, L, so quality = (h_dir + (1 - h_dir) L J) / (h_dir0 + (1 - h_dir0) L), with J
 AI judgment over today's AI's: today's quality stays 1 and the calibrated pace is untouched,
 and L only changes what each share handed over buys. The default counts AI and people alike;
-benchmark readings that AI already out-judges experts (TasteVal's 2.3x compute multiplier)
+benchmark readings that AI already out-judges experts (TasteVal's 4.9x compute multiplier)
 are not taken as a level. `direction_adoption` (k, default 0.5) moves research direction
 along its human-hours curve J^k times as fast, so labs delegate sooner as AI judgment grows:
 at 4x today's judgment the stage halves twice as fast. J is a function of capability, so

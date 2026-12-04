@@ -186,6 +186,7 @@ _RSI_DIR_RAW = [
 # a score over the hours the model needs, serial time on the same hardware.
 # Every number below is transcribed from the paper's text, none digitized.
 _TASTEVAL_SOURCE_URL = "https://arxiv.org/abs/2610.06824"
+_TASTEVAL_BOARD_URL = "https://pzeroresearch.com/work/tasteval/leaderboard/"
 
 # ECI points per doubling of the multiplier before and after the break its
 # Chow scan places at GPT-5.2 (Figure 11; 95% CI 3.1-8.8 after). The break
@@ -232,11 +233,15 @@ _TASTEVAL_PREDICT_HELDOUT = [
 # main setting (the highest reasoning available, GPT-5.2 at "high"); Opus 5's
 # Super-Think, medium and low rows are left out. Dates are Epoch's release
 # dates, except the two models Epoch does not catalogue. `fitted` is the
-# paper's frontier set, GPT-4 to Opus 5.5: the Kimis and GLM 5.3 are drawn
+# frontier set: the paper's, GPT-4 to Opus 5.5 (`_TASTEVAL_PAPER_LAST`), plus
+# the frontier models scored since. The Kimis, GLM 5.3 and Inkling are drawn
 # but not fitted, and the two models that predate it or trail it sit outside.
-# Kimi K3.1 Pro, scored after the paper, is read off P-Zero's updated
-# Figure 3 PNG (to about +/-0.02x), not transcribed.
+# Models scored after the paper (Inkling, Kimi K3.1 Pro, Fable 5.2, GPT-6.2
+# Astra) are transcribed from P-Zero's leaderboard (`_TASTEVAL_BOARD_URL`,
+# updated 2026-11-24). P-Zero's own fits stop at the paper's set; this app's
+# take Fable 5.2 and GPT-6.2 Astra, which the leaderboard marks frontier.
 _TASTEVAL_BREAK = "2025-12-11"            # GPT-5.2, the Chow scan's break
+_TASTEVAL_PAPER_LAST = "2026-09-22"       # Opus 5.5, the paper's newest model
 _TASTEVAL_RAW = [
     # name, release date, multiplier, 95% CI low, high, setting, fitted
     ("GPT-4 (Jun 2023)",       "2023-06-13", 0.03, 0.01, 0.08, "gpt-4-0613", True),
@@ -255,13 +260,16 @@ _TASTEVAL_RAW = [
     ("GPT-5.5",                "2026-04-23", 0.47, 0.24, 1.11, "xhigh", True),
     ("Claude Opus 4.8",        "2026-05-28", 0.84, 0.45, 1.78, "max", True),
     ("GPT-5.6 Sol",            "2026-07-09", 0.59, 0.31, 1.09, "max", True),
+    ("Inkling",                "2026-07-15", 0.08, 0.04, 0.16, "default", False),
     ("Kimi K3",                "2026-07-16", 0.45, 0.31, 0.71, "reasoning on", False),
     ("Claude Opus 5",          "2026-07-24", 1.29, 0.69, 2.33, "max", True),
     ("GLM-5.3",                "2026-08-14", 0.59, 0.33, 1.49, "max", False),
     ("Claude Fable 5.1",       "2026-09-01", 1.72, 0.75, 3.70, "max", True),
     ("GPT-6 Astra",            "2026-09-03", 1.60, 0.77, 3.02, "max", True),
     ("Claude Opus 5.5",        "2026-09-22", 2.30, 1.15, 4.37, "max", True),
-    ("Kimi K3.1 Pro",          "2026-10-23", 0.78, 0.46, 1.32, "", False),
+    ("Kimi K3.1 Pro",          "2026-10-23", 0.78, 0.49, 1.37, "max", False),
+    ("Claude Fable 5.2",       "2026-11-09", 2.54, 1.38, 4.83, "max", True),
+    ("GPT-6.2 Astra",          "2026-11-17", 4.86, 2.14, 11.16, "max", True),
 ]
 
 
@@ -289,7 +297,7 @@ def _tasteval_fit(rows):
 # Frontier models P-Zero has not scored (or not yet published), drawn as an
 # estimate from their Epoch ECI; drop a name once its measured row is in
 # `_TASTEVAL_RAW`.
-_TASTEVAL_ESTIMATE = ["Claude Fable 5.2"]
+_TASTEVAL_ESTIMATE = []
 
 
 def _tasteval_eci_estimate(rows, eci_rows=None):

@@ -2072,7 +2072,7 @@ def _pc_loading_done():
 # China's crossing at the defaults with no pacing, at that share's median and
 # its 80% edges. Measured, not computed live: `python scale_sens.py --write`
 # rewrites the next line (a step of the data refresh, update_data.md).
-_PC_SCALE_SENS_AT = {"measured": "Nov 2026", 22: "at a median of Jun 2031", 50: "by end-2031 in 37% of samples", 78: "by end-2031 in 24% of samples"}
+_PC_SCALE_SENS_AT = {"measured": "Dec 2026", 22: "by end-2031 in 19% of samples", 50: "by end-2031 in 13% of samples", 78: "by end-2031 in 8% of samples"}
 _PC_SCALE_SENS = (
     " The date leans on one judgment, the share of algorithm gains that pay off "
     "only at scale (Takeoff, Advanced; 50%): at the defaults with no pacing, "

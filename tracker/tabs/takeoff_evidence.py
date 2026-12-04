@@ -35,8 +35,8 @@ from tracker.data.rsi import (
     _tasteval_eci_estimate, _tasteval_fit, _TASTEVAL_PREDICT_BASELINE, _TASTEVAL_PREDICT_DATES,
     _tasteval_predict_fan, _TASTEVAL_PREDICT_FLOOR, _TASTEVAL_PREDICT_HELDOUT,
     _tasteval_predict_mase, _TASTEVAL_PREDICT_MID, _TASTEVAL_PREDICT_RATE,
-    _TASTEVAL_PREDICT_TARGET, _TASTEVAL_SOURCE_URL, load_rsi_automation, load_rsi_code,
-    load_rsi_experiments, load_rsi_horizon, load_rsi_survey, load_tasteval,
+    _TASTEVAL_PREDICT_TARGET, _TASTEVAL_BOARD_URL, _TASTEVAL_SOURCE_URL, load_rsi_automation,
+    load_rsi_code, load_rsi_experiments, load_rsi_horizon, load_rsi_survey, load_tasteval,
 )
 from tracker.data.aeci import load_metr_aeci
 from tracker.models.eci import (
@@ -1778,25 +1778,32 @@ def _render_tasteval_multiplier(rows, end_year):
         return fig
     st.plotly_chart(_fig_memo(_build), width="stretch")
 
+    top = max(rows, key=lambda r: r['mult'])
+    doubling = f"every {12 / segs[-1][3]:.1f} months since GPT-5.2"
     _fn_caption(
-        "Opus 5.5 passed the experts at 2.3×, and the multiplier has doubled "
-        "every 3 months since GPT-5.2. Source: "
-        f"[P-Zero Research, *TasteVal*]({_TASTEVAL_SOURCE_URL}), Table 2.",
-        ("every 3 months since GPT-5.2",
+        f"{top['name'].replace('Claude ', '')} leads at {top['mult']:.1f}× the experts, "
+        f"and the multiplier has doubled {doubling}. Source: "
+        f"[P-Zero Research, *TasteVal*]({_TASTEVAL_SOURCE_URL}), Table 2, and its "
+        f"[leaderboard]({_TASTEVAL_BOARD_URL}).",
+        (doubling,
          "The paper's Chow scan puts a break at GPT-5.2 (14 months a doubling "
-         "before it). Read against capability that is 15.7 then 4.6 ECI "
+         "before it, 3.0 from it through Opus 5.5); this line also fits the "
+         "frontier models P-Zero has scored since, which its own fits leave "
+         "out. Read against capability that is 15.7 then 4.6 ECI "
          "points a doubling, and Takeoff's judgment elasticity carries both "
          "regimes, since a steady trend in final scores reproduces the break "
          "as models near the experts' flattening curve. At a 5-hour budget "
          "the doubling stretches to ~7 months."),
         ("Table 2",
          "Each model at its main setting, the highest reasoning available "
-         "(GPT-5.2 at high). Grey points are the paper's non-frontier models "
-         "(the Kimis and GLM-5.3) and two baselines outside its fit; dates "
-         "are Epoch's release dates. The orange diamond is not scored: its "
-         "multiplier is estimated from its ECI, on the line the scored models "
-         "since GPT-5.2 trace from ECI to multiplier, which the Chinese "
-         "models also sit on."))
+         "(GPT-5.2 at high). Grey points are outside the fit: the "
+         "non-frontier models (the Kimis, GLM-5.3, Inkling) and two baselines. "
+         "Models scored after the paper (Fable 5.2 and GPT-6.2 Astra among "
+         "them) come from the leaderboard; dates are Epoch's release dates."
+         + (" The orange diamond is not scored: its "
+            "multiplier is estimated from its ECI, on the line the scored models "
+            "since GPT-5.2 trace from ECI to multiplier, which the Chinese "
+            "models also sit on." if _tasteval_eci_estimate(rows) else "")))
 
 
 def _render_tasteval_prediction(rows, end_year):
