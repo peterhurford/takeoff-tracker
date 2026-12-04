@@ -32,7 +32,6 @@ from tracker.data import datacenters as d_datacenters
 from tracker.data import eci as d_eci
 from tracker.data import revenue as d_revenue
 from tracker.data import rsi as d_rsi
-from tracker.data import ukcyber as d_ukcyber
 from tracker.models import china as m_china
 from tracker.models import china_sources as m_china_sources
 from tracker.models import datacenters as m_datacenters
@@ -371,8 +370,8 @@ class TestTabTopOrder:
     docs/ records) opens on its label, a lead that asks the tab's question, its
     headline cards, the main chart, then any *How to read this* notes."""
 
-    _CARDS = {"ECI", "Remote Labor Index", "METR Horizon", "UK Cyber", "Employment",
-              "China", "Release Lag"}
+    _CARDS = {"ECI", "Remote Labor Index", "METR Horizon", "Employment", "China",
+              "Release Lag"}
 
     @pytest.mark.parametrize("tab", [t for t in _SLUG_FOR_TAB
                                      if t not in ("Takeoff", "Pacing")])
@@ -1769,10 +1768,6 @@ class TestComputeVsCapabilities:
         assert at.radio(key="cc_end_year").value == 2029
 
 
-# ===========================================================================
-# UK Cyber (AISI narrow cyber tasks)
-# ===========================================================================
-
 class TestCcExplains:
     """The China tab states its question, defines its units, and its prose
     reads the numbers it describes."""
@@ -3092,80 +3087,6 @@ class TestTakeoffTab:
         _switch_tab(at, "Takeoff")
         _switch_tab(at, "Takeoff")
         assert at.number_input(key="tk_returns").value == 2.0
-
-
-class TestUkCyberTab:
-    """Frontier projection + open-weight lag."""
-
-    def _ukc_app(self):
-        at = _fresh_app()
-        at.run()
-        _switch_tab(at, "UK Cyber")
-        return at
-
-    def test_open_window_says_when_it_opened(self):
-        """Inside the ETA window the card says when the window opened and
-        whether an open-weight model has reached the target, not a span
-        starting at zero months."""
-        at = self._ukc_app()
-        caps = [str(c.value) for c in at.caption]
-        assert not any(c.startswith("0.0") and "months from today" in c for c in caps), caps
-        opened = [c for c in caps if c.startswith("Window opened ")]
-        if opened:
-            assert f"at {d_ukcyber._UKC_TARGET:.0f}%" in opened[0]
-
-    @pytest.mark.parametrize("key,kind,value", [
-        ("ukc_proj_basis", "radio", "Piecewise linear (logit)"),
-        ("ukc_proj_basis", "radio", "Superexponential (logit)"),
-        ("_ukc_proj_as_of", "selectbox", "GPT-5"),
-        ("ukc_show_open", "toggle", False),
-        ("ukc_show_lag", "toggle", False),
-    ])
-    def test_each_control_renders(self, key, kind, value):
-        at = self._ukc_app()
-        getattr(at, kind)(key=key).set_value(value).run()
-        _assert_no_error(at, f"UK Cyber / {key}={value}")
-
-    def test_three_segments_adds_a_second_breakpoint(self):
-        """Segments 3 shows a second breakpoint, which starts the extrapolated
-        segment later and so re-derives the slope CI."""
-        at = self._ukc_app()
-        at.radio(key="ukc_proj_basis").set_value("Piecewise linear (logit)").run()
-        assert "3" in at.radio(key="ukc_piecewise_n_seg").options
-        two = at.number_input(key="ukc_custom_dt_lo").value
-        at.radio(key="ukc_piecewise_n_seg").set_value(3).run()
-        _assert_no_error(at, "UK Cyber / 3 segments")
-        bp2 = at.selectbox(key="ukc_bp2_select")
-        assert at.selectbox(key="ukc_bp1_select").value not in bp2.options
-        vals = {two}
-        for opt in bp2.options:
-            at.selectbox(key="ukc_bp2_select").set_value(opt).run()
-            vals.add(at.number_input(key="ukc_custom_dt_lo").value)
-        assert len(vals) > 1
-
-    def test_target_eta_is_shown(self):
-        """The headline output is when open-weight models reach the target."""
-        at = self._ukc_app()
-        labels = [m.label for m in at.metric]
-        assert "China reaches 90%" in labels
-        assert "Measured open-weight lag" in labels
-        # A bracket, lower edge first (the values move with the digitization).
-        lag = next(m.value for m in at.metric if m.label == "Measured open-weight lag")
-        lo, hi = re.fullmatch(r"([\d.]+)–([\d.]+) (?:mo|yr)", lag).groups()
-        assert float(lo) < float(hi)
-
-    def test_confound_caveat_is_surfaced(self):
-        """Country and openness are confounded; the UI must say so wherever it
-        says "China"."""
-        at = self._ukc_app()
-        assert any("cannot be separated" in c.value for c in at.caption)
-
-    def test_reset(self):
-        at = self._ukc_app()
-        at.toggle(key="ukc_show_lag").set_value(False).run()
-        at.button(key="reset_ukc").click().run()
-        _assert_no_error(at, "after UK Cyber reset")
-        assert at.toggle(key="ukc_show_lag").value is True
 
 
 class TestDataCentersByCountry:
@@ -5533,7 +5454,7 @@ class TestTodayForwardMode:
         _switch_tab(at, "METR Horizon")
         sb = at.sidebar.checkbox
         assert sb[-1].key == "today_fwd"
-        _switch_tab(at, "UK Cyber")
+        _switch_tab(at, "Data Centers")
         assert not [c for c in at.checkbox if c.key == "today_fwd"]
 
     def test_takeoff_converts_its_projections_not_the_evidence(self):
@@ -5573,7 +5494,7 @@ class TestRetiredLinks:
         """Old tab names open the default tab, and any URL param the app does
         not track (a retired setting, ?region=, ?ecg_highlight=) is dropped on
         the first run, so Share view never hands it on."""
-        for slug in ("rsi", "computecap", "ecigap", "pausing"):
+        for slug in ("rsi", "computecap", "ecigap", "pausing", "ukcyber"):
             at = _fresh_app()
             at.query_params["tab"] = slug
             at.run()

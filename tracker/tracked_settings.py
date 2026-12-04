@@ -13,7 +13,6 @@ from tracker.models.takeoff import _TK_DEFAULTS
 from tracker.models.pacing import _PC_DEFAULTS, _PC_RESET_KEYS
 from tracker.tabs.metr import _METR_DEFAULTS, _METR_RESET_KEYS
 from tracker.tabs.rli import _RLI_DEFAULTS, _RLI_RESET_KEYS
-from tracker.tabs.ukcyber import _UKC_DEFAULTS, _UKC_RESET_KEYS
 from tracker.tabs.revenue import _REV_DEFAULTS, _REV_TRACKED_KEYS
 from tracker.tabs.employment import _EMP_DEFAULTS, _EMP_RESET_KEYS
 
@@ -30,7 +29,6 @@ def every_tab():
         (_RSI_RESET_KEYS, _RSI_DEFAULTS),
         (list(_TK_DEFAULTS), _TK_DEFAULTS),
         (list(thresholds.DEFAULTS), thresholds.DEFAULTS),
-        (_UKC_RESET_KEYS, _UKC_DEFAULTS),
         (_EMP_RESET_KEYS, _EMP_DEFAULTS),
         (_REV_TRACKED_KEYS, _REV_DEFAULTS),
         (_DC_RESET_KEYS, _DC_DEFAULTS),

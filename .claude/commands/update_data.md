@@ -1,17 +1,17 @@
 ---
-description: Systematically refresh all data sources (METR, ECI, data centers, RLI, revenue incl. Chinese labs, RSI, UK Cyber) and report what changed
+description: Systematically refresh all data sources (METR, ECI, data centers, RLI, revenue incl. Chinese labs, RSI) and report what changed
 argument-hint: "[optional: a single source name to update just that one]"
 ---
 
 Update the dashboard's data sources to the latest available values, then report exactly what you found, changed, and left alone.
 
-If `$ARGUMENTS` names a specific source (e.g. `eci`, `metr`, `datacenters`, `rli`, `revenue`, `cnrevenue`, `rsi`, `ukcyber`), update only that one. `revenue` covers both revenue tables; `cnrevenue` is the Chinese labs alone. Otherwise update all of them.
+If `$ARGUMENTS` names a specific source (e.g. `eci`, `metr`, `datacenters`, `rli`, `revenue`, `cnrevenue`, `rsi`), update only that one. `revenue` covers both revenue tables; `cnrevenue` is the Chinese labs alone. Otherwise update all of them.
 
 Today's date is authoritative for judging staleness — check the current date, then find each source's newest existing entry so you know what "new" means before researching.
 
 ## The sources
 
-Four downloadable feeds, three hardcoded tables, and hand-read, transcribed or digitized figures (RSI, UK Cyber, China's compute). For downloadable feeds, prefer fetching the canonical file directly over hand-transcribing.
+Four downloadable feeds, three hardcoded tables, and hand-read, transcribed or digitized figures (RSI, China's compute). For downloadable feeds, prefer fetching the canonical file directly over hand-transcribing.
 
 | Source | Type | Canonical location |
 |---|---|---|
@@ -24,8 +24,6 @@ Four downloadable feeds, three hardcoded tables, and hand-read, transcribed or d
 | `_OPENAI_REVENUE` / `_ANTHROPIC_REVENUE` (in `tracker/data/revenue.py`) | hardcoded | Press reports (The Information, Reuters, Bloomberg, CNBC, etc.) |
 | `_CN_REVENUE` (in `tracker/data/revenue.py`): MiniMax, Zhipu, Alibaba, Moonshot, DeepSeek | hardcoded | Results calls and filings (HKEX for MiniMax 0100 / Zhipu 2513, Alibaba 6-K and earnings call) and press (The Information, Bloomberg, 36Kr, LatePost). See *Chinese labs* below |
 | RSI tables (`_RSI_RAW`, `_RSI_SURVEY`, `_RSI_DIR_RAW`, `_RSI_CODE_RAW`, `openai_experiment_velocity.csv`, `anthropic_rd_automation.csv`, `metr_aeci.csv`, `openai_perplexity.csv`, `_RSIBENCH_RAW`) | hand-read figures | Sources in `docs/data-sources.md`. Recheck Scale's RSI Bench leaderboard and P-Zero's TasteVal leaderboard (`pzeroresearch.com/work/tasteval/leaderboard/`, exact values in the page's embedded data) for new models. Check new Anthropic system cards for CoBench and survey rounds — but see *CoBench: check comparability first* below. A card's problem set differs from the Risk Report's, so a score goes in via a rescale, never raw |
-| `aisi_cyber_narrow.csv` (UK Cyber) | **digitized figure — verify, don't download** | AISI blog post, [open-weight cyber gap](https://www.aisi.gov.uk/blog/how-far-behind-the-frontier-are-leading-open-weight-models-on-cyber) |
-| `aisi_cyber_tlo.csv` (UK Cyber cross-check) | **digitized figure + quoted prose** | Same post's Figure 2, plus the [UK AISI/CAISI Kimi K3 assessment](https://www.aisi.gov.uk/blog/preliminary-assessment-of-kimi-k3s-cyber-capabilities) |
 | `china_compute_sources.csv` (China tab, Pacing, China's takeoff) | **hand-assembled** | Epoch chip owners and smuggling estimate, SemiAnalysis, IFP; recipe and derivations in `docs/data-sources.md` and the file's `#` header |
 | `company_compute.csv` (China tab, *Compute by company*) | **hand-assembled** | Epoch chip users and owners zips, The Substrate, China Mobile / Telecom results; recipe in `docs/data-sources.md` and the file's `#` header |
 | `cts_duv_production.csv` (China tab, Pacing DUVi lever) | **transcribed from the page's chart script** | CTS, [*DUV Immersion Lithography*](https://techstatecraft.org/duv), Table 45. Since the 2026-11-16 revision the values live in the figure's plain HTML `table.cts-source` (Year, US, then China ceiling/push/trend with imports continuing, then banned; each cell `P10 / P50 / P90`); the base64 `<script>` after Figure 1 only reads it. Fetch with a browser User-Agent and a trailing slash (`/duv/`), else mod_security returns 406. Extract and diff. A one-off report: expect "already current" unless CTS re-versions it |
@@ -134,39 +132,6 @@ the shape.
 - Contradicted or unattributed figures stay out, with a comment in the table saying why,
   as with MiniMax's April "near $400M".
 
-### UK Cyber (AISI): what "update" means here
-
-AISI publishes **no numbers** for this figure — `aisi_cyber_narrow.csv` was digitized from `fig1-narrow.png` by pixel analysis. So the check is *did the figure change*, not *is there a new file*:
-
-1. Scrape the figure `<img src>` values from the post (CDN filenames are content-hashed, so don't hardcode them; look for `fig1-narrow.png` and `fig2-ranges.png`).
-2. Download `fig1-narrow.png` and confirm the recorded calibration still holds: horizontal gridlines at **row 547 (=100%)** and **row 1760 (=0%)** on the 2840×2160 image, with x-ticks Aug2024=601.5px / Feb2025=1010.0px / Aug2025=1411.0px / Feb2026=1819.5px (0.45080 days/px).
-3. Confirm each CSV row's `(date, success_rate)` still lands on its marker: convert to pixel coords and check the pixel matches that model's colour. If all rows hit and the model count is unchanged, **the figure is unchanged and the CSV is current** — say so and stop. Do not re-digitize.
-4. Only if the figure changed or gained markers: re-digitize, then re-run the two calibration guards (`test_digitized_dates_match_known_releases`, `test_optimistic_bracket_reproduces_aisi_published_lags`). Those must still pass — see `docs/tabs.md` (*UK Cyber tab caveats*) for why `lag_lo` is the AISI-compatible bound.
-
-Hand-editing a row is fine **only** if AISI states a number in prose. Never transcribe a value from a press summary of the post.
-
-**Check both AISI posts.** AISI's cyber output is spread across more than the one blog post, and later posts do *not* necessarily extend the narrow-task suite:
-
-| Post | Date | Narrow-task rows? |
-|---|---|---|
-| [How far behind the frontier are leading open weight models on cyber?](https://www.aisi.gov.uk/blog/how-far-behind-the-frontier-are-leading-open-weight-models-on-cyber) | 2026-07-17 | Yes — Figure 1, the source of the CSV |
-| [Preliminary assessment of Kimi K3's cyber capabilities](https://www.aisi.gov.uk/blog/preliminary-assessment-of-kimi-k3s-cyber-capabilities) (UK AISI / CAISI joint; [NIST mirror](https://www.nist.gov/news-events/news/2026/07/uk-aisi-caisi-preliminary-assessment-kimi-k3s-cyber-capabilities)) | 2026-07-23 | **No** — ran only a selective set (ExploitBench + TLO range), not the 70-task narrow suite |
-
-The NIST mirror serves figures at full resolution if you strip the `styles/<preset>/` path segment from the `<img src>` — and unlike the AISI post, **its figures have printed numbers**, so they need no digitization.
-
-**Cyber ranges (TLO)** is `aisi_cyber_tlo.csv`: 9 rows digitized from `fig2-ranges.png` plus Kimi K3 quoted from the CAISI post. Refresh it the same way as the narrow file: verify the figure is unchanged (y-axis calibration: **row 1715 = 0 steps, row 498 = 32 steps** on the 3500×2160 image; endpoint = the *solid* trace at the right edge, since the two dotted traces reaching 32 are "best attempt" runs). New models are more likely to arrive as printed prose in a follow-up post than as a redrawn figure — check the prose first, it needs no digitization. `TestUkCyberTlo` holds four published-number guards; they must keep passing.
-
-**Known-available AISI/CAISI cyber data that is NOT ingested** (current as of the 2026-07-23 post — don't re-discover it each run and don't mistake it for staleness):
-
-- **ExploitBench (CMU, 41 post-2023 V8 CVEs).** Ladder score, printed with CIs: Top U.S. models **76.2% ±7.6**, Kimi K3 **32.2% ±4.2**, GLM-5.2 **24.4% ±4.0**. Milestone counts out of 41 (full exploit / general primitives / V8 primitives / bug reproduction / coverage): U.S. 20/30/38/39/41, Kimi K3 0/0/17/34/41, GLM-5.2 0/0/6/24/41.
-- **CAISI "Overall Cyber Capability" Elo series** (`Kimi K3 Over Time.png`), a US-vs-PRC trend with 9 labelled PRC points from DeepSeek R1 through Kimi K3 (~2020 Elo). Different metric and different institution from the narrow tasks — don't conflate the two scales.
-- **Figure 1 error bars.** Every marker carries a CI whisker; the CSV stores point estimates only. Digitizable from the same image.
-- **Cost figures (prose only).** Per-task at 100% reliability: Opus 4.6 $15.17 vs GLM-5.2 $6.12; Opus 4.5 $12.50 vs DeepSeek-V4-Pro $0.28. Per 100M-token range run: ~$85 Opus 4.5/4.6, ~$46 GLM-5.2, $1.19 DeepSeek-V4-Pro.
-- **CAISI GLM-5.3 assessment** ([2026-09-17](https://www.nist.gov/node/1920486)): SEC-Bench Pro, ExploitBench, ExploitGym, OSS-Fuzz (GLM-5.3 / US best / PRC best: 40.4/90.2/27.3, 61.1/100/32.2, 9.4/44.4/2.6, 7.7/23.2/2.4%); "lags the U.S. frontier by about four months". No narrow-suite or TLO numbers.
-- **GPT-5.3-Codex is absent by AISI's choice**, not by oversight — the Figure 1 footnote says it was "omitted for legibility; released same day as Opus 4.6 with similar performance." It has no plottable value. Don't hunt for it.
-
-**Kimi K3:** released 2026-07-16 (Epoch now lists it as open weights, non-commercial). Evaluated on ExploitBench and TLO only, so it yields **no narrow-task row**. If AISI later runs the 70-task suite on it, that *would* be a genuine new CSV row — check for that specifically. Note it will be the first open-weight model to enter the CSV from a post other than the original.
-
 ## Workflow
 
 1. **Scope + baseline.** For each source in scope, find its newest existing entry (tail the file / grep the table) so you can tell what's genuinely new.
@@ -189,20 +154,18 @@ The NIST mirror serves figures at full resolution if you strip the `styles/<pres
 
 4. **Apply hardcoded tables (RLI, revenue, `_CN_REVENUE`).** Hand-edit new rows in `tracker/data/rli.py` and `tracker/data/revenue.py`. Keep each table's existing sort order and formatting/alignment. For revenue and any low-confidence / third-party-estimate figure that materially bends a projection, ASK the user before adding it rather than deciding unilaterally. When you exclude a figure for a reason (forecast, wrong unit, wrong source class), leave a short comment in the table saying so — otherwise the next run re-litigates it. A check that finds nothing new goes in the report, not in the code.
 
-5. **Check UK Cyber (AISI).** Follow the verification recipe above. This is a *figure-unchanged* check, not a download — expect "already current" to be the normal outcome, and expect the newest AISI post to often carry no narrow-task data at all. Cheap to run; do it every time.
-
-6. **Verify.** After each change, sanity-check with the relevant loader:
+5. **Verify.** After each change, sanity-check with the relevant loader:
    ```bash
    python3 -c "from tracker.data.eci import load_eci_frontier as f; print(len(f()))"
    ```
-   (or `tracker.data.metr.load_frontier`, `tracker.data.datacenters.load_data_centers`, `tracker.data.rli.load_rli_data`, `tracker.data.ukcyber.load_ukcyber`, or `tracker.tabs.revenue._cn_rev_rows()` for the Chinese labs, as appropriate). Then run `pytest -q`.
+   (or `tracker.data.metr.load_frontier`, `tracker.data.datacenters.load_data_centers`, `tracker.data.rli.load_rli_data`, or `tracker.tabs.revenue._cn_rev_rows()` for the Chinese labs, as appropriate). Then run `pytest -q`.
 
-7. **Refit ECI to METR.** After a METR or ECI refresh, run `python refit_eci_metr.py --write` (seconds): it refits `_ECI_METR_FIT`, the ECI-to-METR horizon conversion, and lists any METR model it could not match to an ECI score. Report the old and new fit. When METR has new 2027 frontier models, also check them against the doubling-time prediction in `docs/takeoff.md` (*Out-of-sample check*) and report it.
-8. **Rerun China's scale-dependence range.** After any change that reaches the Takeoff or Pacing defaults, run `cpu-slots --slots 3 -- python scale_sens.py --write` (~10 min): it measures China's crossing at the scale-dependent share's median and 80% edges and rewrites `_PC_SCALE_SENS_AT`, the Pacing card's help. Report the old and new line.
+6. **Refit ECI to METR.** After a METR or ECI refresh, run `python refit_eci_metr.py --write` (seconds): it refits `_ECI_METR_FIT`, the ECI-to-METR horizon conversion, and lists any METR model it could not match to an ECI score. Report the old and new fit. When METR has new 2027 frontier models, also check them against the doubling-time prediction in `docs/takeoff.md` (*Out-of-sample check*) and report it.
+7. **Rerun China's scale-dependence range.** After any change that reaches the Takeoff or Pacing defaults, run `cpu-slots --slots 3 -- python scale_sens.py --write` (~10 min): it measures China's crossing at the scale-dependent share's median and 80% edges and rewrites `_PC_SCALE_SENS_AT`, the Pacing card's help. Report the old and new line.
 
-9. **Report.** Give a per-source table: Updated / Already current / Skipped (with reason). For updates, list the specific new entries (name, value, date). For "already current," state you verified against the canonical source. Surface any judgment calls and anything you deliberately left out.
+8. **Report.** Give a per-source table: Updated / Already current / Skipped (with reason). For updates, list the specific new entries (name, value, date). For "already current," state you verified against the canonical source. Surface any judgment calls and anything you deliberately left out.
 
-10. **Analyze implications.** Based on the report, see if any key assumptions in e.g. RSI timelines or the pacing plan change.
+9. **Analyze implications.** Based on the report, see if any key assumptions in e.g. RSI timelines or the pacing plan change.
 
 ## Guardrails
 

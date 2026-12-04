@@ -1,7 +1,7 @@
 # AI Capability Projections
 
 This interactive Streamlit dashboard has eleven tabs covering benchmark capability,
-labor automation, cyber offense, revenue, compute buildout, takeoff to ultraintelligence,
+labor automation, revenue, compute buildout, takeoff to ultraintelligence,
 and public frontier-risk assessments. Empirical panels project trends with uncertainty
 bands; Takeoff explores scenarios; Frontier Thresholds records reported assessments
 and safeguard changes.
@@ -33,7 +33,6 @@ and the sidebar's *Share view* button copies a URL carrying your current control
 | Pacing | `pacing` | Data centers + ECI, Takeoff's run | If the US slows or pauses frontier training, when China reaches the US frontier |
 | METR Horizon | `metr` | `benchmark_results_1_1.yaml` | Task horizon length, the longest task a model completes reliably. log₂(minutes) |
 | Revenue | `revenue` | `_OPENAI_REVENUE` / `_ANTHROPIC_REVENUE` / `_CN_REVENUE` (hardcoded) | OpenAI, Anthropic and Chinese-lab ARR |
-| UK Cyber | `ukcyber` | `aisi_cyber_narrow.csv`, `aisi_cyber_tlo.csv` | AISI cyber success rates, and how many months open-weight models trail the closed frontier |
 | Employment | `employment` | RLI frontier + assumptions | Unemployment / jobs displaced under slider assumptions |
 | Frontier Thresholds | `thresholds` | `frontier_thresholds.json` | Lab/domain event timeline separating assessments, precautions, alerts, policy changes, reassessments, and operational responses |
 
@@ -80,7 +79,7 @@ Three bases, offered per tab where they make sense:
 - **Superexponential** — doubling time itself decays (`superexp_trajectory()`), with a floor.
 
 All of them sample `N_SAMPLES` (2,000) trajectories into a Plotly fan chart with 50/80/90%
-bands. Bounded metrics (RLI, UK Cyber, CoBench) are fitted in **logit** space so the
+bands. Bounded metrics (RLI, CoBench) are fitted in **logit** space so the
 trend can't run through 100%; unbounded ones (METR horizon, revenue, survey speedup) are
 fitted in log space.
 
@@ -152,7 +151,7 @@ may draw unseeded (`test_toggling_a_box_back_restores_the_numbers`).
 ## Data
 
 Local data files and hardcoded tables supply the indicators. `.claude/commands/update_data.md` has
-the full refresh recipe, including the AISI cyber data that is deliberately *not* ingested.
+the full refresh recipe.
 
 | File / table | Source | Type |
 |---|---|---|
@@ -168,15 +167,14 @@ the full refresh recipe, including the AISI cyber data that is deliberately *not
 | `china_compute_sources.csv` | China's AI compute by source: Epoch, IFP, then a projection | hand-assembled, derivations in its `#` header |
 | `cts_duv_production.csv` | CTS lithography report, Table 45 | transcribed |
 | `frontier_thresholds.json` | A supplied lab/domain event timeline | hand-edited |
-| `aisi_cyber_narrow.csv` / `aisi_cyber_tlo.csv` | UK AISI cyber blog posts | **digitized from published PNGs** |
 
 Three things to know before touching data:
 
-1. **Some of it is digitized, not published.** AISI prints no numbers for its cyber figures;
-   both CSVs were recovered from the images by pixel analysis, and each file's `#` header
-   records the calibration and the checks that validate it. Refreshing them is a
-   *figure-unchanged check*, not a download. `test_optimistic_bracket_reproduces_aisi_published_lags`
-   and friends are the calibration guards — if you change the digitization, they must still pass.
+1. **Some of it is digitized, not published.** `metr_aeci.csv` and
+   `anthropic_rd_automation.csv` were read off published charts by pixel analysis, and each
+   file's `#` header records the method. `TestMetrAeci` and
+   `test_digitised_al4_reproduces_the_printed_labels` are the calibration guards — if you
+   change the digitization, they must still pass.
 2. **Epoch recomputes ECI live**, so existing rows drift on every pull. That's expected. What
    isn't expected is losing rows: diff by key column before overwriting any CSV
    (ECI = `Model version`, DC metadata = `Name`, timelines = `Data center` + `Date`).
@@ -220,7 +218,7 @@ so please keep them in separate commits.
 |---|---|
 | METR | log₂(minutes), displayed as hours. Work-time: 1d = 8h, 1w = 40h, 1mo = 176h, 1y = 2000h |
 | ECI | Linear score. DPP = days per +1 ECI point |
-| RLI / UK Cyber / CoBench | 0–100, projected in logit space |
+| RLI / CoBench | 0–100, projected in logit space |
 | Revenue | ARR, billions USD |
 | Data centers | H100-equivalents, MW, USD, and training runs per 2-month window (displayed as time-to-train-one-model) |
 

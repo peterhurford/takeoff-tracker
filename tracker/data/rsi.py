@@ -27,8 +27,8 @@ from tracker.data.eci import _eci_rows_by_version
 #
 # `date_known` False marks a release date the record does not pin down, and is
 # what puts the "~" in front of a date wherever it renders. Mythos Preview has
-# no published release record (its date is carried over from AISI's narrow
-# cyber figure, same as in aisi_cyber_tlo.csv); Model 2 (internal) is unreleased and its
+# no published release record (its date is read off AISI's narrow cyber
+# figure); Model 2 (internal) is unreleased and its
 # name redacted in the report, so its date is an estimate.
 _RSI_SOURCE_URL = ("https://www-cdn.anthropic.com/f61d49fa5596956a5dec75fea0e973bf6a6a8378/"
                    "Redacted%20Risk%20Report%20August%202026%20.pdf#page=98.55")

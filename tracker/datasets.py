@@ -11,7 +11,6 @@ from tracker.data.eci import _eci_mtime, load_eci_frontier
 from tracker.data.metr import _yaml_mtime, load_metr_all
 from tracker.data.rli import load_rli_data
 from tracker.data.rsi import load_rsi_data, load_rsi_direction
-from tracker.data.ukcyber import _ukc_mtime, load_ukcyber
 from tracker.fmt import pretty
 
 
@@ -32,9 +31,6 @@ def _load():
     d["rsi_dir_all"] = load_rsi_direction()
     d["rsi_dir_frontier_all"] = [r for r in d["rsi_dir_all"] if r['is_frontier']]
     d["dc_all"] = load_data_centers(mtime=_dc_mtime())
-    d["ukc_all"] = load_ukcyber(mtime=_ukc_mtime())
-    d["ukc_frontier_all"] = [m for m in d["ukc_all"] if m['is_frontier']]
-    d["ukc_frontier_names"] = [m['name'] for m in d["ukc_frontier_all"]]
     return d
 
 
@@ -60,6 +56,3 @@ def rsi_frontier_all(): return load()["rsi_frontier_all"]
 def rsi_dir_all(): return load()["rsi_dir_all"]
 def rsi_dir_frontier_all(): return load()["rsi_dir_frontier_all"]
 def dc_all(): return load()["dc_all"]
-def ukc_all(): return load()["ukc_all"]
-def ukc_frontier_all(): return load()["ukc_frontier_all"]
-def ukc_frontier_names(): return load()["ukc_frontier_names"]

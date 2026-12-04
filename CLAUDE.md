@@ -54,13 +54,12 @@ Test deps: `pip install -r requirements-dev.txt` (adds `pytest-xdist`). Unit tes
 - **`.streamlit/config.toml`** — turns on websocket compression (~4× less chart JSON on the wire)
 - **`openai_perplexity.csv`** — OpenAI's base-model log-perplexity by model (Pachocki, Nov 2026), read from the post's chart SVG; display only, in Takeoff's evidence half
 - **`metr_aeci.csv`** — METR's AECI points for Anthropic and the all-developer frontier, chart-digitized; read by Takeoff's *METR's acceleration assessment* section, beside Epoch's ECI
-- **`aisi_cyber_narrow.csv`** / **`aisi_cyber_tlo.csv`** — AISI narrow cyber success rates (12 models); AISI/CAISI cyber-range "The Last Ones" avg steps of 32 (10 models). Both **chart-digitized, not published feeds** — see each file's `#` header
 
 No build system, no CI/CD, no package manager beyond requirements.txt (`streamlit`, `numpy`, `plotly`, `pyyaml`, `numba`: it compiles the Takeoff step loop, `docs/takeoff.md`).
 
 ## Architecture
 
-Twelve-tab Streamlit dashboard selected via sidebar radio (`active_tab`, `_TAB_OPTIONS`, ECI first, METR Horizon under *More*; `_DEFAULT_TAB`, Takeoff, opens when the URL has no `?tab=`; tabs from `_TAB_MAIN_N` on have their chips hidden by CSS and are picked by buttons under a *More* expander that set the same radio; `_TAB_LABEL` shows ECI as *Epoch ECI*) with URL deep-linking (`?tab=<slug>`, `?to=<section>`). Each tab has its own render function, sidebar controls, and (where applicable) projection engine. Slugs (`_SLUG_FOR_TAB`): `metr`, `eci`, `rli`, `takeoff`, `thresholds`, `revenue`, `datacenters`, `china`, `pacing`, `ukcyber`, `employment`, `releaselag`. Retired slugs and settings get no special handling: an unknown `?tab=` opens the default tab, and any URL param that is not a tracked setting or one of `_URL_DIRECT_PARAMS` is dropped on the first run.
+Eleven-tab Streamlit dashboard selected via sidebar radio (`active_tab`, `_TAB_OPTIONS`, ECI first, METR Horizon under *More*; `_DEFAULT_TAB`, Takeoff, opens when the URL has no `?tab=`; tabs from `_TAB_MAIN_N` on have their chips hidden by CSS and are picked by buttons under a *More* expander that set the same radio; `_TAB_LABEL` shows ECI as *Epoch ECI*) with URL deep-linking (`?tab=<slug>`, `?to=<section>`). Each tab has its own render function, sidebar controls, and (where applicable) projection engine. Slugs (`_SLUG_FOR_TAB`): `metr`, `eci`, `rli`, `takeoff`, `thresholds`, `revenue`, `datacenters`, `china`, `pacing`, `employment`, `releaselag`. Retired slugs and settings get no special handling: an unknown `?tab=` opens the default tab, and any URL param that is not a tracked setting or one of `_URL_DIRECT_PARAMS` is dropped on the first run.
 
 ## Design records: open the right one before editing
 
@@ -75,7 +74,7 @@ it, so most surprising-looking code is deliberate. Update the file in the same c
 | `load_data_centers`, any `_dc_*` (company aliases, tenant/operator, hidden companies, network clusters, by-country panel), the buildout-vs-release panel and Compute ⟷ ECI (`_cc_company_buildout`, `_cc_forward_match`, `_cc_lab_*`, `_cc_frontier_grade_algo`, `_cc_rate_calibration`, `_render_compute_eci`), world shares (`_wc_*`, `_WC_*`) | `docs/data-centers.md` |
 | `render_compute_capabilities`, `_cc_companies`, `_duv_*`, `_cn_src_*`, `_cc_cn_*` (crossing sim, channels, pace band), `render_pacing` and the pause/race/lever code (`_pc_render_us_pause`, `_pc_projection`, `_pc_crossing_idx`, `_pc_capacity_at`, `_pc_render_why`, `_pc_render_compute_*`, every `pc_*` widget) | `docs/china-pacing.md` (judgments: `CHINA_COMPUTE_JUDGMENTS.md`) |
 | `_ship_lag*`, `_anchor_slug`, `_render_anchor_links`, `?to=` links, `today_fwd` / `_tf` / `_today_forward`, `_fn_caption` / `_fn_line` / `_fn_span`, any caption or hover | `docs/conventions.md` |
-| `render_ukcyber` / `_ukc_*` / `ukc_*`, `render_eci` / `_eci_*` / `_ECI_COMPANIES` / `_best_per_date`, `frontier_thresholds.py`; the full per-tab table | `docs/tabs.md` |
+| `render_eci` / `_eci_*` / `_ECI_COMPANIES` / `_best_per_date`, `frontier_thresholds.py`; the full per-tab table | `docs/tabs.md` |
 | any data file, loader or hardcoded `_*_RAW` / `_*_REVENUE` table | `docs/data-sources.md` (step by step: `.claude/commands/update_data.md`) |
 
 Keep this file an index: new design detail goes in the matching `docs/` file, not here
@@ -106,7 +105,6 @@ Keep this file an index: new design detail goes in the matching `docs/` file, no
 | ECI (`eci`) | `render_eci()` | `epoch_capabilities_index.csv` → `load_eci_frontier()` |
 | Remote Labor Index (`rli`) | `render_rli()` | `_RLI_RAW` → `load_rli_data()` |
 | Takeoff (`takeoff`) | `render_takeoff()`; evidence half `render_rsi(end_year)` | `takeoff_model.py`; the RSI tables and CSVs |
-| UK Cyber (`ukcyber`) | `render_ukcyber()` | `aisi_cyber_narrow.csv`, `aisi_cyber_tlo.csv` |
 | Revenue (`revenue`) | `render_revenue()` | `_OPENAI_REVENUE`, `_ANTHROPIC_REVENUE`, `_CN_REVENUE` |
 | Employment (`employment`) | `render_employment()` | RLI frontier + slider assumptions |
 | Data Centers (`datacenters`) | `render_data_centers()` | `data_centers.csv` + timelines → `load_data_centers()` |
@@ -157,7 +155,7 @@ Widget defaults live in per-tab `_<TAB>_DEFAULTS` (e.g. `_METR_DEFAULTS`); each 
 
 - **METR**: log₂(minutes), displayed as hours. Work-time: 1d=8h, 1w=40h, 1mo=176h, 1y=2000h
 - **ECI**: linear score. DPP = days per +1 ECI point
-- **RLI** / **UK Cyber**: 0-100, projected in logit space to respect the bounds
+- **RLI**: 0-100, projected in logit space to respect the bounds
 - **Revenue**: ARR in billions USD
 - **Data Centers, "Capacity (time to GPT-5 / Mythos)"**: stored as *training runs per
   2-month window* (`gpt5s` / `mythos`), displayed as *time to train one model*

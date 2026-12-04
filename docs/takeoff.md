@@ -614,7 +614,7 @@ date, with a fitted trend, a projection fan and `_RSI_SUBSTITUTION_BAR` drawn as
 its bar (Anthropic's own stated score for a model that could fully substitute for
 its research staff — not a benchmark ceiling). Four things are load-bearing:
 
-1. **The fit is logit-space**, like RLI and UK Cyber: CoBench is a bounded success
+1. **The fit is logit-space**, like RLI: CoBench is a bounded success
    rate and a score-space line runs through 100%.
 2. **Only a single OLS basis is offered.** Four frontier points cannot distinguish
    a line from a bend, so there is no piecewise or superexponential option and no
@@ -630,8 +630,8 @@ its research staff — not a benchmark ceiling). Four things are load-bearing:
    and `test_small_sample_ci_widens_both_rsi_fits` hold that (the latter pins the
    live edges; retarget it when a new round moves the interval).
 4. **`date_known` drives the "~" prefix** via `_rsi_date_label()`. Mythos Preview has
-   no published release record (its date is carried over from AISI's narrow cyber
-   figure, as in `aisi_cyber_tlo.csv`) and Model 2 (internal) is unreleased with its name
+   no published release record (its date is read off AISI's narrow cyber
+   figure) and Model 2 (internal) is unreleased with its name
    redacted; Mythos 5 ships with Fable 5 on 2026-06-09, which puts it *below* the
    running max and off the frontier. Opus 5 and Mythos 5.1 come from the Fable 5.1
    system card's larger problem set, carried onto the Risk Report's by Mythos 5's

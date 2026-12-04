@@ -1,8 +1,8 @@
 """Pieces every projection tab shares: tab state, piecewise segments and
 breakpoints, the superexponential fit, the trend sampler, trajectories, fan
 bands, trend lines, level lines, frontier markers, backtests, cards and the
-milestone tables. The `_fc_` helpers are the forecast tabs' (METR, ECI, RLI, UK
-Cyber, Revenue, Employment) common skeleton.
+milestone tables. The `_fc_` helpers are the forecast tabs' (METR, ECI, RLI,
+Revenue, Employment) common skeleton.
 
 Each helper keeps the tabs' arithmetic order, so a tab's numbers are
 bit-identical through it.

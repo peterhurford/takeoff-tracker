@@ -25,7 +25,6 @@ from tracker.models.pacing import _pc_loading_done
 from tracker.tabs.eci import render_eci
 from tracker.tabs.metr import render_metr
 from tracker.tabs.rli import render_rli
-from tracker.tabs.ukcyber import render_ukcyber
 from tracker.tabs.revenue import render_revenue
 from tracker.tabs.employment import render_employment
 from tracker.tabs.release_lag import render_release_lag
@@ -36,7 +35,7 @@ from tracker.tabs.takeoff import render_takeoff
 
 _RENDER = {
     "METR Horizon": render_metr, "ECI": render_eci, "Remote Labor Index": render_rli,
-    "Takeoff": render_takeoff, "UK Cyber": render_ukcyber,
+    "Takeoff": render_takeoff,
     "Frontier Thresholds": lambda: thresholds.render(st), "Revenue": render_revenue,
     "Employment": render_employment, "Data Centers": render_data_centers,
     "China": render_compute_capabilities, "Pacing": render_pacing,

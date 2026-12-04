@@ -43,7 +43,7 @@ def _rsi_fit(frontier):
     """OLS through the frontier in logit space.
 
     CoBench is a bounded success rate, so the trend is fitted on the log-odds
-    the way RLI and UK Cyber are — a score-space line runs through 100%.
+    the way RLI is — a score-space line runs through 100%.
     Returns (base_date, intercept, slope_per_day).
     """
     base = frontier[0]['date']
@@ -467,7 +467,7 @@ def _rsi_dir_label_positions(rows, gap_days=90, rise_pts=6.0):
 
     Nine models inside twenty-five months collide at a fixed 'top center', so
     only the frontier is labelled — the rest are hollow markers with the name
-    on hover, as on the UK Cyber tab — and a frontier point landing within
+    on hover — and a frontier point landing within
     `gap_days` of the last labelled one drops below the line instead — or, if
     it sits `rise_pts` above that one, stays up and moves right, since the two
     already clear each other vertically.
