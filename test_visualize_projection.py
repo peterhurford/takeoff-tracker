@@ -7508,6 +7508,28 @@ class TestTakeoffEciFloor:
         i = np.searchsorted(years, 1 + 1 / 3)
         assert rate[i] == pytest.approx(3 + 19 * 2, rel=0.05)
 
+    def test_the_eci_floor_stops_for_a_pause(self):
+        """Inside a research pause the floor climbs at compute's share only, and
+        inside a compute freeze at algorithms' share only, each a training lag
+        late; a paused run's pace keeps rising while its stock is held, so the
+        floor must not read it there."""
+        years = np.linspace(0, 3, 301)
+        pace = 1 + 5 * years
+        args = (170.0, 22.0, years, pace, 0.25, 3.0)
+        free = m_takeoff._tk_eci_floor(*args)
+        rate = lambda path: np.diff(path) / np.diff(years)
+        paused = rate(m_takeoff._tk_eci_floor(*args, holds=((0.0, 2.0), None)))
+        frozen = rate(m_takeoff._tk_eci_floor(*args, holds=(None, (0.0, 2.0))))
+        lag, inside, after = years[1:] <= 0.24, (years[1:] > 0.27) & (years[1:] < 2.24), years[1:] > 2.27
+        assert np.allclose(paused[lag], rate(free)[lag])
+        assert np.allclose(paused[inside], 3.0)
+        assert np.allclose(paused[after], rate(free)[after])
+        assert np.allclose(frozen[inside], rate(free)[inside] - 3.0)
+        # With no usable pace the floor runs at today's trend, still held.
+        blind = rate(m_takeoff._tk_eci_floor(170.0, 22.0, years, np.zeros(3), 0.25, 3.0,
+                                             holds=((0.0, 2.0), None)))
+        assert np.allclose(blind[inside], 3.0) and np.allclose(blind[after], 22.0)
+
 
 class TestTkStartDraws:
     """The US start is a range like China's: per scenario, the higher of the

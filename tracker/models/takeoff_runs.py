@@ -16,7 +16,7 @@ from tracker.models.eci import _eci_entity_data
 from tracker.models.china_sources import _cn_src_mtime
 from tracker.models.china import _CC_CN_HIST_COMPUTE, _CC_DIFF_ABSORB_YRS
 from tracker.models.takeoff import (
-    _PC_RESEARCH,
+    _PC_FREEZE, _PC_RESEARCH,
     _TK_AL_HUMAN_HOURS, _tk_blend_in_time, _tk_cap, _tk_cap_lift, _tk_coding_fit_now,
     _TK_COMPUTE_SLOW_YEAR, _tk_cut_hold, _tk_cut_onset, _tk_cut_start, _tk_cycle_years, _tk_dc_compute,
     _TK_DEFAULTS, _TK_DRAW_STRIDE, _tk_eci, _TK_ECI_FLOOR_FADE_YEARS, _TK_ECI_FLOOR_YEARS,
@@ -246,6 +246,7 @@ def _tk_finish(inputs, onset_years, cut=None, years=None, review=None, limit=Non
     # series' own historical fit when its projection is in use.
     for key in ("hist_compute", "eci_rates", "eci_lead", "eci_start_dev", "eci_today"):
         result[key] = inputs[key]
+    result["floor_holds"] = (_tk_cut_hold(cut, _PC_RESEARCH), _tk_cut_hold(cut, _PC_FREEZE))
     eci = _tk_eci(result, params, ultra)
     # A model at the ultraintelligence threshold has automated coding. The
     # simulator checks that on its own capability; the ECI path adds the

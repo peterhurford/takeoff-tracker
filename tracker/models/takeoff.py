@@ -1626,16 +1626,31 @@ def _tk_reread_evidence():
 _TK_DEFAULTS.update(_tk_evidence_settings(_TK_ECI_TODAY))
 
 
-def _tk_eci_floor(now, ppy, years, pace_median, lag_years, compute_pts):
+def _tk_eci_floor(now, ppy, years, pace_median, lag_years, compute_pts, holds=None):
     """Today's trend continued, sped up as research speeds up: ECI grows at
     `compute_pts` plus the rest of `ppy` times the median research pace
     relative to today's, read `lag_years` earlier (a new model's training and
-    validation). The same for every scenario."""
+    validation). The same for every scenario. `holds` = (research pause,
+    compute freeze), each (start, end or None) in years or None: inside one,
+    read the same `lag_years` late, that share of the trend is zero, since a
+    paused run has no trend to continue
+    (`test_the_eci_floor_stops_for_a_pause`)."""
+    research, freeze = holds or (None, None)
+
+    def held(span):
+        if span is None:
+            return np.zeros(np.size(years), dtype=bool)
+        at = years - lag_years
+        return (at >= span[0] - 1e-9) & (at < (np.inf if span[1] is None else span[1]) - 1e-9)
+
+    base_compute = compute_pts
+    compute_pts = np.where(held(freeze), 0.0, compute_pts)
     med = np.asarray(pace_median, dtype=float)
     if med.size != np.size(years) or not np.isfinite(med[0]) or med[0] <= 0:
-        return now + ppy * years
-    rel = np.clip(np.interp(years - lag_years, years, med / med[0], left=1.0), 0.0, 1e3)
-    rate = compute_pts + (ppy - compute_pts) * rel
+        rel = np.ones(np.size(years))    # no pace to read: today's, still held
+    else:
+        rel = np.clip(np.interp(years - lag_years, years, med / med[0], left=1.0), 0.0, 1e3)
+    rate = compute_pts + (ppy - base_compute) * np.where(held(research), 0.0, rel)
     return now + np.concatenate([[0.0], np.cumsum(0.5 * (rate[1:] + rate[:-1]) * np.diff(years))])
 
 
@@ -1676,7 +1691,8 @@ def _tk_eci(result, params, ultra=_TK_ULTRA_ECI):
         trend = _tk_eci_floor(
             now, ppy, years, np.asarray(pq, dtype=float)[:, 1],
             _tk_cycle_years(params),
-            w_compute * (hist if hist is not None else np.log(params["compute_growth"])))
+            w_compute * (hist if hist is not None else np.log(params["compute_growth"])),
+            result.get("floor_holds"))
     model = now + w_compute * (wp["capability_log"] - software) + w_software * software
     floored = np.maximum(model, trend[None, :])
     j = min(np.searchsorted(years, _TK_ECI_FLOOR_YEARS), len(years) - 1)
