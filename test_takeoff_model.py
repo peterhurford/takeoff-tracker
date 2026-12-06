@@ -1518,6 +1518,20 @@ def test_an_ai_limit_keeps_ai_above_a_level_out_of_research():
         tk.simulate(dict(years=5), ai_limit=(-1.0, None), **kw)
 
 
+def test_a_ban_on_ai_takes_todays_coding_help_too():
+    """No AI leaves coding to people alone: the transferable share's help is
+    gone, so a lab under the ban researches slower the more coding help it
+    had to lose; with no transfer there was none to lose, and the ban's
+    labor floor (going without AI) reads the same lost help."""
+    kw = dict(n=60, onset_years=np.full(60, 0.5))
+    pace = lambda r: np.median(r["workflow_progress"]["pace"][:, 1:7])
+    banned = {tr: tk.simulate(dict(years=3, transfer=tr), ai_limit=(0.0, None), **kw)
+              for tr in (30.0, 60.0, 90.0)}
+    free = {tr: tk.simulate(dict(years=3, transfer=tr), **kw) for tr in (30.0, 60.0, 90.0)}
+    drop = {tr: pace(banned[tr]) / pace(free[tr]) for tr in banned}
+    assert drop[90.0] < drop[60.0] < drop[30.0] < 1
+
+
 # ── The compiled step loop (`_k_draw`) against the numpy loop ──
 
 def _loops_agree(monkeypatch, params, n, **kw):

@@ -228,7 +228,7 @@ finishing in that span to at least `months`
 (`simulate(ai_limit=(start, level[, end]))`, Pacing's ban on AI in AI R&D) gives research only
 the help of a model at `level` (an ECI gain over today's; None for no AI, which also idles agent
 compute) from `start`: hours handed over, coding, copies and judgment read that model, autopilot
-and the trend proxy are off, and labor never falls below the staff alone. Training goes on and
+and the trend proxy are off, and labor never falls below the staff alone. With no AI, coding is people's alone too: the transferable share's help is gone (coding at 1 - transfer of today's), in the coding term and in that floor (`test_a_ban_on_ai_takes_todays_coding_help_too`). Training goes on and
 the milestones stay capability tests, so RSI is when a model could direct research, used or not
 (`test_an_ai_limit_keeps_ai_above_a_level_out_of_research`).
 A research pause (`simulate(research_pause=(start[, end]))`) stops the software stock, by

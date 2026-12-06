@@ -1226,8 +1226,11 @@ def _k_draw(i, d, s, a, o):
             coding_gain = 0.0
         keep_log = np.log1p(-tr) if tr < 1 else -np.inf
         coding_log = _k_lae(keep_log, np.log(tr) + coding_gain) if tr else 0.0
+        # With no AI, coding is people's alone: the transferable share's help is
+        # gone (`test_a_ban_on_ai_takes_todays_coding_help_too`).
+        none_log = np.log(_k_max(1.0 - tr, 1e-3)) if tr else 0.0
         if no_ai:
-            coding_log = 0.0
+            coding_log = none_log
         theta = d.theta[i]
         share_now = h[0] * _W0 + h[1] * _W1 + h[2] * _W2
         # `theta` of the coding gain speeds every hour (in `labor_log`); the rest, AI's.
@@ -1256,7 +1259,7 @@ def _k_draw(i, d, s, a, o):
         labor_log = par * ((0.0 if no_ai else compute_log) + theta * coding_log
                            + automation_log + headcount_log)
         if bound:                        # a lab can always go without AI
-            labor_log = _k_max(labor_log, par * (d.amdahl0[i] + head_log))
+            labor_log = _k_max(labor_log, par * (d.amdahl0[i] + head_log + theta * none_log))
         # Algorithms cheapening experiments is feedback from AI progress: none at
         # zero transfer, which runs as the frozen-AI reference.
         exp_soft = d.exp_soft[i] * _k_max(help_sw, 0.0) if tr else 0.0
@@ -2629,7 +2632,9 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         coding_log = (np.logaddexp(np.log1p(-transfer) if transfer < 1 else -np.inf,
                                    np.log(transfer) + coding_gain)
                       if transfer else np.zeros(n))
-        coding_log = np.where(no_ai, 0.0, coding_log)
+        # With no AI, coding is people's alone: the transferable share's help is gone.
+        none_log = np.log(max(1.0 - transfer, 1e-3)) if transfer else 0.0
+        coding_log = np.where(no_ai, none_log, coding_log)
         # More copies of the AI researcher on the same compute as its
         # algorithms improve: AI's share of the work speeds up with them.
         # In logs, so a runaway's copies never overflow. Each draw's `theta`
@@ -2669,8 +2674,9 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         # With no AI, labor is people alone: no compute runs researchers.
         labor_log = parallel * (np.where(no_ai, 0.0, compute_log)
                                 + theta * coding_log + automation_log + headcount_log)
-        # A lab can always go without AI.
-        labor_log = np.where(bound, np.maximum(labor_log, parallel * (amdahl0 + head_log)),
+        # A lab can always go without AI, coding help included.
+        labor_log = np.where(bound, np.maximum(labor_log, parallel * (amdahl0 + head_log
+                                                                     + theta * none_log)),
                              labor_log)
         exp_soft_log = exp_soft * np.maximum(help_sw, 0) if transfer else np.zeros(n)
         experiment_log = parallel * (compute_log + exp_log + exp_soft_log)
