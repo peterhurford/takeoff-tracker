@@ -867,7 +867,7 @@ training finish 14 days before internal release. So they reach the trained front
 pace (`_TK_ECI_TODAY`), the start draws, Release Lag and Pacing, but not METR's fits, which
 pass METR's rows explicitly. The two charts put Model 4 within 0.2 ECI of each other this way
 (`TestAnthropicAeci`). Fable 5.2's gap (6.53) is a central pick, not a fixed bias: recent Claude
-gaps of 5.3-9.1 put the Nov 2026 model at ECI 177-181 (RSI Jan-Feb 2028). Claude's gap runs ~3
+gaps of 5.3-9.1 put Model 5 (Nov 2026) at ECI 177-181 (RSI Jan-Feb 2028). Claude's gap runs ~3
 points above GPT's on Epoch's math, puzzle and game benchmarks, whose share of ECI keeps rising,
 so recheck the gap when Epoch scores the next Claude model.
 
