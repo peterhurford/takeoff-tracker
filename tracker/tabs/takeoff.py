@@ -21,7 +21,7 @@ from tracker.data.rsi import (
 )
 from tracker.data.aeci import load_anthropic_aeci, load_metr_aeci
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS, _SHIP_LAG_MAX
-from tracker.models.eci import _eci_entity_data, _metr_on_eci
+from tracker.models.eci import _eci_pace_frontier, _metr_on_eci
 from tracker.models.china import _CC_CALIB_SINCE, _CC_CN_HIST_COMPUTE, _CC_DIFF_ABSORB_YRS
 from tracker.models.rsi_evidence import (
     _METR_ACCEL_SOURCE_URL, _metr_local_slope, _metr_pace_series, _METR_WINDOW_FROM,
@@ -101,7 +101,7 @@ def _tk_render_pace_so_far(today):
         anth = sorted((r['date'], r['eci']) for r in _metr_on_eci() if r['kind'] != 'not_frontier')
         series.append(("Anthropic's best, internal included", [a for a, _ in anth],
                        [b for _, b in anth], '#d8774f', 2, False))
-        fr = [m for m in _eci_entity_data("US best")[1] if m['date'] >= _METR_WINDOW_FROM]
+        fr = [m for m in _eci_pace_frontier("US best") if m['date'] >= _METR_WINDOW_FROM]
         series.append(("Best public US model, any lab", [m['date'] for m in fr],
                        [m['eci_score'] for m in fr], '#95a5a6', 2, False))
         for label, dates, vals, color, width, band in series:

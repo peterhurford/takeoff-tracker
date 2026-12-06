@@ -12,7 +12,7 @@ from tracker.stats import _seeded_rng
 from tracker.data.eci import _eci_mtime
 from tracker.data.rsi import load_rsi_automation, load_rsi_experiments
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS
-from tracker.models.eci import _eci_entity_data
+from tracker.models.eci import _eci_pace_frontier
 from tracker.models.china_sources import _cn_src_mtime
 from tracker.models.china import _CC_CN_HIST_COMPUTE, _CC_DIFF_ABSORB_YRS
 from tracker.models.takeoff import (
@@ -177,7 +177,7 @@ def _tk_run(today, progress=None):
     # scenario at its own draw (`_tk_start_draws`), carried as an offset from
     # the median every display quotes.
     eci_lead = max((_tk_trained_now(eci_today, today)
-                    - _eci_entity_data("US best")[1][-1]['eci_score']) / eci_today, 0.0)
+                    - _eci_pace_frontier("US best")[-1]['eci_score']) / eci_today, 0.0)
     _, eci_now, eci_ppy, eci_base = _tk_eci_scale(params, hist_compute, eci_lead,
                                                   ppy=eci_today)
     _starts = _tk_start_draws(eci_today, len(onset_years), params["seed"], today)[0]

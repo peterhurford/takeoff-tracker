@@ -7986,7 +7986,7 @@ class TestTakeoffRsiCalibration:
         growth = np.exp(m_rsi_evidence._rsi_survey_fit(d_rsi.load_rsi_survey())[2] * 365.25) / copies
         e1 = float(np.log(growth) / np.log(cap ** (1 / years)))
         fit = lambda u: m_takeoff._tk_coding_fit(u, cap, comp, months)
-        assert fit(1.0) == round(e1, 2) == 0.94
+        assert fit(1.0) == round(e1, 2) == 0.87
         assert fit(1 - 1e-9) == fit(1.0)
         assert fit(0.5) > fit(0.75) > fit(0.85) > fit(1.0)
         T = d["tk_transfer"] / 100
@@ -8511,3 +8511,24 @@ class TestTakeoffInbound:
         t, _ = m_takeoff._tk_inbound(cn, 1, {"jump_corr": 0.0}, 1.0, lag=0.25,
                                      pause=(0.5, None))
         assert t[0, 0] == 0.35 and np.all(np.isinf(t[0, 1:]))
+
+
+class TestInferenceTier:
+    """OpenAI's Pro models are a released model with more inference compute:
+    paces and acceleration leave them out, Gemini's main-tier Pro stays."""
+
+    def test_only_openais_pro_models_count(self):
+        tier = m_eci._eci_is_inference_tier
+        assert tier({'version': 'GPT-5.2 Pro', 'organization': 'OpenAI'})
+        assert tier({'version': 'o3-pro', 'organization': 'OpenAI'})
+        assert not tier({'version': 'GPT-5.2', 'organization': 'OpenAI'})
+        assert not tier({'version': 'Gemini 3 Pro', 'organization': 'Google DeepMind'})
+        assert not tier({'version': 'Kimi K3.1 Pro', 'organization': 'Moonshot'})
+
+    def test_the_pace_frontier_drops_them_and_lowers_the_baseline(self):
+        names = {m['version'] for m in m_eci._eci_pace_frontier("US best")}
+        assert not any(m_eci._eci_is_inference_tier(m)
+                       for m in m_eci._eci_pace_models("US best"))
+        assert "GPT-5.2" in names and "GPT-5.2 Pro" not in names
+        assert "GPT-5.2 Pro" not in {r['name'] for r in m_eci._tk_trained_frontier()}
+

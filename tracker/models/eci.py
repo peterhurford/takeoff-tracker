@@ -1,6 +1,7 @@
 """The ECI company registry: entities, their model lists, internal models and training dates,
 and the release-lag rows built from them."""
 
+import re
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -412,6 +413,33 @@ def _eci_order_entities():
         ss["_eci_swapped"] = (a2, b2)
 
 
+# An inference tier: OpenAI's Pro models (o3-pro, GPT-5 Pro, ...) are a released
+# model run with more inference compute, so they lift a frontier for a few months
+# and every later model is measured against that lift. Paces and acceleration
+# leave them out; charts of scores keep them. Gemini's "Pro" is Google's main
+# tier and stays (`TestInferenceTier`).
+_INFERENCE_TIER = re.compile(r"(?:\bPro|-pro)$", re.I)
+_INFERENCE_TIER_ORGS = ("OpenAI",)
+
+
+def _eci_is_inference_tier(m):
+    org = str(m.get('organization') or m.get('org') or '')
+    name = m.get('version') or m.get('name') or m.get('display_name') or ''
+    return any(o in org for o in _INFERENCE_TIER_ORGS) and bool(_INFERENCE_TIER.search(name))
+
+
+def _eci_pace_models(label, **kw):
+    """`_eci_entity_models(label, **kw)` without inference tiers, the frontier
+    re-marked: the models every pace and acceleration is read from."""
+    return _mark_eci_frontier([dict(m) for m in _eci_entity_models(label, **kw)
+                               if not _eci_is_inference_tier(m)], 'eci_score')
+
+
+def _eci_pace_frontier(label="US best", **kw):
+    """`_eci_pace_models`' frontier."""
+    return [m for m in _eci_pace_models(label, **kw) if m['is_frontier']]
+
+
 _METR_BREAK = datetime(2025, 10, 7)      # METR's fitted slope change
 
 
@@ -503,10 +531,11 @@ def _metr_on_eci(rows=None):
 def _tk_trained_frontier(since=datetime(2023, 6, 1)):
     """The US frontier as trained, on Epoch's scale: the running best of every
     US lab's public models (at release) and METR's Anthropic rows, internal
-    ones projected (`_metr_on_eci`, at first internal use). [{'date',
-    'eci_score', 'name'}]; any lab can set the record."""
+    ones projected (`_metr_on_eci`, at first internal use), inference tiers
+    left out (`_eci_pace_models`). [{'date', 'eci_score', 'name'}]; any lab can
+    set the record."""
     pub = [(m['date'], m['eci_score'], m.get('name') or m.get('display_name', ''))
-           for m in _eci_entity_data("US best")[0]]
+           for m in _eci_pace_models("US best")]
     anth = [(r['date'], r['eci'], r['model']) for r in _metr_on_eci()
             if r['kind'] != 'not_frontier']
     out, best = [], -np.inf

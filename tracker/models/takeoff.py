@@ -27,7 +27,7 @@ from tracker.data.rsi import (
 )
 from tracker.data.aeci import load_metr_aeci
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS
-from tracker.models.eci import _eci_entity_data, _metr_on_eci, _tk_trained_frontier
+from tracker.models.eci import _eci_pace_frontier, _metr_on_eci, _tk_trained_frontier
 from tracker.models.datacenters import (
     _dc_country_groups, _dc_country_steps, _dc_cty_fit, _DC_CTY_PLAN_HORIZON_DAYS, _DC_CTY_US,
     _DC_DEFAULTS, _dc_series_for_metric, _dc_site_country, _pc_projection,
@@ -990,7 +990,7 @@ def _tk_evidence_chain(params):
     pace_d, pace_v = _metr_pace_series()
     e_raw = _metr_local_slope(pace_d, pace_v, [pace_d[-1]])[0][0]
     pace_fr = _tk_trained_frontier()
-    base_rows = [m for m in _eci_entity_data("US best")[1]
+    base_rows = [m for m in _eci_pace_frontier("US best")
                  if _TK_PACE_BASE[0] <= m['date'] < _TK_PACE_BASE[1]]
     ex = load_rsi_experiments()
     yrs = (ex[-1]['date'] - ex[0]['date']).days / 365.25
@@ -1533,7 +1533,7 @@ def _tk_eci_scale(params, hist=None, lead_years=0.0, ppy=None):
     (the US trained-to-release lag) of the climb. `ppy`, when given, is that
     climb (today's rate, `tk_eci_today`); else the US frontier's 2024-25
     average (`_TK_PACE_BASE`), the pace baseline."""
-    frontier = _eci_entity_data("US best")[1]
+    frontier = _eci_pace_frontier("US best")
     if ppy is None:
         # The 2024-25 average: the baseline every pace on the tab is a multiple of.
         base = [m for m in frontier if _TK_PACE_BASE[0] <= m['date'] < _TK_PACE_BASE[1]]

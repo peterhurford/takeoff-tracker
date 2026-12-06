@@ -472,12 +472,15 @@ Its cached result keeps per draw only `capability_log`, `software_realized_log` 
 each (draws x months) array is ~3.4 MB held in memory, and Community Cloud's floor is 690 MB.
 **Research pace has one definition** (`_tk_eci_today_pace`): the frontier's ECI growth
 less compute's share, over the US frontier's 2024–25 average algorithmic growth
-(`_TK_PACE_BASE`, ~16.4 points a year less ~3.0 for compute), so that average is 1×.
+(`_TK_PACE_BASE`, ~16.3 points a year less ~3.4 for compute), so that average is 1×.
 `tk_eci_today` sets it (default `_TK_ECI_TODAY`: the US frontier as trained,
 `_tk_trained_frontier`, the running best of every US lab's public models at release and
 METR's Anthropic rows on Epoch's scale at first internal use, its climb smoothed by
 `_metr_local_slope`, a Gaussian-kernel local-linear slope over ~6 months, read at the latest
-model: ~24 → 1.5×); its `on_change` re-reads the evidence at that pace
+model: 26.5 → 1.79×). Both the baseline and the climb leave out inference tiers
+(`_eci_pace_frontier`: OpenAI's Pro models, a released model on more inference compute), which
+lift late 2025 and read every later model slow: with them the default was 25.5 → 1.60×, with
+ultraintelligence's median unmoved (`TestInferenceTier`); its `on_change` re-reads the evidence at that pace
 (`_tk_evidence_settings`); `_tk_run`
 divides `software_months` by it and reports it as `pace_today`, where chart 1 starts. No
 separate pace input exists to disagree with it
