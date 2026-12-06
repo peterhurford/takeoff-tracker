@@ -7,13 +7,14 @@
 # Claude models are dated at internal release and tested at their best internal settings;
 # OpenAI's are at public release, public settings (not like-for-like, per the post).
 # Fable 5.1 is dated at an earlier internal version of that model.
-# model: the chart labels the internal models "Internal model <Mon YYYY>"; here "<Mon YYYY> model".
+# model: the chart labels the internal models "Internal model <Mon YYYY>"; here "<Mon YYYY> model",
+#   except Nov 2026, named Model 5 (Peter, Dec 6 2026; no source names it).
 # kind: frontier (each lab's top released line), other (released, off it), internal.
 # epoch_model: the matching `Model version` in epoch_capabilities_index.csv, blank if none
 #   (Opus 4.1 is plotted without thinking, so left unmatched).
 # metr_model: the same model in `metr_aeci.csv`, matched by date (Aug: Model 2 on 2026-08-06;
 #   Sep: Model 4 on 2026-09-25; Fable 5.2: Model 3 on 2026-09-21, though Fable 5.2's system
-#   card calls the snapshot METR evaluated "Model 3 Early"). The Nov 2026 model is newer than
+#   card calls the snapshot METR evaluated "Model 3 Early"). Model 5 (Nov 2026) is newer than
 #   anything in METR's assessment; `_metr_on_eci` adds it to the internal models.
 lab,model,date,aeci,kind,epoch_model,metr_model
 Anthropic,Claude 2,2023-07-11,117.0,frontier,Claude 2,
@@ -49,4 +50,4 @@ Anthropic,Claude Opus 4.1 (no thinking),2025-07-29,139.4,other,,
 Anthropic,Mythos Preview,2026-04-01,168.0,other,,Mythos Preview
 Anthropic,Aug 2026 model,2026-08-07,175.8,internal,,Model 2
 Anthropic,Sep 2026 model,2026-09-25,181.8,internal,,Model 4
-Anthropic,Nov 2026 model,2026-11-10,186.3,internal,,
+Anthropic,Model 5,2026-11-10,186.3,internal,,

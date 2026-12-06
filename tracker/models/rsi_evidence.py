@@ -256,7 +256,7 @@ def _rsi_evidence_summary(key):
         a = min(load_anthropic_loss(), key=lambda a: a['loss'])
         return (reading(f"{r['ppl']:.3f}", f"OpenAI {name}, {when(r)}")
                 + f" · next window {lo:.2f}–{hi:.2f}" + (", entered" if r['ppl'] <= hi else "")
-                + f" · Anthropic **{a['loss']:.3f}** ({a['model'].lower()}, {when(a)})")
+                + f" · Anthropic **{a['loss']:.3f}** ({a['model'].replace('Internal', 'internal')}, {when(a)})")
     return ""
 
 

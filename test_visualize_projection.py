@@ -7593,7 +7593,7 @@ class TestOpenAIPerplexity:
     def test_the_section_summary_reads_the_lowest_value(self):
         line = m_rsi_evidence._rsi_evidence_summary("perplexity")
         assert "**0.732**" in line and "internal model" in line and "0.68–0.70" in line
-        assert "Anthropic **0.225**" in line and "Nov 2026" in line
+        assert "Anthropic **0.225** (Model 5, Nov 2026)" in line
 
 
 class TestAnthropicLoss:
@@ -7781,11 +7781,11 @@ class TestAnthropicAeci:
             pytest.approx(m4['eci'], abs=0.3)
 
     def test_newer_internal_model_joins_the_trained_frontier_but_not_metrs_fits(self):
-        later = [p for p in m_eci._metr_on_eci() if p['model'] == 'Nov 2026 model']
+        later = [p for p in m_eci._metr_on_eci() if p['model'] == 'Model 5']
         assert len(later) == 1 and later[0]['projected'] and 178 < later[0]['eci'] < 182
-        assert m_eci._tk_trained_frontier()[-1]['name'] == 'Nov 2026 model'
-        assert 'Nov 2026 model (internal)' in m_eci._eci_training_finish()
-        assert all(p['model'] != 'Nov 2026 model'
+        assert m_eci._tk_trained_frontier()[-1]['name'] == 'Model 5'
+        assert 'Model 5 (internal)' in m_eci._eci_training_finish()
+        assert all(p['model'] != 'Model 5'
                    for p in m_eci._metr_on_eci(d_aeci.load_metr_aeci()))
 
 
