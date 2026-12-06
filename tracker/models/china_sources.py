@@ -30,9 +30,9 @@ from tracker.config import data_path
 #     China ≈ 2M H100e of a ≈22M global stock at end-2025, nearer 9%.
 #   • AI-2027 tracker: ~12% of AI-relevant compute in China, mid-2026.
 #     RAND, as re-quoted: ~15%.
-#   • IFP (Oct 2026): China ~4.6M H100e at end-2026 by every channel, ~3.6M
-#     of it in China, against ~41.5M for the US at ~77% of the world: China
-#     ~7% by location.
+#   • CTS (Dec 2026): China ~5.4M H100e at end-2026 by every channel, ~3.7M
+#     of it in China, against ~40M for the US at ~75% of the world: China
+#     ~7% by location. IFP (Oct 2026) had ~4.6M, ~3.6M and ~77%.
 # China's share is not set from these: it is computed, the compute mix's
 # in-China stock over the world total (`_wc_stocks`), and they are its
 # check. SEA and UAE are the weakest numbers here: both regions are
@@ -61,20 +61,24 @@ _DUV_ALLOCS = (("trend", "today's allocation"),
                ("ceiling", "every DUVi on AI"))
 _DUV_BAN_ALLOC = "push"   # the allocation the Pacing lever reads
 
-# China's realized 2026 AI chip output, M H100e as a 10th–90th range: IFP's
-# Oct 2026 domestic channel (~0.99M; Huawei, Cambricon and smaller designers),
-# which Epoch's +0.43M in H1 alone supports and CTS's own "current trend"
-# (~1M) matches. Same as the 2026 domestic flow in china_compute_sources.csv.
-_DUV_CN_2026_H100E = (0.80, 1.26)
+# China's realized 2026 AI chip output, M H100e as a 10th–90th range: the
+# Chinese-designed chips CTS's compute paper installs in 2026, the stored
+# 2026 domestic flow in china_compute_sources.csv (0.85M). IFP (Oct 2026)
+# had 0.80–1.26M and Epoch measured +0.43M in H1 alone.
+_DUV_CN_2026_H100E = (0.63, 1.09)
 _DUV_POLICY_YEAR = 2027.0             # the ban and the servicing cut both bite
 
 # Growth of that output in H100e, ×/yr: median, with the 10th–90th spread at
-# ÷/× _DUV_CN_OUTPUT_SPREAD. Chip output, not installed compute:
-# IFP has ×1.3 for 2026→27 (HBM binds); Epoch's domestic H100e went ×1.8 over
-# 2025→26; SemiAnalysis's 2027 Ascend units run ×1.3 (median) to ×2.7 (high).
-# The import-ban cut is most sensitive to this, so Pacing exposes it
-# (`pc_duv_growth`).
-_DUV_CN_OUTPUT_GROWTH = 1.6
+# ÷/× _DUV_CN_OUTPUT_SPREAD. Chip output, not installed compute. The median
+# is the rate of CTS's no-new-controls path, the stored domestic flows
+# (2.3M H100e installed in 2027 to 37.6M in 2030, ×2.53/yr; 0.85M in 2026 at
+# that rate gives 2030's too): wafer starts ×1.26, the share on AI chips
+# ×1.26, yields ×1.27 and compute per chip ×1.65 a year over 2028–30, with
+# HBM never limiting chip count. IFP has ×1.3 for 2026→27 (HBM binds);
+# Epoch's domestic H100e went ×1.8 over 2025→26. The import-ban cut is most
+# sensitive to this, so Pacing exposes it (`pc_duv_growth`), which also
+# tilts the stored path (`_cn_src_projection`).
+_DUV_CN_OUTPUT_GROWTH = 2.5
 _DUV_CN_OUTPUT_SPREAD = 1.6
 _DUV_CN_OUTPUT_GROWTH_RANGE = (1.2, 5.0)
 
@@ -90,9 +94,10 @@ _DUV_SERVICE_DECAY_MAX = 50
 # _DUV_WAFER_SHARE_NOW at _DUV_WAFER_FROM to the slider's share
 # (`pc_duv_wafer`, default _DUV_WAFER_SHARE_PCT) at _DUV_WAFER_BY, held after,
 # as China's own HBM eases that limit. Both shares are judgments: see
-# CHINA_COMPUTE_JUDGMENTS.md §5.
+# CHINA_COMPUTE_JUDGMENTS.md §5. The 2028 default is CTS's: with HBM never
+# limiting chip count, all of China's output is wafer-bound.
 _DUV_WAFER_SHARE_NOW = 0.30
-_DUV_WAFER_SHARE_PCT = 50
+_DUV_WAFER_SHARE_PCT = 100
 _DUV_WAFER_FROM, _DUV_WAFER_BY = 2026.5, 2028.5
 
 
@@ -116,13 +121,14 @@ def load_duv_production(mtime=None):
     return out
 
 
-# China's compute by source: Epoch chip data and smuggling model to 2025, IFP's
-# channel estimates for 2026-27 (derivations in the file's `#` header), and
-# `_cn_src_projection` past them.
+# China's compute by source: Epoch chip data and smuggling model to 2025, then
+# CTS's no-new-controls path for 2026-30 (derivations in the file's `#`
+# header), which `_cn_src_projection` tilts under Pacing's growth sliders.
 _CN_SRC_FILE = 'china_compute_sources.csv'
 _CN_SRC_SOURCE_SMUGGLING = _WC_SOURCE_SMUGGLING
 _CN_SRC_SOURCE_OWNERS = "https://epoch.ai/data/ai-chip-owners"
 _CN_SRC_SOURCE_IFP = "https://ifp.org/how-to-increase-americas-ai-lead-over-china/"
+_CN_SRC_SOURCE_CTS = "https://techstatecraft.org/compute"
 
 # (key, label, colour), bottom of the stack first. Validated as adjacent
 # pairs for colour-vision deficiency; amber is under 3:1 on white, so the
@@ -141,40 +147,37 @@ _CN_SRC_BASIS = {
     "measured": ("Epoch chip data", 1.0, False),
     "modelled": ("Epoch smuggling model", 1.0, False),
     "estimate": ("our estimate", 1.0, True),
-    "ifp": ("IFP projection (Oct 2026)", 0.55, False),
-    "projected": ("our projection", 0.55, True),
+    "cts": ("CTS, no new controls (Dec 2026)", 0.55, False),
+    "projected": ("CTS's path at these growth rates", 0.55, True),
     "none": ("not estimated", 1.0, False),
 }
+# The stored CTS years the growth sliders tilt, from the year before them.
 _CN_SRC_PROJ_YEARS = (2028, 2029, 2030)
-_CN_SRC_IFP_FROM = 2026
+_CN_SRC_CTS_FROM = 2026
 
 
 def _cn_src_range_z(year):
     """The standard-normal z a year's stored low and high sit at: Epoch's
-    rows are 5th-95th, IFP's (and the projection built on them) 10th-90th
+    rows are 5th-95th, CTS's 10th-90th
     (`test_the_band_draws_cts_scenarios_and_the_mix_s_ranges`)."""
-    return 1.2816 if year >= _CN_SRC_IFP_FROM else 1.6449
+    return 1.2816 if year >= _CN_SRC_CTS_FROM else 1.6449
 
 
-# SemiAnalysis's leased power of Chinese hyperscalers in APAC ex-China, GW at
-# year end; 2030 extends 2029's growth.
-_CN_SRC_OFFSHORE_GW = {2026: 1.45, 2027: 2.45, 2028: 2.8, 2029: 2.9,
-                       2030: 3.0}
-
-# H100e per MW of newly leased capacity grows with compute per watt (~1.3-1.6
-# x/yr on the catalogue's US sites).
-_CN_SRC_DENSITY_GROWTH = 1.4
-
-# Past 2027 each legal and smuggled chip improves at Epoch's 16-bit ML
-# hardware trend (37%/yr, doubling every 2.2 years; epoch.ai/data-insights/
-# peak-performance-hardware-on-different-precisions): legal chips stay a
-# generation behind the frontier, modelled as that smooth trend.
+# Each legal and smuggled chip improves at Epoch's 16-bit ML hardware trend
+# (37%/yr, doubling every 2.2 years; epoch.ai/data-insights/
+# peak-performance-hardware-on-different-precisions), so a channel's compute
+# growth splits into that and its chip count.
 _CN_SRC_CHIP_PERF_GROWTH = 1.37
 
-# Past 2027 the count of chips sold legally and smuggled grows this much a
-# year (Pacing's `pc_legal_growth` / `pc_smug_growth` sliders).
-_CN_SRC_LEGAL_COUNT_GROWTH = 0.10
-_CN_SRC_SMUGGLED_COUNT_GROWTH = 0.10
+# Yearly growth in the count of chips sold legally and smuggled past 2027
+# that CTS's stored path amounts to at that chip trend (Pacing's
+# `pc_legal_growth` / `pc_smug_growth` slider defaults, to the slider's 5%
+# step). Legal: compute added goes 1.01M H100e in 2027 to 5.05M in 2030,
+# x1.71/yr, uncontrolled workstation cards doubling yearly after the last
+# licensed H200s arrive in 2027. Smuggled: 1.64M to 12.4M, x1.96/yr (43%
+# in count), 1.4% of US-designed chips sold in 2027 rising to 2.9% in 2030.
+_CN_SRC_LEGAL_COUNT_GROWTH = 0.25
+_CN_SRC_SMUGGLED_COUNT_GROWTH = 0.45
 
 # `_cn_src_with_policy` keywords that set the projection rather than a policy
 # lever: the no-lever comparison carries them too.
@@ -202,54 +205,77 @@ def load_china_compute_sources(mtime=None):
 def _cn_src_projection(data, growth=_DUV_CN_OUTPUT_GROWTH,
                        legal_growth=_CN_SRC_LEGAL_COUNT_GROWTH,
                        smug_growth=_CN_SRC_SMUGGLED_COUNT_GROWTH):
-    """Flows for `_CN_SRC_PROJ_YEARS`, and stocks for every year, stored and
-    projected, each year's cohort retired `_CHIP_LIFE_YEARS` later
-    (`_cn_src_retired`), in `data`'s format; merged over `data`'s, the
-    retired stocks replace the stored ones.
+    """Flows for `_CN_SRC_PROJ_YEARS`, and stocks for every year, each
+    year's cohort retired `_CHIP_LIFE_YEARS` later (`_cn_src_retired`), in
+    `data`'s format; merged over `data`'s, the retired stocks replace the
+    stored ones.
 
-    From the last stored year: domestic output grows at `growth` (its range
-    at ÷/× `_DUV_CN_OUTPUT_SPREAD`, each from the last stored year's own
-    central, low or high), capped at the CTS lithography ceiling on
-    today's allocation; legal sales and smuggling each grow their chip
-    count by `legal_growth` / `smug_growth` a year (fractions) while each
-    chip improves `_CN_SRC_CHIP_PERF_GROWTH` a year; remote access adds
-    SemiAnalysis's new offshore power at a density rising
-    `_CN_SRC_DENSITY_GROWTH` a year. Legal sales, smuggling and remote
-    access each keep the last stored year's relative range.
+    The stored years are CTS's no-new-controls path, returned as stored at
+    the default rates. Another rate tilts a channel's flow k years past
+    `_CN_SRC_PROJ_YEARS`' base by (rate / default) ** k: domestic output by
+    `growth` (x/yr), capped at the CTS lithography ceiling on the AI-push
+    allocation (the one the DUVi levers read) when faster; legal sales and
+    smuggling by
+    their chip-count growth (fractions). Central, low and high each move by
+    their own flow's change, and a tilted row reads "projected". Remote
+    access has no rate.
     """
     duv = load_duv_production(_duv_mtime())
-    cap = {y: p50 * 1e6 for y, _lo, p50, _hi in duv["continue_trend"]}
-    base = int(list(data["flow"])[-1])
-    legal, smug, remote = (data["flow"][str(base)][k][:3]
-                           for k in ("legal", "smuggled", "remote"))
-    s0 = {k: v[:3] for k, v in data["stock"][str(base)].items()}
-    gw = _CN_SRC_OFFSHORE_GW
-    # Each of central, low and high grows from 2027's own value, so a low year
-    # never starts above the stored low.
-    dom = list(data["flow"][str(base)]["domestic"][:3])
-    rates = (growth, growth / _DUV_CN_OUTPUT_SPREAD,
-             growth * _DUV_CN_OUTPUT_SPREAD)
-    flow, stock = {}, {}
-    run = {k: list(v) for k, v in s0.items()}
-    hw = _CN_SRC_CHIP_PERF_GROWTH
+    cap = {y: p50 * 1e6 for y, _lo, p50, _hi in duv[f"continue_{_DUV_BAN_ALLOC}"]}
+    base = _CN_SRC_PROJ_YEARS[0] - 1
+    tilt = {"domestic": growth / _DUV_CN_OUTPUT_GROWTH,
+            "legal": (1.0 + legal_growth) / (1.0 + _CN_SRC_LEGAL_COUNT_GROWTH),
+            "smuggled": (1.0 + smug_growth) / (1.0 + _CN_SRC_SMUGGLED_COUNT_GROWTH)}
+    flow, stock, moved = {}, {}, {}
     for y in _CN_SRC_PROJ_YEARS:
-        dom = [min(d * g, cap[y]) for d, g in zip(dom, rates)]
-        f = {"domestic": tuple(dom),
-             "legal": tuple(x * ((1.0 + legal_growth) * hw) ** (y - base)
-                            for x in legal),
-             "smuggled": tuple(x * ((1.0 + smug_growth) * hw) ** (y - base)
-                               for x in smug),
-             "remote": tuple(x * (gw[y] - gw[y - 1])
-                             / (gw[base] - gw[base - 1])
-                             * _CN_SRC_DENSITY_GROWTH ** (y - base)
-                             for x in remote)}
-        flow[str(y)] = {k: (*v, "projected") for k, v in f.items()}
-        for k, v in f.items():
-            run[k] = [r + x for r, x in zip(run[k], v)]
-        stock[str(y)] = {k: (*v, "projected") for k, v in run.items()}
+        flow[str(y)], stock[str(y)] = {}, {}
+        for k, r in data["flow"][str(y)].items():
+            t = tilt.get(k, 1.0)
+            f = r[:3] if t == 1.0 else tuple(x * t ** (y - base) for x in r[:3])
+            if k == "domestic" and t > 1.0:
+                # The ceiling stops a faster rate, never the stored path.
+                f = tuple(min(x, max(cap[y], x0)) for x, x0 in zip(f, r[:3]))
+            moved[k] = tuple(m + a - b for m, a, b in zip(moved.get(k, (0.0,) * 3), f, r[:3]))
+            basis = r[3] if t == 1.0 else "projected"
+            flow[str(y)][k] = (*f, basis)
+            s = data["stock"][str(y)][k]
+            stock[str(y)][k] = (*(max(a + m, 0.0) for a, m in zip(s[:3], moved[k])), basis)
     return {"flow": flow,
             "stock": _cn_src_retired({**data["flow"], **flow},
                                      {**data["stock"], **stock})}
+
+
+# Past the stored years the mix runs on to the lithography table's last
+# year, Pacing's furthest horizon (`_cn_src_extended`).
+_CN_SRC_EXT_LAST = 2035
+
+
+def _cn_src_extended(flow, stock):
+    """`flow` and retired `stock` run on from their last year to
+    `_CN_SRC_EXT_LAST`, a judgment CTS's path stops short of: domestic
+    output grows with the CTS lithography ceiling (AI-push allocation, the
+    one the DUVi levers read), keeping the share of it the last stored year
+    uses; legal sales, smuggling and remote access grow with US-and-allied
+    chip output, their share of it held. Each cohort retires
+    `_CHIP_LIFE_YEARS` later. Carrying each stock on at its last year's
+    growth instead compounds 2030's x2.4 past the world's own chips
+    (`test_the_mix_runs_on_past_2030_with_the_ceiling_and_us_output`)."""
+    duv = load_duv_production(_duv_mtime())
+    cap = {y: p50 for y, _lo, p50, _hi in duv[f"continue_{_DUV_BAN_ALLOC}"]}
+    us = {y: p50 for y, _lo, p50, _hi in duv["us"]}
+    flow, stock = dict(flow), dict(stock)
+    for y in range(max(int(p) for p in flow) + 1, _CN_SRC_EXT_LAST + 1):
+        prev, old = flow[str(y - 1)], flow.get(str(y - _CHIP_LIFE_YEARS))
+        f = {k: tuple(x * (cap if k == "domestic" else us)[y]
+                      / (cap if k == "domestic" else us)[y - 1] for x in r[:3])
+             for k, r in prev.items()}
+        flow[str(y)] = {k: (*v, "projected") for k, v in f.items()}
+        stock[str(y)] = {
+            k: (*(max(s + a - (old[k][i] if old else 0.0), 0.0)
+                  for i, (s, a) in enumerate(zip(stock[str(y - 1)][k][:3], v))),
+                "projected")
+            for k, v in f.items()}
+    return flow, stock
 
 
 def _cn_src_retired(flow, stock):
@@ -274,16 +300,16 @@ def _cn_src_channel_cut(start, end, cuts, data=None,
 
     `cuts` maps a source to the fraction of its additions stopped. Each
     year's flow is spread evenly across it, from the stored data and
-    `_cn_src_projection` at the given chip-count growth rates; past the
-    last projected year nothing more is
-    removed. 1 − ln(S_end'/S_start) / ln(S_end/S_start) over the in-China
+    `_cn_src_projection` at the given chip-count growth rates, run on by
+    `_cn_src_extended`. 1 − ln(S_end'/S_start) / ln(S_end/S_start) over the in-China
     stock, so the Pacing tab can compound it with its other cuts to China's
     domestic compute growth. 0.0 for an empty window or no cuts.
     """
     data = data or load_china_compute_sources(_cn_src_mtime())
     proj = _cn_src_projection(data, legal_growth=legal_growth,
                               smug_growth=smug_growth)
-    flow = {**data["flow"], **proj["flow"]}
+    flow, _stock = _cn_src_extended({**data["flow"], **proj["flow"]},
+                                    {**data["stock"], **proj["stock"]})
     if end <= start or not any(cuts.values()):
         return 0.0
 
@@ -328,7 +354,8 @@ def _cn_src_with_policy(today, *, smug_cut=0.0, smug_start=None,
                         legal_growth=_CN_SRC_LEGAL_COUNT_GROWTH,
                         smug_growth=_CN_SRC_SMUGGLED_COUNT_GROWTH):
     """China's compute mix by year under the Pacing tab's chip levers, on
-    `_cn_src_projection` at the chip-count growth rates given.
+    `_cn_src_projection` at the chip-count growth rates given, run on to
+    `_CN_SRC_EXT_LAST` (`_cn_src_extended`).
 
     Smuggling falls by `smug_cut` (0-1) from `smug_start` and legal sales
     by `legal_cut` (0-1) from `legal_start` (dates; None is today), each
@@ -345,8 +372,8 @@ def _cn_src_with_policy(today, *, smug_cut=0.0, smug_start=None,
     data = data or load_china_compute_sources(_cn_src_mtime())
     proj = _cn_src_projection(data, legal_growth=legal_growth,
                               smug_growth=smug_growth)
-    flow = {**data["flow"], **proj["flow"]}
-    stock = {**data["stock"], **proj["stock"]}
+    flow, stock = _cn_src_extended({**data["flow"], **proj["flow"]},
+                                   {**data["stock"], **proj["stock"]})
     def _after(d, p):
         if d is None:
             return 0.0
@@ -482,7 +509,7 @@ def _duv_frac_year(d):
 def _duv_realized_grid(n=15, growth=_DUV_CN_OUTPUT_GROWTH):
     """Quantile grid of (log10 2026 output in M H100e, log10 growth ×/yr).
 
-    China's output absent any lithography limit: the IFP 2026 range, growing
+    China's output absent any lithography limit: CTS's 2026 range, growing
     at `growth` ×/yr (median, spread ÷/× `_DUV_CN_OUTPUT_SPREAD`), both
     lognormal from their 10th/90th. Deterministic, so reruns agree.
     """
@@ -566,18 +593,19 @@ def _cn_src_total_label(h100e):
 
 
 def _cn_src_proj_note():
-    """The projection's rules, in words, for its hover."""
-    g, sp = _DUV_CN_OUTPUT_GROWTH, _DUV_CN_OUTPUT_SPREAD
-    return (f"Past 2027: Huawei and Cambricon output grows \u00d7{g:g}/yr "
-            f"(\u00d7{g / sp:.1f}\u2013{g * sp:.1f}, the lithography "
-            "section's rate), capped at CTS's lithography ceiling on today's "
-            "allocation; legal and smuggled chips grow "
-            f"{_CN_SRC_LEGAL_COUNT_GROWTH:.0%} and "
-            f"{_CN_SRC_SMUGGLED_COUNT_GROWTH:.0%} a year in number from "
-            "2027's, each chip "
-            f"\u00d7{_CN_SRC_CHIP_PERF_GROWTH:g}/yr more powerful (Epoch's "
-            "hardware trend; legal chips stay a generation behind it), the "
-            "count rates being the Pacing tab's slider defaults; remote "
-            "access adds SemiAnalysis's new "
-            "offshore leasing (2.45 GW in 2027 to ~3 GW in 2030) at "
-            f"\u00d7{_CN_SRC_DENSITY_GROWTH:g}/yr more H100e per MW.")
+    """CTS's no-new-controls path, in words, for its hover."""
+    g = _DUV_CN_OUTPUT_GROWTH
+    return ("2026\u201330 is CTS's \u201cno new controls\u201d case: US "
+            "export controls as of November 2026, the remote-access rule "
+            "included. Chinese-designed chips follow China's 7nm wafer "
+            f"capacity, about \u00d7{g:g}/yr in compute, with HBM never "
+            "limiting chip count; the last licensed H200s arrive in 2027 "
+            "and uncontrolled workstation cards then double yearly (about "
+            f"{_CN_SRC_LEGAL_COUNT_GROWTH:.0%} a year in chip count at "
+            f"\u00d7{_CN_SRC_CHIP_PERF_GROWTH:g}/yr per chip); smuggling is "
+            "1.4% of US-designed chips sold in 2027, rising to 2.9% in 2030 "
+            f"(about {_CN_SRC_SMUGGLED_COUNT_GROWTH:.0%} a year in count); "
+            "Chinese firms want to rent 3% of the compute added outside "
+            "China each year and get 80% of it, much of it in US data "
+            "centers, which the rule does not cover. The three rates are "
+            "the Pacing tab's slider defaults.")

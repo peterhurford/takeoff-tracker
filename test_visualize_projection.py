@@ -4753,81 +4753,121 @@ class TestChinaComputeSources:
         est = {(p, s) for p, rows in d["flow"].items()
                for s, r in rows.items() if r[3] == "estimate"}
         assert est == {(p, "remote") for p in ("2022", "2023", "2024", "2025")}
-        assert {r[3] for p in ("2026", "2027")
-                for r in d["flow"][p].values()} == {"ifp"}
+        assert {r[3] for p in ("2026", "2027", "2028", "2029", "2030")
+                for r in d["flow"][p].values()} == {"cts"}
 
     def test_projection_follows_its_stated_rules(self):
+        """At the default rates the projection is CTS's stored path; another
+        rate tilts its channel's flow by (rate / default) per year past
+        2027, the stocks moving by the flows' change."""
         d = self._data()
         p = m_china_sources._cn_src_projection(d)
-        assert list(p["flow"]) == [str(y) for y in m_china_sources._CN_SRC_PROJ_YEARS]
-        duv = m_china_sources.load_duv_production(m_china_sources._duv_mtime())
-        cap = {y: m * 1e6 for y, _l, m, _h in duv["continue_trend"]}
-        f27 = d["flow"]["2027"]
-        run = {k: d["stock"]["2027"][k][0] for k in f27}
-        hw = m_china_sources._CN_SRC_CHIP_PERF_GROWTH
-        for y in m_china_sources._CN_SRC_PROJ_YEARS:
-            f = p["flow"][str(y)]
-            # More chips each year, each chip better; smuggling keeps
-            # 2027's range.
-            gl = ((1 + m_china_sources._CN_SRC_LEGAL_COUNT_GROWTH) * hw) ** (y - 2027)
-            gs = ((1 + m_china_sources._CN_SRC_SMUGGLED_COUNT_GROWTH) * hw) ** (y - 2027)
-            assert f["legal"][0] == pytest.approx(f27["legal"][0] * gl)
-            for i in range(3):
-                assert f["smuggled"][i] == pytest.approx(
-                    f27["smuggled"][i] * gs)
-            assert f["domestic"][0] <= cap[y]
-            assert f["domestic"][1] <= f["domestic"][0] <= f["domestic"][2]
-            # Low, central and high each grow from 2027's own value.
-            rates = (m_china_sources._DUV_CN_OUTPUT_GROWTH,
-                     m_china_sources._DUV_CN_OUTPUT_GROWTH / m_china_sources._DUV_CN_OUTPUT_SPREAD,
-                     m_china_sources._DUV_CN_OUTPUT_GROWTH * m_china_sources._DUV_CN_OUTPUT_SPREAD)
-            for i in range(3):
-                assert f["domestic"][i] == pytest.approx(
-                    min(f27["domestic"][i] * rates[i] ** (y - 2027), cap[y]))
-            # Stocks run on from 2027's, less each cohort
-            # `_CHIP_LIFE_YEARS` old.
-            flows = {**d["flow"], **p["flow"]}
-            for k in f:
-                run[k] += f[k][0]
+        years = m_china_sources._CN_SRC_PROJ_YEARS
+        assert list(p["flow"]) == [str(y) for y in years]
+        flows = {**d["flow"], **p["flow"]}
+        for y in years:
+            assert p["flow"][str(y)] == d["flow"][str(y)]
+            # Stored stocks, less each cohort `_CHIP_LIFE_YEARS` old.
+            for k, r in d["stock"][str(y)].items():
                 gone = sum(flows[q][k][0] for q in flows
                            if int(q) <= y - m_china_sources._CHIP_LIFE_YEARS)
-                assert p["stock"][str(y)][k][0] == pytest.approx(
-                    run[k] - gone)
-        # Offshore leasing flattens after 2027, so remote additions fall.
-        assert p["flow"]["2029"]["remote"][0] < f27["remote"][0]
+                assert p["stock"][str(y)][k][0] == pytest.approx(r[0] - gone)
+        g0 = m_china_sources._DUV_CN_OUTPUT_GROWTH
+        slow = m_china_sources._cn_src_projection(d, growth=g0 / 2)
+        run = 0.0
+        for y in years:
+            f, f0 = slow["flow"][str(y)]["domestic"], d["flow"][str(y)]["domestic"]
+            for i in range(3):
+                assert f[i] == pytest.approx(f0[i] * 0.5 ** (y - 2027))
+            assert f[3] == "projected"
+            run += f[0] - f0[0]
+            assert slow["stock"][str(y)]["domestic"][0] == pytest.approx(
+                p["stock"][str(y)]["domestic"][0] + run)
+        # A faster rate stops at the lithography ceiling the levers read.
+        duv = m_china_sources.load_duv_production(m_china_sources._duv_mtime())
+        cap = {y: m * 1e6 for y, _l, m, _h in
+               duv[f"continue_{m_china_sources._DUV_BAN_ALLOC}"]}
+        fast = m_china_sources._cn_src_projection(d, growth=2 * g0)["flow"]
+        assert fast["2030"]["domestic"][0] == pytest.approx(cap[2030])
+        assert fast["2028"]["domestic"][0] == pytest.approx(
+            2 * d["flow"]["2028"]["domestic"][0])
 
     def test_chip_count_growth_moves_only_its_own_channel(self):
-        """The default 10%/yr more legal and smuggled chips put ~4.6M and
-        ~5.0M H100e of each in China by end-2030, net of retirements (~22.6M
-        in China, ~26.5M with remote); 0% smuggling growth holds 2027's
-        count, and each rate moves only its own channel."""
+        """CTS's path puts ~10.5M H100e of legal and ~24.7M of smuggled
+        chips in China by end-2030, net of retirements (~91.5M in China,
+        ~111M with remote); a slower smuggling count tilts its flow by the
+        ratio of the rates each year, and each rate moves only its own
+        channel."""
         d = self._data()
         s30 = m_china_sources._cn_src_projection(d)["stock"]["2030"]
-        assert s30["legal"][0] == pytest.approx(4.57e6, rel=0.01)
-        assert s30["smuggled"][0] == pytest.approx(5.02e6, rel=0.01)
+        assert s30["legal"][0] == pytest.approx(10.5e6, rel=0.01)
+        assert s30["smuggled"][0] == pytest.approx(24.7e6, rel=0.01)
         in_cn = sum(s30[k][0] for k in ("domestic", "legal", "smuggled"))
-        assert in_cn == pytest.approx(22.6e6, rel=0.01)
-        assert in_cn + s30["remote"][0] == pytest.approx(26.5e6, rel=0.01)
+        assert in_cn == pytest.approx(91.5e6, rel=0.01)
+        assert in_cn + s30["remote"][0] == pytest.approx(110.6e6, rel=0.01)
         held = m_china_sources._cn_src_projection(d, smug_growth=0.0)["flow"]
-        f27 = d["flow"]["2027"]["smuggled"]
+        g0 = 1.0 + m_china_sources._CN_SRC_SMUGGLED_COUNT_GROWTH
         for y in m_china_sources._CN_SRC_PROJ_YEARS:
-            g = m_china_sources._CN_SRC_CHIP_PERF_GROWTH ** (y - 2027)
-            assert held[str(y)]["smuggled"][0] == pytest.approx(f27[0] * g)
+            assert held[str(y)]["smuggled"][0] == pytest.approx(
+                d["flow"][str(y)]["smuggled"][0] / g0 ** (y - 2027))
         base = m_china_sources._cn_src_projection(d)["flow"]["2030"]
-        fast = m_china_sources._cn_src_projection(d, legal_growth=0.3)["flow"]["2030"]
+        fast = m_china_sources._cn_src_projection(d, legal_growth=0.5)["flow"]["2030"]
         assert fast["legal"][0] > base["legal"][0]
         for k in ("domestic", "smuggled", "remote"):
             assert fast[k] == base[k]
 
-    def test_projected_channels_keep_2027s_relative_range(self):
-        """Legal sales, smuggling and remote access each project low and high
-        at the same ratio to central as IFP's 2027 flow."""
+    def test_the_default_rates_are_the_stored_paths(self):
+        """The slider defaults are the yearly growth CTS's stored flows
+        amount to from 2027 to 2030: domestic output in compute, legal and
+        smuggled chips in count at the per-chip trend (to the sliders' 5%
+        step)."""
+        f = self._data()["flow"]
+        rate = lambda k: (f["2030"][k][0] / f["2027"][k][0]) ** (1 / 3)
+        hw = m_china_sources._CN_SRC_CHIP_PERF_GROWTH
+        assert rate("domestic") == pytest.approx(
+            m_china_sources._DUV_CN_OUTPUT_GROWTH, abs=0.05)
+        assert rate("legal") / hw - 1 == pytest.approx(
+            m_china_sources._CN_SRC_LEGAL_COUNT_GROWTH, abs=0.025)
+        assert rate("smuggled") / hw - 1 == pytest.approx(
+            m_china_sources._CN_SRC_SMUGGLED_COUNT_GROWTH, abs=0.025)
+
+    def test_the_mix_runs_on_past_2030_with_the_ceiling_and_us_output(self):
+        """Past CTS's last year the mix runs to 2035: domestic output grows
+        with the lithography ceiling the levers read, the US-chip channels
+        with US-and-allied output, each cohort retiring five years on, so
+        China's in-China stock stays under a fifth of the world's."""
+        today = datetime(2026, 12, 6)
+        pol = m_china_sources._cn_src_with_policy(today)
+        assert max(int(p) for p in pol["stock"]) == m_china_sources._CN_SRC_EXT_LAST
+        duv = m_china_sources.load_duv_production(m_china_sources._duv_mtime())
+        cap = {y: m for y, _l, m, _h in
+               duv[f"continue_{m_china_sources._DUV_BAN_ALLOC}"]}
+        us = {y: m for y, _l, m, _h in duv["us"]}
+        f = pol["flow"]
+        for y in range(2031, 2036):
+            assert f[str(y)]["domestic"][0] == pytest.approx(
+                f[str(y - 1)]["domestic"][0] * cap[y] / cap[y - 1])
+            for k in ("legal", "smuggled", "remote"):
+                assert f[str(y)][k][0] == pytest.approx(
+                    f[str(y - 1)][k][0] * us[y] / us[y - 1])
+            for k in f[str(y)]:
+                assert pol["stock"][str(y)][k][0] == pytest.approx(
+                    pol["stock"][str(y - 1)][k][0] + f[str(y)][k][0]
+                    - f[str(y - 5)][k][0])
+        t = (datetime(2035, 12, 31) - today).days / 365.25
+        world, china = m_world_compute._wc_stocks(today, [t])
+        assert 0.10 < float(china[0, 0] / world[0, 0]) < 0.20
+
+    def test_tilted_channels_keep_the_stored_relative_range(self):
+        """A tilted flow's low and high keep the stored flow's ratio to
+        central."""
         d = self._data()
-        f27, f30 = d["flow"]["2027"], m_china_sources._cn_src_projection(d)["flow"]["2030"]
-        for k in ("legal", "smuggled", "remote"):
+        f30 = m_china_sources._cn_src_projection(
+            d, growth=2.0, legal_growth=0.1, smug_growth=0.1)["flow"]["2030"]
+        for k in ("domestic", "legal", "smuggled", "remote"):
+            r = d["flow"]["2030"][k]
             for i in (1, 2):
-                assert f30[k][i] / f30[k][0] == pytest.approx(
-                    f27[k][i] / f27[k][0])
+                assert f30[k][i] / f30[k][0] == pytest.approx(r[i] / r[0])
             assert f30[k][1] < f30[k][0] < f30[k][2]
 
     def test_compute_payoff_default_is_the_mean_of_ours_and_ifps(self):
@@ -4913,7 +4953,7 @@ class TestChinaComputeSources:
         growth."""
         today, start = datetime(2026, 10, 19), datetime(2028, 1, 1)
         d = self._data()
-        grow = dict(legal_growth=0.3, smug_growth=0.3)
+        grow = dict(legal_growth=0.5, smug_growth=0.7)
         base = m_china_sources._cn_src_with_policy(today, data=d, **grow)
         pol = m_china_sources._cn_src_with_policy(today, smug_start=start, smug_cut=0.5,
                                      legal_start=start, legal_cut=1.0,
@@ -5028,13 +5068,15 @@ class TestDuvProduction:
             assert all(bb[2] <= cc[2] for cc, bb in zip(c, b))
 
     def test_import_ban_waits_for_output_to_reach_the_ceiling(self):
-        """China's real output is far under the banned ceiling, so an import
-        ban alone barely moves growth this decade and bites later."""
+        """China's real output starts far under the banned ceiling, so at a
+        slow rate (x1.6/yr) an import ban alone barely moves growth this
+        decade and bites later; at CTS's rate, the default, it bites sooner."""
         t0 = datetime(2026, 10, 1)
-        near = m_china_sources._duv_policy_cut(t0, datetime(2031, 12, 31))
-        far = m_china_sources._duv_policy_cut(t0, datetime(2035, 12, 31))
+        near = m_china_sources._duv_policy_cut(t0, datetime(2031, 12, 31), growth=1.6)
+        far = m_china_sources._duv_policy_cut(t0, datetime(2035, 12, 31), growth=1.6)
         assert 0.0 <= near < 0.08
         assert far > near + 0.04
+        assert m_china_sources._duv_policy_cut(t0, datetime(2031, 12, 31)) > near
         assert m_china_sources._duv_policy_cut(t0, t0) is None
         assert m_china_sources._duv_policy_cut(t0, datetime(2031, 12, 31),
                                   ban_imports=False) == 0.0
@@ -5071,7 +5113,7 @@ class TestDuvProduction:
         """The wafer-bound share loses output from 2027, before the eroded
         ceiling reaches the HBM-limited rest; all of it bound gives the
         decay itself, and no servicing ban gives no cut."""
-        g = m_china_sources._DUV_CN_OUTPUT_GROWTH
+        g = 1.6
         path = {w: m_china_sources._duv_cut_path((2027, 2028), False, 0.15, g,
                                     wafer=w, wafer_now=w)
                 for w in (0.0, 0.3, 1.0)}
@@ -5088,14 +5130,14 @@ class TestDuvProduction:
         assert m_china_sources._duv_wafer_share(m_china_sources._DUV_WAFER_BY, 0.5) == 0.5
         assert m_china_sources._duv_wafer_share(2033.0, 0.5) == 0.5
         assert now < m_china_sources._duv_wafer_share(2027.5, 0.5) < 0.5
-        g = m_china_sources._DUV_CN_OUTPUT_GROWTH
+        g = 1.6
         flat = m_china_sources._duv_cut_path((2029,), False, 0.15, g, wafer=now)
         rise = m_china_sources._duv_cut_path((2029,), False, 0.15, g, wafer=0.5)
         assert rise["2029"] > flat["2029"] + 0.03
 
-    def test_realized_start_is_the_reports_ifp_range(self):
-        """The 2026 grid centres on IFP's domestic output, the same 2026
-        flow the compute-by-source chart draws."""
+    def test_realized_start_is_the_stored_2026_flow(self):
+        """The 2026 grid centres on CTS's Chinese-designed chips installed
+        in 2026, the same 2026 flow the compute-by-source chart draws."""
         lv = sorted({a for a, _b in m_china_sources._duv_realized_grid()})
         mid = 10 ** lv[len(lv) // 2]
         dom = m_china_sources.load_china_compute_sources(m_china_sources._cn_src_mtime())
@@ -5596,8 +5638,8 @@ class TestPacing:
 
     def test_compute_lead_reads_china_from_its_compute_mix(self):
         """China's installed compute is the compute mix's stock: its total at
-        each year-end, log-linear between them per series, on at the last
-        year's growth after, the remote stock dropped from a remote cut."""
+        each year-end, log-linear between them per series, the mix's own
+        extension past 2030, the remote stock dropped from a remote cut."""
         today = datetime(2026, 10, 23)
         st = m_china_sources._cn_src_with_policy(today)["stock"]
         ins = sum(st["2030"][k][0] for k in m_china_sources._CN_SRC_IN_CHINA)
@@ -5606,16 +5648,17 @@ class TestPacing:
         t29 = (datetime(2029, 12, 31) - today).days / 365.25
         cn = m_china._pc_cn_installed
         assert cn(today, {}, t30) == pytest.approx(ins + rem)
-        assert ins + rem == pytest.approx(26.5e6, rel=0.01)
-        # Between year-ends each series is geometric; after, it keeps its
-        # 2029->30 growth.
+        assert ins + rem == pytest.approx(110.6e6, rel=0.01)
+        # Between year-ends each series is geometric; past 2030 it reads
+        # the extended mix's year-ends.
         ins29 = sum(st["2029"][k][0] for k in m_china_sources._CN_SRC_IN_CHINA)
         rem29 = st["2029"]["remote"][0]
         mid = 0.5 * (t29 + t30)
         assert cn(today, {}, mid) == pytest.approx(
             (ins29 * ins) ** 0.5 + (rem29 * rem) ** 0.5)
-        assert cn(today, {}, t30 + 1.0) == pytest.approx(
-            ins * ins / ins29 + rem * rem / rem29, rel=1e-3)
+        t31 = (datetime(2031, 12, 31) - today).days / 365.25
+        assert cn(today, {}, t31) == pytest.approx(
+            sum(r[0] for r in st["2031"].values()))
         # A remote cut drops the remote stock from its date, no sooner.
         cut = {"remote_cut": datetime(2029, 1, 1)}
         t_cut = (cut["remote_cut"] - today).days / 365.25

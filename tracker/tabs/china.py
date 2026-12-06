@@ -21,7 +21,8 @@ from tracker.models.datacenters import (
 )
 from tracker.models.china_sources import (
     _CHIP_LIFE_YEARS, _CN_SOURCES, _CN_SRC_BASIS, _CN_SRC_IN_CHINA, _cn_src_mtime,
-    _cn_src_proj_note, _cn_src_projection, _CN_SRC_SOURCE_IFP, _CN_SRC_SOURCE_OWNERS,
+    _cn_src_proj_note, _cn_src_projection, _CN_SRC_SOURCE_CTS,
+    _CN_SRC_SOURCE_OWNERS,
     _CN_SRC_SOURCE_SMUGGLING, _cn_src_total_label, _DUV_ALLOCS, _DUV_BAN_ALLOC,
     _DUV_CN_2026_H100E, _DUV_CN_OUTPUT_GROWTH, _DUV_CN_OUTPUT_SPREAD, _duv_mtime,
     _duv_policy_cut, _duv_realized_grid, _DUV_SERVICE_DECAY_PCT, _DUV_SOURCE_URL,
@@ -726,19 +727,19 @@ def _render_cc_compute_sources():
         f"In {last_actual}, smuggled chips were **~{sh[last_actual]:.0%}** "
         "of the compute China added at home "
         f"({flow[last_actual]['smuggled'][0] / 1e3:,.0f}k of "
-        f"{in_cn / 1e6:.2f}M H100e). IFP has that falling to "
-        f"~{sh['2026']:.0%} in 2026 as Huawei's output and legal sales "
-        f"grow, and on our projection it is ~{sh[end]:.0%} by {end}.",
+        f"{in_cn / 1e6:.2f}M H100e). CTS has that at "
+        f"~{sh['2026']:.0%} in 2026 and ~{sh[end]:.0%} by {end} with no "
+        "new controls, as China's own output grows fastest.",
         ("smuggled chips", "Epoch's median, with a 90% interval of "
                            f"{flow[last_actual]['smuggled'][1] / 1e3:,.0f}k"
                            f"\u2013{flow[last_actual]['smuggled'][2] / 1e6:.1f}"
                            f"M H100e: the share could be anywhere from about "
                            f"{_frac_words(_sh_lo)} to {_frac_words(_sh_hi)}."),
-        ("IFP", "Fist, Adamson & Pilz (Oct 2026), stocks by channel for "
-                "end-2026 and end-2027. Legal sales there include ~100k "
-                "H200s and ~344k H100e of RTX gaming and workstation cards "
-                "in 2026."),
-        ("our projection", _cn_src_proj_note()))
+        ("CTS", "Pilz & Khan, Center for Technology & Statecraft, "
+                "\u201cA US-China Net Assessment in AI Compute\u201d (Dec "
+                "2026), year-end stocks by pathway. Chinese designs made "
+                "at foreign foundries count with domestic chips here."),
+        ("no new controls", _cn_src_proj_note()))
     xs = years
     split = years.index(last_actual) + 0.5
 
@@ -777,10 +778,10 @@ def _render_cc_compute_sources():
                 hovertemplate="%{x}: %{customdata}<extra>" + label
                               + "</extra>"))
         # Two keys for the bases, in neutral grey.
-        _ifp_alpha = _CN_SRC_BASIS["ifp"][1]
+        _cts_alpha = _CN_SRC_BASIS["cts"][1]
         for name, alpha, shape in (
-                ("Projected (IFP)", _ifp_alpha, ''),
-                ("Our estimate / projection (hatched)", 1.0, '/')):
+                ("Projected (CTS)", _cts_alpha, ''),
+                ("Our estimate (hatched)", 1.0, '/')):
             fig.add_trace(go.Bar(
                 x=[xs[0]], y=[0.0], name=name, legendgroup=name,
                 marker=dict(color='#8C8C8C', opacity=alpha,
@@ -829,25 +830,24 @@ def _render_cc_compute_sources():
     s = stock[end]
     tot = sum(r[0] for r in s.values())
     _fn_caption(
-        f"By end-{end} China could use ~{tot / 1e6:.0f}M H100e on our "
-        "projection: "
+        f"By end-{end} China could use ~{tot / 1e6:.0f}M H100e with no "
+        "new controls: "
         + ", ".join(f"{lab[0].lower()}{lab[1:].split(' (')[0]} "
                     f"{s[k][0] / tot:.0%}" for k, lab, _c in _CN_SOURCES)
         + ". Faded bars are projections; hatched ones are ours. "
         f"Sources: Epoch [chip owners]({_CN_SRC_SOURCE_OWNERS}) data and "
         f"[smuggling estimate]({_CN_SRC_SOURCE_SMUGGLING}) to 2025, "
-        f"[IFP]({_CN_SRC_SOURCE_IFP}) for 2026\u201327.",
+        f"[CTS]({_CN_SRC_SOURCE_CTS}) for 2026\u201330.",
         ("could use", f"Deliveries since 2022, each year's retired "
                       f"{_CHIP_LIFE_YEARS} years later. Remote access is capacity "
-                      "Chinese firms rent abroad, not chips they own. No "
-                      "new US policy is assumed."),
+                      "Chinese firms rent abroad, not chips they own. US "
+                      "export controls stay as they were in November 2026."),
         ("hatched ones are ours",
          "Remote access through 2025: the catalogue's two Johor sites "
          "through 2024, then SemiAnalysis's leased power of Chinese "
          "hyperscalers outside China (0.85 GW at end-2025) at IFP's own "
          "end-2026 ratio, ~730 H100e per leased MW, which counts only the "
-         "AI share of that power plus clusters SemiAnalysis misses. And "
-         "every year after 2027."))
+         "AI share of that power plus clusters SemiAnalysis misses."))
 
 
 def _render_cc_compute_vs_us(today):
@@ -1009,12 +1009,12 @@ def _render_cc_duv_ceiling(today):
     lo, hi = _DUV_CN_2026_H100E
     mid = float(np.sqrt(lo * hi))
     fig.add_trace(go.Scatter(
-        x=[_x(yrs[0])], y=[mid], name="China estimate, 2026 (IFP)",
+        x=[_x(yrs[0])], y=[mid], name="China estimate, 2026 (CTS)",
         mode='markers', marker=dict(color='#222222', size=8, symbol='diamond'),
         error_y=dict(type='data', symmetric=False, array=[hi - mid],
                      arrayminus=[mid - lo], color='#222222', width=5),
         hovertemplate=f"2026: {lo:.2f}\u2013{hi:.2f}M H100e (10th\u201390th)"
-                      "<extra>China estimate (IFP)</extra>"))
+                      "<extra>China estimate (CTS)</extra>"))
     layout = _dc_layout(True, "AI chips made per year (M H100e)",
                         datetime(us[0][0], 1, 1),
                         datetime(last, 12, 31), show_legend=True, height=400)
@@ -1040,22 +1040,23 @@ def _render_cc_duv_ceiling(today):
         f"~{c_imp:.0%} less growth to {end.year}, or ~{c_svc:.0%} with "
         "servicing banned too. Source: Brown & Khan, Center for Technology "
         f"& Statecraft, [*DUV Immersion Lithography*]({_DUV_SOURCE_URL}) "
-        "(Sep 2026), Table 45; China's 2026 output from "
-        f"[IFP]({_CN_SRC_SOURCE_IFP}) (Oct 2026).",
+        "(Sep 2026), Table 45; China's 2026 output from CTS's "
+        f"[compute paper]({_CN_SRC_SOURCE_CTS}) (Dec 2026).",
         ("AI-push allocation", "China moves its DUVi fleet to AI chips in "
                                "the same share the US ecosystem does, "
                                "evading controls where it must. Today's "
                                "allocation is far lower; the physical ceiling "
                                "puts every machine on AI."),
         ("its own trend",
-         "IFP's Oct 2026 estimate of China's domestic AI chip output "
+         "CTS's Dec 2026 estimate of the Chinese-designed AI chips installed "
          f"({_DUV_CN_2026_H100E[0]:.1f}\u2013{_DUV_CN_2026_H100E[1]:.1f}M "
          "H100e in 2026), growing "
          f"\u00d7{_DUV_CN_OUTPUT_GROWTH:g}/yr (10th\u201390th "
          f"\u00d7{_DUV_CN_OUTPUT_GROWTH / _DUV_CN_OUTPUT_SPREAD:.1f}\u2013"
-         f"{_DUV_CN_OUTPUT_GROWTH * _DUV_CN_OUTPUT_SPREAD:.1f}): IFP has "
-         "\u00d71.3 for 2027 as HBM binds, Epoch measured \u00d71.8 over "
-         "2025\u201326. The lever caps this trend at each ceiling "
+         f"{_DUV_CN_OUTPUT_GROWTH * _DUV_CN_OUTPUT_SPREAD:.1f}): the rate "
+         "of CTS's no-new-controls path to 2030, where HBM never limits "
+         "chip count. IFP has \u00d71.3 for 2027 as HBM binds, Epoch "
+         "measured \u00d71.8 over 2025\u201326. The lever caps this trend at each ceiling "
          "and compares growth with and without the policy. The import-ban "
          "cut is sensitive to this rate; Pacing exposes it."),
         ("with servicing banned too",

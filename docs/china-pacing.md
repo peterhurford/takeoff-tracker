@@ -7,7 +7,7 @@ The lithography ceiling, China's crossing simulation, and the Pacing tab. Read b
 `_render_cc_duv_ceiling()` charts `cts_duv_production.csv` as published: US-and-allied
 AI chips made per year against China's **lithography-bounded ceiling**, with DUVi imports
 continuing or banned from 2027, at the report's AI-push allocation (the other two in the
-hover). Under them it draws China's actual 2026 output (IFP) and its own trend. Three
+hover). Under them it draws China's estimated 2026 output (CTS) and its own trend. Three
 things are load-bearing:
 
 1. **The China levels are ceilings, never China's path.** The report assumes every
@@ -15,13 +15,14 @@ things are load-bearing:
    numbers unrealistic near term. They also count chips made per year, not the largest
    single run every other chart here tracks.
 2. **China's path is its own trend, capped by the ceiling.** `_duv_policy_cut()` grows
-   IFP's 2026 domestic output (`_DUV_CN_2026_H100E`, ~1M H100e) at
-   `_DUV_CN_OUTPUT_GROWTH` over a deterministic quantile grid (`_duv_realized_grid()`),
+   CTS's 2026 Chinese-designed output (`_DUV_CN_2026_H100E`, ~0.85M H100e, the stored
+   2026 domestic flow) at `_DUV_CN_OUTPUT_GROWTH`, the rate of CTS's no-new-controls
+   path, over a deterministic quantile grid (`_duv_realized_grid()`),
    takes min(trend, ceiling), and returns 1 − (growth under the policy ÷ growth with
-   neither ban) over today → the Pacing horizon. That path starts ~4× under the banned
-   ceiling, so an import ban binds only once output grows into it: ~4% to 2031 at the
-   default 1.6×/yr. **That number is set mostly by the output growth rate**
-   (1% at 1.2×/yr, ~10% at 2.4×, ~18% at 4×), which is chip output, not installed compute, so it is
+   neither ban) over today → the Pacing horizon. That path starts under the banned
+   ceiling, so an import ban binds only once output grows into it: ~10% to 2031 at the
+   default 2.5×/yr. **That number is set mostly by the output growth rate**
+   (1% at 1.2×/yr, ~3% at 1.6×, ~18% at 4×), which is chip output, not installed compute, so it is
    its own constant, and Pacing exposes it as `pc_duv_growth`
    (`test_faster_output_growth_reaches_the_ceiling_sooner`). Don't revert to the
    ceiling-to-ceiling ratio; it charged the ban ~24% for a limit China hasn't reached.
@@ -31,11 +32,11 @@ things are load-bearing:
    7nm wafer capacity, like the non-HBM Ascend 950PR) shrinks by the same factor at once
    (`test_wafer_bound_output_shrinks_with_the_fleet_at_once`); it runs from
    `_DUV_WAFER_SHARE_NOW` (30%) in mid-2026 to `pc_duv_wafer` (`_DUV_WAFER_SHARE_PCT`,
-   default 50%) in mid-2028, held after, as China's own HBM eases that limit
+   default 100%, CTS's case where HBM never limits chip count) in mid-2028, held after
    (`_duv_wafer_share`, `test_wafer_bound_share_rises_to_the_slider_by_its_year`). The
    HBM-limited rest is cut only where the eroded ceiling crosses it
-   (`test_servicing_ban_waits_for_the_fleet_to_fall_to_hbm_output`). At the defaults: ~21%
-   less chip-output growth in 2028, ~18% to 2031 alone, ~23% with the import ban. The
+   (`test_servicing_ban_waits_for_the_fleet_to_fall_to_hbm_output`). At the defaults: ~27%
+   less chip-output growth in 2028, ~24% to 2031 alone, ~34% with the import ban. The
    rate (`_DUV_SERVICE_DECAY_PCT`, 15%) and both shares are judgments the report does
    not give; they sit under the pause panel's *Advanced* beside `pc_duv_growth`, and
    `CHINA_COMPUTE_JUDGMENTS.md` §5 records them.
@@ -165,7 +166,7 @@ the bases (`test_the_legend_keys_channels_and_bases_apart`). Pacing's
 chips come from and how much rests on US policy, when a DUVi ban binds). A glossary caption footnotes log OP, H100e, ECI and OOM. ECI
 projection charts drawn with the buildout band (Pacing's offset one) label the region past
 today `_CC_PROJECTED` rather than *planned / under construction*. Chart A's widening phrase
-and the smuggled-share interval are computed from the live fits, and IFP's 2026 point is called an estimate (`TestCcExplains`).
+and the smuggled-share interval are computed from the live fits, and CTS's 2026 point is called an estimate (`TestCcExplains`).
 
 ## China's crossing simulation (Pacing tab's pause panel)
 
@@ -629,8 +630,10 @@ DUVi import and servicing cuts into it (see *lithography ceiling* above), as do
 reads the China tab's compute mix (`_cn_src_projection`) for the share of China's in-China
 compute growth that channel supplies to the horizon
 (`test_smuggling_and_legal_sales_levers_stack_on_the_slowdown`). Beside the legal and
-smuggling levers, `pc_legal_growth` / `pc_smug_growth` (0–50%, default 10%) set how fast
-each channel's chip count grows past 2027 (each chip ×1.37/yr regardless). They are a
+smuggling levers, `pc_legal_growth` / `pc_smug_growth` (0–100%, defaults 25% and 45%, the
+rates of CTS's stored no-new-controls path) set how fast each channel's chip count grows
+past 2027 (each chip ×1.37/yr regardless); another value tilts the stored flows
+(`_cn_src_projection`). They are a
 forecast, not a lever: they enter `_pc_china_compute`'s `mix` and every no-lever comparison
 (`_cn_src_growth_kw`), so they size what a lever removes without counting as one; China
 tab and `_cn_tk_calibration` read the defaults. Moving them off the default moves China's
@@ -724,9 +727,10 @@ alone. China is
 its compute mix under `mix` (`_pc_cn_installed`: domestic + legal + smuggled + remote from
 `_cn_src_with_policy`), so every lever moves it exactly once through the mix and none
 through the sim's `dom_keep`/`sup`, which stay in the crossing only. The in-China and
-remote series are each log-linear between Dec-31 stocks and, past the mix's last year
-(2030) while *Project through* runs to 2035, continue at their own 2029→30 log growth, so a
-lever's slower last year carries on. The remote stock loses `remote_share` of itself at the
+remote series are each log-linear between Dec-31 stocks. Past CTS's last year (2030) the
+mix itself runs on to 2035 (`_cn_src_extended`: domestic output with the lithography
+ceiling, the US-chip channels with US-and-allied output; judgment §6), under the same
+levers, so *Project through* never extrapolates a stock at 2030's own growth. The remote stock loses `remote_share` of itself at the
 `remote_cut` date rather than year-end. `pc_dom_slow` now slows domestic output's growth from next year
 (`dom_cut`), not the whole mainland's world-share rate. Dashed lines and a last table column
 give the same date with no compute levers (the mix at the chip-growth sliders only). The table (`Compares` column)

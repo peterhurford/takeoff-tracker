@@ -48,7 +48,7 @@ Test deps: `pip install -r requirements-dev.txt` (adds `pytest-xdist`). Unit tes
 - **`data_centers.csv`** / **`data_center_timelines.csv`** — Epoch Frontier Data Centers: one metadata row per site, many dated capacity rows per site
 - **`CHINA_COMPUTE_JUDGMENTS.md`** — the record behind every hand-set China/SEA compute pace and share: value, evidence, derivation, revisit triggers
 - **`cts_duv_production.csv`** — CTS lithography report's Table 45: US AI chip output vs China's lithography-bounded ceiling, DUVi imports continuing or banned (see *China tab — lithography ceiling*)
-- **`china_compute_sources.csv`** — China's AI compute by source (domestic, legal sales, smuggled, remote access), flow and stock in H100e: Epoch to 2025, IFP for 2026–27, with `_cn_src_projection()` extending to 2030. Drawn by `_render_cc_compute_sources()` as 100% mixes with totals; derivations in the file's `#` header
+- **`china_compute_sources.csv`** — China's AI compute by source (domestic, legal sales, smuggled, remote access), flow and stock in H100e: Epoch to 2025, CTS's no-new-controls path for 2026–30, which `_cn_src_projection()` tilts under Pacing's growth sliders. Drawn by `_render_cc_compute_sources()` as 100% mixes with totals; derivations in the file's `#` header
 - **`company_compute.csv`** — end-2025 AI compute by company: Epoch's chip users (US labs) and owners, plus published Chinese figures; the China tab's *Compute by company* (`_cc_companies`)
 - **`refit_eci_metr.py`** — refits `_ECI_METR_FIT`, the ECI-to-METR horizon conversion, after a METR or ECI refresh (`--write`)
 - **`.streamlit/config.toml`** — turns on websocket compression (~4× less chart JSON on the wire)

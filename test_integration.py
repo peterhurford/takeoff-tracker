@@ -1858,12 +1858,12 @@ class TestCcExplains:
         assert "about half or about twice" not in text
         assert "the share could be anywhere from about" in text
 
-    def test_ifp_2026_point_is_an_estimate(self):
+    def test_cts_2026_point_is_an_estimate(self):
         at = self._app()
         names = [t.get("name") for c in at.get("plotly_chart")
                  for t in json.loads(c.proto.spec)["data"]]
-        assert "China estimate, 2026 (IFP)" in names
-        assert "China actual, 2026 (IFP)" not in names
+        assert "China estimate, 2026 (CTS)" in names
+        assert "China actual, 2026 (CTS)" not in names
 
 
 class TestCcDuvCeilingTab:
@@ -1968,7 +1968,7 @@ class TestCcComputeSourcesTab:
         for c in charts:
             shown = [d for d in c["data"] if d.get("showlegend") is not False]
             assert [d["name"] for d in shown] == labels + [
-                "Projected (IFP)", "Our estimate / projection (hatched)"]
+                "Projected (CTS)", "Our estimate (hatched)"]
             for d in shown[:len(labels)]:
                 m = d["marker"]
                 assert not (m.get("pattern") or {}).get("shape")
@@ -4507,7 +4507,7 @@ class TestPacingTab:
         at.slider(key="pc_duv_wafer").set_value(0).run()
         assert _slowed(at, "import and servicing bans") < both
         at.slider(key="pc_duv_wafer").set_value(
-            50).run()
+            m_china_sources._DUV_WAFER_SHARE_PCT).run()
 
         at.slider(key="pc_duv_decay").set_value(15).run()
         at.slider(key="pc_dom_slow").set_value(50).run()

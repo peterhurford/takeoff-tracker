@@ -1,7 +1,6 @@
 # Where China's AI compute comes from, by source, in H100e (dense 8-bit).
 # flow = added in the year; stock = cumulative at its end, from 2022 (no
-# retirements netted). p5/p95 are a 90% interval (IFP rows: 10th-90th).
-# 2028 onward is projected in code (`_cn_src_projection`), not stored here.
+# retirements netted). p5/p95 are a 90% interval (CTS rows: 10th-90th).
 #
 # domestic, legal (2022-2025): Epoch AI chip data, China owner rows
 #   (epoch.ai/data/ai-chip-owners, May 2026), quarters summed per year.
@@ -14,16 +13,22 @@
 # remote (2022-2025): OURS. 2022-2024 = the catalogue's two Johor sites the
 #   app counts as China-accessible (DayOne Nusajaya, Bridge MY06; tenancy
 #   assumed). 2025 = SemiAnalysis's leased power of Chinese hyperscalers in
-#   APAC ex-China (0.85 GW) x IFP's own end-2026 ratio, 1.054M H100e per
-#   1.45 GW (727/MW): its AI share of leased power (~43-50%) and the clusters
-#   outside SemiAnalysis's scope both included. Range = IFP's 2026 relative
-#   range.
-# 2026-2027, all sources: IFP, Fist, Adamson & Pilz, "How to Increase
-#   America's AI Lead Over China" (Oct 19 2026), end-of-year stocks and
-#   ranges by channel. Flows = IFP stock minus the prior year's stock here;
-#   flow ranges carry the stock's relative range. IFP's legal includes H200s
-#   (~100k in 2026) and RTX gaming/workstation cards (~344k in 2026, ~300k in
-#   2027); remote = SemiAnalysis leasing plus clusters outside its scope.
+#   APAC ex-China (0.85 GW) x 727 H100e per leased MW (IFP's end-2026 ratio).
+#   CTS has 0.68M at end-2025.
+# 2026-2030, all sources: CTS, Pilz & Khan, "A US-China Net Assessment in AI
+#   Compute" (Dec 2026, techstatecraft.org/compute), Table G1, "No new
+#   controls": US export controls as they stood in November 2026, the BIS
+#   remote-access rule included. Year-end 8-bit B300e medians and 80%
+#   intervals x 2.5265 H100e per B300e, to 3 significant figures. End-2026
+#   is itself CTS's estimate. Flows = stock minus the prior year's stock
+#   here; flow ranges carry the stock's relative range.
+#   domestic = CTS Pathways A + B (chips made in China) + C (Chinese designs
+#     made at foreign foundries); medians add, each side's distance to the
+#     median adds in quadrature.
+#   legal = D, smuggled = E, remote = F (compute rented abroad at year-end).
+#   CTS scales its part medians so they add to its total (its Appendix A):
+#   end-2026 in China is 3.69M here against 3.52M as the median of its draws.
+#   `_cn_src_projection` tilts 2028-2030 when Pacing's growth sliders move.
 period,end,source,kind,h100e,p5,p95,basis
 2022,2022-12-31,legal,flow,32000,22000,47000,measured
 2022,2022-12-31,domestic,flow,0,0,0,measured
@@ -41,14 +46,26 @@ period,end,source,kind,h100e,p5,p95,basis
 2025,2025-12-31,domestic,flow,556000,462000,678000,measured
 2025,2025-12-31,smuggled,flow,480000,189000,1289000,modelled
 2025,2025-12-31,remote,flow,518000,335000,715000,estimate
-2026,2026-12-31,legal,flow,436000,347000,526000,ifp
-2026,2026-12-31,domestic,flow,986000,798000,1255000,ifp
-2026,2026-12-31,smuggled,flow,341000,129000,985000,ifp
-2026,2026-12-31,remote,flow,436000,282000,602000,ifp
-2027,2027-12-31,legal,flow,504000,368000,762000,ifp
-2027,2027-12-31,domestic,flow,1300000,987000,1803000,ifp
-2027,2027-12-31,smuggled,flow,568000,169000,2421000,ifp
-2027,2027-12-31,remote,flow,1780000,1235000,2453000,ifp
+2026,2026-12-31,legal,flow,297000,202000,393000,cts
+2026,2026-12-31,domestic,flow,847000,629000,1090000,cts
+2026,2026-12-31,smuggled,flow,727000,304000,1400000,cts
+2026,2026-12-31,remote,flow,1072000,545000,1670000,cts
+2027,2027-12-31,legal,flow,1013000,713000,1460000,cts
+2027,2027-12-31,domestic,flow,2330000,1740000,2930000,cts
+2027,2027-12-31,smuggled,flow,1640000,823000,2600000,cts
+2027,2027-12-31,remote,flow,1590000,858000,2450000,cts
+2028,2028-12-31,legal,flow,1560000,842000,2640000,cts
+2028,2028-12-31,domestic,flow,4090000,2640000,5670000,cts
+2028,2028-12-31,smuggled,flow,3290000,1710000,5520000,cts
+2028,2028-12-31,remote,flow,3540000,2100000,5500000,cts
+2029,2029-12-31,legal,flow,2530000,1210000,4960000,cts
+2029,2029-12-31,domestic,flow,11490000,6720000,17100000,cts
+2029,2029-12-31,smuggled,flow,6580000,3350000,11200000,cts
+2029,2029-12-31,remote,flow,5580000,3070000,8780000,cts
+2030,2030-12-31,legal,flow,5090000,2120000,10600000,cts
+2030,2030-12-31,domestic,flow,37600000,19300000,62600000,cts
+2030,2030-12-31,smuggled,flow,12400000,4950000,21100000,cts
+2030,2030-12-31,remote,flow,7300000,3930000,12000000,cts
 2022,2022-12-31,legal,stock,32000,22000,47000,measured
 2022,2022-12-31,domestic,stock,0,0,0,measured
 2022,2022-12-31,smuggled,stock,0,0,0,none
@@ -65,11 +82,23 @@ period,end,source,kind,h100e,p5,p95,basis
 2025,2025-12-31,domestic,stock,743000,597000,945000,measured
 2025,2025-12-31,smuggled,stock,663000,294000,1593000,modelled
 2025,2025-12-31,remote,stock,618000,399000,853000,estimate
-2026,2026-12-31,legal,stock,846000,674000,1020000,ifp
-2026,2026-12-31,domestic,stock,1729000,1400000,2200000,ifp
-2026,2026-12-31,smuggled,stock,1004000,381000,2900000,ifp
-2026,2026-12-31,remote,stock,1054000,681000,1455000,ifp
-2027,2027-12-31,legal,stock,1350000,986000,2040000,ifp
-2027,2027-12-31,domestic,stock,3029000,2300000,4200000,ifp
-2027,2027-12-31,smuggled,stock,1572000,468000,6700000,ifp
-2027,2027-12-31,remote,stock,2834000,1967000,3905000,ifp
+2026,2026-12-31,legal,stock,707000,480000,935000,cts
+2026,2026-12-31,domestic,stock,1590000,1180000,2040000,cts
+2026,2026-12-31,smuggled,stock,1390000,581000,2680000,cts
+2026,2026-12-31,remote,stock,1690000,859000,2630000,cts
+2027,2027-12-31,legal,stock,1720000,1210000,2480000,cts
+2027,2027-12-31,domestic,stock,3920000,2920000,4930000,cts
+2027,2027-12-31,smuggled,stock,3030000,1520000,4800000,cts
+2027,2027-12-31,remote,stock,3280000,1770000,5050000,cts
+2028,2028-12-31,legal,stock,3280000,1770000,5560000,cts
+2028,2028-12-31,domestic,stock,8010000,5180000,11100000,cts
+2028,2028-12-31,smuggled,stock,6320000,3280000,10600000,cts
+2028,2028-12-31,remote,stock,6820000,4040000,10600000,cts
+2029,2029-12-31,legal,stock,5810000,2780000,11400000,cts
+2029,2029-12-31,domestic,stock,19500000,11400000,29100000,cts
+2029,2029-12-31,smuggled,stock,12900000,6570000,22000000,cts
+2029,2029-12-31,remote,stock,12400000,6820000,19500000,cts
+2030,2030-12-31,legal,stock,10900000,4550000,22700000,cts
+2030,2030-12-31,domestic,stock,57100000,29300000,95000000,cts
+2030,2030-12-31,smuggled,stock,25300000,10100000,43000000,cts
+2030,2030-12-31,remote,stock,19700000,10600000,32300000,cts

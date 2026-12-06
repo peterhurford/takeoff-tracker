@@ -41,7 +41,8 @@ from tracker.models.datacenters import (
     _PC_HORIZON, _pc_projection,
 )
 from tracker.models.china_sources import (
-    _cn_src_channel_cut, _CN_SRC_LEGAL_COUNT_GROWTH, _CN_SRC_SMUGGLED_COUNT_GROWTH,
+    _cn_src_channel_cut, _CN_SRC_EXT_LAST, _CN_SRC_LEGAL_COUNT_GROWTH,
+    _CN_SRC_SMUGGLED_COUNT_GROWTH,
     _cn_src_supply_cut, _DUV_CN_OUTPUT_GROWTH, _duv_cut_path, _duv_policy_cut,
     _DUV_SERVICE_DECAY_PCT, _DUV_WAFER_SHARE_PCT,
 )
@@ -2383,7 +2384,7 @@ def _pc_china_compute(today, anchor_d, lv, cuts, chk_pace, a_partial, n_s, t_tod
     g_lo_eff, g_hi_eff = _CC_CN_COMPUTE_LO, _CC_CN_COMPUTE_HI
     # The DUVi cuts go year by year, so a cut that binds in the 2030s costs nothing sooner.
     duv_path = _duv_cut_path(
-        range(today.year, 2031), lv.duv_ban,
+        range(today.year, _CN_SRC_EXT_LAST + 1), lv.duv_ban,
         lv.duv_decay / 100.0 if lv.duv_service else 0.0, lv.duv_growth,
         lv.duv_wafer / 100.0)
     mix = dict(smug_cut=lv.cut_smuggling / 100.0, smug_start=cuts.d_smug,

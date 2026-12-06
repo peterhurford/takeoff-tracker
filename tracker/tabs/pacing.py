@@ -509,7 +509,8 @@ def _pc_render_compute_mix(ci):
            f"{ci['horizon'].year}." if ci['horizon'].year > int(end) else ""),
         ("these settings",
          "Chips China can use, from the China tab's compute mix "
-         "(Epoch to 2025, IFP for 2026\u201327, our projection after). "
+         "(Epoch to 2025, CTS's no-new-controls path for 2026\u201330, our "
+         "extension after). "
          "Past 2027 legal sales grow "
          f"{100 * m.get('legal_growth', _CN_SRC_LEGAL_COUNT_GROWTH):.0f}% "
          "and smuggling "
@@ -1296,14 +1297,15 @@ def _pc_render_chip_levers(lv, today, end):
              f"settings: **{_svc_path['2028']:.0%}** less chip-output "
              "growth in 2028.")
     lv.legal_growth = st.slider(
-        "Legal US chip sales grow, chips a year past 2027", 0, 50,
+        "Legal US chip sales grow, chips a year past 2027", 0, 100,
         value=_PC_DEFAULTS["pc_legal_growth"], step=5, format="%d%%",
         key="pc_legal_growth",
         help="How fast the number of chips sold legally to China grows "
-             "after IFP's 2027 estimate, with no new controls. Each chip "
+             "after 2027, with no new controls. The default is CTS's path: "
+             "the last licensed H200s arrive in 2027, then uncontrolled "
+             "workstation cards double yearly in compute. Each chip "
              f"also gets ×{_CN_SRC_CHIP_PERF_GROWTH:g} more powerful "
-             "a year (Epoch's hardware trend; legal chips stay a "
-             "generation behind the frontier). Sets China's compute mix "
+             "a year (Epoch's hardware trend). Sets China's compute mix "
              "with or without levers, so it sizes what stopping legal "
              "sales removes; China's experiment compute follows it.")
     _grow = dict(legal_growth=lv.legal_growth / 100.0,
@@ -1311,6 +1313,8 @@ def _pc_render_chip_levers(lv, today, end):
     _legal_cut = _cn_src_channel_cut(
         _pc_when_date(st.session_state.get("pc_legal_when"), today),
         end, {"legal": 1.0}, **_grow)
+    _f26 = load_china_compute_sources(_cn_src_mtime())["flow"]["2026"]
+    _legal_share = _f26["legal"][0] / sum(_f26[k][0] for k in _CN_SRC_IN_CHINA)
     lv.cut_legal = st.slider(
         "Cut legal US chip sales to China by", 0, 100,
         value=_PC_DEFAULTS["pc_cut_legal"], step=5, format="%d%%",
@@ -1318,7 +1322,7 @@ def _pc_render_chip_levers(lv, today, end):
         help="The share of legal sales stopped. 100% is no more H200 "
              "licences or RTX gaming and workstation cards, IFP's [package]"
              f"({_CN_SRC_SOURCE_IFP}); less is a rule that stops one and "
-             "not the other. Legal sales are ~25% of what China "
+             f"not the other. Legal sales are ~{_legal_share:.0%} of what China "
              "adds at home in 2026 (China tab, *Where China's compute "
              f"comes from*). Stopping them all is **{_legal_cut:.0%}** less "
              f"domestic compute growth to {end.year}, compounding with "
@@ -1338,11 +1342,14 @@ def _pc_render_chip_levers(lv, today, end):
              f"{end.year}. From today unless dated later under "
              "*Advanced*.")
     lv.smug_growth = st.slider(
-        "Smuggled chips grow, chips a year past 2027", 0, 50,
+        "Smuggled chips grow, chips a year past 2027", 0, 100,
         value=_PC_DEFAULTS["pc_smug_growth"], step=5, format="%d%%",
         key="pc_smug_growth",
         help="How fast the number of chips smuggled into China grows "
-             "after IFP's 2027 estimate, with no new enforcement. Each "
+             "after 2027, with no new enforcement. The default is CTS's "
+             "path: smuggling is 1.4% of US-designed chips sold in 2027, "
+             "rising half a point a year to 2.9% in 2030, an assumption "
+             "CTS gives no source for. Each "
              f"chip also gets ×{_CN_SRC_CHIP_PERF_GROWTH:g} more "
              "powerful a year (Epoch's hardware trend). 0% holds the "
              "count at 2027's, since larger flows are easier to catch. "
@@ -1585,10 +1592,11 @@ def _pc_render_buildout_settings(lv):
              "once the shrunken fleet falls below it. It runs from "
              f"{_DUV_WAFER_SHARE_NOW:.0%} in mid-"
              f"{int(_DUV_WAFER_FROM)} to this share in mid-"
-             f"{int(_DUV_WAFER_BY)}, held after, as China's own HBM "
-             "eases that limit. Both shares are judgments: no source "
-             "splits China's output this way. Needs the checkbox "
-             "above.")
+             f"{int(_DUV_WAFER_BY)}, held after. The default is CTS's "
+             "compute paper: chips that cannot get HBM ship with other "
+             "memory, so HBM never limits chip count and all output is "
+             "wafer-bound. Today's share is a judgment: no source splits "
+             "China's output this way. Needs the checkbox above.")
     lv.duv_growth = st.slider(
         "Growth of China's AI chip output (×/yr, median)",
         *_DUV_CN_OUTPUT_GROWTH_RANGE,
@@ -1597,8 +1605,9 @@ def _pc_render_buildout_settings(lv):
         help="How fast China's real output, in H100e, grows toward the "
              "lithography ceiling. The import ban bites only once output "
              "reaches the banned ceiling, so this rate decides how soon "
-             "it matters. Epoch and SemiAnalysis put Ascend unit growth "
-             "at ×1.3–2.7/yr for 2026–27, with per-chip "
+             "it matters. The default is the rate of CTS's "
+             "no-new-controls path to 2030. Epoch and SemiAnalysis put "
+             "Ascend unit growth at ×1.3–2.7/yr for 2026–27, with per-chip "
              "performance rising on top. Needs a DUVi checkbox above.")
     st.divider()
     st.markdown("**What compute buys**")
@@ -2265,9 +2274,10 @@ def _pc_lead_card(compute_info):
           "outside it; "
           "China's compute mix under these levers (domestic, legal, "
           "smuggled, and the compute its labs reach abroad until remote "
-          "access is cut), log-linear between year-ends and on at its "
-          "last year's growth past the mix's end-"
-          f"{max(_CN_SRC_PROJ_YEARS)}. The US keeps installing "
+          "access is cut), log-linear between year-ends; past CTS's last "
+          f"year, {max(_CN_SRC_PROJ_YEARS)}, domestic output grows with "
+          "the lithography ceiling and the US-chip channels with "
+          "US-and-allied output. The US keeps installing "
           "through a pause. Only the chip and remote-access levers and "
           "the date move it; the model-access levers move it only "
           "through the crossing date. The table under *Compute: total installed* gives both "
