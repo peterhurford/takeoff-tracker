@@ -7643,7 +7643,9 @@ class TestLabRace:
         assert f['anthropic'][-1][2] == 'Claude Fable 5.2'
         assert f['anthropic_internal'][0][1] == pytest.approx(159.4, abs=0.1)
         assert f['anthropic_internal'][-1][1] == pytest.approx(179.77, abs=0.1)
-        assert f['anthropic_internal'][-1][3] == pytest.approx(1.75, abs=0.05)
+        # The Nov model's bar: its AECI 186.3 less the gaps of Opus 5 to Fable 5.2
+        # (6.3 to 9.1), joined with the sd band (178.0 to 181.5).
+        assert f['anthropic_internal'][-1][3:] == pytest.approx((177.2, 181.5), abs=0.1)
         _, eci, half, _ = f['openai_internal']
         assert eci == pytest.approx(175.87, abs=0.1) and half == pytest.approx(1.0, abs=0.1)
 

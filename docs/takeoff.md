@@ -894,7 +894,7 @@ unit; `_loss_eci_at` runs the 2026 rate to the newest internal model (`TestAnthr
 on Epoch's ECI from 2024 (`_race_frontiers`). OpenAI's Pro variants sit off the line as
 hollow markers: a separate higher-inference product with no Anthropic equivalent, none scored
 after GPT-5.5, and left out of the loss fit too. Anthropic's internal models come from
-`_metr_on_eci` (80% bars from its residual sd), OpenAI's one internal model from
+`_metr_on_eci`, each bar (`_race_internal_bar`) spanning its AECI less every AECI-to-Epoch gap of the models both score in the 120 days before, on the same AECI chart, joined with 80% of the residual sd, OpenAI's one internal model from
 `_loss_eci_predict` on its 2026 loss fit (80% prediction interval). Every internal point is
 an estimate by a different method per lab; the caption gives the both-from-loss gap beside
 the chart's. A lead is measured, not points over a pace:

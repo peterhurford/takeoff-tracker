@@ -1365,7 +1365,9 @@ def _render_lab_race():
              "with the internal models each has shown.",
              ("internal models",
               "Anthropic's from METR's and Kaplan's AECI points put on Epoch's scale "
-              "(`_metr_on_eci`), bars 80% from that mapping's residual sd. OpenAI's one internal "
+              "(`_metr_on_eci`). Each bar spans the estimate under every AECI-to-Epoch gap of "
+              "the models both score in the four months before it, and at least 80% of the "
+              "mapping's residual sd. OpenAI's one internal "
               "model is estimated from its base-model loss on OpenAI's 2026 ECI-per-loss fit "
               "(non-Pro models, like the line), with an 80% prediction interval. Pro variants "
               "are a separate higher-inference product with no Anthropic equivalent, and Epoch "
@@ -1391,13 +1393,14 @@ def _render_lab_race():
         pts = f['anthropic_internal']
         fig.add_trace(go.Scatter(
             x=[p[0] for p in pts], y=[p[1] for p in pts], mode='markers',
-            error_y=dict(type='data', array=[p[3] for p in pts],
+            error_y=dict(type='data', symmetric=False, array=[p[4] - p[1] for p in pts],
+                         arrayminus=[p[1] - p[3] for p in pts],
                          color='rgba(217,119,87,0.6)', width=4),
             marker=dict(color='white', size=9, symbol='circle-dot',
                         line=dict(color=_RACE_COLORS['anthropic'], width=2)),
-            name='Anthropic, internal', customdata=[[p[2]] for p in pts],
+            name='Anthropic, internal', customdata=[[p[2], p[3], p[4]] for p in pts],
             hovertemplate='%{customdata[0]} (internal)<br>%{x|%b %d %Y}<br>'
-                          'ECI %{y:.1f}<extra></extra>'))
+                          'ECI %{y:.1f} (%{customdata[1]:.1f}–%{customdata[2]:.1f})<extra></extra>'))
         fig.add_trace(go.Scatter(
             x=[od], y=[oe], mode='markers', name='OpenAI, internal (estimated from loss)',
             error_y=dict(type='data', array=[oh], color=_RACE_COLORS['openai'], width=6),
