@@ -493,6 +493,9 @@ class TestLabAccelTab:
         assert {"Anthropic", "OpenAI", "Google"} <= set(trend["Lab"])
         pace = next(t.value for t in at.table if "Now ÷ US average" in t.value.columns)
         assert "Anthropic, internal models included" in set(pace["Lab"])
+        from tracker.captions import _heading_anchor
+        race = f"?tab=takeoff&to={_heading_anchor('Anthropic vs OpenAI on ECI')}"
+        assert any(race in m.value for m in at.markdown)
 
 
 class TestReleaseLagTab:

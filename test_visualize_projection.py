@@ -8558,7 +8558,7 @@ class TestLabAccel:
 
     def test_internal_series_reaches_the_newest_internal_model(self):
         s = m_lab_accel._la_anthropic_internal()
-        assert s[-1]['internal'] and "Nov 2026" in s[-1]['name']
+        assert s[-1]['internal'] and "Model 5" in s[-1]['name']
         assert m_lab_accel._la_pace(s)['ratio'] > m_lab_accel._la_pace(
             m_lab_accel._la_series("Anthropic"))['ratio']
 

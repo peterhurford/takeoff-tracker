@@ -894,8 +894,8 @@ ECI on *log* loss, so a rate is ECI points per 1% drop and the two labs' dataset
 unit; `_loss_eci_at` runs the 2026 rate to the newest internal model (`TestAnthropicLoss`).
 
 `_render_lab_race()` (*Anthropic vs OpenAI on ECI*) draws each lab's released record-setters
-on Epoch's ECI from 2024 (`_race_frontiers`). OpenAI's Pro variants sit off the line as
-hollow markers: a separate higher-inference product with no Anthropic equivalent, none scored
+on Epoch's ECI from 2024 (`_race_frontiers`). OpenAI's Pro variants (`_eci_is_inference_tier`, the rule Takeoff's pace
+uses) sit off the line as hollow markers: a separate higher-inference product with no Anthropic equivalent, none scored
 after GPT-5.5, and left out of the loss fit too. Anthropic's internal models come from
 `_metr_on_eci`, each bar (`_race_internal_bar`) spanning its AECI less every AECI-to-Epoch gap of the models both score in the 120 days before, on the same AECI chart, joined with 80% of the residual sd, OpenAI's one internal model from
 `_loss_eci_predict` on its 2026 loss fit (80% prediction interval). Every internal point is

@@ -6,13 +6,16 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
-from tracker.captions import _fn_caption, _newest, _tab_intro
+from tracker.captions import _fn_caption, _heading_anchor, _newest, _tab_intro
 from tracker.models.eci import _ECI_COMPANIES
 from tracker.models.rsi_evidence import _metr_local_slope
 from tracker.models.lab_accel import (
     _la_anthropic_internal, _la_pace, _la_rows, _la_us_base, _la_vs_trend,
     _LA_BEND_YEARS, _LA_FROM, _LA_NEAR,
 )
+
+# Takeoff's head-to-head section, linked from the lead.
+_RACE_HEAD = "Anthropic vs OpenAI on ECI"
 
 _LA_RED, _LA_GREY, _LA_BAR = '#c0392b', '#9a9a9a', '#4472c4'
 _LA_INTERNAL_COLOR = '#8c5a2b'
@@ -146,7 +149,9 @@ def render_lab_accel():
         "against a line through its earlier ones on Epoch's ECI: "
         + (f"**{len(out)} of {len(rows)}** sit outside the range a model on trend lands in, "
            f"{named}."
-           if out else f"none of {len(rows)} sit outside the range a model on trend lands in."),
+           if out else f"none of {len(rows)} sit outside the range a model on trend lands in.")
+        + " Which lab leads the other, in months to match: Takeoff's [Anthropic vs OpenAI on "
+          f"ECI](?tab=takeoff&to={_heading_anchor(_RACE_HEAD)}).",
         through=[("Epoch's ECI", _newest([r['series'][-1]['released'] for r in rows]))])
     c1, c2, c3 = st.columns(3)
     c1.metric("Furthest ahead of trend", f"{lead['lab']} {_la_mo(lead['trend']['months'])}",

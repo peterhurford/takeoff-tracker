@@ -1362,7 +1362,8 @@ def _render_lab_race():
     f = _race_frontiers()
     od, oe, oh, on = f['openai_internal']
     _fn_line("Each lab's best released model on Epoch's ECI, OpenAI's Pro variants apart, "
-             "with the internal models each has shown.",
+             "with the internal models each has shown. Each lab against its own trend: the "
+             "[Lab Acceleration tab](?tab=labs).",
              ("internal models",
               "Anthropic's from METR's and Kaplan's AECI points put on Epoch's scale "
               "(`_metr_on_eci`). Each bar spans the estimate under every AECI-to-Epoch gap of "

@@ -427,14 +427,14 @@ def _race_frontiers():
     hi) (`_race_internal_bar`); and 'openai_internal', OpenAI's
     newest internal model mapped from loss on OpenAI's 2026 fit, which also
     leaves Pro out: (date, eci, 80% half-width, name)."""
-    from tracker.models.eci import _eci_entity_models, _metr_on_eci
+    from tracker.models.eci import _eci_entity_models, _eci_is_inference_tier, _metr_on_eci
     out = {}
     for lab, key in (("Anthropic", 'anthropic'), ("OpenAI", 'openai')):
-        models = sorted(((m['date'], m['eci_score'], m['display_name'])
+        models = sorted(((m['date'], m['eci_score'], m['display_name'], _eci_is_inference_tier(m))
                          for m in _eci_entity_models(lab, internal=False, trained=False)
                          if m['date'] >= _RACE_FROM), key=lambda p: p[0])
-        out[key] = _race_merge([p for p in models if not _race_is_pro(p[2])], [])
-        out[key + '_pro'] = [p for p in models if _race_is_pro(p[2])]
+        out[key] = _race_merge([p[:3] for p in models if not p[3]], [])
+        out[key + '_pro'] = [p[:3] for p in models if p[3]]
     out['anthropic_internal'] = [(r['date'], r['eci'], r['model'], *_race_internal_bar(r))
                                  for r in _metr_on_eci()
                                  if r['kind'] == 'internal' and r['date'] >= _RACE_FROM]
@@ -473,10 +473,6 @@ def _race_internal_bar(row):
     if aeci is not None and gaps:
         lo, hi = min(lo, aeci - max(gaps)), max(hi, aeci - min(gaps))
     return lo, hi
-
-
-def _race_is_pro(name):
-    return name.endswith(' Pro') or name.endswith('-pro')
 
 
 def _race_records(lead, other):
