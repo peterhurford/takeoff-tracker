@@ -28,6 +28,7 @@ from tracker.tabs.rli import render_rli
 from tracker.tabs.revenue import render_revenue
 from tracker.tabs.employment import render_employment
 from tracker.tabs.release_lag import render_release_lag
+from tracker.tabs.lab_accel import render_lab_accel
 from tracker.tabs.pacing import render_pacing
 from tracker.tabs.china import render_compute_capabilities
 from tracker.tabs.datacenters import render_data_centers
@@ -39,7 +40,7 @@ _RENDER = {
     "Frontier Thresholds": lambda: thresholds.render(st), "Revenue": render_revenue,
     "Employment": render_employment, "Data Centers": render_data_centers,
     "China": render_compute_capabilities, "Pacing": render_pacing,
-    "Release Lag": render_release_lag,
+    "Release Lag": render_release_lag, "Lab Acceleration": render_lab_accel,
 }
 
 # Tighten default Streamlit padding, and style the inline hover footnotes

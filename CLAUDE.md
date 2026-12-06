@@ -61,7 +61,7 @@ No build system, no CI/CD, no package manager beyond requirements.txt (`streamli
 
 ## Architecture
 
-Eleven-tab Streamlit dashboard selected via sidebar radio (`active_tab`, `_TAB_OPTIONS`, ECI first, METR Horizon under *More*; `_DEFAULT_TAB`, Takeoff, opens when the URL has no `?tab=`; tabs from `_TAB_MAIN_N` on have their chips hidden by CSS and are picked by buttons under a *More* expander that set the same radio; `_TAB_LABEL` shows ECI as *Epoch ECI*) with URL deep-linking (`?tab=<slug>`, `?to=<section>`). Each tab has its own render function, sidebar controls, and (where applicable) projection engine. Slugs (`_SLUG_FOR_TAB`): `metr`, `eci`, `rli`, `takeoff`, `thresholds`, `revenue`, `datacenters`, `china`, `pacing`, `employment`, `releaselag`. Retired slugs and settings get no special handling: an unknown `?tab=` opens the default tab, and any URL param that is not a tracked setting or one of `_URL_DIRECT_PARAMS` is dropped on the first run.
+Twelve-tab Streamlit dashboard selected via sidebar radio (`active_tab`, `_TAB_OPTIONS`, ECI first, METR Horizon under *More*; `_DEFAULT_TAB`, Takeoff, opens when the URL has no `?tab=`; tabs from `_TAB_MAIN_N` on have their chips hidden by CSS and are picked by buttons under a *More* expander that set the same radio; `_TAB_LABEL` shows ECI as *Epoch ECI*) with URL deep-linking (`?tab=<slug>`, `?to=<section>`). Each tab has its own render function, sidebar controls, and (where applicable) projection engine. Slugs (`_SLUG_FOR_TAB`): `metr`, `eci`, `rli`, `takeoff`, `thresholds`, `revenue`, `datacenters`, `china`, `pacing`, `employment`, `releaselag`, `labs`. Retired slugs and settings get no special handling: an unknown `?tab=` opens the default tab, and any URL param that is not a tracked setting or one of `_URL_DIRECT_PARAMS` is dropped on the first run.
 
 ## Design records: open the right one before editing
 
@@ -76,7 +76,7 @@ it, so most surprising-looking code is deliberate. Update the file in the same c
 | `load_data_centers`, any `_dc_*` (company aliases, tenant/operator, hidden companies, network clusters, by-country panel), the buildout-vs-release panel and Compute ⟷ ECI (`_cc_company_buildout`, `_cc_forward_match`, `_cc_lab_*`, `_cc_frontier_grade_algo`, `_cc_rate_calibration`, `_render_compute_eci`), world shares (`_wc_*`, `_WC_*`) | `docs/data-centers.md` |
 | `render_compute_capabilities`, `_cc_companies`, `_duv_*`, `_cn_src_*`, `_cc_cn_*` (crossing sim, channels, pace band), `render_pacing` and the pause/race/lever code (`_pc_render_us_pause`, `_pc_projection`, `_pc_crossing_idx`, `_pc_capacity_at`, `_pc_render_why`, `_pc_render_compute_*`, every `pc_*` widget) | `docs/china-pacing.md` (judgments: `CHINA_COMPUTE_JUDGMENTS.md`) |
 | `_ship_lag*`, `_anchor_slug`, `_render_anchor_links`, `?to=` links, `today_fwd` / `_tf` / `_today_forward`, `_fn_caption` / `_fn_line` / `_fn_span`, any caption or hover | `docs/conventions.md` |
-| `render_eci` / `_eci_*` / `_ECI_COMPANIES` / `_best_per_date`, `frontier_thresholds.py`; the full per-tab table | `docs/tabs.md` |
+| `render_eci` / `_eci_*` / `_ECI_COMPANIES` / `_best_per_date`, `frontier_thresholds.py`, `render_lab_accel` / `_la_*`; the full per-tab table | `docs/tabs.md` |
 | any data file, loader or hardcoded `_*_RAW` / `_*_REVENUE` table | `docs/data-sources.md` (step by step: `.claude/commands/update_data.md`) |
 
 Keep this file an index: new design detail goes in the matching `docs/` file, not here
@@ -114,6 +114,7 @@ Keep this file an index: new design detail goes in the matching `docs/` file, no
 | Pacing (`pacing`) | `render_pacing()` | `dc_all`, Takeoff's `_tk_run` |
 | Frontier Thresholds (`thresholds`) | `frontier_thresholds.render(st)` | `frontier_thresholds.json` |
 | Release Lag (`releaselag`) | `render_release_lag()` | `metr_aeci.csv` + ECI |
+| Lab Acceleration (`labs`) | `render_lab_accel()` | ECI, inference tiers out |
 
 Metrics, sections and guarding tests per tab: `docs/tabs.md`.
 

@@ -163,6 +163,7 @@ from tracker.models import china_sources as m_china_sources
 from tracker.models import datacenters as m_datacenters
 from tracker.models import eci as m_eci
 from tracker.models import eci_metr as m_eci_metr
+from tracker.models import lab_accel as m_lab_accel
 from tracker.models import pacing as m_pacing
 from tracker.models import pacing_plan as m_pacing_plan
 from tracker.models import rsi_evidence as m_rsi_evidence
@@ -8532,3 +8533,40 @@ class TestInferenceTier:
         assert "GPT-5.2" in names and "GPT-5.2 Pro" not in names
         assert "GPT-5.2 Pro" not in {r['name'] for r in m_eci._tk_trained_frontier()}
 
+
+class TestLabAccel:
+    """Lab Acceleration: each lab's latest model against its earlier trend."""
+
+    def test_series_start_at_the_first_near_frontier_model(self):
+        """Google's Gemma 7B, 22 points behind in Feb 2024, is catch-up, not pace."""
+        google = m_lab_accel._la_series("Google")
+        assert google[0]['name'].startswith("Gemini 1.5 Pro")
+        assert not any("Gemma" in m['name'] for m in google)
+
+    def test_anthropic_alone_is_outside_its_range(self):
+        rows = {r['lab']: r['trend'] for r in m_lab_accel._la_rows()}
+        a = rows['Anthropic']
+        assert a['outside'] and a['months'] > a['months_hi'] > 0
+        assert a['new_rate'] == pytest.approx(a['rate'] + a['gap'], abs=1e-9)
+        assert a['rate_lo'] < a['rate'] < a['rate_hi']
+        assert not rows['Google']['outside'] and not rows['OpenAI']['outside']
+
+    def test_openai_trend_leaves_out_pro_models(self):
+        openai = m_lab_accel._la_series("OpenAI")
+        assert not any(n['name'].endswith(" Pro") or n['name'].endswith("-pro")
+                       for n in openai)
+
+    def test_internal_series_reaches_the_newest_internal_model(self):
+        s = m_lab_accel._la_anthropic_internal()
+        assert s[-1]['internal'] and "Nov 2026" in s[-1]['name']
+        assert m_lab_accel._la_pace(s)['ratio'] > m_lab_accel._la_pace(
+            m_lab_accel._la_series("Anthropic"))['ratio']
+
+    def test_at_release_only_anthropic_moves(self):
+        """Only Anthropic's training-finish dates are measured; every other lab's
+        are release less one lag, so its trend and gap are the same at release."""
+        tr = {r['lab']: r['trend'] for r in m_lab_accel._la_rows()}
+        rel = {r['lab']: r['trend'] for r in m_lab_accel._la_rows(trained=False)}
+        for lab in ("OpenAI", "Google", "DeepSeek"):
+            assert rel[lab]['months'] == pytest.approx(tr[lab]['months'], abs=0.05)
+        assert rel['Anthropic']['months'] < tr['Anthropic']['months']

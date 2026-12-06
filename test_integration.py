@@ -371,7 +371,7 @@ class TestTabTopOrder:
     headline cards, the main chart, then any *How to read this* notes."""
 
     _CARDS = {"ECI", "Remote Labor Index", "METR Horizon", "Employment", "China",
-              "Release Lag"}
+              "Release Lag", "Lab Acceleration"}
 
     @pytest.mark.parametrize("tab", [t for t in _SLUG_FOR_TAB
                                      if t not in ("Takeoff", "Pacing")])
@@ -478,6 +478,21 @@ class TestConsistentFormats:
         _assert_no_error(at, "Revenue")
         spec = json.loads(at.get("plotly_chart")[0].proto.spec)
         assert spec["layout"]["margin"]["t"] <= 50
+
+
+class TestLabAccelTab:
+    def test_it_opens_from_more_and_dates_each_lab_against_its_trend(self):
+        at = _fresh_app()
+        at.run()
+        _switch_tab(at, "Lab Acceleration")
+        _assert_no_error(at, "Lab Acceleration")
+        assert _qp(at, "tab") == ["labs"]
+        labels = [str(m.label) for m in at.metric]
+        assert "Furthest ahead of trend" in labels
+        trend = next(t.value for t in at.table if "Gap, months" in t.value.columns)
+        assert {"Anthropic", "OpenAI", "Google"} <= set(trend["Lab"])
+        pace = next(t.value for t in at.table if "Now ÷ US average" in t.value.columns)
+        assert "Anthropic, internal models included" in set(pace["Lab"])
 
 
 class TestReleaseLagTab:
