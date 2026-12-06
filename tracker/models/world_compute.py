@@ -83,7 +83,12 @@ _WC_NOTES = {
 # Growth of each region outside China, ×/yr as (central, p10, p90). They
 # split the non-China total (`_wc_split_paths`), so only their ratios matter;
 # the total itself comes from the world identity below.
-#   • US: the catalogue's US sites aggregate to ~1.9×/yr to end-2028.
+#   • US (2.1×, 1.65–2.75×): below the rest on purpose, so its share of the
+#     compute outside China falls from ~80% today to ~77% at end-2030, as in
+#     CTS's compute paper (Dec 2026: the US takes 84% of the compute added
+#     outside China in 2026, 82% in 2027 and 76% from 2028, as building
+#     outside the US gains share). The catalogue's US sites aggregate to
+#     ~1.9×/yr to end-2028.
 #   • Rates are power growth times compute per watt (derivations in
 #     CHINA_COMPUTE_JUDGMENTS.md). SemiAnalysis's China Datacenter Model
 #     (Sep 2026) is the power check for SEA; the catalogue's US sites put
@@ -125,7 +130,7 @@ _WC_COMMON_LOAD = {
     "Other": 0.70,
 }
 _WC_GROWTH = (
-    ("US domestic", 2.3, 1.8, 3.0),
+    ("US domestic", 2.1, 1.65, 2.75),
     ("SEA", 2.0, 1.5, 3.2),
     ("UAE", 2.2, 1.5, 3.5),
     ("Europe/UK", 2.3, 1.7, 3.2),

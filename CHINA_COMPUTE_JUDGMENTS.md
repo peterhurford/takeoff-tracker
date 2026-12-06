@@ -77,6 +77,7 @@ Coverage of China does not matter much for these tabs. What they plot and race i
 
 Rates are power growth times compute per watt (×1.3–1.6/yr, as in 2). They split the world outside China only; China's share is computed (the compute mix's in-China stock over the world identity, `_wc_stocks`), so it has no rate here.
 
+- **US: 2.1× (1.65–2.75), lowered from 2.3× (1.8–3.0), below the other regions on purpose.** CTS's compute paper has the US taking 84% of the compute added outside China in 2026, 82% in 2027 and 76% from 2028 (SemiAnalysis: building outside the US gains share). At 2.1× the US's share of the world outside China goes from ~80% today to ~77% at end-2030, CTS's level. The US's end-2030 stock is 682M H100e against CTS's 632M; the rest of that gap is installation timing (CTS installs 65% of a year's sales by its year-end; `_wc_stocks` reads chips two months after they are made, Epoch's arrival assumption) and CTS's larger world total at end-2025.
 - **SEA: 2.0× (1.5–3.2), lowered from 2.6× (1.8–4.0).** The offshore leasing path in 2 gives ×1.6–2.0 for the Chinese-tenant part. The top end stays wide because that series omits US hyperscalers in Johor.
   - Effect: SEA's share drifts from ~3.1% today to ~1.4% by 2031 instead of rising to ~5%. The difference goes mostly to the US.
   - Revisit with evidence on US-hyperscaler buildout in Johor and Batam.
