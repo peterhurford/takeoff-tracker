@@ -1133,6 +1133,11 @@ def _k_draw(i, d, s, a, o):
     now2 = now0 + now1
     years = s.years
     carried = False
+    # The model each week, for a deployment lag to read back.
+    lag_w = int(years * 52) + 2 if s.lag_time > 0 else 1
+    lag_cap = np.zeros(lag_w)
+    lag_sw = np.zeros(lag_w)
+    lag_n = 0
     while t < years - 1e-12:
         coding = o.coding[i]
         train_end = run_start + run_len
@@ -1178,17 +1183,32 @@ def _k_draw(i, d, s, a, o):
         # An `ai_limit` in force: research gets the help of the allowed model
         # (`help_cap`, `help_sw`), or none; milestones still read `effective`.
         help_cap, help_sw = effective, now1 + follow_log
+        # A deployment lag in force: the help of the model `lag_time` ago.
+        help_c0 = now0
+        lagged = False
+        used_t = t
+        if s.lag_time > 0:
+            top = min(int(t * 52 + 1e-9), lag_w - 1)
+            while lag_n <= top:
+                lag_cap[lag_n], lag_sw[lag_n] = help_cap, help_sw
+                lag_n += 1
+            if t >= s.lag_from - 1e-12 and t < s.lag_to - 1e-12:
+                lagged = True
+                used_t = _k_max(t - s.lag_time, s.lag_from)
+                k = min(int(used_t * 52 + 1e-9), lag_n - 1)
+                help_cap, help_sw = lag_cap[k], lag_sw[k]
+                help_c0 = help_cap - help_sw
         bound = no_ai = False
         if t >= s.limit_from - 1e-12 and t < s.limit_to - 1e-12:
             if s.limit_none:
                 bound = no_ai = True
             else:
-                measure = (s.cw0 * now0 + s.cw1 * help_sw if s.has_coding_weights
-                           else effective)
+                measure = (s.cw0 * help_c0 + s.cw1 * help_sw if s.has_coding_weights
+                           else help_cap)
                 if measure > s.limit_level:
                     bound = True
                     if s.limit_level >= 0:
-                        help_cap = effective * s.limit_level / measure
+                        help_cap = help_cap * s.limit_level / measure
                         help_sw = help_sw * s.limit_level / measure
                     else:
                         help_cap = help_sw = s.limit_level * d.limit_back[i]
@@ -1198,12 +1218,14 @@ def _k_draw(i, d, s, a, o):
             h[0] = h[1] = h[2] = 1.0
         elif bound:
             humans(help_cap, help_sw, t, True, rsi, h, True)
+        elif lagged:
+            humans(help_cap, help_sw, t, True, rsi, h, True)
         elif carried:          # the last step's closing hours, read at this same point
             h[0], h[1], h[2] = hb[0], hb[1], hb[2]
         else:
             humans(effective, now1 + follow_log, t, True, rsi, h)
         if (s.autopilot and np.isfinite(rsi) and t >= rsi - 1e-12 and not review(t)
-                and not bound):
+                and not bound and not (lagged and used_t < rsi - 1e-12)):
             h[0] = 0.0
             h[1] = 0.0
             h[2] = 0.0
@@ -1211,7 +1233,8 @@ def _k_draw(i, d, s, a, o):
             staff_rsi = np.inf
             head_log = s.hire_rate * mid
         direction = h[0]
-        cf = _k_clip(_k_min(mid, bound_at) / coding if coding > 0 else 1.0, 0.0, 1.0)
+        cf = _k_clip(_k_min(used_t + dt / 2 if lagged else mid, bound_at) / coding
+                     if coding > 0 else 1.0, 0.0, 1.0)
         if coding <= 0:
             cf = 0.0
         if fol:
@@ -1614,7 +1637,7 @@ _KSettings = namedtuple("_KSettings", (
     "reallocate", "has_slopes", "trend_weight", "trend_months", "useful",
     "autopilot", "serial_speedup", "fast_time", "review_from", "review_to", "review_time",
     "limit_from", "limit_to", "limit_level", "limit_none", "pause_from", "pause_to",
-    "difficulty_on", "reference_train_compute", "own_experiments", "floor",
+    "lag_from", "lag_to", "lag_time", "difficulty_on", "reference_train_compute", "own_experiments", "floor",
     "reference_half", "has_curve", "has_coding_capability", "has_coding_weights", "cw0",
     "cw1", "has_cpath", "has_epath", "has_cut", "has_use_cut", "follower",
     "fol_w0", "fol_w1", "fol_theft", "fol_absorb", "fol_ppy", "fol_software_ppy",
@@ -1640,7 +1663,7 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
                 outcomes, histories, pace_history, reference_pace_history,
                 agent_share_history, boost_history, factor_history, follow_history,
                 experiment_slopes, coding_capability, coding_weights, review, limit, v,
-                research_pause=(np.inf, np.inf)):
+                research_pause=(np.inf, np.inf), deploy_lag=(np.inf, np.inf, 0.0)):
     """Run `simulate`'s step loop compiled. Arrays it is handed (coding,
     rsi, the histories) are filled in place; the rest comes back in `_KOut`."""
     # One array type per argument (C order, writable), so one compiled
@@ -1696,6 +1719,8 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
         limit_from=float(limit[0]), limit_to=float(limit[1]),
         limit_level=float(limit[2]), limit_none=bool(limit[3]),
         pause_from=float(research_pause[0]), pause_to=float(research_pause[1]),
+        lag_from=float(deploy_lag[0]), lag_to=float(deploy_lag[1]),
+        lag_time=float(deploy_lag[2]),
         difficulty_on=bool(p["difficulty"] > 0),
         reference_train_compute=float(v["reference_train_compute"]),
         own_experiments=bool(v["own_experiments"]), floor=float(v["floor"]),
@@ -1793,7 +1818,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
              experiment_rates=None, historical_experiment_rate=None, follower=None,
              compute_path=None, experiment_path=None, draw_rows=None, compute_cut=None,
              review=None, ai_limit=None, train_hold=None, inbound=None,
-             research_pause=None, compute_freeze=None):
+             research_pause=None, compute_freeze=None, deploy_lag=None):
     """Weekly research and successor cycles, with censored milestone draws.
 
     `inbound` = (times, sizes), each draws x k: ideas found abroad that reach
@@ -1860,6 +1885,14 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     one): no autopilot, and every capability gain waits for at least
     `months` of human review before research builds on it, a successor
     model's validation and each fast cycle alike.
+
+    `deploy_lag`, (start, months) or (start, months, end), is an internal
+    deployment lag from `start` (years) until `end` (for good without one):
+    research gets the help (hours handed over, coding, copies, judgment) of
+    the model as it stood `months` earlier, never earlier than `start`, read
+    off a weekly record; training keeps its cadence, and milestones, the
+    capability path and successor choices read the newest model. Autopilot
+    waits until the model in use has reached RSI. Not with `follower`.
 
     `compute_freeze`, (start,) or (start, end), stops compute buildup from
     `start` until `end` (for good without one): every use's compute holds at
@@ -2252,6 +2285,22 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
 
     def under_review(x):
         return (x >= review_from - 1e-12) & (x < review_to - 1e-12)
+    lag_from, lag_to, lag_time = np.inf, np.inf, 0.0
+    if deploy_lag is not None:
+        if follower is not None:
+            raise ValueError("A deployment lag applies to a leader's run, not a follower's.")
+        lag_from, lag_time = float(deploy_lag[0]), float(deploy_lag[1]) / 12
+        if len(deploy_lag) > 2 and deploy_lag[2] is not None:
+            lag_to = float(deploy_lag[2])
+        if not np.isfinite(lag_from) or lag_from < 0 or not lag_time > 0 \
+                or not lag_to > lag_from:
+            raise ValueError("A deployment lag needs a start at or after today, an end "
+                             "after it and a lag of more than zero months.")
+    # The model each week, for the lag to read back (`deploy_lag`).
+    lag_cells = int(p["years"] * 52) + 2 if lag_time > 0 else 1
+    lag_cap = np.zeros((n, lag_cells))
+    lag_sw = np.zeros((n, lag_cells))
+    lag_n = np.zeros(n, dtype=np.int64)
     pause_from, pause_to = np.inf, np.inf
     if research_pause is not None:
         pause_from = float(research_pause[0])
@@ -2496,7 +2545,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
             experiment_slopes=experiment_slopes, coding_capability=coding_capability,
             coding_weights=coding_weights, review=(review_from, review_to, review_time),
             limit=(limit_from, limit_to, limit_level, limit_none),
-            research_pause=(pause_from, pause_to),
+            research_pause=(pause_from, pause_to), deploy_lag=(lag_from, lag_to, lag_time),
             v=dict(starts=starts, halves=halves, today_hours=today_hours, auto_log=auto_log,
                    software_rate=software_rate, compute_rate=compute_rate,
                    compute_late=compute_late, exp_rate=exp_rate, exp_late=exp_late,
@@ -2584,18 +2633,40 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         # An `ai_limit` in force: research gets the help of the allowed model
         # (`help_cap`, `help_sw`), or none; milestones still read `effective`.
         help_cap, help_sw = effective, now[1] + follow_log
+        # A deployment lag in force: the help of the model `lag_time` ago.
+        help_c0 = now[0]
+        lagged = np.zeros(n, dtype=bool)
+        used_t = t
+        if lag_time > 0:
+            top = np.minimum((t * 52 + 1e-9).astype(np.int64), lag_cells - 1)
+            while True:
+                rows = np.flatnonzero(lag_n <= top)
+                if not rows.size:
+                    break
+                lag_cap[rows, lag_n[rows]] = (help_cap * np.ones(n))[rows]
+                lag_sw[rows, lag_n[rows]] = (help_sw * np.ones(n))[rows]
+                lag_n[rows] += 1
+            lagged = (t >= lag_from - 1e-12) & (t < lag_to - 1e-12)
+            if lagged.any():
+                used_t = np.where(lagged, np.maximum(t - lag_time, lag_from), t)
+                k = np.minimum((used_t * 52 + 1e-9).astype(np.int64), lag_n - 1)
+                help_cap = np.where(lagged, lag_cap[all_rows, k], help_cap)
+                help_sw = np.where(lagged, lag_sw[all_rows, k], help_sw)
+                help_c0 = np.where(lagged, help_cap - help_sw, now[0])
+                human_now = human_now.copy()
+                human_now[lagged] = humans(help_cap, t, help_sw, back=True)[lagged]
         limited = (t >= limit_from - 1e-12) & (t < limit_to - 1e-12)
         no_ai = limited & limit_none
         bound = no_ai.copy()
         if limited.any() and not limit_none:
-            measure = (effective if coding_weights is None else
-                       coding_weights[0] * now[0] + coding_weights[1] * help_sw)
+            measure = (help_cap if coding_weights is None else
+                       coding_weights[0] * help_c0 + coding_weights[1] * help_sw)
             bound = limited & (measure > limit_level)
             if limit_level >= 0:
                 scale = np.divide(limit_level, measure, out=np.ones(n), where=bound)
-                help_cap, help_sw = effective * scale, help_sw * scale
+                help_cap, help_sw = help_cap * scale, help_sw * scale
             else:
-                help_cap = np.where(bound, limit_level * limit_back, effective)
+                help_cap = np.where(bound, limit_level * limit_back, help_cap)
                 help_sw = np.where(bound, limit_level * limit_back, help_sw)
             if bound.any():
                 human_now = human_now.copy()
@@ -2606,7 +2677,8 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         bound_at = np.where(bound & ~np.isfinite(bound_at), t, bound_at)
         if p["rsi_autopilot"]:
             human_now[np.isfinite(events["RSI"]) & (t >= events["RSI"] - 1e-12)
-                      & ~under_review(t) & ~bound] = 0.0
+                      & ~under_review(t) & ~bound
+                      & ~(lagged & (used_t < events["RSI"] - 1e-12))] = 0.0
         head_log = np.where(bound, hire_rate * mid_t, head_log)
         share_now = human_now @ WORKFLOW_WEIGHTS
         # People still directing research keep today's judgment; AI's applies
@@ -2615,7 +2687,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         # The RSI anchor supplies a smooth reduction in coding human hours.
         # Its productivity gain and endogenous coding gains overlap: use the
         # larger, not their product. Existing assistance is normalized to 1.
-        coding_fraction = np.clip(np.divide(np.minimum(t + dt / 2, bound_at), coding,
+        coding_fraction = np.clip(np.divide(np.minimum(used_t + dt / 2, bound_at), coding,
             out=np.ones(n), where=coding > 0), 0, 1)
         coding_fraction = np.where(coding <= 0, 0, coding_fraction)
         if fol is not None:

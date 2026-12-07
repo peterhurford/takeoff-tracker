@@ -13,7 +13,7 @@ from tracker.models.china import (
 )
 from tracker.models.takeoff import _tk_cut_start, _tk_seed
 from tracker.models.pacing import (
-    _pc_ai_rule, _pc_ban_rule, _pc_cap_rule, _pc_cn_on_grid, _pc_cross_years,
+    _pc_ai_rule, _pc_ban_rule, _pc_cap_rule, _pc_cn_on_grid, _pc_cross_years, _pc_lag_rule,
     _pc_cut_equivalent, _pc_cut_schedule, _PC_DEFAULTS, _pc_first_phase_mo, _pc_loading,
     _pc_pace_plan, _pc_paced_clock, _pc_slow_args, _pc_tk_read, _pc_yrs_after,
 )
@@ -21,10 +21,11 @@ from tracker.models.takeoff_china import _CN_TK_COMPUTE_OPTIONS, _cn_tk_rows, _c
 from tracker.models.takeoff_runs import _cn_tk_run, _tk_run_cut, _tk_run_cut_seeded, _tk_run_seeded
 
 
-def _pc_takeoff_us(today, cut=None, years=None, review=None, limit=None, cap=None):
+def _pc_takeoff_us(today, cut=None, years=None, review=None, limit=None, cap=None,
+                   lag=None):
     """The Takeoff tab's run, as the Pacing tab reads it (with `cut`,
-    `review`, `limit` or `cap`, under that R&D compute cut, ban on runaway
-    RSI, limit on AI in AI R&D or capability cap,
+    `review`, `limit`, `cap` or `lag`, under that R&D compute cut, ban on
+    runaway RSI, limit on AI in AI R&D, capability cap or deployment lag,
     `_tk_run_cut_seeded`, stopped `years` out; then 'run' is the run itself,
     for China to follow): {'day', 'years',
     'paths' (draws x months, ECI of the trained US frontier from `day`),
@@ -33,8 +34,9 @@ def _pc_takeoff_us(today, cut=None, years=None, review=None, limit=None, cap=Non
     `day`, the very dates Takeoff's cards take medians of)}, or None when Takeoff cannot run. Seeded, so it
     neither depends on nor shifts this tab's draws."""
     day = today.replace(hour=0, minute=0, second=0, microsecond=0)
-    slowed = cut is not None or review is not None or limit is not None or cap is not None
-    run = (_tk_run_cut_seeded(day, cut, years, review, limit, cap) if slowed
+    slowed = (cut is not None or review is not None or limit is not None or cap is not None
+              or lag is not None)
+    run = (_tk_run_cut_seeded(day, cut, years, review, limit, cap, lag) if slowed
            else _tk_run_seeded(day))
     if not isinstance(run, dict) or "error" in run:
         return None
@@ -56,7 +58,7 @@ def _pc_plan_when(today, shift=0, horizon=None):
     at = _pc_add_months(today, shift)
     day = free['day']
     args = _pc_slow_args(free, _pc_cut_schedule(at, day), _pc_ban_rule(at),
-                         _pc_ai_rule(at), horizon, _pc_cap_rule(at))
+                         _pc_ai_rule(at), horizon, _pc_cap_rule(at), _pc_lag_rule(at))
     if args is None:
         tk = free
     elif not shift:
@@ -212,14 +214,14 @@ def _pc_cn_takeoff_paths(today, tk, *, n_s, draw, t_day, cn_ship, anchor_eci, cn
     return crossed, grid, traj, traj_free, chan
 
 
-def _pc_us_takeoff_runs(today, review, limit, horizon, cap):
+def _pc_us_takeoff_runs(today, review, limit, horizon, cap, lag=None):
     """(tk, tk_free, eq, slowed): the Takeoff run the pause panel's US follows, under the
     plan's compute changes, RSI ban, AI R&D limit and capability cap when it has any
     (`slowed`); the run with none; and the pacing plan nearest them
     (`_pc_cut_equivalent`), None when there is none to fit."""
     tk = tk_free = _pc_takeoff_us(today)
     sched = _pc_cut_schedule(today, tk['day']) if tk is not None else None
-    slow = (_pc_slow_args(tk_free, sched, review, limit, horizon, cap)
+    slow = (_pc_slow_args(tk_free, sched, review, limit, horizon, cap, lag)
             if tk is not None else None)
     if slow is None:
         return tk, tk_free, None, False

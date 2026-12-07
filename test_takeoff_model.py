@@ -1490,6 +1490,33 @@ def test_a_review_rule_with_an_end_lifts_at_the_end():
         tk.simulate(dict(years=5), review=(1.0, 1.0, 1.0), **kw)
 
 
+def test_a_deployment_lag_delays_help_not_training():
+    """`deploy_lag` = (start, months[, end]): research gets the help of the
+    model `months` old, so capability trails the free run, more for a longer
+    lag, but far less than a review rule of the same months, which also holds
+    back the next run; a lag past the horizon changes nothing, an end lifts
+    it, and a lag of 0 months or a start before today is refused."""
+    kw = dict(n=60, onset_years=np.full(60, 0.5))
+    free = tk.simulate(dict(years=5), **kw)
+    late = tk.simulate(dict(years=5), deploy_lag=(9.0, 6.0), **kw)
+    np.testing.assert_array_equal(late["workflow_progress"]["capability_log"],
+                                  free["workflow_progress"]["capability_log"])
+    lagged = {mo: tk.simulate(dict(years=5), deploy_lag=(0.0, mo), **kw) for mo in (3.0, 12.0)}
+    review = tk.simulate(dict(years=5), review=(0.0, 12.0), **kw)
+    years = free["workflow_progress"]["years"]
+    cap = {k: r["workflow_progress"]["capability_log"] for k, r in
+           (("free", free), (3.0, lagged[3.0]), (12.0, lagged[12.0]), ("review", review))}
+    final = {k: np.median(c[:, -1]) for k, c in cap.items()}
+    assert final["free"] > final[3.0] > final[12.0] > final["review"]
+    ends = tk.simulate(dict(years=5), deploy_lag=(0.0, 12.0, 2.0), **kw)
+    np.testing.assert_array_equal(ends["workflow_progress"]["capability_log"][:, years < 2.0],
+                                  cap[12.0][:, years < 2.0])
+    assert final[12.0] < np.median(ends["workflow_progress"]["capability_log"][:, -1])
+    for bad in ((-1.0, 6.0), (0.0, 0.0), (1.0, 6.0, 1.0)):
+        with pytest.raises(ValueError, match="deployment lag"):
+            tk.simulate(dict(years=5), deploy_lag=bad, **kw)
+
+
 def test_an_ai_limit_keeps_ai_above_a_level_out_of_research():
     """`ai_limit` = (start, level[, end]): research gets the help of a model
     at `level`, so a level no model reaches changes nothing, lower levels
@@ -1576,7 +1603,8 @@ def _per_draw_curves(n, rng):
     "human_uplift", "no_ai", "train_hold", "ai_frozen", "ai_frozen_behind",
     "speed_copies_experiments", "speed_copies_experiments_no_ai", "cadence_internal",
     "fast_at_scale", "breakthroughs", "breakthroughs_uncapped", "follower_breakthroughs",
-    "inbound", "follower_theft_once", "follower_theft_ongoing", "research_pause"])
+    "inbound", "follower_theft_once", "follower_theft_ongoing", "research_pause",
+    "deploy_lag", "deploy_lag_ai_frozen"])
 def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
     rng = np.random.default_rng(11)
     n = 120
@@ -1653,6 +1681,11 @@ def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
                      ai_limit=(1.0, None), **app)
     elif case == "ai_frozen":
         _loops_agree(monkeypatch, dict(years=6), n, ai_limit=(0.5, 6.0), **app)
+    elif case == "deploy_lag":
+        _loops_agree(monkeypatch, dict(years=6), n, deploy_lag=(0.5, 6.0, 4.0), **app)
+    elif case == "deploy_lag_ai_frozen":
+        _loops_agree(monkeypatch, dict(years=6), n, deploy_lag=(0.0, 9.0),
+                     ai_limit=(1.0, 6.0), **app)
     elif case == "ai_frozen_behind":
         _loops_agree(monkeypatch, dict(years=6), n, ai_limit=(1.0, -8.0),
                      compute_cut=(grid, np.log(2) * (grid > 2)), **app)

@@ -136,7 +136,8 @@ def _plan(at, run=True, **fields):
     names. Runs unless `run` is False."""
     ss = at.session_state
     kind = next((k for k, fs in (("pace", ("pace",)), ("cut", ("cut",)), ("share", ("share",)),
-                                 ("realloc", m_pacing._PC_USES), ("ban", ("ban",)))
+                                 ("realloc", m_pacing._PC_USES), ("ban", ("ban",)),
+                                 ("lag", ("lag",)))
                  if any(f in fields for f in fs)), None)
     if kind:
         fields["kind"] = kind
@@ -145,7 +146,7 @@ def _plan(at, run=True, **fields):
     else:
         ph = dict(kind="pace", pace=100, cut=2, share=25.0, rdshare=66.0,
                   start=m_pacing._pc_pause_default_mo(),
-                  end=m_pacing._PC_PAUSE_MO_MAX, ban=1, ai=0, capeci=185, lift=0,
+                  end=m_pacing._PC_PAUSE_MO_MAX, ban=1, ai=0, capeci=185, lift=0, lag=6.0,
                   **{u: 100 for u in m_pacing._PC_USES})
     ph.update(fields)
     ss["pc_win_n"] = 1
@@ -3944,6 +3945,37 @@ class TestPacingTab:
         _assert_no_error(at, "Pacing / RSI ban and compute cut")
         assert at.selectbox(key="pc_win2_cut").value == 2
         assert "US, no plan" in traces(at)
+
+    def test_a_deployment_lag_slows_the_us_less_than_an_rsi_ban(self):
+        """An *Internal deployment lag* phase (`_pc_lag_rule`,
+        `takeoff.simulate`'s `deploy_lag`) reruns the US on older models'
+        help: the US ends below the dotted no-lag line, a longer lag lower,
+        and an RSI ban of the same months, which also holds back training,
+        lower still; *Time bought* points at the Ultraintelligence row."""
+        def end(at):
+            for el in at.get("plotly_chart"):
+                d = {t.get("name"): t for t in json.loads(el.proto.spec)["data"]}
+                if "China, projected" in d:
+                    return d
+            raise AssertionError("no pause chart")
+
+        at = _fresh_app()
+        at.run()
+        _switch_tab(at, "Pacing")
+        at.button(key="pc_add_lag").click().run()
+        _assert_no_error(at, "Pacing / deployment lag")
+        assert at.selectbox(key="pc_win1_lag").value == 6.0
+        assert any("in use or not" in c.value for c in at.caption)
+        d = end(at)
+        assert d["US, no deployment lag"]["line"]["dash"] == "dot"
+        six = d["US, projected"]["y"][-1]
+        assert six < d["US, no deployment lag"]["y"][-1]
+        at.selectbox(key="pc_win1_lag").set_value(12.0).run()
+        _assert_no_error(at, "Pacing / 12-month deployment lag")
+        assert end(at)["US, projected"]["y"][-1] < six
+        _plan(at, ban=6.0)
+        _assert_no_error(at, "Pacing / 6-month RSI ban")
+        assert end(at)["US, projected"]["y"][-1] < six - 5
 
     def test_a_ban_on_ai_in_ai_rd_slows_the_us(self):
         """A *Ban AI in AI R&D* phase (`_pc_ai_rule`, `takeoff.simulate`'s

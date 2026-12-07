@@ -519,6 +519,7 @@ median moves Aug 2028 to Sep 2028 at 2 weeks, Oct 2028 at 1 month, Dec 2028 at 2
 at 3 and Aug 2029 at 6: a review is a delay per step, not a cap on how big a step is. Caps on AI instances are not modeled
 (`test_an_rsi_ban_slows_the_us_and_quotes_a_pacing_plan`,
 `test_an_rsi_ban_delays_ultraintelligence_more_for_longer_reviews`).
+An *Internal deployment lag* phase (`pc_win{i}_lag`, `_PC_LAG_OPTIONS`, 3-12 months, opening at 6, Larsen's 6-9) is the pacing-ai.com proposal, separate from the RSI ban: `_pc_lag_rule` makes one lag over its phases at the longest, and `takeoff.simulate(deploy_lag=(start, months, end))` gives research the help of the model as it stood `months` earlier while training keeps its cadence. The RSI ban looks like a lag but also starts the next run only once the reviewed model deploys and tests milestones on that model, so it buys far more: Dec 2026, 2,000 samples, two years from today, RSI moves 1.0 month under a 6-month lag against 8.0 under a 6-month review, ultraintelligence 3.5 against 8.9 (`test_a_deployment_lag_slows_the_us_less_than_an_rsi_ban`). Milestones and the US path China races read the newest model, used or not, so *Time bought* points at the Ultraintelligence row as it does for the AI R&D ban.
 Crossing dates are percentiles over every sample, a never-crossed one counting as
 past the window; under half crossing, the cards read *After <year>* with the share that
 does and the breakdown is skipped. Which milestone the dates mean is in the crossing card's

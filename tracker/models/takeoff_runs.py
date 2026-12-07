@@ -50,19 +50,19 @@ def _tk_run_seeded(day):
     return memo[key]
 
 
-def _tk_run_cut_seeded(day, cut, years=None, review=None, limit=None, cap=None):
+def _tk_run_cut_seeded(day, cut, years=None, review=None, limit=None, cap=None, lag=None):
     """`_tk_run_seeded(day)` under an R&D compute cut, a ban on runaway RSI,
     a limit on AI in AI R&D and/or a capability cap (`_tk_run_cut`, stopped
     `years` out), once per rerun, settings and rule."""
     run = _tk_run_seeded(day)
     if not isinstance(run, dict) or "error" in run:
         return run
-    key = (id(run), cut, years, review, limit, cap)
+    key = (id(run), cut, years, review, limit, cap, lag)
     memo = run_state.memo("tk_run_cut")
     if key not in memo:
         memo.clear()
         with _seeded_rng(_tk_seed()):
-            memo[key] = (run, _tk_run_cut(run, cut, years, review, limit, cap))   # holds `run`: its id stays its own
+            memo[key] = (run, _tk_run_cut(run, cut, years, review, limit, cap, lag))   # holds `run`: its id stays its own
     return memo[key][1]
 
 
@@ -225,7 +225,7 @@ def _tk_run(today, progress=None):
 
 
 def _tk_finish(inputs, onset_years, cut=None, years=None, review=None, limit=None,
-               cap=None):
+               cap=None, lag=None):
     """`_tk_run`'s last step, the simulation on its prepared `inputs` and
     paired coding dates, read as ECI; `cut`, `review` and `limit` as `_tk_simulate`
     takes them, `cap` as `_tk_cap`, and with `years` the run stops at the
@@ -241,7 +241,7 @@ def _tk_finish(inputs, onset_years, cut=None, years=None, review=None, limit=Non
                           cut_years=full if cut is not None and params["years"] < full else None,
                           review=review, limit=_tk_merge_limits(
                               limit, None if cap is None else (cap[0], cap[1], lift)),
-                          inbound=inputs.get("inbound"))
+                          inbound=inputs.get("inbound"), lag=lag)
     # The ECI trend reflects the compute growth behind it: the data-center
     # series' own historical fit when its projection is in use.
     for key in ("hist_compute", "eci_rates", "eci_lead", "eci_start_dev", "eci_today"):
@@ -262,7 +262,7 @@ def _tk_finish(inputs, onset_years, cut=None, years=None, review=None, limit=Non
                                "software_pace")}}
 
 
-def _tk_run_cut(run, cut, years=None, review=None, limit=None, cap=None):
+def _tk_run_cut(run, cut, years=None, review=None, limit=None, cap=None, lag=None):
     """`run` (a `_tk_run`) again under an R&D compute cut, a ban on runaway
     RSI, a limit on AI in AI R&D and/or a capability cap (`cut`, `review`,
     `limit` as `_tk_simulate` takes them, `cap` as `_tk_finish`, any None):
@@ -274,11 +274,13 @@ def _tk_run_cut(run, cut, years=None, review=None, limit=None, cap=None):
     runs whole, since a date it moves past the stop still shapes the months
     before it."""
     start = min(([_tk_cut_start(cut)] if cut else []) + ([review[0]] if review else [])
-                + ([limit[0]] if limit else []) + ([cap[0]] if cap else []))
+                + ([limit[0]] if limit else []) + ([cap[0]] if cap else [])
+                + ([lag[0]] if lag else []))
     inputs = run["inputs"]
-    fixed = _tk_finish(inputs, run["onset"], cut, review=review, limit=limit, cap=cap)
+    fixed = _tk_finish(inputs, run["onset"], cut, review=review, limit=limit, cap=cap,
+                       lag=lag)
     onset = _tk_cut_onset(run["onset"], run, fixed, start)
-    slowed = dict(_tk_finish(inputs, onset, cut, years, review, limit, cap),
+    slowed = dict(_tk_finish(inputs, onset, cut, years, review, limit, cap, lag),
                   inputs=inputs, onset=onset)
     pause = _tk_cut_hold(cut, _PC_RESEARCH) if cut and isinstance(cut[0], tuple) else None
     if inputs.get("inbound") is None or pause is None:
@@ -293,7 +295,7 @@ def _tk_run_cut(run, cut, years=None, review=None, limit=None, cap=None):
     cfg = _cn_tk_settings()
     inputs = dict(inputs, inbound=_tk_inbound(cn, len(onset), inputs["params"],
                                               cfg["jump_leak"], cfg["jump_lag"], pause))
-    return dict(_tk_finish(inputs, onset, cut, years, review, limit, cap),
+    return dict(_tk_finish(inputs, onset, cut, years, review, limit, cap, lag),
                 inputs=inputs, onset=onset)
 
 

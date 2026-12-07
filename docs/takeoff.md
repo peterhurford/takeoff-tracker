@@ -132,7 +132,12 @@ for this; theta 1 is the old step bit for bit
 (`test_human_uplift_one_is_the_old_labor_equation_and_zero_slows_milestones`, the
 compiled-loop `human_uplift` case). It is not deliberate human review held for safety,
 which is Pacing's ban scenario (`review=`), nor a ban on using AI for research at all
-(`ai_limit=`, in both step loops: the compiled-loop `no_ai` and `ai_frozen*` cases). Under no AI, coding falls to 1 - transfer of today's, inside the ban's labor floor too, since that floor (going without AI) binds and a coding term alone would never reach the run (`test_a_ban_on_ai_takes_todays_coding_help_too`); a banned lab still out-researches 2024-25, because `baseline_inputs` fits experiment compute and hiring to hold today's pace with AI frozen. The calibration reads theta through
+(`ai_limit=`, in both step loops: the compiled-loop `no_ai` and `ai_frozen*` cases), nor an
+internal deployment lag (`deploy_lag=`: research reads the newest model's help from a weekly
+record `months` back, held at the lag's start, while runs, milestones and the capability path
+read the newest model and the trend proxy keeps its weight, since lagged help grows at the
+same rate; an `ai_limit` then applies to the lagged model; the compiled-loop `deploy_lag*`
+cases, `test_a_deployment_lag_delays_help_not_training`). Under no AI, coding falls to 1 - transfer of today's, inside the ban's labor floor too, since that floor (going without AI) binds and a coding term alone would never reach the run (`test_a_ban_on_ai_takes_todays_coding_help_too`); a banned lab still out-researches 2024-25, because `baseline_inputs` fits experiment compute and hiring to hold today's pace with AI frozen. The calibration reads theta through
 `takeoff.uplift_draws` (`UPLIFT_GRID` quantiles of the same logit-normal, seed-free) and
 `takeoff.coding_labor` (the window's K^theta (1 - T + T A), A with AI's share sped
 K^(1 - theta)x): `_tk_survey_coding` solves the one coding slope whose window coding multiple,

@@ -237,6 +237,10 @@ _PC_USE_OPTIONS = sorted({10, 17, 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, _
 # 60-90 day speed limit. Floats, so a URL's 0.5 survives `_coerce_url_value`.
 _PC_BAN_OPTIONS = [0.5, 1.0, 2.0, 3.0, 6.0]
 
+# An *Internal deployment lag* phase: months a new model waits after
+# training before AI R&D may use it (Larsen's AF1 deck asks 6-9).
+_PC_LAG_OPTIONS = [3.0, 6.0, 9.0, 12.0]
+
 # A *Ban AI in AI R&D* phase: 0 bans all AI from AI research, else the
 # highest ECI a model doing it may have.
 _PC_AI_OPTIONS = [0, 150, 160, 170, 180, 190, 200, 220]
@@ -269,6 +273,7 @@ _PC_PHASE_KINDS = {"freeze": "Freeze compute buildup", "hold": "Freeze training 
                    "share": "Cap R&D share of compute", "realloc": "Reallocate compute",
                    "research": "Pause algorithmic research",
                    "noai": "Ban AI in AI R&D", "ban": "Ban runaway RSI",
+                   "lag": "Internal deployment lag",
                    "cap": "Cap capability", "pace": "Slow everything"}
 
 # The plan builder's columns: the three things a pause can stop, then the
@@ -276,7 +281,7 @@ _PC_PHASE_KINDS = {"freeze": "Freeze compute buildup", "hold": "Freeze training 
 _PC_PHASE_GROUPS = {
     "Compute buildup": ("freeze", "hold", "cut", "share", "realloc"),
     "Algorithmic research": ("research",),
-    "Internal use of AI": ("noai", "ban"),
+    "Internal use of AI": ("noai", "ban", "lag"),
     "Training and overall pace": ("cap", "pace"),
 }
 
@@ -289,7 +294,7 @@ _PC_TB_COLORS = {"automated coder": "#E8871E", "RSI": "#7B3FA0",
                  "ultraintelligence": "#C0392B"}
 
 _PC_PHASE_FIELDS = ("kind", "pace", "cut", "share", "rdshare", "start", "end", *_PC_USES,
-                    "ban", "ai", "capeci", "lift")
+                    "ban", "ai", "capeci", "lift", "lag")
 _PC_RESET_KEYS = ["pc_run", "pc_pool", "pc_party", "pc_tb_date", "pc_tb_view",
                   "pc_timing", "pc_end_year", "pc_stop_dist",
                   "pc_cut_remote", "pc_withhold", "pc_dom_slow", "pc_duv_ban",
@@ -506,7 +511,8 @@ def _pc_phase(today, kind, start, end=None, **v):
             "start": min(t0 + start, _PC_PAUSE_MO_MAX),
             "end": _PC_PAUSE_MO_MAX if end is None else min(t0 + end, _PC_PAUSE_MO_MAX),
             **{u: v.get(u, 100) for u in _PC_USES}, "ban": v.get("ban", 1),
-            "ai": v.get("ai", 0), "capeci": v.get("capeci", 185), "lift": v.get("lift", 0)}
+            "ai": v.get("ai", 0), "capeci": v.get("capeci", 185), "lift": v.get("lift", 0),
+            "lag": v.get("lag", 6.0)}
 
 
 def _pc_plan_presets(today):
@@ -610,6 +616,11 @@ _PC_PHASE_HELP = {
     "research": "No new algorithmic progress, by people or AI: compute keeps "
                 "growing and labs keep training bigger models on the algorithms "
                 "they have. When it ends, research resumes from where it stopped.",
+    "lag": "A new model may not be used in AI R&D until this long after its "
+           "training ends; labs keep training on schedule. Research gets the "
+           "help of the model it is allowed to use, so the newest model's "
+           "capability (and every milestone, read on it) runs ahead of the "
+           "help. Larsen's AF1 deck asks 6-9 months.",
     "noai": "US labs may not use AI, or AI above an ECI level, to do AI "
             "research: research gets only the help an allowed model gives "
             "(none under *All AI*). Models still train.",
@@ -672,7 +683,7 @@ def _pc_add_phase(kind):
     for f in _PC_PHASE_FIELDS:
         st.session_state[f"pc_win{n}_{f}"] = _PC_DEFAULTS[f"pc_win{n}_{f}"]
     st.session_state[f"pc_win{n}_kind"] = kind
-    if kind in ("cut", "share", "ban", "noai", "hold"):
+    if kind in ("cut", "share", "ban", "lag", "noai", "hold"):
         st.session_state[f"pc_win{n}_end"] = _PC_PAUSE_MO_MAX
     elif kind in ("freeze", "research"):
         st.session_state[f"pc_win{n}_end"] = min(
@@ -754,7 +765,7 @@ _PC_DEFAULTS = {"pc_run": "2-month run",
                     (f"pc_win{i}_train", 50), (f"pc_win{i}_exp", _PC_REALLOC_EXP),
                     (f"pc_win{i}_agents", 100), (f"pc_win{i}_ban", 1.0),
                     (f"pc_win{i}_ai", 0), (f"pc_win{i}_capeci", 185),
-                    (f"pc_win{i}_lift", 0))},
+                    (f"pc_win{i}_lift", 0), (f"pc_win{i}_lag", 6.0))},
                 **{_PC_RSI_W_KEY + s: w for s, w in _PC_RSI_WEIGHTS.items()}}
 _PC_END_YEARS = list(range(2027, 2036))
 
@@ -1870,6 +1881,24 @@ def _pc_ban_rule(today):
             max(m for _, _, m in bans))
 
 
+def _pc_lag_rule(today):
+    """The plan's internal deployment lag, (start date, end date or None for
+    good, lag months), or None: one lag from the first such phase's start to
+    the last one's end, at the longest lag."""
+    lags = []
+    for i in range(1, int(st.session_state.get("pc_win_n", 0) or 0) + 1):
+        a, b = _pc_phase_effect(i)[:2]
+        if _pc_phase_kind(i) == "lag" and b > a:
+            lags.append((a, b, float(st.session_state.get(
+                f"pc_win{i}_lag", _PC_DEFAULTS[f"pc_win{i}_lag"]))))
+    if not lags:
+        return None
+    end = max(b for _, b, _ in lags)
+    return (_pc_add_months(today, min(a for a, _, _ in lags)),
+            None if end >= _PC_PAUSE_MO_MAX else _pc_add_months(today, end),
+            max(m for _, _, m in lags))
+
+
 def _pc_ai_rule(today):
     """The plan's ban on AI in AI R&D, (start date, end date or None for
     good, highest ECI allowed or None for no AI), or None: one ban from the
@@ -1909,20 +1938,22 @@ def _pc_cap_rule(today):
             min(c[2] for c in caps), min(rising) if rising else 0)
 
 
-def _pc_slow_args(tk_free, sched, review, limit, horizon, cap=None):
+def _pc_slow_args(tk_free, sched, review, limit, horizon, cap=None, lag=None):
     """What `_pc_takeoff_us` takes for the plan's slowed run, (cut schedule,
-    years to run, review rule, AI limit, capability cap) in years from
-    Takeoff's day, from `_pc_cut_schedule`, `_pc_ban_rule`, `_pc_ai_rule` and
-    `_pc_cap_rule`; None when the plan has none of them. An allowed or
+    years to run, review rule, AI limit, capability cap, deployment lag) in
+    years from Takeoff's day, from `_pc_cut_schedule`, `_pc_ban_rule`,
+    `_pc_ai_rule`, `_pc_cap_rule` and `_pc_lag_rule`; None when the plan has
+    none of them. An allowed or
     capped ECI becomes a gain over today's frontier, and the run stops
     `_PC_CUT_RUN_PAST` after the chart's end, past which nothing reads it."""
-    if sched is None and review is None and limit is None and cap is None:
+    if sched is None and review is None and limit is None and cap is None and lag is None:
         return None
 
     def yrs(d):
         return max((d - tk_free['day']).days, 0) / 365.25
     rule = review and (yrs(review[0]), float(review[2]),
                        None if review[1] is None else yrs(review[1]))
+    lagr = lag and (yrs(lag[0]), float(lag[2]), None if lag[1] is None else yrs(lag[1]))
     lim = limit and (yrs(limit[0]),
                      None if limit[2] is None
                      else float(limit[2] - np.median(tk_free['paths'][:, 0])),
@@ -1933,7 +1964,7 @@ def _pc_slow_args(tk_free, sched, review, limit, horizon, cap=None):
                     float(cap[3] * tk_free['ppy']) if len(cap) > 3 and cap[3] else None)
     end = (None if horizon is None else float(np.ceil(
         max((horizon - tk_free['day']).days / 365.25, 1.0) + _PC_CUT_RUN_PAST)))
-    return sched, end, rule, lim, capr
+    return sched, end, rule, lim, capr, lagr
 
 
 def _pc_time_bought(base, plan, after):
@@ -2135,7 +2166,7 @@ def _pc_pause_clocks(timing_label, run_days, pause_d):
         d_pause_v=pause_d + off_us)
 
 
-def _pc_plan_levers(today, pace, review, limit, cap):
+def _pc_plan_levers(today, pace, review, limit, cap, lag=None):
     """The plan's compute changes as chart rules [(date, label)], whether the plan does
     nothing at all, and what the Takeoff rerun is under, in words, or None."""
     spans = _pc_cut_spans(today)
@@ -2144,12 +2175,13 @@ def _pc_plan_levers(today, pace, review, limit, cap):
         [(a, _pc_uses_label(kept))]
         + ([(b, ends.get(kept, "R&D compute restored"))] if b else []))]
     no_pace = (pace >= 1 and not _pc_pace_windows(today) and not spans
-               and review is None and limit is None and cap is None)
+               and review is None and limit is None and cap is None and lag is None)
     kinds = {k for _, _, k in spans}
     lever = (" and ".join(n for n, on in (
         ("compute freeze", _PC_FREEZE in kinds), ("research pause", _PC_RESEARCH in kinds),
         ("compute cut", kinds - {_PC_FREEZE, _PC_RESEARCH}), ("RSI ban", review),
-        ("AI R&D ban", limit), ("capability cap", cap)) if on) or None)
+        ("AI R&D ban", limit), ("deployment lag", lag), ("capability cap", cap))
+        if on) or None)
     if lever and " and " in lever:      # two or more levers read as the plan
         lever = "plan"
     return SimpleNamespace(spans=spans, rules=rules, no_pace=no_pace, lever=lever)

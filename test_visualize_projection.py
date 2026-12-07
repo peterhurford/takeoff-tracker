@@ -5799,6 +5799,12 @@ class TestPacing:
         assert m_pacing._pc_ai_rule(today) is None
         state.update(pc_win1_kind="noai", pc_win1_ai=180, pc_win2_kind="noai", pc_win2_ai=160)
         assert m_pacing._pc_ai_rule(today) == (phases[0][0], phases[1][1], 160)
+        # A deployment lag: one rule over its phases, at the longest lag.
+        assert m_pacing._pc_lag_rule(today) is None
+        state.update(pc_win2_kind="lag", pc_win2_lag=9.0)
+        assert m_pacing._pc_lag_rule(today) == (phases[1][0], phases[1][1], 9.0)
+        assert m_pacing._pc_ban_rule(today) is None
+        state["pc_win2_kind"] = "noai"
         assert m_pacing._pc_ban_rule(today) is None and m_pacing._pc_cut_spans(today) == []
         state["pc_win2_ai"] = 0
         assert m_pacing._pc_ai_rule(today)[2] is None

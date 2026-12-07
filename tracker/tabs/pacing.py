@@ -47,7 +47,7 @@ from tracker.models.takeoff import (
     _tk_seed, _tk_ultra_eci,
 )
 from tracker.models.pacing import (
-    _pc_add_phase, _pc_buildup_clock, _pc_clamp_end, _pc_warp_traj, _PC_AI_OPTIONS, _pc_ai_rule, _pc_apply_preset, _pc_at_years, _PC_BAN_OPTIONS,
+    _pc_add_phase, _pc_buildup_clock, _pc_clamp_end, _pc_warp_traj, _PC_AI_OPTIONS, _pc_ai_rule, _pc_lag_rule, _PC_LAG_OPTIONS, _pc_apply_preset, _pc_at_years, _PC_BAN_OPTIONS,
     _pc_ban_rule, _PC_CAP_OPTIONS, _pc_cap_rule, _pc_capacity_at, _PC_CHANNEL_LABELS,
     _PC_CN_RUN_MAX, _pc_compute_lead, _pc_compute_lead_band, _pc_compute_payoff,
     _pc_compute_total, _PC_CUT_OPTIONS, _PC_SHARE_RANGE,
@@ -155,7 +155,7 @@ def _pc_render_plan_builder(today):
             "changes that overlap multiply. Phases banning runaway RSI make "
             "one ban from the first one's start to the last one's end, at the "
             "longest review; phases banning AI in AI R&D likewise, at the "
-            "strictest level. The earliest phase's start is the pacing date, which sets "
+            "strictest level, and deployment lags at the longest lag. The earliest phase's start is the pacing date, which sets "
             "the snapshot, the *Compute Thresholds* race's bar and the date "
             "the model-access lever bites."))
         st.caption(f"Pacing starts {month(pause_mo)}, the earliest phase's start.")
@@ -169,6 +169,7 @@ def _pc_render_plan_builder(today):
                              for u, name in _PC_USES.items()),
             "ban": (("ban", "Review per gain", _PC_BAN_OPTIONS,
                      _pc_review_label),),
+            "lag": (("lag", "Lag", _PC_LAG_OPTIONS, lambda m: f"{m:g} months"),),
             "noai": (("ai", "Banned", _PC_AI_OPTIONS,
                       lambda e: f"AI above ECI {e}" if e else "All AI"),),
             "hold": (), "freeze": (), "research": (),
@@ -824,6 +825,15 @@ def _pc_render_time_bought(today, horizon, origin, draw=None):
             ("used or not", "Milestones are capability tests. The ban keeps the "
              "model out of research, including running it on its own after RSI, "
              "so it slows progress past RSI more than it delays RSI itself."))
+    elif _pc_lag_rule(today) is not None:
+        _fn_caption(
+            "Milestones are read on the newest model, in use or not. A "
+            "deployment lag mostly slows what comes after RSI, so read its "
+            "effect in the Ultraintelligence row.",
+            ("in use or not", "The lag withholds each new model from AI R&D, "
+             "not from training: labs keep their cadence, and the newest "
+             "model reaches each capability level a little later because "
+             "research ran on older help."))
     fig = go.Figure()
     if view == _PC_TB_VIEWS[0]:
         grid = np.linspace(0.0, end_yrs, int(end_yrs * 12) + 1)
@@ -915,6 +925,7 @@ def _pc_phase_label(i):
                                      if get(u) != 100) or "Reallocate: no change",
         "noai": lambda: (f"No AI above ECI {get('ai')}" if get("ai") else "No AI in AI R&D"),
         "ban": lambda: f"Review {get('ban')} mo per gain",
+        "lag": lambda: f"Use models {get('lag'):g} mo late",
         "cap": lambda: f"Cap at ECI {get('capeci')}" if get("capeci") else "Cap at today's frontier",
     }.get(kind, lambda: _PC_PHASE_KINDS[kind])()
 
@@ -2037,7 +2048,7 @@ def _pc_add_us_lines(fig, *, today, x_end, clk, us_fr, us_best, anchor_d, grid_y
 
 
 def _pc_add_us_free_line(fig, *, us, chg, lever, plan_rules, review, limit, cap, off_us,
-                         grid_yrs, x_end, date_of):
+                         grid_yrs, x_end, date_of, lag=None):
     """Where the US would be with no pacing and no lever, dotted, from the first change in
     its pace; returns its legend name."""
     free_name = ('US, no pacing' if lever is None else f'US, no {lever}'
@@ -2045,7 +2056,8 @@ def _pc_add_us_free_line(fig, *, us, chg, lever, plan_rules, review, limit, cap,
     if chg or lever:
         _d0 = min([d for d, _ in chg[:1]] + [d for d, _ in plan_rules]
                   + ([review[0]] if review else [])
-                  + ([limit[0]] if limit else []) + ([cap[0]] if cap else [])) + off_us
+                  + ([limit[0]] if limit else []) + ([cap[0]] if cap else [])
+                  + ([lag[0]] if lag else [])) + off_us
         _uk = [i for i, t in enumerate(grid_yrs)
                if _d0 <= date_of(t) <= x_end]
         if len(_uk) > 1:
@@ -2386,7 +2398,7 @@ def _pc_why_notes(*, today, lv, cuts, cc, anchor_d, cd_med, dl_med, theft_gap_oo
 def _pc_render_pause_chart(*, today, x_end, clk, us, us_fr, cn_fr, us_best, anchor_d,
                            anchor_eci, grid_yrs, grid0, grid_d, keep, traj, traj_free,
                            us_tr_grid, lvl50, paused, pace, pace_wins, pause_d, plan, review,
-                           limit, cap, us_ms, cn_ms, crossed, v10, v50, v90, cross50, share_x,
+                           limit, cap, us_ms, lag=None, cn_ms, crossed, v10, v50, v90, cross50, share_x,
                            s50, yr_end, timing_label, date_of, cn_date, tp50):
     """*US and China frontier ECI*: the US climbing to the bar and on at its pace, China's
     fan catching up, the plan's rules, both sides' milestones and the crossing."""
@@ -2398,7 +2410,7 @@ def _pc_render_pause_chart(*, today, x_end, clk, us, us_fr, cn_fr, us_best, anch
                      lvl50=lvl50, paused=paused, tk=tk, date_of=date_of, tp50=tp50)
     chg = _pc_pace_changes(pause_d, pace, _pc_pace_windows(today))
     free_name = _pc_add_us_free_line(
-        fig, us=us, chg=chg, lever=plan.lever, plan_rules=plan.rules, review=review,
+        fig, us=us, chg=chg, lever=plan.lever, plan_rules=plan.rules, review=review, lag=lag,
         limit=limit, cap=cap, off_us=clk.off_us, grid_yrs=grid_yrs, x_end=x_end,
         date_of=date_of)
     _pc_add_pace_rules(fig, [(_d, _pc_pace_rule_label(_p)) for _d, _p in chg] + plan.rules,
@@ -2430,7 +2442,7 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
                         us_steps=None, timing_label=_DC_TIMING_OPTIONS[0],
                         horizon=None, caps_now=None, state_out=None,
                         levers_box=None, pace=0.0, advanced_box=None,
-                        cut_box=None, review=None, limit=None, cap=None):
+                        cut_box=None, review=None, limit=None, cap=None, lag=None):
     """If the US paused or paced: China's catch-up to the US frontier, in ECI.
 
     The pause is the plan's first phase's start (`_pc_first_phase_mo`, read by
@@ -2445,7 +2457,7 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
     the best model the US has trained; the released frontier the distillation gap reads
     trails it by the ship lag. The plan's compute changes (`_pc_cut_schedule`), `review`
     (its ban on runaway RSI, `_pc_ban_rule`), `limit` (its ban on AI in AI R&D,
-    `_pc_ai_rule`) and `cap` (`_pc_cap_rule`) rerun the US and China's takeoff, and
+    `_pc_ai_rule`), `cap` (`_pc_cap_rule`) and `lag` (`_pc_lag_rule`) rerun the US and China's takeoff, and
     `cut_box` takes their equivalent pacing plan.
 
     Dates follow `timing_label` with both countries' events in lockstep
@@ -2458,7 +2470,7 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
     clk = _pc_pause_clocks(timing_label, run_days, pause_d)
     if levers_box is None:
         levers_box = st.sidebar.container()
-    plan = _pc_plan_levers(today, pace, review, limit, cap)
+    plan = _pc_plan_levers(today, pace, review, limit, cap, lag)
     lv = _pc_render_china_levers(today, horizon, levers_box, advanced_box, plan.no_pace)
     # China's catch-up run is drawn beside the US run length.
     us_run_mo = max(int(round(run_days / 30)), 1)
@@ -2497,10 +2509,10 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
     pace_wins = [(max((a - anchor_d).days / 365.25, t_today),
                   max((b - anchor_d).days / 365.25, t_today), p)
                  for a, b, p in _pc_pace_windows(today)]
-    tk, tk_free, eq, slowed = _pc_us_takeoff_runs(today, review, limit, horizon, cap)
+    tk, tk_free, eq, slowed = _pc_us_takeoff_runs(today, review, limit, horizon, cap, lag)
     if slowed:
         _pc_render_cut_note(cut_box, tk, tk_free, eq, bool(plan.spans),
-                            review is not None or limit is not None or cap is not None)
+                            any(r is not None for r in (review, limit, cap, lag)))
     t_day = ((tk['day'] if tk else today) - anchor_d).days / 365.25
     # Each sample follows one Takeoff scenario, cycling through those China's takeoff pairs
     # with (`_cn_tk_rows`), so every sample has a Chinese twin.
@@ -2607,7 +2619,8 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
         us_best=us_best, anchor_d=anchor_d, anchor_eci=anchor_eci, grid_yrs=grid_yrs,
         grid0=grid0, grid_d=grid_d, keep=keep, traj=traj, traj_free=traj_free,
         us_tr_grid=us_tr_grid, lvl50=lvl50, paused=paused, pace=pace, pace_wins=pace_wins,
-        pause_d=pause_d, plan=plan, review=review, limit=limit, cap=cap, us_ms=us_ms,
+        pause_d=pause_d, plan=plan, review=review, limit=limit, cap=cap, lag=lag,
+        us_ms=us_ms,
         cn_ms=cn_ms, crossed=crossed, v10=v10, v50=v50, v90=v90, cross50=cross50,
         share_x=share_x, s50=s50, yr_end=yr_end, timing_label=timing_label,
         date_of=date_of, cn_date=cn_date, tp50=tp50)
@@ -2910,6 +2923,7 @@ def render_pacing():
     pc_review = _pc_ban_rule(_today)
     pc_limit = _pc_ai_rule(_today)
     pc_cap = _pc_cap_rule(_today)
+    pc_lag = _pc_lag_rule(_today)
     _pc_loading_start()
 
     run_days = _DAYS_6MO if key == 'train_flop_6mo' else _DAYS_2MO
@@ -2953,7 +2967,7 @@ def render_pacing():
                         state_out=state_rows, levers_box=levers_top,
                         advanced_box=advanced_box,
                         pace=pc_pace, cut_box=cut_box, review=pc_review,
-                        limit=pc_limit, cap=pc_cap)
+                        limit=pc_limit, cap=pc_cap, lag=pc_lag)
     _pc_loading(2)
 
     series_all = _pc_series_on_clock(series_unshifted, shift_days, timing_label, run_days,
