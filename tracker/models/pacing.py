@@ -254,10 +254,19 @@ _PC_LIFT_OPTIONS = [0, 2, 1]
 # A *Cut US R&D compute* phase divides every use's compute by this.
 _PC_CUT_OPTIONS = [2, 3, 6, 10, 12, 30]
 
+# A *Cap R&D share* phase holds R&D (training, experiments, AI researchers) to
+# `share`% of a lab's total compute, R&D being `rdshare`% of it today, so every
+# use keeps share/rdshare and a cap at or above today's share does nothing.
+# 66% is pacing-ai.com's "today" (Dean & Larsen, Nov 2026, unsourced; their
+# example disclosure says 64%, their FAQ ~75% for Anthropic; Epoch put OpenAI
+# near 50% in 2025). Percent bounds of the two number inputs:
+_PC_SHARE_RANGE = (0.1, 100.0)
+
 # What a phase does, {kind: its button and row name}: each kind's row shows
 # only its own setting(s) and dates, and `_pc_phase_effect` reads only those.
 _PC_PHASE_KINDS = {"freeze": "Freeze compute buildup", "hold": "Freeze training compute",
-                   "cut": "Cut R&D compute", "realloc": "Reallocate compute",
+                   "cut": "Cut R&D compute",
+                   "share": "Cap R&D share of compute", "realloc": "Reallocate compute",
                    "research": "Pause algorithmic research",
                    "noai": "Ban AI in AI R&D", "ban": "Ban runaway RSI",
                    "cap": "Cap capability", "pace": "Slow everything"}
@@ -265,7 +274,7 @@ _PC_PHASE_KINDS = {"freeze": "Freeze compute buildup", "hold": "Freeze training 
 # The plan builder's columns: the three things a pause can stop, then the
 # levers that stop none of them alone. Every kind sits in one.
 _PC_PHASE_GROUPS = {
-    "Compute buildup": ("freeze", "hold", "cut", "realloc"),
+    "Compute buildup": ("freeze", "hold", "cut", "share", "realloc"),
     "Algorithmic research": ("research",),
     "Internal use of AI": ("noai", "ban"),
     "Training and overall pace": ("cap", "pace"),
@@ -279,8 +288,8 @@ _PC_TB_VIEWS = ("Over time", "By start date: chance", "By start date: time bough
 _PC_TB_COLORS = {"automated coder": "#E8871E", "RSI": "#7B3FA0",
                  "ultraintelligence": "#C0392B"}
 
-_PC_PHASE_FIELDS = ("kind", "pace", "cut", "start", "end", *_PC_USES, "ban", "ai", "capeci",
-                    "lift")
+_PC_PHASE_FIELDS = ("kind", "pace", "cut", "share", "rdshare", "start", "end", *_PC_USES,
+                    "ban", "ai", "capeci", "lift")
 _PC_RESET_KEYS = ["pc_run", "pc_pool", "pc_party", "pc_tb_date", "pc_tb_view",
                   "pc_timing", "pc_end_year", "pc_stop_dist",
                   "pc_cut_remote", "pc_withhold", "pc_dom_slow", "pc_duv_ban",
@@ -493,6 +502,7 @@ def _pc_phase(today, kind, start, end=None, **v):
     which reads as for good); unnamed settings at their defaults."""
     t0 = _pc_pause_default_mo(today)
     return {"kind": kind, "pace": v.get("pace", 50), "cut": v.get("cut", 2),
+            "share": v.get("share", 25.0), "rdshare": v.get("rdshare", 66.0),
             "start": min(t0 + start, _PC_PAUSE_MO_MAX),
             "end": _PC_PAUSE_MO_MAX if end is None else min(t0 + end, _PC_PAUSE_MO_MAX),
             **{u: v.get(u, 100) for u in _PC_USES}, "ban": v.get("ban", 1),
@@ -587,6 +597,13 @@ _PC_PHASE_HELP = {
     "cut": "US labs put this many times less compute into AI research, every "
            "use alike. The compute still exists, so when the phase ends it "
            "comes back at the level it would have had.",
+    "share": "Labs may spend at most this share of their total compute on AI "
+             "R&D (training, experiments and AI researchers), the cap on "
+             "pacing-ai.com. *R&D share today* is what they spend now: 66% is "
+             "that page's estimate (unsourced; its FAQ puts Anthropic near 75%, "
+             "and Epoch put OpenAI near 50% in 2025). Every use keeps cap / "
+             "today's share of its compute, so a cap at or above today's share "
+             "does nothing; total compute keeps growing, and the cap with it.",
     "realloc": "Each use keeps this share of its compute: under 100% takes "
                "compute away, over 100% moves compute in. Training sets how "
                "large each model is; experiments and AI researchers drive research.",
@@ -634,9 +651,16 @@ def _pc_phase_effect(i):
             get("pace") / 100.0 if kind == "pace" else 1.0,
             tuple(get(u) / 100.0 for u in _PC_USES) if kind == "realloc"
             else (1.0 / get("cut"),) * 3 if kind == "cut"
+            else (_pc_share_kept(get("share"), get("rdshare")),) * 3 if kind == "share"
             else _PC_HOLD if kind == "hold" else _PC_FREEZE if kind == "freeze"
             else _PC_RESEARCH if kind == "research" else (1.0, 1.0, 1.0),
             get("ban") if kind == "ban" else 0)
+
+
+def _pc_share_kept(share, rdshare):
+    """The share of its compute each R&D use keeps under a cap at `share`%
+    of total compute, R&D being `rdshare`% of it today."""
+    return min(1.0, share / rdshare) if rdshare > 0 else 1.0
 
 
 def _pc_add_phase(kind):
@@ -648,7 +672,7 @@ def _pc_add_phase(kind):
     for f in _PC_PHASE_FIELDS:
         st.session_state[f"pc_win{n}_{f}"] = _PC_DEFAULTS[f"pc_win{n}_{f}"]
     st.session_state[f"pc_win{n}_kind"] = kind
-    if kind in ("cut", "ban", "noai", "hold"):
+    if kind in ("cut", "share", "ban", "noai", "hold"):
         st.session_state[f"pc_win{n}_end"] = _PC_PAUSE_MO_MAX
     elif kind in ("freeze", "research"):
         st.session_state[f"pc_win{n}_end"] = min(
@@ -720,7 +744,8 @@ _PC_DEFAULTS = {"pc_run": "2-month run",
                 # Each phase opens on the year after the one before it.
                 **{k: v for i in range(1, _PC_WIN_MAX + 1) for k, v in (
                     (f"pc_win{i}_kind", "pace"), (f"pc_win{i}_pace", 50),
-                    (f"pc_win{i}_cut", 2),
+                    (f"pc_win{i}_cut", 2), (f"pc_win{i}_share", 25.0),
+                    (f"pc_win{i}_rdshare", 66.0),
                     (f"pc_win{i}_start", min(_pc_pause_default_mo() + 12 * (i - 1),
                                              _PC_PAUSE_MO_MAX - 1)),
                     (f"pc_win{i}_end", min(_pc_pause_default_mo() + 12 * i,

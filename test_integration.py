@@ -135,7 +135,7 @@ def _plan(at, run=True, **fields):
     end (as a preset adds it), its kind the one whose setting `fields`
     names. Runs unless `run` is False."""
     ss = at.session_state
-    kind = next((k for k, fs in (("pace", ("pace",)), ("cut", ("cut",)),
+    kind = next((k for k, fs in (("pace", ("pace",)), ("cut", ("cut",)), ("share", ("share",)),
                                  ("realloc", m_pacing._PC_USES), ("ban", ("ban",)))
                  if any(f in fields for f in fs)), None)
     if kind:
@@ -143,7 +143,8 @@ def _plan(at, run=True, **fields):
     if "pc_win_n" in ss and ss["pc_win_n"]:
         ph = {f: ss[f"pc_win1_{f}"] for f in m_pacing._PC_PHASE_FIELDS}
     else:
-        ph = dict(kind="pace", pace=100, cut=2, start=m_pacing._pc_pause_default_mo(),
+        ph = dict(kind="pace", pace=100, cut=2, share=25.0, rdshare=66.0,
+                  start=m_pacing._pc_pause_default_mo(),
                   end=m_pacing._PC_PAUSE_MO_MAX, ban=1, ai=0, capeci=185, lift=0,
                   **{u: 100 for u in m_pacing._PC_USES})
     ph.update(fields)
@@ -3981,6 +3982,35 @@ class TestPacingTab:
         both = traces(at)
         assert both["US, projected"]["y"][-1] < some
         assert "US, no plan" in both
+
+    def test_a_share_cap_is_the_cut_it_implies(self):
+        """A *Cap R&D share* phase (`_pc_share_kept`) at 22% of compute, R&D
+        66% today, draws the same US line as a ÷3 cut; at or above today's
+        share it changes nothing, and its number inputs survive the run."""
+        def us(at):
+            for el in at.get("plotly_chart"):
+                d = {t.get("name"): t for t in json.loads(el.proto.spec)["data"]}
+                if "China, projected" in d:
+                    return d["US, projected"]["y"], d
+            raise AssertionError("no pause chart")
+
+        at = _fresh_app()
+        at.run()
+        _switch_tab(at, "Pacing")
+        at.button(key="pc_add_share").click().run()
+        _assert_no_error(at, "Pacing / R&D share cap")
+        assert at.number_input(key="pc_win1_share").value == 25.0
+        assert at.number_input(key="pc_win1_rdshare").value == 66.0
+        at.number_input(key="pc_win1_share").set_value(22.0).run()
+        capped, d = us(at)
+        assert capped[-1] < d["US, no compute cut"]["y"][-1] - 5
+        at.session_state["pc_win1_kind"] = "cut"
+        at.session_state["pc_win1_cut"] = 3
+        assert us(at.run())[0] == pytest.approx(capped, rel=1e-6)
+        at.session_state["pc_win1_kind"] = "share"
+        at.session_state["pc_win1_share"] = 70.0
+        flat, d = us(at.run())
+        assert "US, no compute cut" not in d
 
     def test_a_training_freeze_slows_the_us_and_deepens_a_ban(self):
         """A *Freeze training compute* phase (`_PC_HOLD`, `takeoff.simulate`'s

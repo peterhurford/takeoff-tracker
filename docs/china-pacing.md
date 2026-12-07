@@ -414,14 +414,14 @@ attribution; the threshold reaches the display through the chart title.
 The US plan is the *Pacing plan* expander at the top of the tab (`_pc_render_plan_builder`,
 open by default, `pc_ex_plan`). It separates the three things a pause can stop: its add-phase
 buttons stand in columns by `_PC_PHASE_GROUPS` (*Compute buildup*: freeze buildup, freeze
-training compute, cut, reallocate; *Algorithmic research*: pause research; *Internal use of AI*:
+training compute, cut, cap R&D share, reallocate; *Algorithmic research*: pause research; *Internal use of AI*:
 ban AI in AI R&D, ban runaway RSI; *Training and overall pace*: cap capability, slow everything),
 every kind in one (`test_plan_phases_carry_pace_and_compute_into_the_schedule`), each lever's
 explanation in its button's help (`_PC_PHASE_HELP`). Only its buttons change it: the add-phase
 buttons (`_pc_add_phase`) and the presets, and whatever they do lands as phases in the list, up to `_PC_WIN_MAX`. Each phase is
 a row naming its kind, with only that kind's setting(s), its dates and an X
-(`pc_win{i}_kind/pace/cut/start/end/train/exp/agents/ban`, `_PC_PHASE_FIELDS`);
-A cut or ban opens with no end, the others a year long. `_pc_phase_effect` reads only the kind's fields, so the others, kept at their defaults, do
+(`pc_win{i}_kind/pace/cut/share/rdshare/start/end/train/exp/agents/ban`, `_PC_PHASE_FIELDS`);
+A cut, share cap or ban opens with no end, the others a year long. `_pc_phase_effect` reads only the kind's fields, so the others, kept at their defaults, do
 nothing. There are no always-live rows above the phases: a lever outside a phase would change
 the plan without a click and without showing in the list. A pacing phase runs the US at its own pace on
 `_pc_paced_clock` from start to end, then hands it back; at 100% it sets no pace, so a
@@ -467,6 +467,11 @@ the cut run's median ECI up to ultraintelligence
 path is no slower get "do not slow the US" instead. It offers no button to swap the plan in,
 which would change the plan from a caption rather than the list.
 
+A *Cap R&D share of compute* phase holds R&D to `pc_win{i}_share`% of a lab's total compute,
+R&D being `pc_win{i}_rdshare`% of it today (default 66, pacing-ai.com's "today"; the sources
+in `_PC_PHASE_HELP`), so every use keeps `_pc_share_kept` = share / rdshare, capped at 1: the
+same span as a cut of rdshare / share, entered in AIFP's units as number inputs rather than
+options (`test_a_share_cap_is_the_cut_it_implies`). Nothing else reads total compute.
 A *Cut US R&D compute* phase divides every use by `pc_win{i}_cut` (`_PC_CUT_OPTIONS`); a
 *Reallocate compute* phase's `pc_win{i}_train/exp/agents` (`_PC_USE_OPTIONS`, % of no-plan,
 opening at 50/150/100, training moved to experiments) set the share each use keeps; a

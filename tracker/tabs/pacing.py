@@ -50,7 +50,7 @@ from tracker.models.pacing import (
     _pc_add_phase, _pc_buildup_clock, _pc_clamp_end, _pc_warp_traj, _PC_AI_OPTIONS, _pc_ai_rule, _pc_apply_preset, _pc_at_years, _PC_BAN_OPTIONS,
     _pc_ban_rule, _PC_CAP_OPTIONS, _pc_cap_rule, _pc_capacity_at, _PC_CHANNEL_LABELS,
     _PC_CN_RUN_MAX, _pc_compute_lead, _pc_compute_lead_band, _pc_compute_payoff,
-    _pc_compute_total, _PC_CUT_OPTIONS,
+    _pc_compute_total, _PC_CUT_OPTIONS, _PC_SHARE_RANGE,
     _PC_DEFAULTS, _pc_dist_cut_label, _PC_DIST_CUT_OPTIONS,
     _pc_dist_keep, _PC_DIST_PER_OOM, _PC_DOM_SLOW_MAX, _PC_ECI_VIEW_PAST_ULTRA, _PC_END_YEARS,
     _pc_entity_rows, _pc_eta_dates, _pc_even_odds_start, _pc_first_phase_mo, _pc_fmt_horizon,
@@ -162,6 +162,9 @@ def _pc_render_plan_builder(today):
         values = {
             "pace": (("pace", "US pace", _PC_PACE_OPTIONS, _pc_pace_label),),
             "cut": (("cut", "Compute for research", _PC_CUT_OPTIONS, lambda k: f"÷{k}"),),
+            # No options: a number input, as a cap is any share.
+            "share": (("share", "R&D cap, % of compute", None, None),
+                      ("rdshare", "R&D share today", None, None)),
             "realloc": tuple((u, f"Compute for {name}", _PC_USE_OPTIONS, lambda p: f"{p}%")
                              for u, name in _PC_USES.items()),
             "ban": (("ban", "Review per gain", _PC_BAN_OPTIONS,
@@ -186,6 +189,15 @@ def _pc_render_plan_builder(today):
                 key = f"pc_win{i}_{f}"
                 if f == "end" and key in st.session_state:
                     st.session_state[key] = _pc_clamp_end(st.session_state[key])
+                if options is None:
+                    lo, hi = _PC_SHARE_RANGE
+                    v = st.session_state.get(key)
+                    if not isinstance(v, (int, float)) or isinstance(v, bool) or not lo <= v <= hi:
+                        st.session_state[key] = _PC_DEFAULTS[key]
+                    st.session_state[key] = float(st.session_state[key])
+                    col.number_input(label, lo, hi, step=1.0, format="%g", key=key,
+                                     help=None if f == "share" else _PC_PHASE_HELP["share"])
+                    continue
                 if st.session_state.get(key) not in options:
                     st.session_state[key] = _PC_DEFAULTS[key]
                 col.selectbox(label, options, key=key, format_func=fmt)
@@ -197,6 +209,11 @@ def _pc_render_plan_builder(today):
                 st.caption(f"Phase {i} ends before it starts, so it is ignored.")
             elif kind == "realloc":
                 _pc_compute_total_note(uses)
+            elif kind == "share":
+                st.caption(f"Every R&D use keeps {uses[0]:.0%} of its compute"
+                           + (" (the cap is at or above today's share, so nothing "
+                              "changes)." if uses[0] >= 1 else
+                              f", R&D compute ÷{1 / uses[0]:.1f}."))
         return pause_mo, st.container(), st.container()
 
 
@@ -893,6 +910,7 @@ def _pc_phase_label(i):
     return {
         "pace": lambda: f"{get('pace')}% speed" if get("pace") else "Full stop",
         "cut": lambda: f"R&D compute ÷{get('cut')}",
+        "share": lambda: f"R&D ≤{get('share'):g}% of compute",
         "realloc": lambda: ", ".join(f"{n} {get(u)}%" for u, n in _PC_USES.items()
                                      if get(u) != 100) or "Reallocate: no change",
         "noai": lambda: (f"No AI above ECI {get('ai')}" if get("ai") else "No AI in AI R&D"),

@@ -5782,6 +5782,12 @@ class TestPacing:
         assert m_pacing._pc_ban_rule(today) == (phases[1][0], phases[1][1], 2)
         state.update(pc_win2_kind="cut", pc_win2_cut=6)
         assert m_pacing._pc_cut_spans(today) == [(phases[1][0], phases[1][1], (1 / 6,) * 3)]
+        # A cap on R&D's share of compute keeps cap / today's share of every use.
+        state.update(pc_win2_kind="share", pc_win2_share=11.0, pc_win2_rdshare=66.0)
+        (span,) = m_pacing._pc_cut_spans(today)
+        assert span[:2] == phases[1][:2] and span[2] == pytest.approx((1 / 6,) * 3)
+        state["pc_win2_share"] = 66.0
+        assert m_pacing._pc_cut_spans(today) == []
         state.update(pc_win2_kind="ban", pc_win1_kind="ban")
         assert m_pacing._pc_ban_rule(today) == (phases[0][0], phases[1][1], 3)
         # A link's end past the last month on offer is "no end", not the default.
