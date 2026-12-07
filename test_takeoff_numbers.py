@@ -119,7 +119,7 @@ _TYPED_OK = (
     "Forethought's 57% and 18%", "Forethought's range is 6–16 orders",
     "grew ~170% in the year", "up ~170% in a year", "~5,300", "at Sep 30", "grew over 250×",
     "a chip generation is 1–2 years, a new fab 2–4", "95% CI 4.5–14.3",
-    "TasteVal's 2.3× compute multiplier", "at ~350× extrapolated",
+    "TasteVal's 4.9× compute multiplier", "at ~350× extrapolated",
     "AlphaEvolve's kernel ~1%", "2 of 3, on a sample of three",
     "OpenAI's measured 2% of research compute", "the 20% assumed before it",
     "put it at 44–58%", "Aug 1–Oct 18", "with its 95% interval",
