@@ -96,8 +96,9 @@ tab probably understates what waiting periods buy.
 
 1. **Whose frontier.** Epoch public ECI, break fixed Oct 2025: US frontier 16.8→16.9 (1.01×),
    Anthropic 13.9→21.5 (1.55×), OpenAI 19.2→15.2 (0.79×); AECI 2.1×. On METR's all-developer
-   AECI their constant grid gives 0% (through Model 4) or 8% (with Model 7), median Jul 2030
-   (`jones_alldev.py`). Their bootstrap (39–96%) holds the index method fixed.
+   AECI their constant grid gives 0% (through Model 4), or 0% (1% at 2.9× compute) with Model 7
+   added at ~183.8, its Kaplan-scale 186.3 less the 2–3 points METR's fit reads lower; 8% only at
+   an unshifted 186.3 (`jones_alldev.py 183.8`). Their bootstrap (39–96%) holds the index method fixed.
 2. **Input growth.** Faster inputs explain more of the acceleration, leaving less feedback. At
    my 2.9× compute their constant grid goes 44% → **64%** (median Feb 2029 → Oct 2028).
 3. **A grid, not a distribution**: λ uniform on [0.1, 1], equal weight on c.
@@ -108,7 +109,9 @@ tab probably understates what waiting periods buy.
 1. Frozen-AI steady pace is imposed: make it an uncertain parameter or fit AECI curvature.
 2. r prior: their rising case implies r ≳ 1.1 at every λ; half my prior is below 1.
 3. No backcast against 2024–26 acceleration, which is their whole identification.
-4. Labor automation looks conservative (1.76× vs 12× self-reports; direction 93% human).
+4. Labor automation may be conservative (1.76× vs 12× self-reports; direction 93% human), though
+   Anthropic's AI R&D Risk Update calls the 12× "very poor ... likely a significant overestimate"
+   and reads its interviews as "typical speedups of around 2× or more" in September.
 5. Post-2031 ~3 ECI/yr plateau is an artifact of the hard ceiling's form.
 
 They agree: AI already roughly doubles pace; 2027–28 brings 2–3× the last two years; the first

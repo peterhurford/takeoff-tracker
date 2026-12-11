@@ -49,6 +49,7 @@ def run(name, policy=None, **settings):
            "draws": {k: np.asarray(v) for k, v in res["draws"].items()
                      if np.ndim(v) == 1 and len(np.asarray(v)) == len(paths)},
            "params": {k: v for k, v in res["params"].items() if np.isscalar(v)}}
+    _os.makedirs(_os.path.join(_HERE,"runs"), exist_ok=True)
     with open(_os.path.join(_HERE,"runs",f"run_{name}.pkl"), "wb") as f:
         pickle.dump(out, f)
     print(name, "done", paths.shape, "now", out["now"], "ppy", out["ppy"], flush=True)

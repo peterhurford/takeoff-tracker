@@ -16,7 +16,7 @@ best=-1;R=[]
 for _,r in m.iterrows():
     if r.aeci>best: R.append(r); best=r.aeci
 f=pd.DataFrame(R); import sys
-if len(sys.argv)>1: f=pd.concat([f,pd.DataFrame([dict(model="Model 5",date=pd.Timestamp("2026-11-10"),aeci=float(sys.argv[1]))])])
+if len(sys.argv)>1: f=pd.concat([f,pd.DataFrame([dict(model="Model 7",date=pd.Timestamp("2026-11-10"),aeci=float(sys.argv[1]))])])
 print(len(f),"points, last",f.iloc[-1].model,f.iloc[-1].aeci)
 '''
 exec(pre+body)
