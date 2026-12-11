@@ -869,13 +869,15 @@ AECI points, METR's fit carried to today, and where the takeoff model's ECI star
 caption says why the indexes differ (shape is the index, colour the models, grey diamonds today's estimates). `TestMetrAeci` holds the digitization to METR's printed slopes and Model 4.
 
 Internal models newer than METR's assessment come from Anthropic's own AECI chart
-(`anthropic_aeci.csv`, Kaplan, Dec 2026): `_metr_on_eci()` called without rows appends them
+(`anthropic_aeci.csv`, Kaplan, Dec 2026; Models 5 and 6, which Kaplan's chart lacks, from the
+same 4 December scores in Jones et al.'s working paper, Figure 1, read off its vector markers;
+Model 7 is the paper's name for Kaplan's Nov 2026 model): `_metr_on_eci()` called without rows appends them
 (`_aeci_later_internal`), on Epoch's scale as AECI less that chart's own Fable 5.2 gap, with
 training finish 14 days before internal release. So they reach the trained frontier, today's
 pace (`_TK_ECI_TODAY`), the start draws, Release Lag and Pacing, but not METR's fits, which
 pass METR's rows explicitly. The two charts put Model 4 within 0.2 ECI of each other this way
 (`TestAnthropicAeci`). Fable 5.2's gap (6.53) is a central pick, not a fixed bias: recent Claude
-gaps of 5.3-9.1 put Model 5 (Nov 2026) at ECI 177-181 (RSI Jan-Feb 2028). Claude's gap runs ~3
+gaps of 5.3-9.1 put Model 7 (Nov 2026) at ECI 177-181 (RSI Jan-Feb 2028). Claude's gap runs ~3
 points above GPT's on Epoch's math, puzzle and game benchmarks, whose share of ECI keeps rising,
 so recheck the gap when Epoch scores the next Claude model.
 

@@ -8,14 +8,26 @@
 # OpenAI's are at public release, public settings (not like-for-like, per the post).
 # Fable 5.1 is dated at an earlier internal version of that model.
 # model: the chart labels the internal models "Internal model <Mon YYYY>"; here "<Mon YYYY> model",
-#   except Nov 2026, named Model 5 (Peter, Dec 6 2026; no source names it).
+#   except Nov 2026, which is Model 7: Jones et al., "Recursive Self-Improvement and the Pace of
+#   AI Progress" (Anthropic Institute Working Paper 2026-04, 2026-12-10), Figure 4, labels it.
+# Mythos Preview Early, Model 2 Early, Model 5 and Model 6 are not in Kaplan's chart: they come from the same paper's Figure 1, which
+#   plots the same 4 December scores ("the data behind Kaplan (2026)") with every internal model.
+#   Values are its vector marker positions read against the axis ticks in the PDF; the 13 points
+#   Kaplan's chart also has match it to within 0.05, so they are exact to the rounding. Dates are
+#   the markers' x positions (0.3007 pt a day, so +/-1 day). Names: the paper calls internal models
+#   "Models 2 to 7" after the AI R&D Risk Update (Dec 2026, not read here); Figure 4 labels Model 4
+#   (Sep 25, METR's Model 4) and Model 7 (Nov 10). Model 5 (Oct 21, hollow: below the frontier)
+#   and Model 6 (Nov 6) are named by order, the only internal markers between them. Mythos
+#   Preview Early and Model 2 Early take METR's names, matched by date within a day.
+#   The paper's Figure 1 colours the Sep 9 marker like its internal models; it is kept as
+#   Kaplan's Opus 5.5 here, but may be METR's Model 3 Early (Sep 8).
 # kind: frontier (each lab's top released line), other (released, off it), internal.
 # epoch_model: the matching `Model version` in epoch_capabilities_index.csv, blank if none
 #   (Opus 4.1 is plotted without thinking, so left unmatched).
 # metr_model: the same model in `metr_aeci.csv`, matched by date (Aug: Model 2 on 2026-08-06;
 #   Sep: Model 4 on 2026-09-25; Fable 5.2: Model 3 on 2026-09-21, though Fable 5.2's system
-#   card calls the snapshot METR evaluated "Model 3 Early"). Model 5 (Nov 2026) is newer than
-#   anything in METR's assessment; `_metr_on_eci` adds it to the internal models.
+#   card calls the snapshot METR evaluated "Model 3 Early"). Models 5, 6 and 7 (Oct-Nov 2026) are newer than
+#   anything in METR's assessment; `_metr_on_eci` adds them to the internal models.
 lab,model,date,aeci,kind,epoch_model,metr_model
 Anthropic,Claude 2,2023-07-11,117.0,frontier,Claude 2,
 Anthropic,Claude 3 Opus,2024-02-29,124.2,frontier,Claude 3 Opus,Claude 3 Opus
@@ -50,4 +62,8 @@ Anthropic,Claude Opus 4.1 (no thinking),2025-07-29,139.4,other,,
 Anthropic,Mythos Preview,2026-04-01,168.0,other,,Mythos Preview
 Anthropic,Aug 2026 model,2026-08-07,175.8,internal,,Model 2
 Anthropic,Sep 2026 model,2026-09-25,181.8,internal,,Model 4
-Anthropic,Model 5,2026-11-10,186.3,internal,,
+Anthropic,Mythos Preview Early,2026-02-24,163.97,internal,,Mythos Preview Early
+Anthropic,Model 2 Early,2026-07-10,172.05,internal,,Model 2 Early
+Anthropic,Model 5,2026-10-21,179.99,internal,,
+Anthropic,Model 6,2026-11-06,183.59,internal,,
+Anthropic,Model 7,2026-11-10,186.3,internal,,

@@ -7649,7 +7649,7 @@ class TestOpenAIPerplexity:
     def test_the_section_summary_reads_the_lowest_value(self):
         line = m_rsi_evidence._rsi_evidence_summary("perplexity")
         assert "**0.732**" in line and "internal model" in line and "0.68–0.70" in line
-        assert "Anthropic **0.225** (Model 5, Nov 2026)" in line
+        assert "Anthropic **0.225** (Model 7, Nov 2026)" in line
 
 
 class TestAnthropicLoss:
@@ -7837,12 +7837,30 @@ class TestAnthropicAeci:
             pytest.approx(m4['eci'], abs=0.3)
 
     def test_newer_internal_model_joins_the_trained_frontier_but_not_metrs_fits(self):
-        later = [p for p in m_eci._metr_on_eci() if p['model'] == 'Model 5']
+        later = [p for p in m_eci._metr_on_eci() if p['model'] == 'Model 7']
         assert len(later) == 1 and later[0]['projected'] and 178 < later[0]['eci'] < 182
-        assert m_eci._tk_trained_frontier()[-1]['name'] == 'Model 5'
-        assert 'Model 5 (internal)' in m_eci._eci_training_finish()
-        assert all(p['model'] != 'Model 5'
+        assert m_eci._tk_trained_frontier()[-1]['name'] == 'Model 7'
+        assert 'Model 7 (internal)' in m_eci._eci_training_finish()
+        assert all(p['model'] != 'Model 7'
                    for p in m_eci._metr_on_eci(d_aeci.load_metr_aeci()))
+
+    def test_the_working_papers_internal_models_join_in_order(self):
+        """Models 5-7 (Jones et al. 2026, Figure 1, the same 4 December scores):
+        all three reach `_metr_on_eci` after METR's Model 4, on its gap; Model 5
+        sits under Model 4 so only 6 and 7 set trained-frontier records."""
+        aeci = {r['model']: (r['date'], r['aeci']) for r in d_aeci.load_anthropic_aeci()}
+        assert [aeci[f'Model {k}'][1] for k in (5, 6, 7)] == [179.99, 183.59, 186.3]
+        assert aeci['Model 5'][0] < aeci['Model 6'][0] < aeci['Model 7'][0]
+        on = {p['model']: p for p in m_eci._metr_on_eci()}
+        m4, m5, m6, m7 = (on[f'Model {k}']['eci'] for k in (4, 5, 6, 7))
+        assert m5 < m4 < m6 < m7
+        # Each is its AECI less one shared gap (Fable 5.2's on Anthropic's chart).
+        gaps = {round(aeci[f'Model {k}'][1] - on[f'Model {k}']['eci'], 6) for k in (5, 6, 7)}
+        assert len(gaps) == 1
+        names = [r['name'] for r in m_eci._tk_trained_frontier()]
+        assert names[-2:] == ['Model 6', 'Model 7'] and 'Model 5' not in names
+        # The early snapshots METR also has stay METR's: no second point per model.
+        assert sum(p['model'] == 'Model 2 Early' for p in m_eci._metr_on_eci()) == 1
 
 
 class TestTakeoffHumanSpeedup:
@@ -8613,7 +8631,7 @@ class TestLabAccel:
 
     def test_internal_series_reaches_the_newest_internal_model(self):
         s = m_lab_accel._la_anthropic_internal()
-        assert s[-1]['internal'] and "Model 5" in s[-1]['name']
+        assert s[-1]['internal'] and "Model 7" in s[-1]['name']
         assert m_lab_accel._la_pace(s)['ratio'] > m_lab_accel._la_pace(
             m_lab_accel._la_series("Anthropic"))['ratio']
 
