@@ -14,19 +14,17 @@
 #   plots the same 4 December scores ("the data behind Kaplan (2026)") with every internal model.
 #   Values are its vector marker positions read against the axis ticks in the PDF; the 13 points
 #   Kaplan's chart also has match it to within 0.05, so they are exact to the rounding. Dates are
-#   the markers' x positions (0.3007 pt a day, so +/-1 day). Names: the paper calls internal models
-#   "Models 2 to 7" after the AI R&D Risk Update (Dec 2026, not read here); Figure 4 labels Model 4
-#   (Sep 25, METR's Model 4) and Model 7 (Nov 10). Model 5 (Oct 21, hollow: below the frontier)
-#   and Model 6 (Nov 6) are named by order, the only internal markers between them. Mythos
-#   Preview Early and Model 2 Early take METR's names, matched by date within a day.
-#   The paper's Figure 1 colours the Sep 9 marker like its internal models; it is kept as
-#   Kaplan's Opus 5.5 here, but may be METR's Model 3 Early (Sep 8).
+#   the markers' x positions (0.3007 pt a day, so +/-1 day). Names: Anthropic's AI R&D Risk Update
+#   (Dec 2026, https://anthropic.com/dec-2026-aird-risk-update), Figure 2.1.1.A, labels every
+#   point: Model 5 (Oct 21, hollow: below the frontier), Model 6 (Nov 6), Model 7 (Nov 10),
+#   "Model 2 early", "Mythos Preview early snapshot", and the Sep 9 point Claude Opus 5.5. It
+#   names internal models in order of first internal deployment.
 # kind: frontier (each lab's top released line), other (released, off it), internal.
 # epoch_model: the matching `Model version` in epoch_capabilities_index.csv, blank if none
 #   (Opus 4.1 is plotted without thinking, so left unmatched).
 # metr_model: the same model in `metr_aeci.csv`, matched by date (Aug: Model 2 on 2026-08-06;
-#   Sep: Model 4 on 2026-09-25; Fable 5.2: Model 3 on 2026-09-21, though Fable 5.2's system
-#   card calls the snapshot METR evaluated "Model 3 Early"). Models 5, 6 and 7 (Oct-Nov 2026) are newer than
+#   Sep: Model 4 on 2026-09-25; Fable 5.2: Model 3 on 2026-09-21; the Risk Update labels this
+#   point Claude Mythos 5.2 and says a later snapshot of METR's Model 3 was released under that name). Models 5, 6 and 7 (Oct-Nov 2026) are newer than
 #   anything in METR's assessment; `_metr_on_eci` adds them to the internal models.
 lab,model,date,aeci,kind,epoch_model,metr_model
 Anthropic,Claude 2,2023-07-11,117.0,frontier,Claude 2,
