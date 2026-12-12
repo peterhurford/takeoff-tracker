@@ -876,8 +876,8 @@ Model 7 is the paper's name for Kaplan's Nov 2026 model): `_metr_on_eci()` calle
 training finish 14 days before internal release. So they reach the trained frontier, today's
 pace (`_TK_ECI_TODAY`), the start draws, Release Lag and Pacing, but not METR's fits, which
 pass METR's rows explicitly. The two charts put Model 4 within 0.2 ECI of each other this way
-(`TestAnthropicAeci`). Fable 5.2's gap (6.53) is a central pick, not a fixed bias: recent Claude
-gaps of 5.3-9.1 put Model 7 (Nov 2026) at ECI 177-181 (RSI Jan-Feb 2028). Claude's gap runs ~3
+(`TestAnthropicAeci`). Fable 5.2's gap (7.05 on Epoch's Dec 12 scores) is a central pick, not a fixed bias: recent
+Claude gaps of 6.5-9.5 (Opus 5 to Fable 5.2) put Model 7 (Nov 2026) at ECI 176.8-179.8. Claude's gap runs ~3
 points above GPT's on Epoch's math, puzzle and game benchmarks, whose share of ECI keeps rising,
 so recheck the gap when Epoch scores the next Claude model.
 

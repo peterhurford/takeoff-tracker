@@ -7697,13 +7697,13 @@ class TestLabRace:
         assert [n for _, _, n in f['openai_pro']][-1] == 'GPT-5.5 Pro'
         assert f['anthropic_pro'] == []
         assert f['anthropic'][-1][2] == 'Claude Fable 5.2'
-        assert f['anthropic_internal'][0][1] == pytest.approx(159.4, abs=0.1)
-        assert f['anthropic_internal'][-1][1] == pytest.approx(179.77, abs=0.1)
+        assert f['anthropic_internal'][0][1] == pytest.approx(159.3, abs=0.1)
+        assert f['anthropic_internal'][-1][1] == pytest.approx(179.25, abs=0.1)
         # The Nov model's bar: its AECI 186.3 less the gaps of Opus 5 to Fable 5.2
-        # (6.3 to 9.1), joined with the sd band (178.0 to 181.5).
-        assert f['anthropic_internal'][-1][3:] == pytest.approx((177.2, 181.5), abs=0.1)
+        # (6.5 to 9.5), joined with the sd band (to 181.05).
+        assert f['anthropic_internal'][-1][3:] == pytest.approx((176.8, 181.05), abs=0.1)
         _, eci, half, _ = f['openai_internal']
-        assert eci == pytest.approx(175.87, abs=0.1) and half == pytest.approx(1.0, abs=0.1)
+        assert eci == pytest.approx(175.2, abs=0.1) and half == pytest.approx(1.14, abs=0.1)
 
     def test_leads_are_measured_months_to_match(self):
         """Fable 5 (Jun 9) held until GPT-6 Astra (Sep 3): 2.8 months; a score
@@ -7721,8 +7721,8 @@ class TestLabRace:
 
     def test_the_section_summary_names_the_leader(self):
         line = m_rsi_evidence._rsi_evidence_summary("labrace")
-        assert line.startswith("Latest **Anthropic** ahead") and "172.9" in line
-        assert "internal, estimated" in line and "OpenAI ~176" in line
+        assert line.startswith("Latest **Anthropic** ahead") and "172.3" in line
+        assert "internal, estimated" in line and "OpenAI ~175" in line
 
 
 class TestRsiBench:
@@ -7735,13 +7735,13 @@ class TestRsiBench:
         assert rows['GPT-6.2 Astra']['score'] == 29.7
         assert rows['GPT-6 Astra']['score'] == 24.9
 
-    def test_the_cross_model_fit_reaches_90_near_eci_198(self):
-        """The logit fit over the 9 puts 90 near ECI 198 and 50 near 179; from
+    def test_the_cross_model_fit_reaches_90_near_eci_196(self):
+        """The logit fit over the 9 puts 90 near ECI 196 and 50 near 178; from
         ECI 180 at 23.5 a year, 90 comes in 2027 and 50 is already passed."""
         rows = d_rsi.load_rsibench()
         fit = m_rsi_evidence._rsibench_eci_fit(rows)
-        assert m_rsi_evidence._rsibench_eci_at(fit, 90) == pytest.approx(198.3, abs=0.5)
-        assert m_rsi_evidence._rsibench_eci_at(fit, 50) == pytest.approx(179.4, abs=0.5)
+        assert m_rsi_evidence._rsibench_eci_at(fit, 90) == pytest.approx(196.2, abs=0.5)
+        assert m_rsi_evidence._rsibench_eci_at(fit, 50) == pytest.approx(178.1, abs=0.5)
         start = (datetime(2026, 12, 3), 180.0)
         early, mid, late = m_rsi_evidence._rsibench_eta(rows, 23.5, start)
         assert early < mid < late and mid.year == 2027
@@ -8060,7 +8060,7 @@ class TestTakeoffRsiCalibration:
         growth = np.exp(m_rsi_evidence._rsi_survey_fit(d_rsi.load_rsi_survey())[2] * 365.25) / copies
         e1 = float(np.log(growth) / np.log(cap ** (1 / years)))
         fit = lambda u: m_takeoff._tk_coding_fit(u, cap, comp, months)
-        assert fit(1.0) == round(e1, 2) == 0.87
+        assert fit(1.0) == round(e1, 2) == 0.91
         assert fit(1 - 1e-9) == fit(1.0)
         assert fit(0.5) > fit(0.75) > fit(0.85) > fit(1.0)
         T = d["tk_transfer"] / 100

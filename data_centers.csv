@@ -43,10 +43,9 @@ DayOne Kempas,480638.7064173825,421.691664,15.974523615648,,,"- [News of Phase 2
 ",https://docs.google.com/spreadsheets/d/1R_LGG2zmZMczforjzOT_qqrBk-683L64lNIoQr5J1CY/edit?usp=sharing,,B300,B300,,,,Malaysia,"HP79+MP, 81300 Johor Bahru, Johor, Malaysia"
 Microsoft Fairwater Wisconsin,445679.63617988885,369,13.978458,Microsoft #confident,"OpenAI #likely, Microsoft #likely","- [Microsoft blog with engineering details](https://blogs.microsoft.com/blog/2025/09/18/inside-the-worlds-most-powerful-ai-datacenter/)
 - [Microsoft blog with more general information](https://blogs.microsoft.com/on-the-issues/2025/09/18/made-in-wisconsin-the-worlds-most-powerful-ai-datacenter/)
-- [Construction Permit Application for building 1](https://drive.google.com/file/d/1azyXnreQBuYEqX2oaSUgePDGCMneez5Z/view?usp=sharing)
-- [Plan for 9-building and 6-building expansions](https://drive.google.com/file/d/1PQKzfauDNzabN7oNviMKTvsZmxlsUVpG/view?usp=sharing)
+- [October 2026 update with plans and approximate timelines](https://local.microsoft.com/wp-content/uploads/2026/06/Boards-Mount-Pleasant-6.2.pdf)
 - [OpenAI article mentioning they use Microsoft's Fairwater supercomputers](https://openai.com/index/mrc-supercomputer-networking/)
-",https://docs.google.com/spreadsheets/d/1CRnOKjeb6z5VFPyeA7xaMrbppOD5dCS7TE20kvQyb8E/edit?usp=sharing,Microsoft AI WAN #confident,B200,B200,,,WE Energies,United States,"4800 90th St, Mount Pleasant, WI 53403"
+",https://docs.google.com/spreadsheets/d/1g7gxs7MsB-p7p8MfhUElqZZqnePmImpbfqCX1d-S5NU/edit?usp=sharing,Microsoft AI WAN #confident,B200,"B200,R200",,,WE Energies,United States,"4800 90th St, Mount Pleasant, WI 53403"
 Google Fort Wayne,383021.72814552806,173,6.553585999999999,Google #confident,Google DeepMind #speculative,"- [Google's plans for wetlands in Fort Wayne](https://www.thelocalfw.com/what-to-know-about-googles-plans-for-wetlands-in-fort-wayne/)
 - [Data center's diesel generators](https://www.thelocalfw.com/data-center-diesel-generators/)
 - [Project's history and tax abatement](https://www.thelocalfw.com/data-centers-secrecy-and-tax-abatements/)
@@ -65,7 +64,8 @@ Anthropic Lake Mariner,292829.71197574533,210,7.955219999999999,AI XPV Platform 
 ",https://docs.google.com/spreadsheets/d/1MrE3TlzhV8IPcb0uPixkfec3txcHt0iLTXhKjeFPsSU/edit?usp=sharing,,TPU v7,TPU v7,"Google,Blackstone",,,United States,"7725 Lake Rd, Barker, NY 14012"
 Google Mesa,289540.17180394137,183,6.932405999999999,Google #confident,,"- [DCD article on the site breaking ground](https://www.datacenterdynamics.com/en/news/google-breaks-ground-on-mesa-data-center-campus-in-arizona/)
 - [DCD article on announcement to build Building 2](https://www.datacenterdynamics.com/en/news/google-files-to-build-second-data-center-at-mesa-campus-in-arizona/)
-",https://docs.google.com/spreadsheets/d/1A_7rJWFKkspUPlYTmyg5JKL18OIzVgwLdhy3YbLs3eQ/edit?usp=sharing,,"TPU v6e,TPU v5p","TPU v6e,TPU v5p",,,,United States,
+- [Google disclosure on average PUE across datacenters](https://datacenters.google/efficiency/)
+",https://docs.google.com/spreadsheets/d/1A_7rJWFKkspUPlYTmyg5JKL18OIzVgwLdhy3YbLs3eQ/edit?usp=sharing,,"TPU v6e,TPU v5p","TPU v6e,TPU v5p",,,,United States,"East Elliot Road & S Sossaman Rd, Arizona 85212"
 Google Red Oak,279434.0576048509,154,5.8338280000000005,Google #confident,,"- [Media coverage confirming location, project name, investment size, and some timing](https://www.mysanantonio.com/business/article/google-texas-data-center-21236627.php)
 - [Google PUE data listing the Red Oak site from Q1 2026](https://datacenters.google/efficiency/)
 ",https://docs.google.com/spreadsheets/d/1qxeBYFdHeNePrvSQdGmO608SBGSLgW6Hrtf_HxcgNfw/edit?usp=sharing,,TPU v6e,TPU v6e,,,,United States,"330 Austin Blvd, Red Oak, TX 75154"
@@ -192,9 +192,9 @@ Meta Aiken,147043.96159676605,129,4.8867780000000005,Meta #confident,Meta #confi
 - [DPR Construction project page](https://www.dpr.com/projects/meta-aiken-data-center-aiken-sc)
 
 ",https://docs.google.com/spreadsheets/d/1AoK8Ky5mZJ_hhsFx16S1ugapGMrlIIcMVWYSWqkJmkU/edit?gid=2010365208#gid=2010365208,,B300,B300,,,,United States,"7601 State Hwy 105, Trenton, SC 29847, USA"
-Google Midlothian,143580.85118746842,103,3.901846,Google #confident,,"- [Site Map and Permit](https://ecode360.com/MI6405/laws/LF1665983.pdf)
+Google Midlothian,143581.1015664477,103,3.901846,Google #confident,,"- [Site Map and Permit](https://ecode360.com/MI6405/laws/LF1665983.pdf)
 - [City Council Presentation](https://archive-stream.granicus.com/OnDemand/_definst_/mp4:swagitVideo/midlothiantx/eefcd9e0-4c12-41ba-986a-165a20124c72.mp4/playlist.m3u8)
-",https://docs.google.com/spreadsheets/d/13T5HLjkSCBKhOwSaOnxUcGqeSdfSF67ZSMVltEGywFM/edit?usp=sharing,,"TPU v7,TPU v6e","TPU v7,TPU v6e",,,,United States,"3250 Railport Parkway, Midlothian, TX 76065"
+",https://docs.google.com/spreadsheets/d/1R-ZXhDITqepeYTejkhisWVxuWaGKl_i_vDJUCKGpVbA/edit?usp=sharing,,"TPU v7,TPU v6e","TPU v7,TPU v6e",,,,United States,"3250 Railport Parkway, Midlothian, TX 76065"
 Google Storey County,133906.01313794847,161,6.0990020000000005,Google #confident,Google DeepMind #speculative,"- [Air quality permit application listing emergency generators and a small ""R&D"" fuel cell plant](https://ndep-onbase.nv.gov/api/Document/AeFo%C3%89pjclbkomJ7CWpPryLOjA6FQT9HFrkSuMWbMXTpKCzSR%C3%81W1f8zzFhGhik1iZCcNSpuTRRqNXD1inrrpBxtA%3D/) (via [Aterio](https://www.aterio.io/))
 - [Google data center page](https://datacenters.google/locations/storey-county-nevada/)
 ",https://docs.google.com/spreadsheets/d/1LrjkAu7XNz9VjMLjKm9rZyhaFAwDQfJUpeC1XKE2JR8/edit?usp=sharing,,"TPU v5e,TPU v4,TPU v6e,TPU v5p","TPU v5e,TPU v4,TPU v6e,TPU v5p",,,,United States,
@@ -213,10 +213,10 @@ Google Waltham Cross,123799.89893885801,88,3.3336159999999997,Google #confident,
 - [Planning application description (CPRE Hertfordshire)](https://www.cpreherts.org.uk/resources/land-at-maxwells-farm-west-great-cambridge-road-cheshunt-hertfordshire/)
 
 ",https://docs.google.com/spreadsheets/d/1vXTZsF2JXQCSUH20Gx6_kumpzQLuoVebrndE2lHmGTM/edit?usp=sharing,,TPU v6e,TPU v6e,,,"Shell Energy Europe,Engie",United Kingdom,"Land at Maxwell's Farm West, Great Cambridge Road, Cheshunt, EN8 8XH"
-VNET Bayin Ulanqab,122789.28751894896,221,8.371922,ByteDance #speculative,ByteDance #speculative,"_Sources have been withheld to protect their availability. Those sources are available to researchers on request at info@epoch.ai._
-",https://docs.google.com/spreadsheets/d/1zHNmd-avKvWoJc_ivOj6u54g9OyIDjM2-ybubuxj2yc/edit?usp=drive_link,10 GW Hyperscale 2.0 #confident,Ascend 910C,Ascend 910C,,,,China,"Bayin, Ulanqab, China"
 Google Arcola,108135.42193026781,77,2.9169140000000002,Google #confident,,"- [Google Investing $1B To Improve Northern Virginia Data Centers (via Aterio)](https://www.bisnow.com/national/news/data-center/google-investing-1b-to-improve-northern-virginia-data-centers-124025)
 ",https://docs.google.com/spreadsheets/d/1XNyE95_WdfMangRolxlJQugH_aFGxDyZFHzqAOelLD4/edit?usp=sharing,,"TPU v6e,TPU v7","TPU v6e,TPU v7",,,,United States,"42575 Arcola Blvd, Sterling, VA 20166"
+VNET Bayin Ulanqab,107630.11622031328,221,8.371922,ByteDance #speculative,ByteDance #speculative,"_Sources have been withheld to protect their availability. Those sources are available to researchers on request at info@epoch.ai._
+",https://docs.google.com/spreadsheets/d/1zHNmd-avKvWoJc_ivOj6u54g9OyIDjM2-ybubuxj2yc/edit?usp=drive_link,10 GW Hyperscale 2.0 #confident,Ascend 910C,Ascend 910C,,,,China,"Bayin, Ulanqab, China"
 Google Papillion,100555.83628094998,237,8.978034,Google #confident,Google DeepMind #speculative,"- [Draft basis of air permit with details of cooling towers](https://drive.google.com/file/d/1nONzuLnpMPST0bOINDKXmSZ0ANlynYY0/view?usp=sharing)
 - Google’s [2025 Environmental Report](https://sustainability.google/reports/google-2025-environmental-report/) Page 109.
 
@@ -305,7 +305,7 @@ Vantage TX1,38706.417382516425,32,1.212224,,,"- [Construction Permitting for TX1
 - [Air quality permitting that references TX13](https://drive.google.com/file/d/1rbF-RT5Sq-iZ26hK5cKzbM2K4Vq2vObY/view?usp=sharing)
 ",https://docs.google.com/spreadsheets/d/1PA0eDftvbL8OQPbFyoGGPzBK_j1xEtYcZqs-cGOreVE/edit?usp=drivesdk,,B200,B200,,,,United States,"14720 Omicron Dr, San Antonio, TX 78245"
 China Mobile Horinger,34916.6245578575,72,2.7275039999999997,China Mobile #confident,,"_Sources have been withheld to protect their availability. Those sources are available to researchers on request at info@epoch.ai._
-",https://docs.google.com/spreadsheets/d/1X0WYHmPzLEi-d-przoq_F2AV3Zqassez6NzpWwKN86k/edit?usp=sharing,,,,,,,China,"Yun Zhan Xi Jie, He Lin Ge Er Xian, Hu He Hao Te Shi, Nei Meng Gu Zi Zhi Qu, China, 010111"
+",https://docs.google.com/spreadsheets/d/1X0WYHmPzLEi-d-przoq_F2AV3Zqassez6NzpWwKN86k/edit?usp=sharing,,"Ascend 910C,Ascend 910B","Ascend 910C,Ascend 910B,Ascend 950PR,Ascend 950DT",,,,China,"Yun Zhan Xi Jie, He Lin Ge Er Xian, Hu He Hao Te Shi, Nei Meng Gu Zi Zhi Qu, China, 010111"
 Mistral Bruyères-le-Châtel,34866.09398686205,31,1.174342,Mistral AI #likely,Mistral AI #confident,"- [Mistral Compute](https://mistral.ai/products/compute/)
 - [Mistral raises $830M in debt for a data center near Paris (TechCrunch)](https://techcrunch.com/2026/03/30/mistral-ai-raises-830m-in-debt-to-set-up-a-data-center-near-paris/)
 - [Eclairion Bruyères-le-](https://baxtel.com/data-center/eclairion-bruyeres-le-chatel)[Châtel ](https://eclairion.com/sites/bruyeres-le-chatel)[facility](https://baxtel.com/data-center/eclairion-bruyeres-le-chatel)
