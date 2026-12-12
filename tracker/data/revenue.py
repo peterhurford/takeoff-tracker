@@ -28,9 +28,15 @@ _OPENAI_REVENUE = [
     ("2026-07-23", 41.3),
     ("2026-07-29", 42.6),
     ("2026-08-12", 44.3),
-    ("2026-09-28", 50.44),
+    # 08-27 to 11-25: "TickerTrends Tracked a Slowdown in OpenAI's ARR Growth" (12-04),
+    # which dates the $50.44B (first posted 09-28) to 09-24.
+    ("2026-08-27", 44.50),
+    ("2026-09-24", 50.44),
+    ("2026-10-02", 55.20),
+    ("2026-11-25", 56.25),
     # Excluded: press run rates (Bloomberg's $40B as of 07-31; the FT's ~$50B for
-    # September and ~$30B for July, on OpenAI's own basis), the ~$70B year-end target
+    # September and ~$30B for July, on OpenAI's own basis; the WSJ's ~$50B for end of
+    # November, via TechCrunch 12-04), the ~$70B year-end target
     # (a forecast), and product-level ARR (Codex, ChatGPT Ads).
 ]
 
@@ -87,6 +93,8 @@ _CN_REVENUE = {
              "(Startup Fortune)."),
             # Excluded: an unattributed "near $400 million" for April (Startup
             # Fortune), contradicted by the company's own filing a month later.
+            # Excluded (checked 2026-12-12): Edgen's ARR "doubled to exceed $1.5B in 60
+            # days" (page now 410), unsourced and ~10x the company's own Feb and Aug figures.
             ("2026-05-29", 0.30, "company",
              "A-share IPO filing: “current ARR exceeds $300 million” "
              "(KuCoin/MarsBit, 2026-05-30)."),
