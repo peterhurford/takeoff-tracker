@@ -105,7 +105,10 @@ _RSI_SURVEY = [
     {"name": "Mythos 5", "date": "2026-06-09", "uplift": 5.1, "metr": True,
      "note": "broad Slack poll (METR's chart)"},
     {"name": "Model 4 (internal)", "date": "2026-09-24", "uplift": 12.0, "metr": True,
-     "note": "broad Slack poll, first internal use (METR's chart)"},
+     "note": "broad Slack poll, first internal use (METR's chart; Anthropic's Dec 2026 "
+             "AI R&D Risk Update gives the same 12\u00d7 average)"
+             "<br>Anthropic calls it very poor evidence and likely a significant "
+             "overestimate; its researcher interviews read ~2\u00d7 or more in Sep 2026"},
 ]
 
 # Label positions where neighbouring rounds would collide (same or near dates).
