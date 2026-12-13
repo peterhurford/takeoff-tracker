@@ -34,7 +34,7 @@ _RSI_DEFAULTS = {
     # Likelihood a crossing already made would still show no sign: the
     # reality check keeps that share of each pre-today draw (0 is the hard
     # cut).
-    "rsi_unseen_pct": 25.0,
+    "rsi_unseen_pct": 50.0,
     "rsi_atc_penalty": 0,
     "rsi_custom_dt_dist": "Lognormal",
 }
