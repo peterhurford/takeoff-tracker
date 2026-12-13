@@ -1334,7 +1334,9 @@ def _k_draw(i, d, s, a, o):
             it = d.initial_throughput[i]
             resource_log = (np.log(it) + par * d.input_rate[i] * mid
                             - par * (cut_at(mid) - (agent_shift + exp_shift) / 2))
-            residual = (d.exp_slope[i] - par * cr) * mid
+            # The residual is AI's doing: under a deployment lag it reads the
+            # model in use's date, so it holds while help is held back.
+            residual = (d.exp_slope[i] - par * cr) * (used_t + dt / 2 if lagged else mid)
             proxy_log = resource_log + s.useful / 100 * residual
             weight = s.trend_weight / 100 * np.exp(-_LN2 * mid * 12 / s.trend_months)
             if bound:
@@ -2815,7 +2817,9 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
             mid = t + dt / 2
             resource_log = (np.log(initial_throughput) + parallel * input_rate * mid
                             - parallel * (cut_log(mid) - (agent_shift + exp_shift) / 2))
-            residual = (experiment_slopes - parallel * compute_rate) * mid
+            # AI's doing: under a deployment lag it reads the model in use's date.
+            residual = (experiment_slopes - parallel * compute_rate) * np.where(
+                lagged, used_t + dt / 2, mid)
             proxy_log = resource_log + p["rsi_useful_growth"] / 100 * residual
             weight = np.where(bound, 0.0, p["rsi_trend_weight"] / 100 * np.exp(
                 -np.log(2) * mid * 12 / p["rsi_trend_months"]))

@@ -82,8 +82,10 @@ E_use the model in use (frontier as of max(t - lag, Jan 2027)), a help and b dif
   tracker (per scenario, `general_speedup` 3) it fades, 30% at 3 months to 10% at a year to 2%
   at 18 months. A year after RSI the lagging run's research rate is 1.5 log lower but its
   difficulty 1.6 lower, so its pace has caught up.
-- **Trend proxy:** it keeps growing while help is held back; off, the 3-month wait costs 2.60
-  months (from 2.08) and the indefinite 17.6 (from 14.0).
+- **Trend proxy:** its AI residual now reads the model in use's date under a lag (it had kept
+  growing while help was held back). At app defaults (breakthroughs on) that moves the 1-month
+  wait 0.93 -> 0.97 months, the 3-month 2.45 -> 2.69 and the indefinite 12.4 -> 13.8. Numbers
+  above this line predate it.
 
 ## Next step
 

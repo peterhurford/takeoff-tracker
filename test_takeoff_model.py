@@ -1518,6 +1518,23 @@ def test_a_deployment_lag_delays_help_not_training():
             tk.simulate(dict(years=5), deploy_lag=bad, **kw)
 
 
+def test_a_deployment_lag_holds_the_trend_proxys_ai_residual():
+    """The trend proxy's residual (experiment growth beyond compute) is AI's
+    doing, so under a lag it reads the model in use's date: with a lag from
+    today for good, the proxy's slope no longer moves research at all, while
+    without one it does; a finite lag shifts it rather than holding it."""
+    kw = dict(n=40, onset_years=np.full(40, 0.5))
+    p = dict(years=4)
+    cap = lambda r: r["workflow_progress"]["capability_log"]
+    run = lambda slope, **lag: tk.simulate(p, experiment_slopes=np.full(40, slope), **kw, **lag)
+    held = (0.0, 600.0)
+    gap = lambda **lag: np.median(cap(run(2.0, **lag))[:, -1] - cap(run(0.5, **lag))[:, -1])
+    assert gap() > 0.1
+    assert abs(gap(deploy_lag=held)) < 0.05 * gap()   # only the half step at the lag's start
+    shifted = lambda slope: cap(run(slope, deploy_lag=(0.0, 6.0)))
+    assert np.median(shifted(2.0)[:, -1]) > np.median(shifted(0.5)[:, -1])
+
+
 def test_an_ai_limit_keeps_ai_above_a_level_out_of_research():
     """`ai_limit` = (start, level[, end]): research gets the help of a model
     at `level`, so a level no model reaches changes nothing, lower levels
