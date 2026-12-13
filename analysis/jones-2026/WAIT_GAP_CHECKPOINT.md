@@ -278,6 +278,15 @@ give-back; waitinf 22.2 / 21.8 / 21.2 / 20.3 / 16.2. The base run is identical w
 public and AECI series); per-point term -0.06 to +0.07 by series and window; on the model's own paths
 (true net negative) it returns +0.001. Pace-follows-AI is not identified by ~3 years of data.
 
+## Shared give-back in the model (branch `claude/giveback`, `giveback_kept`)
+
+`gb_menu.py` (app path, each policy run given the no-policy run's stock from Jan 2027). Headline Sep 2028 /
+64% and China's catch-up by 2031 (9%) unchanged at every setting. Paired ultraintelligence delays, months,
+kept 1 / 0.4 / 0.2: wait3 3.0 / 5.9 / 6.9; waitinf 16.2 / 21.7 / 22.4; freeze 12.8 / 20.9 / 21.6; abandon
+15.9 / 21.3 / 21.9. China catches the US by 2031 under wait3 in 15 / 24 / 27% of scenarios, under waitinf
+50 / 54 / 54%. A policy that speeds a lab up would get the same sharing in reverse (harder ideas than its
+own stock implies); none in Pacing does today.
+
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
 - `wait_probe.py <repo> <tk_key> <values...>`: paired 3-month wait delay and indefinite wait.
@@ -292,6 +301,7 @@ They import `run_takeoff.py` (one directory up) and need `cpu-slots --slots 2`.
 - `accel_proto.py <repo> fit|policies|summary`: the prototype above (needs branch `claude/accel-proto`'s `_PROTO` hooks in `takeoff_model.py`).
 - `startup.py <repo> [key=value ...]`: deployed and own pace by quarter (`FIX=0`: the old full-backlog fast deploy).
 - `compute_rate.py <repo>`: the Data Centers draws' compute growth against today's split.
+- `gb_menu.py <repo> [kept ...]`: shared give-back's delays and China's catch-up, app path.
 - `q_accel.py <repo> [run .pkl]`: log software pace on ECI, time and both, data and model.
 - `accel_weight.py <repo> run|report`: weighting by observed acceleration.
 - `dip_check.py <repo>`: the model's early acceleration measured as the data are.
