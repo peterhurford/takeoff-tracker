@@ -84,13 +84,33 @@ End-2028 ECI percentiles (mine): 10th 227, 25th 254, 50th 319, 75th 417, 90th 50
 My freeze holds compute only (staff keep growing). Freezes bite more where r≤1 (9.8–16 mo)
 than r>1 (6–8 mo): same direction as theirs, compressed.
 
-Why waits barely work in mine: not the extrapolated experiment trend (off, the 3-month delay
-only goes 2.7→3.2). It's attribution: under an indefinite wait my 2027 gain is 24.5 ECI (≈
-today's pace); in their λ=0.5 case it collapses 134→27 AECI. They read today's pace as the
-product of fast-improving AI, so a month-old model costs 15–40% of research speed; I calibrate
-so frozen AI holds pace. Theirs is estimated, mine assumed; ~60% the truth is nearer theirs,
-caveat that theirs needs AI to augment *experiment* compute one-for-one, unmeasured. My Pacing
-tab probably understates what waiting periods buy.
+Why waits barely work in mine (tested Dec 12, at app defaults with the frozen-AI pace drawn
+0.46-1): a wait costs research what the model in use trails by, times how fast research speeds
+up per point of better model. Difficulty keeps tracking the frontier, so the wait removes only
+that AI-help part of the acceleration, never the net the AECI path shows.
+
+- Not the frozen-AI pace: at 0.46 in every scenario, the 3-month wait still delays
+  ultraintelligence 2.0 months (1 to 1: 2.0).
+- Mine: a 3-month-old model trails 7-8 ECI and costs 18-23% of the research rate, 2.6-3.1% per
+  point. That is the growth of my AI help factor along the path: 3.2% per point in H1 2027,
+  4.6% in H2, 6.6% in H1 2028, low while people still do half the work (47% in Jan 2027, 1% by
+  Jan 2028). Of the 3.1%, experiments' software share gives 0.7, AI speed, copies' compute and
+  re-splitting none; the rest, about 2.3, is coding automation, by elimination.
+- Jones et al.: AI quality multiplies all research compute (Q*K), compute elasticity 0.75 from
+  the start, so research input rises s_K/c = 12.5% per AECI point (~17% per ECI point) and the
+  idea flow lambda*s_K/c, ~8% per ECI point at lambda 0.5. beta is then backed out of the AECI path
+  (beta = 0.75*lambda - c*b0), so the data pin only the net; the gross is the 0.75 assumption.
+- AIFP (v7 memo): coding uplift doubles every 2.9 progress-months from 4.3x, so a 6-month-old
+  model gives about a third of the newest one's help.
+- Anthropic's survey rounds (`_RSI_SURVEY` against each model's ECI): researcher uplift rises
+  6.8% per ECI point on the broad polls (6.3% without Model 4's 12x; 4.2% with Model 4 at 4x,
+  2.6% at the interviews' 2x). My coding slope is fitted to these rounds, so they test Jones and
+  AIFP, not me: Jones's ~17% per point of research input is 2.5x the survey's fastest reading.
+  Caveat: the survey measures researchers' own speed, and Jones's channel is compute.
+- Untested in all three models: how a researcher's speedup becomes research speed (lambda,
+  the work people still do, experiments' compute). The survey checks only the step my model
+  is fitted to; the AECI path, the Risk Update's attribution and the survey all see the input
+  or the net, with difficulty absorbing the rest.
 
 ## Where their identification is weak
 
