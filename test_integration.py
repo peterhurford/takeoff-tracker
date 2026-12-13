@@ -2452,7 +2452,7 @@ class TestTakeoffTab:
         assert at.session_state["_vp_booted"]
 
     def test_ultraintelligence_threshold_moves_the_card_chart_and_explainer(self):
-        """`tk_ultra_eci` relabels the card and the ECI chart's line, lifts the
+        """`tk_ultra_eci` relabels the card, lifts the
         chart's view with it, never brings ultraintelligence sooner, and shows
         in the explainer; the default leaves the card at ECI 250."""
         at = self._app()
@@ -2460,8 +2460,8 @@ class TestTakeoffTab:
         def ultra(at):
             card = next(m for m in at.metric if m.label.startswith("Ultraintelligence: ECI"))
             eci = next(json.loads(c.proto.spec) for c in _tk_charts(at)
-                       if any("Ultraintelligence: ECI" in a.get("text", "")
-                              for a in json.loads(c.proto.spec)["layout"].get("annotations", [])))
+                       if any(d.get("name") == "Projected ECI"
+                              for d in json.loads(c.proto.spec)["data"]))
             return card, eci
         card, eci = ultra(at)
         assert card.label == "Ultraintelligence: ECI 250"
@@ -2474,7 +2474,6 @@ class TestTakeoffTab:
         card, eci = ultra(at)
         assert card.label == "Ultraintelligence: ECI 300"
         assert eci["layout"]["yaxis"]["range"][1] == 350
-        assert eci["layout"]["shapes"][-1]["y0"] == 300
         try:
             assert datetime.strptime(card.value, "%b %Y") >= default_when
         except ValueError:
