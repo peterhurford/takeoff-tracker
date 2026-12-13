@@ -133,12 +133,17 @@ tracks help per ECI point (lambda s_K / c), because the data pin difficulty to r
 | 0.08 and up | 55 | 9.3 / 12.3 | 1.1-1.2 | 2.1-2.5 |
 
 So within Jones's structure the tracker's 2 months needs help under 0.02 per point; at the
-tracker's measured 0.03-0.05 he gives 4.6-6.2. The remaining factor of ~2 at matched help
-is where the tracker's difficulty runs ~2x its help (b/a ~2 against his 0.4-0.85 there):
-difficulty reads the research stock, which in a median scenario leads the deployed model by
-months, so a wait's lost discoveries cut difficulty before they would have raised ECI. And
-the tracker's help per point cannot be raised alone: settings that raise it also raise the
-path's pace and the stock's lead.
+tracker's measured 0.03-0.05 he gives 4.6-6.2. The rest is the tracker's difficulty give-back.
+
+**Give-back, tested** (`no_giveback.py`, numpy loop with `no_giveback.patch`): the waiting run
+pays the no-wait run's difficulty step for step from Jan 2027, keeping a share of its own
+give-back, nothing else changed; a run paying its own recorded difficulty reproduces itself
+exactly (0.0 ECI). Breakthroughs off, the 3-month wait costs 2.30 months with full give-back,
+3.60 / 4.32 / 5.76 keeping 50 / 35 / 20%, and 8.60 with none (Jones 9.0); the indefinite wait
+16.7, 68 / 79 / 95, and 100 months. Keeping 20-40%, about Jones's difficulty-to-help ratio
+against the tracker's (0.4-0.85 against ~2), gives 4.3-5.8, his 4.6-6.2 at the tracker's help.
+App defaults: 2.69 -> 7.84 months with none; indefinite 13.8 -> 20.7 (breakthroughs still land
+in the waiting run).
 
 ## Scripts (`wait_gap/`, each takes the repo path first)
 

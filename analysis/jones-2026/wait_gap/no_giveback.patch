@@ -1,0 +1,59 @@
+diff --git a/takeoff_model.py b/takeoff_model.py
+index e766ca2..b3e9d9b 100644
+--- a/takeoff_model.py
++++ b/takeoff_model.py
+@@ -1831,6 +1831,9 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
+     return o
+ 
+ 
++_GB = {"mode": None, "from": 0.0, "calls": [], "k": -1, "fresh_call": False}
++
++
+ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slopes=None,
+              compute_rates=None, historical_compute_rate=None, coding_capability=None,
+              coding_weights=None, human_curve=None, software_scale=None, automated_scale=None,
+@@ -2022,6 +2025,8 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
+             raise ValueError("Provide one finite, non-negative experiment-compute growth "
+                              "rate per draw.")
+     fol = _follower_inputs(follower, n) if follower is not None else None
++    if follower is None and _GB["mode"] is not None:
++        _GB["fresh_call"] = True
+     if fol is not None and coding_capability is None:
+         raise ValueError("A follower needs the capability at which its coding is automated.")
+     train_time = p["training_months"] / 12 * factors[2]
+@@ -2864,6 +2869,35 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
+         sr_log = np.log(software_rate) + auto_log * np.clip(1 - share_now / human0, 0, 1)
+         log_amount = sr_log + research_log + np.log(
+             dt, out=np.full(n, -np.inf), where=dt > 0)
++        # EXPERIMENT (not for master): record each leader pass's stock by step,
++        # or make pass k pay recorded pass k's difficulty from `from` on.
++        if _GB["mode"] is not None and fol is None:
++            if _GB["fresh_call"]:
++                _GB["fresh_call"] = False
++                _GB["k"] += 1
++                if _GB["mode"] == "record":
++                    _GB["calls"].append(([], []))
++                else:
++                    T, G = (np.array(x) for x in _GB["calls"][_GB["k"]])
++                    _GB["TG"] = (T, G); _GB["ptr"] = np.zeros(n, dtype=np.int64)
++            if _GB["mode"] == "record":
++                _GB["calls"][-1][0].append(t.copy()); _GB["calls"][-1][1].append(gained.copy())
++            else:
++                T, G = _GB["TG"]; ptr = _GB["ptr"]; rows = np.arange(n); last = len(T) - 1
++                while True:
++                    adv = (ptr < last) & (T[np.minimum(ptr + 1, last), rows] <= t + 1e-12)
++                    if not adv.any():
++                        break
++                    ptr[adv] += 1
++                nxt = np.minimum(ptr + 1, last)
++                t0, t1 = T[ptr, rows], T[nxt, rows]
++                w = np.where(t1 > t0, np.clip((t - t0) / np.where(t1 > t0, t1 - t0, 1), 0, 1), 0.0)
++                gb = G[ptr, rows] + w * (G[nxt, rows] - G[ptr, rows])
++                on = (t >= _GB["from"]) & np.isfinite(gb)
++                _gl, pen_b = difficulty_at(np.where(on, gb, gained), ceiling_now)
++                shift = penalty - pen_b
++                on = on & np.isfinite(shift)
++                log_amount = np.where(on, log_amount + (1 - _GB.get("keep", 0.0)) * np.where(on, shift, 0.0), log_amount)
+         # Derivative of the same discovery process being integrated below,
+         # in multiples of today's software-progress rate. Snapshot near the
+         # end of each monthly integration interval (at most one week long).
