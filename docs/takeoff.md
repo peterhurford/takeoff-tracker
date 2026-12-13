@@ -191,8 +191,12 @@ Non-AI inputs (all scaled by `baseline_inputs`): staff headcount (`hiring_growth
 inside the Amdahl term, and experiment compute grows at `exp_share` of the frontier's log
 growth, fitted against `historical_compute_rate` so the frozen-AI pace stays steady
 (`test_headcount_and_experiment_compute_hold_history_steady`), or with row 27 settles at
-each draw's `frozen_pace_low`–`_high` share of today's (uniform; model 1–1, app 0.46–1;
-`test_the_frozen_ai_pace_settles_at_its_drawn_share`). At 0.46 throughout it moved the
+each draw's `frozen_pace_low`–`_high` share of today's (uniform; model 1–1;
+`test_the_frozen_ai_pace_settles_at_its_drawn_share`). The app sets `frozen_from_history`:
+`_tk_run` passes `_tk_frozen_then`'s 2024-25 share and acceleration (software terms, compute's
+points taken off both paces) and each US draw's share is share + accel / (difficulty x software
+rate), in `draws["frozen_pace"]` (`test_the_frozen_ai_pace_from_history_falls_as_returns_rise`);
+a follower keeps the drawn range. At 0.46 throughout it moved the
 ultraintelligence median 2 months and a 3-month wait's delay not at all; the fit floors at zero, so
 a draw with a high enough r has an accelerating reference. Each r implies one share, which
 moves with today's pace (`TAKEOFF_MODEL.md`). The frozen-AI reference is

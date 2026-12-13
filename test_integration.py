@@ -4798,11 +4798,12 @@ class TestPacingTab:
                         if "paused US frontier" in str(m.label))
         base = _card(at)
         bar0 = _card_bar(base)
-        self._paired(at.number_input(key="us_ship_lag").set_value(140))
-        _assert_no_error(at, "Pacing / 140-day US release lag")
+        # Wide enough that the bar, shown to the whole point, moves whatever the pace.
+        self._paired(at.number_input(key="us_ship_lag").set_value(250))
+        _assert_no_error(at, "Pacing / 250-day US release lag")
         later = _card(at)
         assert _card_bar(later) > bar0
-        assert "140 days ahead of the released" in next(
+        assert "250 days ahead of the released" in next(
             m.help for m in at.metric
             if "Time for China to surpass" in str(m.label))
 

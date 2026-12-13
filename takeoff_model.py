@@ -101,6 +101,11 @@ DEFAULTS = {
     # Non-AI inputs grow at that share of the rate that would hold today's
     # pace, so the frozen-AI pace falls toward it. 1 and 1: today's pace holds.
     "frozen_pace_low": 1.0, "frozen_pace_high": 1.0,
+    # With `frozen_from_history`, each draw's share is instead the level 2024-25's
+    # inputs sustain: `frozen_then_share` (the 2024-25 software pace over today's)
+    # + `frozen_then_accel` (its acceleration then, a year) / (difficulty x today's
+    # software rate), clipped to 0.05-2, so it falls as r rises. US runs only.
+    "frozen_from_history": 0.0, "frozen_then_share": 1.0, "frozen_then_accel": 0.0,
     # Human research staff growth a year until a draw's RSI, and after it.
     # More staff speed the human share of the work (Amdahl), so they matter
     # until autopilot and not after.
@@ -288,6 +293,10 @@ def validate(params):
         (0 <= p["baseline_inputs"] <= 200, "Baseline input growth must be between 0 and 200%."),
         (0 < p["frozen_pace_low"] <= p["frozen_pace_high"] <= 2,
          "The frozen-AI pace range must be positive, low before high, at most 2x today's."),
+        (p["frozen_from_history"] in (0, 1) and 0 < p["frozen_then_share"] <= 2
+         and -2 <= p["frozen_then_accel"] <= 2,
+         "The 2024-25 frozen-AI pace must be a positive share of today's, at most 2x, "
+         "and its acceleration between -2 and 2 a year."),
         (-90 <= p["judgment_drift"] <= 300, "Judgment drift must be between -90 and 300%."),
         (0 <= p["compute_slowdown"] <= 100 and p["compute_slow_years"] >= 0,
          "Compute slowdown must be between 0 and 100% over a non-negative number of years."),
@@ -2466,6 +2475,10 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     # frozen-AI pace accelerates), and it slows in step when the frontier does.
     frozen_pace = (p["frozen_pace_low"]
                    + (p["frozen_pace_high"] - p["frozen_pace_low"]) * (raw[27] + 1) / 2)
+    if p["frozen_from_history"] and fol is None:
+        growth = beta * software_rate  # difficulty's growth today, a year
+        frozen_pace = np.clip(p["frozen_then_share"] + np.divide(
+            p["frozen_then_accel"], growth, out=np.zeros(n), where=growth > 0), 0.05, 2.0)
     steady = frozen_pace * beta * software_rate * initial_throughput / parallel
     exp_growth = np.maximum(
         hist_rate + inputs_on * (2 * steady - 2 * hist_rate) - hire_effect, 0)
@@ -3262,7 +3275,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         },
         "progress_multiple": delivered_rate,
         "compute_matched_advantage": advantage,
-        "draws": {"taste_slope": taste_slope, "difficulty": beta,
+        "draws": {"taste_slope": taste_slope, "difficulty": beta, "frozen_pace": frozen_pace,
                   "judgment_drift": drift, "substitution": rho,
                   "ceiling_oom": ceiling / np.log(10), "scale_dependent": scale_share,
                   "fast_share": 100 * fast_fraction,

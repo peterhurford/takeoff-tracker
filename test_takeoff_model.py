@@ -863,7 +863,7 @@ def test_point_estimate_draws_the_settings_themselves():
     np.testing.assert_allclose(point["general_speedup"], 0.3)
     np.testing.assert_allclose(point["speed_slope"], 0.44)
     np.testing.assert_allclose(point["exp_software"], 0.5)
-    spread = tk.simulate(dict(p, scale_dependent=50.0, **on), n=50)["draws"]
+    spread = tk.simulate(dict(p, scale_dependent=50.0, frozen_pace_low=0.46, **on), n=50)["draws"]
     assert all(np.ptp(v) > 0 for v in spread.values())
     # rho stays inside the range `validate` accepts.
     assert (spread["substitution"] >= -5).all() and (spread["substitution"] <= 0.9).all()
@@ -1959,6 +1959,27 @@ def test_the_frozen_ai_pace_settles_at_its_drawn_share():
     assert spread.min() < np.median(half) and spread.max() > 0.95
     with pytest.raises(ValueError, match="frozen-AI pace"):
         tk.simulate(dict(years=1, frozen_pace_low=0.9, frozen_pace_high=0.5), n=4)
+
+
+def test_the_frozen_ai_pace_from_history_falls_as_returns_rise():
+    """`frozen_from_history`: each draw's share is `frozen_then_share` +
+    `frozen_then_accel` / (difficulty x software rate), clipped to 0.05-2, so
+    with a slowing 2024-25 it is lower where r is high; the frozen-AI reference
+    falls toward it, and a share of 1 with no acceleration holds today's pace."""
+    def run(**kw):
+        np.random.seed(3)
+        r = tk.simulate(dict(tk.POINT_ESTIMATE, years=8, frozen_from_history=1.0, **kw), n=40)
+        wp = r["workflow_progress"]
+        at2 = np.asarray(wp["reference_pace"])[:, np.searchsorted(np.asarray(wp["years"]), 2)]
+        return np.asarray(r["draws"]["frozen_pace"]), np.median(at2)
+    share, pace = run(frozen_then_share=1.0, frozen_then_accel=0.0)
+    assert np.allclose(share, 1) and pace == pytest.approx(1, abs=0.05)
+    hard, hard_pace = run(frozen_then_share=0.62, frozen_then_accel=-0.2, difficulty=1.0)
+    easy, _ = run(frozen_then_share=0.62, frozen_then_accel=-0.2, difficulty=0.25)
+    assert 0.05 <= np.median(easy) < np.median(hard) < 0.62
+    assert hard_pace < 0.85
+    with pytest.raises(ValueError, match="2024-25 frozen-AI pace"):
+        tk.simulate(dict(years=1, frozen_from_history=1.0, frozen_then_share=0), n=4)
 
 
 def test_the_general_speedup_speeds_every_hour_as_capability_grows():
