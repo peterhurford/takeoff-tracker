@@ -531,7 +531,12 @@ def test_fast_feedback_precedes_successors_and_is_not_double_counted():
     r = tk.simulate(p, n=1, onset_years=np.array([10.]))
     earlier = tk.simulate(dict(p, years=2/12), n=1, onset_years=np.array([10.]))
     assert r["deployed_software_log"][0] == 0
-    assert r["fast_software_log"][0] == pytest.approx(.25 * earlier["software_log"][0])
+    # The first fast ship takes the fast share of what today's model does not
+    # already carry: the backlog less its `_fast_shipped` share.
+    full = dict(tk.DEFAULTS, **p)
+    backlog = np.log(2) * 12 / full["software_months"] * full["pipeline_months"] / 12
+    assert r["fast_software_log"][0] == pytest.approx(
+        .25 * (earlier["software_log"][0] - tk._fast_shipped(full) * backlog), rel=1e-3)
     for share in [0, 25, 100]:
         r = tk.simulate(dict(p, fast_share=share, years=2), n=5)
         assert np.all(r["fast_software_log"] + r["deployed_software_log"] <= r["software_log"] + 1e-10)
@@ -1142,7 +1147,8 @@ def test_a_research_pause_holds_the_software_stock_while_compute_grows():
     """`research_pause` = (start[, end]): the software stock holds from `start`
     while compute keeps growing, so capability still rises (on training
     compute) but less than without it, and research resumes at the end."""
-    params = dict(tk.POINT_ESTIMATE, years=5)
+    # No RSI compute boost: a pause can move RSI, and the boost with it.
+    params = dict(tk.POINT_ESTIMATE, years=5, rsi_compute_boost=1.0)
     n = 6
     kw = dict(n=n, onset_years=np.full(n, 1.5), compute_rates=np.full(n, np.log(2.5)),
               experiment_slopes=np.full(n, 1.0))
@@ -1348,6 +1354,22 @@ def test_automation_moves_a_follower_to_its_automated_research_rate():
         > np.median(plain["capability_log"][:, -1]) + 1
     with pytest.raises(ValueError, match="automated"):
         _follow(params, lead, eci, fol, automated_scale=np.zeros(40))
+
+
+def test_the_fast_channel_ships_todays_backlog_once():
+    """Today's model already carries the fast share of all but the last
+    `fast_months` of the `pipeline_months` backlog (`_fast_shipped`), so with
+    every gain fast the first six weeks ship about six weeks of progress, not
+    the whole backlog again (the old deploy shipped over three times as much)."""
+    np.random.seed(1)
+    r = tk.simulate(dict(tk.POINT_ESTIMATE, years=1, fast_share=100.0, fast_share_spread=0), n=8)
+    wp = r["workflow_progress"]
+    y, s = np.asarray(wp["years"]), np.asarray(wp["software_realized_log"])
+    six_weeks = np.median(s[:, np.searchsorted(y, 1.5 / 12)] - s[:, 0])
+    rate = np.log(2) * 12 / tk.DEFAULTS["software_months"]
+    assert six_weeks < 2 * rate * 1.5 / 12
+    assert tk._fast_shipped(dict(pipeline_months=4.0, fast_months=1.0)) == pytest.approx(0.75)
+    assert tk._fast_shipped(dict(pipeline_months=0.0, fast_months=1.0)) == 0
 
 
 def test_fast_share_is_drawn_per_scenario_around_its_setting():

@@ -1652,9 +1652,9 @@ _K_OUTCOMES = ("human_mean", "human_worst", "human_direction", "human_experiment
 def _fast_shipped(p):
     """Share of today's undeployed backlog whose fast share today's model already
     carries: in the steady state fast gains ship within `fast_months`, so of
-    `pipeline_months` of backlog only the last `fast_months` wait for the fast channel.
-    Prototype switch `fast_backlog_fix` (0 restores the old full-backlog deploy)."""
-    if not p.get("fast_backlog_fix", 1) or p["pipeline_months"] <= 0:
+    `pipeline_months` of backlog only the last `fast_months` wait for the fast
+    channel; the rest is not deployed a second time at its first ship."""
+    if p["pipeline_months"] <= 0:
         return 0.0
     return max(1.0 - p["fast_months"] / p["pipeline_months"], 0.0)
 
