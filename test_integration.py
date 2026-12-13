@@ -2259,6 +2259,20 @@ class TestTakeoffTab:
         for head in ("CoBench", "Research direction", "METR's acceleration assessment"):
             assert head in heads
 
+    def test_metr_chart_carries_the_internal_models_after_metrs(self):
+        """Models newer than METR's assessment (Anthropic's own AECI chart) sit on
+        METR's chart as their AECI and projected ECI, apart from METR's fit."""
+        at = self._app()
+        spec = next(json.loads(c.proto.spec) for c in at.get("plotly_chart")
+                    if any((d.get("name") or "").startswith("Fit by end of training")
+                           for d in json.loads(c.proto.spec)["data"]))
+        later = {d["name"]: d for d in spec["data"] if (d.get("name") or "").startswith("Later internal")}
+        assert set(later) == {"Later internal (Anthropic's chart): ECI, projected",
+                              "Later internal: Anthropic's own AECI"}
+        for d in later.values():
+            assert [t.split(" (internal)")[0] for t in d["hovertext"]] == ["Model 5", "Model 6", "Model 7"]
+
+
     def test_jump_bar_targets_every_heading(self):
         """Every jump-bar link names a heading the tab draws, under the id
         Streamlit gives it."""

@@ -895,7 +895,7 @@ rather than Kaplan's 186.3, read off its figure): `_metr_on_eci()` called withou
 (`_aeci_later_internal`), on Epoch's scale as AECI less that chart's own Fable 5.2 gap, with
 training finish 14 days before internal release. So they reach the trained frontier, today's
 pace (`_TK_ECI_TODAY`), the start draws, Release Lag and Pacing, but not METR's fits, which
-pass METR's rows explicitly. The two charts put Model 4 within 0.2 ECI of each other this way
+pass METR's rows explicitly. METR's chart draws them apart from its fit, as orange triangles (that chart's AECI) and squares (projected ECI), training ending `_AECI_FINISH_LEAD` before internal release (`test_metr_chart_carries_the_internal_models_after_metrs`). The two charts put Model 4 within 0.2 ECI of each other this way
 (`TestAnthropicAeci`). Fable 5.2's gap (7.05 on Epoch's Dec 12 scores) is a central pick, not a fixed bias: recent
 Claude gaps of 6.5-9.5 (Opus 5 to Fable 5.2) put Model 7 (Nov 2026) at ECI 178.2-181.2. Claude's gap runs ~3
 points above GPT's on Epoch's math, puzzle and game benchmarks, whose share of ECI keeps rising,

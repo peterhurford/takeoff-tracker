@@ -39,9 +39,9 @@ from tracker.data.rsi import (
     _TASTEVAL_PREDICT_TARGET, _TASTEVAL_BOARD_URL, _TASTEVAL_SOURCE_URL, load_rsi_automation,
     load_rsi_code, load_rsi_experiments, load_rsi_horizon, load_rsi_survey, load_tasteval,
 )
-from tracker.data.aeci import load_metr_aeci
+from tracker.data.aeci import load_anthropic_aeci, load_metr_aeci
 from tracker.models.eci import (
-    _METR_BREAK, _METR_GAP_FROM, _metr_gap_trend, _metr_offsets, _metr_on_eci,
+    _AECI_FINISH_LEAD, _METR_BREAK, _METR_GAP_FROM, _metr_gap_trend, _metr_offsets, _metr_on_eci,
 )
 from tracker.models.datacenters import _DC_TIMING_OPTIONS
 from tracker.models.rsi_evidence import (
@@ -1607,6 +1607,14 @@ def _render_rsi_metr():
     # Outside `_build`: the memo keys on the data it closes over.
     metr_eci = _metr_on_eci(rows)
     tk_now = _tk_trained_now(eci_today, today)
+    # Internal models newer than METR's assessment, from Anthropic's own AECI
+    # chart: projected ECI as the trained frontier reads them, and that chart's
+    # AECI, a later fit than METR's, so drawn apart, never on METR's fit.
+    known = {r['model'] for r in metr_eci}
+    own = {r['model']: r['aeci'] for r in load_anthropic_aeci() if r['lab'] == 'Anthropic'}
+    later = [dict(r, date=r['date'] - _AECI_FINISH_LEAD, produced=True,
+                  aeci=own[r['model']])
+             for r in _metr_on_eci() if r['model'] not in known and r['model'] in own]
 
     def _build():
         figure = go.Figure()
@@ -1654,6 +1662,14 @@ def _render_rsi_metr():
              what="Projected ECI", note=" (AECI less Claude's gap at that date; bar: 80%)",
              error_y=dict(type='data', array=[1.2816 * r['sd'] for r in projected],
                           color='rgba(216,119,79,0.45)', thickness=1, width=0))
+        if later:
+            dots(later, "Later internal (Anthropic's chart): ECI, projected", orange,
+                 'square-open', ys=[r['eci'] for r in later], what="Projected ECI",
+                 note=" (Anthropic's AECI less its Fable 5.2 gap; bar: 80%)",
+                 error_y=dict(type='data', array=[1.2816 * r['sd'] for r in later],
+                              color='rgba(216,119,79,0.45)', thickness=1, width=0))
+            dots(later, "Later internal: Anthropic's own AECI", orange, 'triangle-up-open',
+                 size=10, note=" on Anthropic's Dec 2026 chart, a later fit than METR's")
         matched = [(r, eci[r['epoch_model']]) for r in anth if r['epoch_model'] in eci]
         figure.add_trace(go.Scatter(
             x=[e['date'] for _, e in matched], y=[e['eci'] for _, e in matched],
@@ -1736,7 +1752,12 @@ def _render_rsi_metr():
         ("Projected ECI",
          "Each internal model's AECI less Claude's gap at its date (fitted since "
          "2025), with 80% bars: what Epoch's index would likely read. Blue dots are "
-         "other labs' record-setting models; METR shows no others."))
+         "other labs' record-setting models; METR shows no others."),
+        ("Projected ECI takes it off",
+         "Triangles: internal models newer than METR's assessment, on Anthropic's own "
+         "AECI chart (Dec 2026), a later fit whose scale sits a few points off METR's, "
+         "so they stay off METR's fit. Their squares "
+         "are the projected ECI the takeoff model's trained frontier uses."))
 
 
 def _render_rsi_direction(end_year):
