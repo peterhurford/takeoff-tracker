@@ -1,0 +1,1 @@
+{"baseline":"eli-adjusted","params":{},"horizon":2040,"labs":[{"id":"o1","country":"us","name":"Anthropic","compute":1,"history":"baseline"},{"id":"c1","country":"china","name":"ByteDance","compute":0.2,"labor":1,"rdLag":false,"history":"own"}],"policies":[{"id":"r1","kind":"lag","target":"us","start":2027,"end":2040,"params":{"months":3,"mode":"hold"}}],"upliftYears":true}

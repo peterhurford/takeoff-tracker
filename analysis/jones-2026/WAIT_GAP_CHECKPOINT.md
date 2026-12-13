@@ -145,6 +145,36 @@ against the tracker's (0.4-0.85 against ~2), gives 4.3-5.8, his 4.6-6.2 at the t
 App defaults: 2.69 -> 7.84 months with none; indefinite 13.8 -> 20.7 (breakthroughs still land
 in the waiting run).
 
+## Closed form, AIFP's parameters, a lower frozen-AI pace (Dec 13)
+
+- **Closed form** (`bridge/closed_form.py`): in the reduced form at constant pace y, help a and
+  difficulty b, a lag L settles at a delay of L a / (b - a), reached at rate y (b - a); at a >= b it
+  grows without limit. a 0.04, b 0.07: 3.9 months at 6 years (predicted 4.0); a = b 0.082: 7.7 at
+  2 years, 24 at 6; AIFP's a 0.077 > b 0.038: 12 at 2 years. So the wait's multiple of the lag is
+  help over net difficulty, and b - a is what the acceleration data pin given input growth:
+  d ln y/dt = (input term) - (b - a) y.
+- **AIFP's exposed parameters** (`bridge/aifp_params.py`, the explorer's 12 sliders, one at a time,
+  eli-adjusted): the 3-month wait's ASI delay stays 7.7-10.9 months (default 9.4) under 2024
+  software rate 0.63-3.0, experiment-compute slowdown 1.42-2.93 and asymptote 58-1e5, uplift
+  doubling time 1.9-6.0, present uplift 2-10, taste slope 1.56-3.38. Under the indefinite wait the
+  pace falls 22 -> 16 -> 12.6 -> 7.8 ECI/yr (Jan 2027, +1, +2, +4 years), and 12-16 at +2 years
+  under every setting but Beta change, which raises it (1.24: 15.7; 1.6 explodes at once, wait 3.4
+  months). In its public code the pace is r_software x RS'/RS (research effort over cumulative
+  stock), so the frozen-help fall and the give-back are one mechanism, not separately settable.
+- **Frozen-AI pace pinned at 0.46** (the 2024-25 pace over today's on AECI; app default draws
+  0.46-1), app defaults otherwise, 1,000 scenarios (`frozen_runs.py`, `frozen_sum.py`):
+
+| | App default | Pinned 0.46 |
+|---|---|---|
+| Ultraintelligence median / P(by end-2028) | Jul 2028 / 72% | Aug 2028 / 68% |
+| 3-month wait | +2.7 months | +2.9 |
+| Indefinite wait | +13.9 | +16.1 |
+| Compute freeze | +7.7 | +10.4 |
+| AI ban | +13.4 | +15.6 |
+
+  The finite wait barely moves because the pinned pace lowers fitted experiment-compute growth,
+  not b - a; in Jones and AIFP the same observed acceleration would force b - a down with it.
+
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
 - `wait_probe.py <repo> <tk_key> <values...>`: paired 3-month wait delay and indefinite wait.
@@ -156,8 +186,9 @@ They import `run_takeoff.py` (one directory up) and need `cpu-slots --slots 2`.
 - `bridge_runs.py <repo> <outdir> <policy>... [key=value ...]`: base / wait1 / wait3 / waitinf
   per-scenario pace, factors and ECI to `runs/bridge/<tag>_<policy>.npz`.
 - `jones_wait.py <repo> [months ...]`: Jones's 216 cases under a finite lag.
+- `frozen_runs.py <repo> def|f46`, `frozen_sum.py <repo>`: the frozen-pace table above.
 - `jones_cases.py <repo> [compute x/yr]`: his constant cases one by one, delay against help per point.
-- `bridge/`: `check.py <tag>` (paired delays), `split.py <tag>` (help vs inputs), `trace_one.py <tag>` (one median scenario by month), `emul.py <tag>`
+- `bridge/`: `check.py <tag>` (paired delays), `split.py <tag>` (help vs inputs), `trace_one.py <tag>` (one median scenario by month), `emul.py <tag>`, `closed_form.py` (L a / (b - a)), `aifp_params.py` (explorer sliders)
   (per-scenario emulator), `swap.py` (shared reduced form, `TAG=` env), `aifp.py` (AIFP series).
   `jones_wait.py` and `swap.py` need a Python whose pandas parses dates (the `dev` env's
   pandas 2.2.3 segfaults in `to_datetime`; pyenv 3.14.0 works).
