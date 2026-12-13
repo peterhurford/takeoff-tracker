@@ -140,6 +140,11 @@ times today's software rate), clipped to 0.05-2. 2024-25's pace was slowing, so 
 lower where r is high, since there inputs held less of the slowdown back. Anthropic's AI R&D
 Risk Update (Dec 2026) likewise expects progress without AI to slow back toward historical
 rates. Off, each scenario draws its share between `frozen_pace_low` and `_high` (0.46-1).
+
+Difficulty reads a lab's own stock S, so a lab that discovers less under a policy finds its next
+ideas easier: the give-back. With `giveback_kept` k below 1 (app and model file 1), a policy run
+from its start pays penalty k P(S) + (1 - k) P(S_ref), S_ref the paired no-policy run's stock that
+month, and the research a step buys moves by the same amount; the no-policy path is unchanged.
 Measured growth is about 3x a year (OpenAI's disclosed compute, 0.2, 0.6 and 1.9 GW over
 2023–25; Epoch puts final training runs near a tenth of its R&D compute). Forethought's r counts researcher effort alone, so its figures (Eth & Davidson 1–4, or
 0.5–2 with hardware fixed; Davidson & Houlden 1.2) do not transfer one-for-one.

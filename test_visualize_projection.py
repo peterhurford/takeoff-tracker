@@ -5960,6 +5960,24 @@ class TestPacing:
             np.testing.assert_array_equal(a[inside], b[inside])
             assert not np.any(b[~inside] <= years[-1])
 
+    def test_giveback_kept_moves_policy_delays_not_the_headline(self, monkeypatch):
+        """`tk_giveback_kept` below 1: `_tk_run_cut` hands each policy run the
+        no-policy run's difficulty stock (`_tk_giveback`), so a 3-month
+        deployment lag delays ultraintelligence more, while the no-policy run's
+        ECI paths are unchanged."""
+        day = tr_dates._today().replace(hour=0, minute=0, second=0, microsecond=0)
+        out = {}
+        for kept in (1.0, 0.2):
+            monkeypatch.setattr(_fake_st, "session_state", {"tk_giveback_kept": kept})
+            run = m_takeoff_runs._tk_run_seeded(day)
+            assert (m_takeoff_runs._tk_giveback(run, 0.5) is None) == (kept == 1)
+            lagged = m_takeoff_runs._tk_run_cut(run, None, lag=(0.5, 3.0, None))
+            free, slow = run["eci"]["ultra"], lagged["eci"]["ultra"]
+            ok = np.isfinite(free) & np.isfinite(slow) & (free > 0.5)
+            out[kept] = (run["eci"]["paths"], float(np.median(slow[ok] - free[ok])))
+        np.testing.assert_array_equal(out[1.0][0], out[0.2][0])
+        assert out[0.2][1] > out[1.0][1] + 1 / 12
+
     def test_a_slowed_us_takes_china_breakthroughs_from_china_on_it(self, monkeypatch):
         """`_tk_run_cut`: the slowed US takes China's breakthroughs from China's
         takeoff on the slowed US, not on the free one, and under a research

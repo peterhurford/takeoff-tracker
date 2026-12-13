@@ -1568,6 +1568,15 @@ def _tk_adv_human_feedback(number, coding_fit):
     if not st.session_state.get("tk_frozen_from_history"):
         number("Frozen-AI pace, low (× today's)", "frozen_pace_low", 0.05, 2.0, 0.05, frozen)
         number("Frozen-AI pace, high (× today's)", "frozen_pace_high", 0.05, 2.0, 0.05, frozen)
+    number("Give-back kept by a lab that falls behind", "giveback_kept", 0.0, 1.0, 0.1,
+           "A lab that discovers less under a policy (a deployment lag, a freeze, a ban) "
+           "finds its next ideas easier, since difficulty grows with what it has found. "
+           "1 keeps all of that give-back; below 1, from the policy's start its difficulty "
+           "is this share of its own and the rest the no-policy run's, as if ideas found "
+           "elsewhere still raise the bar. The no-policy path, and so the headline dates, "
+           "do not move; every policy's delay grows as this falls. Jones et al. and AIFP "
+           "give back less than the help a lagging lab loses; this model, at 1, gives back "
+           "about twice it (analysis/jones-2026).")
 
 
 def _tk_adv_breakthroughs_cycles(number):

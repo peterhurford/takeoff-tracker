@@ -234,12 +234,21 @@ def _tk_run(today, progress=None):
     return run
 
 
+def _tk_giveback(run, start):
+    """The no-policy `run`'s difficulty stock for a policy from `start`
+    (`_tk_simulate`'s `giveback`), or None at `giveback_kept` 1."""
+    stock = run["result"]["workflow_progress"].get("difficulty_stock")
+    if run["inputs"]["params"].get("giveback_kept", 1) >= 1 or stock is None:
+        return None
+    return (float(start), run["result"]["workflow_progress"]["years"], stock)
+
+
 def _tk_finish(inputs, onset_years, cut=None, years=None, review=None, limit=None,
-               cap=None, lag=None):
+               cap=None, lag=None, giveback=None):
     """`_tk_run`'s last step, the simulation on its prepared `inputs` and
     paired coding dates, read as ECI; `cut`, `review` and `limit` as `_tk_simulate`
-    takes them, `cap` as `_tk_cap`, and with `years` the run stops at the
-    first month that many years out."""
+    takes them, `cap` as `_tk_cap`, `giveback` as `_tk_giveback`, and with
+    `years` the run stops at the first month that many years out."""
     params, ultra = inputs["params"], inputs["ultra"]
     full = params["years"]
     # Stopped on one of the full run's own months, so its grid is that run's.
@@ -251,7 +260,7 @@ def _tk_finish(inputs, onset_years, cut=None, years=None, review=None, limit=Non
                           cut_years=full if cut is not None and params["years"] < full else None,
                           review=review, limit=_tk_merge_limits(
                               limit, None if cap is None else (cap[0], cap[1], lift)),
-                          inbound=inputs.get("inbound"), lag=lag)
+                          inbound=inputs.get("inbound"), lag=lag, giveback=giveback)
     # The ECI trend reflects the compute growth behind it: the data-center
     # series' own historical fit when its projection is in use.
     for key in ("hist_compute", "eci_rates", "eci_lead", "eci_start_dev", "eci_today"):
@@ -287,10 +296,11 @@ def _tk_run_cut(run, cut, years=None, review=None, limit=None, cap=None, lag=Non
                 + ([limit[0]] if limit else []) + ([cap[0]] if cap else [])
                 + ([lag[0]] if lag else []))
     inputs = run["inputs"]
+    gb = _tk_giveback(run, start)
     fixed = _tk_finish(inputs, run["onset"], cut, review=review, limit=limit, cap=cap,
-                       lag=lag)
+                       lag=lag, giveback=gb)
     onset = _tk_cut_onset(run["onset"], run, fixed, start)
-    slowed = dict(_tk_finish(inputs, onset, cut, years, review, limit, cap, lag),
+    slowed = dict(_tk_finish(inputs, onset, cut, years, review, limit, cap, lag, gb),
                   inputs=inputs, onset=onset)
     pause = _tk_cut_hold(cut, _PC_RESEARCH) if cut and isinstance(cut[0], tuple) else None
     if inputs.get("inbound") is None or pause is None:
@@ -305,7 +315,7 @@ def _tk_run_cut(run, cut, years=None, review=None, limit=None, cap=None, lag=Non
     cfg = _cn_tk_settings()
     inputs = dict(inputs, inbound=_tk_inbound(cn, len(onset), inputs["params"],
                                               cfg["jump_leak"], cfg["jump_lag"], pause))
-    return dict(_tk_finish(inputs, onset, cut, years, review, limit, cap, lag),
+    return dict(_tk_finish(inputs, onset, cut, years, review, limit, cap, lag, gb),
                 inputs=inputs, onset=onset)
 
 

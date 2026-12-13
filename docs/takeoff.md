@@ -330,6 +330,14 @@ the compiled-loop `train_hold` case).
 every use: the frontier's rise from the start, capped at the end, so growth resumes from the
 frozen level and never makes up the time lost; a `train_hold` inside it holds training at the
 frozen level rather than cutting twice (`test_a_compute_freeze_holds_every_use_and_never_catches_up`).
+`giveback_ref=` (start, years, stock) shares the give-back: from the policy's start a run's
+difficulty penalty is `giveback_kept` of its own stock's and the rest the no-policy run's
+(`workflow_progress["difficulty_stock"]`, kept in `_tk_simulate`'s result only when
+`giveback_kept` < 1), in both loops (compiled-loop `giveback` case). `_tk_run_cut` hands every
+policy run the base run's stock (`_tk_giveback`); at 1, the default, nothing changes bit for bit
+(`test_a_lab_that_falls_behind_keeps_only_giveback_kept_of_the_easier_ideas`,
+`test_giveback_kept_moves_policy_delays_not_the_headline`).
+
 `research_pause=` (Pacing's *Pause algorithmic research*) is a step-loop option in both loops:
 inside it the step's research advance is dropped, so the software stock holds while compute
 grows and models train on the algorithms found (`test_a_research_pause_holds_the_software_stock_while_compute_grows`,

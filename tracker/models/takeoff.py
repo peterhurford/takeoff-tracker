@@ -2159,7 +2159,7 @@ def _tk_simulate(params, onset_years, model_source_digest, experiment_starts, ex
                  baseline_yield=1.0, compute_rates=None, historical_compute_rate=None,
                  coding_capability=None, coding_weights=None, human_curve=None,
                  capability_at=None, cut=None, cut_years=None, review=None, limit=None,
-                 inbound=None, lag=None):
+                 inbound=None, lag=None, giveback=None):
     """`takeoff.simulate` plus the tab's quantiles, holding per draw only what
     the tab reads per draw: cached results stay in memory, ~3.4 MB per (draws x
     months) array. With `capability_at` (years), only each draw's capability then
@@ -2171,7 +2171,9 @@ def _tk_simulate(params, onset_years, model_source_digest, experiment_starts, ex
     `start` (`takeoff.simulate`'s `review`); `limit` = (start, ECI gain over
     today's model or None, end or None) keeps AI above that level, or all
     AI, out of AI R&D (`takeoff.simulate`'s `ai_limit`); `lag` = (start,
-    months, end or None) an internal deployment lag (`deploy_lag`)."""
+    months, end or None) an internal deployment lag (`deploy_lag`); `giveback`
+    = (start, years, stock) the no-policy run's difficulty stock
+    (`giveback_ref`)."""
     # The source digest invalidates results when the imported simulator changes.
     result = takeoff.simulate(params, n=len(onset_years), onset_years=onset_years,
                              experiment_slopes=experiment_slopes, compute_rates=compute_rates,
@@ -2182,7 +2184,7 @@ def _tk_simulate(params, onset_years, model_source_digest, experiment_starts, ex
                              review=review, ai_limit=limit, train_hold=_tk_cut_hold(cut),
                              compute_freeze=_tk_cut_hold(cut, _PC_FREEZE),
                              research_pause=_tk_cut_hold(cut, _PC_RESEARCH),
-                             inbound=inbound, deploy_lag=lag)
+                             inbound=inbound, deploy_lag=lag, giveback_ref=giveback)
     if capability_at is not None:
         wp = result["workflow_progress"]
         k = min(int(np.searchsorted(wp["years"], capability_at)), len(wp["years"]) - 1)
@@ -2216,6 +2218,9 @@ def _tk_simulate(params, onset_years, model_source_digest, experiment_starts, ex
     progress["agent_share"] = progress["agent_share"].astype(np.float32)
     for key in _TK_UNREAD:
         progress.pop(key)
+    # Kept only where a policy run will read it (`_tk_giveback`).
+    if params.get("giveback_kept", 1) >= 1:
+        progress.pop("difficulty_stock")
     return result
 
 
