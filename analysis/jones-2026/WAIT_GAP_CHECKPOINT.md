@@ -114,10 +114,13 @@ Both follow-ups also fail (breakthroughs off, 3-month wait, paired median months
   2.88 months (ultra 1.73 years); 2.87 / 2.86 at r 0.6 / 0.4 (ultra 2.01 / 2.31). Indefinite
   21.5 / 26.5 / 29.6.
 
-Nothing tried takes the tracker's 3-month wait past ~3.8 months; it stays about 1x the lag.
-Not yet tried: putting AI help on compute rather than labor (Jones's Q multiplies all
-effective compute), and running the emulator per scenario on Jones's own structure to see
-which of his features the tracker lacks.
+- **AI help on compute** (`exp_software` 0.95, no spread: experiment compute scales with the
+  deployed model's algorithms): 2.55 months; 2.59 with elasticity 1.1; 2.26 / 1.78 with r
+  0.5 / 0.3 (ultra 2.02 / 2.35 years).
+
+Nothing tried takes the tracker's 3-month wait past ~3.8 months; it stays about 1x the lag
+under every setting and the structural patches tried. Not yet tried: the reverse direction,
+removing Jones's features one at a time in his own ODE to see which brings him to ~1x.
 
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
