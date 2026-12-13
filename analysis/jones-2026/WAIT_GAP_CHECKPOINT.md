@@ -308,6 +308,16 @@ the 3-month wait is 2.8 / 3.0 / 3.2 months at r < 0.7 / 0.7-1.4 / > 1.4: help th
 caps it whatever b is. general_speedup 3 speeds researchers ~15% a point on top of the survey's 6-7%, so
 it breaks the survey fit, and alone pushes first-year acceleration to 0.52, above the data.
 
+## Give-back drawn per scenario (Dec 13, branch `claude/gb-draws`)
+
+Default now 1 / 0.4 / 0.2 kept in 50 / 30 / 20% of scenarios, shared only while a run is behind the
+no-policy stock. Speed-up check (`gb_speedup.py`): Pacing's compute reallocation puts 24% of draws
+ahead at +2 years; sharing both ways vs only while behind moves its delay 2.95 vs 3.17 months at
+kept 0.4, so one-sided, by the setting's own reading. `gb_draws_menu.py`, all kept vs drawn: headline
+Sep 2028 / 64% both; wait3 3.0 -> 3.9 mo (>= 6 mo in 2% -> 25%); waitinf 16.2 -> 18.4; freeze 12.8 ->
+17.0; abandon 15.9 -> 17.9; China catches the US by 2031 under wait3 15% -> 19%, waitinf 50 -> 51%,
+freeze 36 -> 39%, no policy 9% both.
+
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
 - `wait_probe.py <repo> <tk_key> <values...>`: paired 3-month wait delay and indefinite wait.
@@ -325,6 +335,7 @@ They import `run_takeoff.py` (one directory up) and need `cpu-slots --slots 2`.
 - `gb_menu.py <repo> [kept ...]`: shared give-back's delays and China's catch-up, app path.
 - `q_accel.py <repo> [run .pkl]`: log software pace on ECI, time and both, data and model.
 - `meta_grid.py <repo> <tag> kept=... [tk_key=value]`, `meta_mix.py <repo>`: meta-uncertainty packages.
+- `gb_speedup.py <repo>` / `gb_draws_menu.py <repo>`: the speed-up check; all-kept vs drawn delays.
 - `accel_weight.py <repo> run|report`: weighting by observed acceleration.
 - `dip_check.py <repo>`: the model's early acceleration measured as the data are.
 - `highr_accel.py <repo> name[:key=value,...]...`: first-year acceleration by r, split by factor.
