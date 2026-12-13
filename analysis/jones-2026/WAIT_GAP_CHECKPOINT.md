@@ -186,6 +186,51 @@ in the waiting run).
   Epoch 0.81-0.88), not at 2024-25's acceleration: difficulty grew with the pace since.
   The model's own median pace by quarter from today: 30, 29, 26, 29, 34, 40 ECI/yr.
 
+## Prototype: calibration to the acceleration (Dec 12 night, branch `claude/accel-proto`, not for master)
+
+`accel_proto.py` with `_PROTO` hooks in `takeoff_model.py`. Software part of the trained frontier's
+pace (compute adds 3.3 of 26.3 ECI/yr): 2024-25 at 0.62 of today's, accelerating -0.22/yr then and
+0.29/yr since 2025. **fz:** each scenario's frozen share = 0.62 - 0.22 / (beta x software rate), median
+0.55 / 0.46 / 0.29 at r < 0.7 / 0.7-1.4 / > 1.4. **fzg:** plus a per-draw `general_speedup` (may be
+negative) solved, breakthroughs off, so research pace accelerates 0.29/yr over the first year;
+unfitted the model gives 0.46 (0.18 / 0.47 / 0.86 by r), fitted 0.33 (0.38 / 0.32 / 0.33), 39-50% of
+draws still off by more than 0.1. App defaults otherwise, 1,000 scenarios, paired median months:
+
+| | App default | fz | fzg |
+|---|---|---|---|
+| Ultraintelligence median / P(by end-2028) | Jul 2028 / 72% | Aug 2028 / 69% | Nov 2028 / 57% |
+| 3-month wait | 2.7 | 2.9 | 2.4 |
+| Indefinite wait | 13.9 | 15.7 | 11.8 |
+| Compute freeze | 7.7 | 9.7 | 11.2 |
+| AI ban | 13.4 | 15.4 | 11.3 |
+
+By r (r < 0.7 / 0.7-1.4 / > 1.4), fzg's 3-month wait is 2.3 / 2.4 / 2.6: fitting help to the
+acceleration lowers it for r > 0.7, and the model's wait stays ~1x the lag at high r where the
+constant-help reduced form predicts 9-70 months. Matching the model's first year (2027) to 2025-26's
+average acceleration understates help if acceleration itself rises.
+
+**Weighting by the observed acceleration** (`accel_weight.py`, prototype I): weights exp(-(slope - target)^2 / 2 sd^2)
+on each scenario's early slope with breakthroughs off (same draws), applied to the frozen-share runs (unweighted
+Aug 2028, 69%). Research pace against 0.29: 1 year Oct-Nov 2028, 59-60% (freeze 13.6-14.2 months); half a year
+Sep 2028, 66%. Deployed ECI pace against 0.25: 1 year May-Jun 2028, 86-89% (the model's ECI pace falls in its
+first year, median -0.22, so weighting favors fast scenarios); 18 months Aug 2028, 76-80%. The direction
+depends on the measure, so conditioning is not robust.
+
+**Like for like** (`dip_check.py`): the app's kernel slope on history joined to each scenario's deployed ECI
+(breakthroughs off): 31.7 ECI/yr at today against history alone's 26.7, then 32.2 / 34.6 / 40.9 at +0.5 / 1 /
+1.5 years; acceleration over the first year median 0.02 (25-75% -0.25 to 0.49), 0.15 from +0.5 to +1.5, against
+the data's 0.25. Raw quarterly deployed pace 31.2, 27.0, 25.8, 27.9, 30.9, 34.4: the first quarter overshoots
+the calibrated 26.5 by 18%, then dips.
+
+## Why high r accelerates fast in year one (`highr_accel.py`)
+
+Frozen share from r in every run; medians of first-year research-pace slopes, per year, r < 0.7 / 0.7-1.4 /
+> 1.4. Breakthroughs off: acceleration -0.04 / 0.35 / 0.86; inputs less difficulty -0.97 / -0.63 / -0.17;
+help (AI + judgment) 0.93 / 0.92 / 1.00. Help grows the same at every r; the gradient is the frozen-AI drag.
+Breakthroughs add ~0.1. No setting fixes it: direction adoption 0: 0.80; RSI trend weight 0: 0.91;
+returns spread 30: 0.67 (Aug 2028, 69%); r fixed at 1: all 0.46 (Aug 2028, 67%). Research pace is not
+what the data measure: see *Like for like* above.
+
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
 - `wait_probe.py <repo> <tk_key> <values...>`: paired 3-month wait delay and indefinite wait.
@@ -197,6 +242,10 @@ They import `run_takeoff.py` (one directory up) and need `cpu-slots --slots 2`.
 - `bridge_runs.py <repo> <outdir> <policy>... [key=value ...]`: base / wait1 / wait3 / waitinf
   per-scenario pace, factors and ECI to `runs/bridge/<tag>_<policy>.npz`.
 - `jones_wait.py <repo> [months ...]`: Jones's 216 cases under a finite lag.
+- `accel_proto.py <repo> fit|policies|summary`: the prototype above (needs branch `claude/accel-proto`'s `_PROTO` hooks in `takeoff_model.py`).
+- `accel_weight.py <repo> run|report`: weighting by observed acceleration.
+- `dip_check.py <repo>`: the model's early acceleration measured as the data are.
+- `highr_accel.py <repo> name[:key=value,...]...`: first-year acceleration by r, split by factor.
 - `accel_test.py <repo>`: observed acceleration by series and the help it implies.
 - `frozen_runs.py <repo> def|f46|f4663`, `frozen_sum.py <repo>`: the frozen-pace table above.
 - `jones_cases.py <repo> [compute x/yr]`: his constant cases one by one, delay against help per point.

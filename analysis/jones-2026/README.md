@@ -11,9 +11,10 @@ Analysis of Dec 10–11 2026; my model at the app's defaults (seed 42, 1,000 dra
 - **Headline odds nearly agree, for different reasons.** They: 69% of parameter cases reach
   AECI 300 by end-2028. Mine: **56–68%** at the Epoch-ECI equivalent; median Aug–Nov 2028 vs
   their Jun 2028.
-- **The real disagreement is what drives today's pace.** They read it as mostly AI feedback;
-  freeze AI improvement and progress decays. Mine *assumes* frozen-AI pace holds (I calibrate
-  experiment compute to make it so). Nearly every policy difference below follows from this.
+- **The real disagreement is help per point against difficulty per point** (*How the three
+  models differ*): theirs about equal, mine about half, and mine shrinks as AI takes over. So a
+  wait compounds in theirs and costs about the lag in mine. Since Dec 13 mine's frozen-AI pace
+  falls back to 2024-25's level, as theirs falls, which moves freezes but not finite waits.
 - **Their headline is fragile in ways the paper underplays**: whose frontier you fit (Epoch's
   public US frontier shows no acceleration; METR's all-developer AECI gives 8% with their own
   machinery) and assumed input growth (5×→2.9× compute moves their constant panel 44%→64%).
@@ -84,40 +85,49 @@ End-2028 ECI percentiles (mine): 10th 227, 25th 254, 50th 319, 75th 417, 90th 50
 My freeze holds compute only (staff keep growing). Freezes bite more where r≤1 (9.8–16 mo)
 than r>1 (6–8 mo): same direction as theirs, compressed.
 
-Why waits barely work in mine (Dec 12-13; `WAIT_GAP_CHECKPOINT.md` has the tests): one reduced
-form reproduces all three models' waits (Jones 9.1 against his 9.0, mine 2.2 against 2.1, AIFP's
-paths within 1 ECI). Two parts, both tested:
-- Help per ECI point of the model in use: mine 0.03-0.05, AIFP 0.077, Jones 0.082. Across
-  Jones's own cases the 3-month wait's cost tracks it: 2.8 months below 0.02, 4.6-6.2 at mine,
-  9.3 at 0.08 and up. His is assumed (s_K 0.75 on all compute), the data pinning only the net.
-- At matched help, my difficulty falls back about twice as fast as help is lost (his 0.4-0.85x):
-  a lab that discovers less finds the next ideas easier. Making the waiting run pay the no-wait
-  run's difficulty, nothing else changed, takes the 3-month wait from 2.3 to 8.6 months (Jones
-  9.0); keeping 20-40% of the give-back, his ratio, gives 4.3-5.8 (his 4.6-6.2 at my help).
-  No setting raises my help per point alone: each one also speeds the no-policy path.
+## How the three models differ (Dec 12-13; tests in `WAIT_GAP_CHECKPOINT.md`)
 
-- Not the frozen-AI pace: at 0.46 in every scenario, the 3-month wait still delays
-  ultraintelligence 2.0 months (1 to 1: 2.0).
-- Mine: a 3-month-old model trails 7-8 ECI and costs 18-23% of the research rate, 2.6-3.1% per
-  point. That is the growth of my AI help factor along the path: 3.2% per point in H1 2027,
-  4.6% in H2, 6.6% in H1 2028, low while people still do half the work (47% in Jan 2027, 1% by
-  Jan 2028). Of the 3.1%, experiments' software share gives 0.7, AI speed, copies' compute and
-  re-splitting none; the rest, about 2.3, is coding automation, by elimination.
-- Jones et al.: AI quality multiplies all research compute (Q*K), compute elasticity 0.75 from
-  the start, so research input rises s_K/c = 12.5% per AECI point (~17% per ECI point) and the
-  idea flow lambda*s_K/c, ~8% per ECI point at lambda 0.5. beta is then backed out of the AECI path
-  (beta = 0.75*lambda - c*b0), so the data pin only the net; the gross is the 0.75 assumption.
-- AIFP (v7 memo): coding uplift doubles every 2.9 progress-months from 4.3x, so a 6-month-old
-  model gives about a third of the newest one's help.
-- Anthropic's survey rounds (`_RSI_SURVEY` against each model's ECI): researcher uplift rises
-  6.8% per ECI point on the broad polls (6.3% without Model 4's 12x; 4.2% with Model 4 at 4x,
-  2.6% at the interviews' 2x). My coding slope is fitted to these rounds, so they test Jones and
-  AIFP, not me: Jones's ~17% per point of research input is 2.5x the survey's fastest reading.
-  Caveat: the survey measures researchers' own speed, and Jones's channel is compute.
-- Untested in all three models: how a researcher's speedup becomes research speed (lambda,
-  the work people still do, experiments' compute). The survey checks only the step my model
-  is fitted to; the AECI path, the Risk Update's attribution and the survey all see the input
-  or the net, with difficulty absorbing the rest.
+One reduced form, in Epoch-ECI points, reproduces all three models' waits (Jones 9.1 months against
+his 9.0, mine 2.2 against 2.1, AIFP's wait paths within 1 ECI):
+ln y = ln y_b + a [E_use - E_b] - b [E - E_b], with y the pace, E_use the model in use, a the help
+per point of the model in use and b the difficulty per point of research found. In it a lag L
+settles at a delay of **L a / (b - a)**, or grows without limit when a >= b (`bridge/closed_form.py`).
+Every difference below works through a, b, or how they move as AI takes over.
+
+| | Jones et al. | AIFP | Mine |
+|---|---|---|---|
+| What AI help multiplies | all research compute (Q x K, compute share 0.75) | coding labor (uplift doubles every 2.9 progress-months) | the work AI takes over (Amdahl) and part of people's hours, inside a CES with experiment compute |
+| Help per ECI point, 2027 (a) | 0.082, set by the assumed share | 0.077 | 0.03-0.05, the staff survey's 6-7% a point through lambda 0.5 |
+| As AI takes over | constant per point | constant | shrinks: a 3-month lag's rate loss fades from 30% to 2% over 18 months |
+| Difficulty per point (b) | 0.093, backed out of the AECI path given a | 0.038; pace = r x research effort / research stock | 0.053-0.086, from the r prior (0.5 / r) |
+| b against a | about equal: the data pin only the net | a above b | b about 2a |
+| 3-month wait from Jan 2027 | 9.0 months (AECI 300) | 9.4 (ASI, ECI 259); 7.7-10.9 under all 12 sliders | 2.9 (ultraintelligence, ECI 250) |
+| With AI frozen | falls to the input-driven rate | 22 -> 12.6 -> 7.8 ECI/yr at +2 / +4 years; one equation with the give-back | settles at 2024-25's level, per scenario (since 59464f6): 0.55 / 0.46 / 0.29 of today's at r < 0.7 / 0.7-1.4 / > 1.4 |
+| Indefinite wait | ~6.5 years | ~9 years | 15.7 months |
+
+What makes my waits short, each tested:
+- **Help against difficulty.** Across Jones's own cases the 3-month wait tracks a: 2.8 months below
+  0.02, 4.6-6.2 at mine, 9.3 at 0.08 and up. Making my waiting run pay the no-wait run's difficulty
+  (no give-back) takes it from 2.3 to 8.6 months.
+- **Help that shrinks.** Doubling my help per point, with r lowered to hold the no-policy date,
+  gives 2.2-2.4 months where the reduced form at constant help predicts 7.8. No setting raises my
+  help without also speeding the no-policy path, and none takes the wait past ~3.8 months.
+- **Not the frozen-AI pace.** At 0.46 in every scenario the wait is 2.9 months; with AI frozen the
+  indefinite wait and freezes move (13.9 -> 15.7 and 7.7 -> 9.7 months), the finite wait does not.
+
+What the evidence says, each piece checking only part:
+- **Staff survey:** researcher speed rises 6-7% a point. My coding slope is fitted to it; Jones's
+  17% a point of research input is 2.5x it, through compute, which the survey does not measure.
+- **Acceleration is not constant.** The trained frontier's smoothed pace slowed at 0.13-0.25 a year
+  through mid-2025, then sped up at 0.28-0.46 after the Oct 2025 break, easing to ~0.2 by late
+  2026 (possibly the smoother's edge). Pre-break as the no-AI baseline, at my b the data imply help of
+  0.034-0.045 a point; but at high r they imply help near difficulty, and waits of 9-70 months that my
+  shrinking help never produces.
+- **My early path:** measured as the data are, my first year accelerates 0.02 a year (0.15 from 6 to
+  18 months), below the data's 0.2-0.46, and its first quarter overshoots today's pace by 18%.
+  Fitting help or weighting scenarios to the acceleration moves the headline either way depending
+  on the pace measured (Nov 2028 / 57-60% on research pace, May-Jun 2028 / 86-89% on deployed ECI),
+  so neither is adopted.
 
 ## Where their identification is weak
 
@@ -133,7 +143,8 @@ paths within 1 ECI). Two parts, both tested:
 
 ## Where mine looks weak beside theirs
 
-1. Frozen-AI steady pace is imposed: make it an uncertain parameter or fit AECI curvature.
+1. Help per point is fitted to researchers' own speed, never to research output, and shrinks by
+   construction; nothing yet tests that against data.
 2. r prior: their rising case implies r ≳ 1.1 at every λ; half my prior is below 1.
 3. No backcast against 2024–26 acceleration, which is their whole identification.
 4. Labor automation may be conservative (1.76× vs 12× self-reports; direction 93% human), though
