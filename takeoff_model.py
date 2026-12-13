@@ -96,6 +96,11 @@ DEFAULTS = {
     # frozen; 0 leaves compute the only growing input (no hiring, experiment
     # compute growing with the frontier).
     "baseline_inputs": 100.0,
+    # The pace, as a share of today's, that research settles at with AI frozen
+    # at today's level: each draw's share uniform between these (row 27).
+    # Non-AI inputs grow at that share of the rate that would hold today's
+    # pace, so the frozen-AI pace falls toward it. 1 and 1: today's pace holds.
+    "frozen_pace_low": 1.0, "frozen_pace_high": 1.0,
     # Human research staff growth a year until a draw's RSI, and after it.
     # More staff speed the human share of the work (Amdahl), so they matter
     # until autopilot and not after.
@@ -274,6 +279,8 @@ def validate(params):
         (-5 <= p["substitution"] <= 0.9, "Substitution must be between -5 and 0.9."),
         (p["ai_speed"] >= 1, "AI speed must be at least 1x."),
         (0 <= p["baseline_inputs"] <= 200, "Baseline input growth must be between 0 and 200%."),
+        (0 < p["frozen_pace_low"] <= p["frozen_pace_high"] <= 2,
+         "The frozen-AI pace range must be positive, low before high, at most 2x today's."),
         (-90 <= p["judgment_drift"] <= 300, "Judgment drift must be between -90 and 300%."),
         (0 <= p["compute_slowdown"] <= 100 and p["compute_slow_years"] >= 0,
          "Compute slowdown must be between 0 and 100% over a non-negative number of years."),
@@ -1970,7 +1977,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     # Rows fill in order, so appending a factor leaves the earlier draws unchanged.
     # Rows 4, 6, 7 and 11 fed retired milestones; they stay drawn so the others
     # keep their values.
-    raw = rng.uniform(-1, 1, (27, total))[:, keep_rows]
+    raw = rng.uniform(-1, 1, (28, total))[:, keep_rows]
     z = normal_scores(raw)
     spread = p["uncertainty"] / 100
     factors = np.exp(spread * z)
@@ -2444,7 +2451,9 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     # `hist_rate`. Each difficulty implies one share (about 1.0 at the app's
     # r = 1.0 and today's pace; floored at none from about r = 1.6, where the
     # frozen-AI pace accelerates), and it slows in step when the frontier does.
-    steady = beta * software_rate * initial_throughput / parallel
+    frozen_pace = (p["frozen_pace_low"]
+                   + (p["frozen_pace_high"] - p["frozen_pace_low"]) * (raw[27] + 1) / 2)
+    steady = frozen_pace * beta * software_rate * initial_throughput / parallel
     exp_growth = np.maximum(
         hist_rate + inputs_on * (2 * steady - 2 * hist_rate) - hire_effect, 0)
     # With no historical compute growth to take a share of, experiment

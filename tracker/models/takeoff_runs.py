@@ -108,6 +108,9 @@ def _tk_run(today, progress=None):
     # with lambda held at the reference exponent so the parallelization setting
     # moves returns to inputs alone, not how fast ideas get harder.
     params["difficulty"] = _TK_R_REF_PARALLEL / float(ss("tk_returns"))
+    # The frozen-AI pace's two ends in either order.
+    params["frozen_pace_low"], params["frozen_pace_high"] = sorted(
+        (params["frozen_pace_low"], params["frozen_pace_high"]))
     # Unset (Pacing before Takeoff draws), the coding elasticity is the fit at
     # the session's uplift, as `_tk_follow_uplift` would set it.
     if "tk_coding_slope" not in st.session_state:

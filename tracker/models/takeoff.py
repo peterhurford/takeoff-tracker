@@ -227,6 +227,8 @@ _TK_DEFAULTS.update({
     "tk_measure_baseline": 0.0, "tk_measure_before": 0.0, "tk_measure_now": 0.0,
     "tk_eci_today": _TK_ECI_TODAY,
     "tk_returns": 1.0, "tk_dc_compute": True,
+    # The Risk Update's reading (Dec 2026): without AI, the 2024-25 pace (0.46).
+    "tk_frozen_pace_low": 0.46,
     "tk_coding_pairing": 0.9, "tk_mult_at": "",
     # Staff growth to RSI: Anthropic's headcount grew ~170% in the year to Sep
     # 2026 (S-1), all functions; 100% is a research-staff reading of it.

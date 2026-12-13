@@ -1618,7 +1618,7 @@ def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
     if case == "defaults":
         _loops_agree(monkeypatch, dict(years=6), n)
     elif case == "app":
-        _loops_agree(monkeypatch, dict(years=6), n, **app)
+        _loops_agree(monkeypatch, dict(years=6, frozen_pace_low=0.46), n, **app)
     elif case == "shared_curve":
         years = np.linspace(0, 20, 241)
         _loops_agree(monkeypatch, dict(years=6), n, onset_years=onset,
@@ -1918,3 +1918,25 @@ def test_copied_ideas_count_toward_a_followers_difficulty():
     assert np.median(counted["software_log"]) < np.median(free["software_log"])
     cap = lambda r: r["workflow_progress"]["capability_log"][:, -1]
     assert np.median(cap(counted)) <= np.median(cap(free))
+
+
+def test_the_frozen_ai_pace_settles_at_its_drawn_share():
+    """`frozen_pace_low`/`_high`: non-AI inputs grow at the drawn share of the
+    growth that holds today's pace, so the frozen-AI reference's pace falls
+    toward it, and the draw at 1 and 1 holds today's pace."""
+    def ref_pace(lo, hi, at):
+        np.random.seed(3)
+        r = tk.simulate(dict(tk.POINT_ESTIMATE, years=8, frozen_pace_low=lo,
+                             frozen_pace_high=hi), n=40)
+        wp = r["workflow_progress"]
+        i = np.searchsorted(np.asarray(wp["years"]), at)
+        return np.asarray(wp["reference_pace"])[:, i]
+    assert np.median(ref_pace(1, 1, 2)) == pytest.approx(1, abs=0.05)
+    half = ref_pace(0.5, 0.5, 2)
+    assert 0.5 < np.median(half) < 0.85
+    assert np.median(ref_pace(0.5, 0.5, 8)) < np.median(half)
+    spread = ref_pace(0.46, 1, 2)
+    assert spread.min() < np.median(half) and spread.max() > 0.95
+    with pytest.raises(ValueError, match="frozen-AI pace"):
+        tk.simulate(dict(years=1, frozen_pace_low=0.9, frozen_pace_high=0.5), n=4)
+

@@ -1543,6 +1543,15 @@ def _tk_adv_human_feedback(number, coding_fit):
            "Growth in researchers and spending. 100% is the growth that would "
            "hold today's research pace with AI frozen, as the past trend has; "
            "0 leaves compute as the only growing input.")
+    frozen = ("With AI frozen at today's level, research slows toward this share of "
+              "today's pace; each scenario draws its share uniformly between the low "
+              f"and high settings. Default {num('d.frozen_pace_low')} to "
+              f"{num('d.frozen_pace_high')}: the low end is the 2024-25 pace over today's "
+              "on Anthropic's AECI (15.0 points a year over 32.6), as Anthropic's AI R&D "
+              "Risk Update (Dec 2026) expects progress without AI to slow back toward "
+              "historical rates. 1 and 1: today's pace holds, the model before Dec 2026.")
+    number("Frozen-AI pace, low (× today's)", "frozen_pace_low", 0.05, 2.0, 0.05, frozen)
+    number("Frozen-AI pace, high (× today's)", "frozen_pace_high", 0.05, 2.0, 0.05, frozen)
 
 
 def _tk_adv_breakthroughs_cycles(number):
