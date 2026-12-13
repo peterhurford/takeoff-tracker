@@ -11,7 +11,7 @@ def cross(o, thr=250.):
 import run_takeoff as rt
 e28 = rt.yrs_from_today((2029, 1, 1)); today = rt.today
 def date(x): return "never" if not np.isfinite(x) else (today + dt.timedelta(days=365.25*x)).strftime("%b %Y")
-for v in ("def", "f46"):
+for v in sys.argv[2:] or ("def", "f46"):
     b = pickle.load(open(D+f"{v}_base.pkl", "rb")); cb = cross(b)
     print(f"{v}: ultra median {date(np.median(cb))}, P(by end-2028) {np.mean(cb < e28):.0%}, frozen draw median {np.median(b['draws'].get('frozen_pace', [np.nan])):.2f}")
     for pol in ("wait3", "waitinf", "freeze", "aban"):

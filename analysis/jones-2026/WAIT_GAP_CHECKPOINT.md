@@ -164,16 +164,27 @@ in the waiting run).
 - **Frozen-AI pace pinned at 0.46** (the 2024-25 pace over today's on AECI; app default draws
   0.46-1), app defaults otherwise, 1,000 scenarios (`frozen_runs.py`, `frozen_sum.py`):
 
-| | App default | Pinned 0.46 |
-|---|---|---|
-| Ultraintelligence median / P(by end-2028) | Jul 2028 / 72% | Aug 2028 / 68% |
-| 3-month wait | +2.7 months | +2.9 |
-| Indefinite wait | +13.9 | +16.1 |
-| Compute freeze | +7.7 | +10.4 |
-| AI ban | +13.4 | +15.6 |
+| | App default (0.46-1) | 0.46-0.63 | Pinned 0.46 |
+|---|---|---|---|
+| Ultraintelligence median / P(by end-2028) | Jul 2028 / 72% | Aug 2028 / 70% | Aug 2028 / 68% |
+| 3-month wait | +2.7 months | +2.9 | +2.9 |
+| Indefinite wait | +13.9 | +15.4 | +16.1 |
+| Compute freeze | +7.7 | +9.5 | +10.4 |
+| AI ban | +13.4 | +14.8 | +15.6 |
 
   The finite wait barely moves because the pinned pace lowers fitted experiment-compute growth,
   not b - a; in Jones and AIFP the same observed acceleration would force b - a down with it.
+
+- **Help per point from the acceleration** (`accel_test.py`): smoothed pace (`_metr_local_slope`)
+  went 19.8 -> 16.6 ECI/yr from Jul 2024 to Jul 2025 on the trained US frontier (-0.18/yr) and
+  has risen at 0.25/yr since, to 26.3; AECI 0.12 then 0.27; Epoch's public US frontier -0.17
+  then 0.02. With the same input term in both periods and a ~ 0 in 2024-25, help per point is
+  a = [accel now - accel 2024-25 + b (y now - y then)] / y now. At b 0.053-0.086: trained
+  frontier 0.034-0.045, AECI 0.027-0.039, Epoch public 0.011, against the tracker's 0.03-0.05
+  and Jones's 0.082; a/(b - a) 1.1-1.75 / 0.8-1.0 / 0.2-0.3. With AI frozen today the pace
+  falls at 0.64-0.92/yr (trained frontier) and settles at 0.54-0.59 of today's (AECI 0.70-0.74,
+  Epoch 0.81-0.88), not at 2024-25's acceleration: difficulty grew with the pace since.
+  The model's own median pace by quarter from today: 30, 29, 26, 29, 34, 40 ECI/yr.
 
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
@@ -186,7 +197,8 @@ They import `run_takeoff.py` (one directory up) and need `cpu-slots --slots 2`.
 - `bridge_runs.py <repo> <outdir> <policy>... [key=value ...]`: base / wait1 / wait3 / waitinf
   per-scenario pace, factors and ECI to `runs/bridge/<tag>_<policy>.npz`.
 - `jones_wait.py <repo> [months ...]`: Jones's 216 cases under a finite lag.
-- `frozen_runs.py <repo> def|f46`, `frozen_sum.py <repo>`: the frozen-pace table above.
+- `accel_test.py <repo>`: observed acceleration by series and the help it implies.
+- `frozen_runs.py <repo> def|f46|f4663`, `frozen_sum.py <repo>`: the frozen-pace table above.
 - `jones_cases.py <repo> [compute x/yr]`: his constant cases one by one, delay against help per point.
 - `bridge/`: `check.py <tag>` (paired delays), `split.py <tag>` (help vs inputs), `trace_one.py <tag>` (one median scenario by month), `emul.py <tag>`, `closed_form.py` (L a / (b - a)), `aifp_params.py` (explorer sliders)
   (per-scenario emulator), `swap.py` (shared reduced form, `TAG=` env), `aifp.py` (AIFP series).
