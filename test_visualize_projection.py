@@ -7443,6 +7443,22 @@ class TestTakeoffEciRates:
         assert lo - 2 <= r["algo_ppy"] <= hi + 2
 
 
+    def test_the_2024_25_pace_line_leaves_the_end_2025_frontier(self):
+        """Section 3's dotted line: the 2024-25 average pace continued from
+        the best model trained by the end of 2025."""
+        import takeoff_model as tk
+        rows = [{"date": datetime(2025, 3, 1), "eci_score": 140.0},
+                {"date": datetime(2025, 11, 1), "eci_score": 150.0},
+                {"date": datetime(2026, 2, 1), "eci_score": 160.0}]
+        end = datetime(2028, 1, 1)
+        x, y, name = t_takeoff._tk_eci_base_line({"trained": rows, "frontier": []}, end)
+        ppy = m_takeoff._tk_eci_scale(tk.DEFAULTS)[2]
+        assert x == [datetime(2026, 1, 1), end] and y[0] == 150.0
+        assert y[1] == pytest.approx(150.0 + ppy * (end - x[0]).days / 365.25)
+        assert f"{ppy:.1f}/yr" in name
+        assert t_takeoff._tk_eci_base_line({"trained": rows[2:], "frontier": []}, end) is None
+
+
 class TestTakeoffEciToday:
     """`tk_eci_today` sets today's software pace: modeled ECI growth today
     equals it, at the fitted line's ECI per unit of efficiency."""
