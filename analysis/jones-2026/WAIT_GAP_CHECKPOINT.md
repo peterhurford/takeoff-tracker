@@ -106,8 +106,18 @@ difficulty to help near 1 with slower inputs: 2.80-2.96; scale-dependent share 0
 stacked with `general_speedup` 3 and elasticity 1.1: 3.63 (no-policy ultra then 0.94 years
 out, against Jones's ~2 to AECI 300). Indefinite waits do grow, to 20-27 months.
 
-Open: a test that holds the no-policy timing while stacking these, and one that puts
-difficulty on the deployed model rather than the research stock (Jones's Q is both).
+Both follow-ups also fail (breakthroughs off, 3-month wait, paired median months):
+- **Stacked, timing held:** scale-dependent share 0, `general_speedup` 3, elasticity 1.1, with r
+  lowered to hold the no-policy date: r 0.4 / 0.25 / 0.15 gives ultra at 1.25 / 1.52 / 1.92
+  years and 3.75 / 3.47 / 2.65 months. The stack's extra cost came from a faster path.
+- **Difficulty on the deployed model** (a temporary patch in the compiled loop, not kept):
+  2.88 months (ultra 1.73 years); 2.87 / 2.86 at r 0.6 / 0.4 (ultra 2.01 / 2.31). Indefinite
+  21.5 / 26.5 / 29.6.
+
+Nothing tried takes the tracker's 3-month wait past ~3.8 months; it stays about 1x the lag.
+Not yet tried: putting AI help on compute rather than labor (Jones's Q multiplies all
+effective compute), and running the emulator per scenario on Jones's own structure to see
+which of his features the tracker lacks.
 
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
