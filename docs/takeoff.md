@@ -284,7 +284,9 @@ closure's code, the values it closes over, today, the today-forward toggle, `_FI
 (the ship lags and ECI dating toggles, which the ECI helpers read) and numpy's global state, and on a hit restores the state the build left. Plotly's construction
 was ~0.5s of a warm rerun. A builder reaches no other session state, even through a helper:
 read the setting before it, as the METR and pace charts do with `tk_eci_today`, or a changed
-setting serves a stale chart (`TestFigMemo` walks every builder's calls for it).
+setting serves a stale chart (`TestFigMemo` walks every builder's calls for it). Nor data: the
+memo lives on `takeoff_model`, so it outlives a data push; build the series before the builder,
+as the research-pace chart does (`test_a_data_push_shows_on_the_next_run_as_in_a_fresh_process`).
 The static loop diagram and brakes line draw first, above the bar. A progress bar
 (`_tk_loading`, `_TK_LOADING_STEPS`), styled to the cards' height so they replace it without
 the page jumping, sits above that slot and steps through
@@ -871,13 +873,14 @@ caption says why the indexes differ (shape is the index, colour the models, grey
 Internal models newer than METR's assessment come from Anthropic's own AECI chart
 (`anthropic_aeci.csv`, Kaplan, Dec 2026; Models 5 and 6, which Kaplan's chart lacks, from the
 same 4 December scores in Jones et al.'s working paper, Figure 1, read off its vector markers;
-Model 7 is the paper's name for Kaplan's Nov 2026 model): `_metr_on_eci()` called without rows appends them
+Model 7 is the paper's name for Kaplan's Nov 2026 model, at the AI R&D Risk Update's 187.7
+rather than Kaplan's 186.3, read off its figure): `_metr_on_eci()` called without rows appends them
 (`_aeci_later_internal`), on Epoch's scale as AECI less that chart's own Fable 5.2 gap, with
 training finish 14 days before internal release. So they reach the trained frontier, today's
 pace (`_TK_ECI_TODAY`), the start draws, Release Lag and Pacing, but not METR's fits, which
 pass METR's rows explicitly. The two charts put Model 4 within 0.2 ECI of each other this way
 (`TestAnthropicAeci`). Fable 5.2's gap (7.05 on Epoch's Dec 12 scores) is a central pick, not a fixed bias: recent
-Claude gaps of 6.5-9.5 (Opus 5 to Fable 5.2) put Model 7 (Nov 2026) at ECI 176.8-179.8. Claude's gap runs ~3
+Claude gaps of 6.5-9.5 (Opus 5 to Fable 5.2) put Model 7 (Nov 2026) at ECI 178.2-181.2. Claude's gap runs ~3
 points above GPT's on Epoch's math, puzzle and game benchmarks, whose share of ECI keeps rising,
 so recheck the gap when Epoch scores the next Claude model.
 
@@ -901,7 +904,9 @@ ECI on *log* loss, so a rate is ECI points per 1% drop and the two labs' dataset
 unit; `_loss_eci_at` runs the 2026 rate to the newest internal model (`TestAnthropicLoss`).
 
 `_render_lab_race()` (*Anthropic vs OpenAI on ECI*) draws each lab's released record-setters
-on Epoch's ECI from 2024 (`_race_frontiers`). OpenAI's Pro variants (`_eci_is_inference_tier`, the rule Takeoff's pace
+on Epoch's ECI from 2024 (`_race_frontiers`). OpenAI's newest release can be an estimate from its own OECI
+(`openai_oeci.csv`, `_oeci_estimates`: OECI plus the gap of the newest model Epoch also scores),
+labelled "(est. from OECI)" until Epoch scores it (`TestOpenAIOeci`). OpenAI's Pro variants (`_eci_is_inference_tier`, the rule Takeoff's pace
 uses) sit off the line as hollow markers: a separate higher-inference product with no Anthropic equivalent, none scored
 after GPT-5.5, and left out of the loss fit too. Anthropic's internal models come from
 `_metr_on_eci`, each bar (`_race_internal_bar`) spanning its AECI less every AECI-to-Epoch gap of the models both score in the 120 days before, on the same AECI chart, joined with 80% of the residual sd, OpenAI's one internal model from

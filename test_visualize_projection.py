@@ -7692,28 +7692,30 @@ class TestLabRace:
 
     def test_frontiers_and_the_openai_internal_estimate(self):
         f = m_rsi_evidence._race_frontiers()
-        assert [n for _, _, n in f['openai']][-2:] == ['GPT-6 Astra', 'GPT-6.2 Astra']
+        assert [n for _, _, n in f['openai']][-2:] == ['GPT-6.2 Astra', 'GPT-6.3 Astra (est. from OECI)']
         assert not any('Pro' in n or 'pro' in n for _, _, n in f['openai'])
         assert [n for _, _, n in f['openai_pro']][-1] == 'GPT-5.5 Pro'
         assert f['anthropic_pro'] == []
         assert f['anthropic'][-1][2] == 'Claude Fable 5.2'
         assert f['anthropic_internal'][0][1] == pytest.approx(159.3, abs=0.1)
-        assert f['anthropic_internal'][-1][1] == pytest.approx(179.25, abs=0.1)
-        # The Nov model's bar: its AECI 186.3 less the gaps of Opus 5 to Fable 5.2
-        # (6.5 to 9.5), joined with the sd band (to 181.05).
-        assert f['anthropic_internal'][-1][3:] == pytest.approx((176.8, 181.05), abs=0.1)
+        assert f['anthropic_internal'][-1][1] == pytest.approx(180.65, abs=0.1)
+        # The Nov model's bar: its AECI 187.7 less the gaps of Opus 5 to Fable 5.2
+        # (6.5 to 9.5), joined with the sd band (to 182.45).
+        assert f['anthropic_internal'][-1][3:] == pytest.approx((178.2, 182.45), abs=0.1)
         _, eci, half, _ = f['openai_internal']
         assert eci == pytest.approx(175.2, abs=0.1) and half == pytest.approx(1.14, abs=0.1)
 
     def test_leads_are_measured_months_to_match(self):
         """Fable 5 (Jun 9) held until GPT-6 Astra (Sep 3): 2.8 months; a score
-        the other lab already had is no lead; Fable 5.2's lead is still open."""
+        the other lab already had is no lead; Fable 5.2's ended with GPT-6.3 Astra's
+        OECI estimate (Dec 11)."""
         f = m_rsi_evidence._race_frontiers()
         a, o = f['anthropic'], f['openai']
         leads = {r[2]: r for r in m_rsi_evidence._race_leads(a, o, datetime(2025, 1, 1))}
         assert leads['Claude Fable 5'][3] == pytest.approx(2.8, abs=0.05)
         assert 'Claude Opus 4.1' not in leads             # o3 was already higher
-        assert leads['Claude Fable 5.2'][4]               # open
+        assert leads['Claude Fable 5.2'][3] == pytest.approx(1.05, abs=0.05)
+        assert not leads['Claude Fable 5.2'][4]           # matched
         o_leads = {r[2]: r[3] for r in m_rsi_evidence._race_leads(o, a, datetime(2025, 1, 1))}
         assert o_leads['GPT-6 Astra'] == pytest.approx(2.2, abs=0.05)
         assert m_rsi_evidence._race_records([(datetime(2026, 1, 1), 1.0, 'x')], []) == [
@@ -7721,7 +7723,8 @@ class TestLabRace:
 
     def test_the_section_summary_names_the_leader(self):
         line = m_rsi_evidence._rsi_evidence_summary("labrace")
-        assert line.startswith("Latest **Anthropic** ahead") and "172.3" in line
+        assert line.startswith("Latest **OpenAI** ahead") and "172.5" in line
+        assert "GPT-6.3 Astra (est. from OECI)" in line
         assert "internal, estimated" in line and "OpenAI ~175" in line
 
 
@@ -7810,6 +7813,24 @@ class TestMetrAeci:
         assert 170 < m4['eci'] < 177
 
 
+class TestOpenAIOeci:
+    """OpenAI's OECI (`openai_oeci.csv`) puts a model Epoch has not scored on
+    Epoch's ECI at the newest jointly scored model's gap (`_oeci_estimates`)."""
+
+    def test_an_unscored_model_enters_at_the_newest_gap(self):
+        fr = {m['version']: m for m in d_eci.load_eci_frontier(mtime=d_eci._eci_mtime())}
+        est = fr['GPT-6.3 Astra']
+        gap = fr['GPT-6.2 Astra']['eci_score'] - 170.1
+        assert est['estimated'] and est['eci_score'] == pytest.approx(171.8 + gap, abs=0.01)
+        assert est['display_name'].endswith("(est. from OECI)")
+        assert not any(m.get('estimated') for v, m in fr.items() if v != 'GPT-6.3 Astra')
+
+    def test_the_estimate_drops_out_once_epoch_scores_it(self):
+        valid = [{'version': v, 'eci_score': e} for v, e in
+                 (("GPT-6.2 Astra", 170.77), ("GPT-6.3 Astra", 173.0))]
+        assert d_eci._oeci_estimates(valid) == []
+
+
 class TestAnthropicAeci:
     """Anthropic's own AECI chart (Kaplan, Dec 2026): exact values, matched
     names, and its newer internal models joining METR's on Epoch's scale."""
@@ -7849,7 +7870,7 @@ class TestAnthropicAeci:
         all three reach `_metr_on_eci` after METR's Model 4, on its gap; Model 5
         sits under Model 4 so only 6 and 7 set trained-frontier records."""
         aeci = {r['model']: (r['date'], r['aeci']) for r in d_aeci.load_anthropic_aeci()}
-        assert [aeci[f'Model {k}'][1] for k in (5, 6, 7)] == [179.99, 183.59, 186.3]
+        assert [aeci[f'Model {k}'][1] for k in (5, 6, 7)] == [179.99, 183.59, 187.7]
         assert aeci['Model 5'][0] < aeci['Model 6'][0] < aeci['Model 7'][0]
         on = {p['model']: p for p in m_eci._metr_on_eci()}
         m4, m5, m6, m7 = (on[f'Model {k}']['eci'] for k in (4, 5, 6, 7))
@@ -8060,7 +8081,7 @@ class TestTakeoffRsiCalibration:
         growth = np.exp(m_rsi_evidence._rsi_survey_fit(d_rsi.load_rsi_survey())[2] * 365.25) / copies
         e1 = float(np.log(growth) / np.log(cap ** (1 / years)))
         fit = lambda u: m_takeoff._tk_coding_fit(u, cap, comp, months)
-        assert fit(1.0) == round(e1, 2) == 0.91
+        assert fit(1.0) == round(e1, 2) == 0.88
         assert fit(1 - 1e-9) == fit(1.0)
         assert fit(0.5) > fit(0.75) > fit(0.85) > fit(1.0)
         T = d["tk_transfer"] / 100

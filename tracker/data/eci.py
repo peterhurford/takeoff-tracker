@@ -8,6 +8,7 @@ import numpy as np
 import streamlit as st
 
 from tracker.config import data_path
+from tracker.data.aeci import load_openai_oeci
 
 
 def _eci_mtime():
@@ -46,6 +47,29 @@ def _mark_eci_frontier(models, score_key, flag='is_frontier'):
     return models
 
 
+_OECI_EST = " (est. from OECI)"
+
+
+def _oeci_estimates(valid):
+    """OpenAI models Epoch has not scored, dated after every OECI model it has, on
+    Epoch's scale: OECI plus the gap (ECI - OECI) of the newest model both score, as
+    `_aeci_later_internal` maps AECI. Each drops out once Epoch scores it. Rows in
+    `load_eci_frontier`'s shape, named with `_OECI_EST` so every display says so."""
+    eci = {m['version']: m['eci_score'] for m in valid}
+    rows = load_openai_oeci()
+    scored = [r for r in rows if r['epoch_model'] in eci]
+    if not scored:
+        return []
+    anchor = max(scored, key=lambda r: (r['date'], r['oeci']))
+    gap = eci[anchor['epoch_model']] - anchor['oeci']
+    return [{'version': r['model'], 'name': r['model'],
+             'display_name': r['model'] + _OECI_EST, 'date': r['date'],
+             'eci_score': round(r['oeci'] + gap, 2), 'organization': 'OpenAI',
+             'country': 'United States of America', 'estimated': True}
+            for r in rows
+            if r['date'] > anchor['date'] and r['model'] not in eci and not r['epoch_model']]
+
+
 @st.cache_data
 def load_eci_frontier(mtime=None, country=None, orgs=None, full_window=False):
     csv_path = data_path('epoch_capabilities_index.csv')
@@ -73,6 +97,8 @@ def load_eci_frontier(mtime=None, country=None, orgs=None, full_window=False):
             'organization': r.get('Organization', ''),
             'country': r.get('Country', ''),
         })
+
+    valid.extend(_oeci_estimates(valid))
 
     # Dedup: keep highest-scoring variant per model name
     best_by_name = {}

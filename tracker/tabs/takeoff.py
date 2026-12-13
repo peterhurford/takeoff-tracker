@@ -92,20 +92,22 @@ def _tk_render_pace_so_far(today):
          "The US frontier on Epoch's ECI, Jan 2024 to Dec 2025. METR's own ~2× is a "
          "different ratio: total AECI growth against Anthropic's slow 2024–25."))
     eci_today = float(st.session_state.get("tk_eci_today", _TK_ECI_TODAY))
+    # Built outside `_build`, so the figure memo keys on the data, not only on code.
+    series = []
+    d, v = _metr_pace_series()
+    series.append(("Best US model as trained, any lab: the model's input",
+                   d, v, '#c0392b', 3.5, True))
+    anth = sorted((r['date'], r['eci']) for r in _metr_on_eci() if r['kind'] != 'not_frontier')
+    series.append(("Anthropic's best, internal included", [a for a, _ in anth],
+                   [b for _, b in anth], '#d8774f', 2, False))
+    fr = [m for m in _eci_pace_frontier("US best") if m['date'] >= _METR_WINDOW_FROM]
+    series.append(("Best public US model, any lab", [m['date'] for m in fr],
+                   [m['eci_score'] for m in fr], '#95a5a6', 2, False))
+
     def _build():
         fig = go.Figure()
         fig.add_hline(y=1.0, line=dict(color='#bbb', width=1))
         grid_end = today
-        series = []
-        d, v = _metr_pace_series()
-        series.append(("Best US model as trained, any lab: the model's input",
-                       d, v, '#c0392b', 3.5, True))
-        anth = sorted((r['date'], r['eci']) for r in _metr_on_eci() if r['kind'] != 'not_frontier')
-        series.append(("Anthropic's best, internal included", [a for a, _ in anth],
-                       [b for _, b in anth], '#d8774f', 2, False))
-        fr = [m for m in _eci_pace_frontier("US best") if m['date'] >= _METR_WINDOW_FROM]
-        series.append(("Best public US model, any lab", [m['date'] for m in fr],
-                       [m['eci_score'] for m in fr], '#95a5a6', 2, False))
         for label, dates, vals, color, width, band in series:
             last = min(dates[-1], grid_end)
             grid = [_TK_PACE_BASE[0] + timedelta(days=int(k))

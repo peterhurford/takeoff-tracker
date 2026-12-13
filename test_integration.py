@@ -3814,6 +3814,8 @@ class TestPacingTab:
         China closes it: each channel's rate at the pause and at the
         crossing, distillation and diffusion drying up, innovation not."""
         at = self._app()
+        # To 2035, so 100+ samples cross and the breakdown draws under every lever below.
+        at.selectbox(key="pc_end_year").set_value(2035).run()
         lead = [str(m.value) for m in at.markdown
                 if "At the pause" in str(m.value)]
         assert len(lead) == 1 and "short" in lead[0]
@@ -4535,6 +4537,8 @@ class TestPacingTab:
         rounds to zero, and the cuts stack multiplicatively with the slider:
         1 - (1 - slider)(1 - duv)."""
         at = self._app()
+        # To 2035, so 100+ samples cross and the breakdown draws under every lever below.
+        at.selectbox(key="pc_end_year").set_value(2035).run()
         assert at.checkbox(key="pc_duv_ban").value is False
         assert at.checkbox(key="pc_duv_service").value is False
         assert at.slider(key="pc_duv_decay").disabled
@@ -4654,6 +4658,8 @@ class TestPacingTab:
         """The bottom breakdown splits the card's months across sources:
         rows add to the total, and cutting a channel collapses its row."""
         at = self._app()
+        # To 2035, so 100+ samples cross and the breakdown draws under every lever below.
+        at.selectbox(key="pc_end_year").set_value(2035).run()
 
         _KEYS = {"domestic": "Compute, domestic", "abroad": "Compute, clusters abroad",
                  "innovation": "Innovation", "diffusion": "US software",

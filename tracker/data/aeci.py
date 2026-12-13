@@ -1,4 +1,5 @@
-"""AECI points: METR's (`metr_aeci.csv`) and Anthropic's own (`anthropic_aeci.csv`)."""
+"""AECI points: METR's (`metr_aeci.csv`) and Anthropic's own (`anthropic_aeci.csv`); and
+OpenAI's OECI (`openai_oeci.csv`)."""
 
 from datetime import datetime
 import csv
@@ -27,4 +28,13 @@ def load_anthropic_aeci():
                  'date': datetime.strptime(r['date'], '%Y-%m-%d'),
                  'aeci': float(r['aeci']), 'kind': r['kind'],
                  'epoch_model': r['epoch_model'] or None, 'metr_model': r['metr_model'] or None}
+                for r in csv.DictReader(line for line in f if not line.startswith('#'))]
+
+
+def load_openai_oeci():
+    """OpenAI's OECI v1.2 points (`openai_oeci.csv`; source in its header)."""
+    with data_path('openai_oeci.csv').open() as f:
+        return [{'model': r['model'], 'date': datetime.strptime(r['date'], '%Y-%m-%d'),
+                 'oeci': float(r['oeci']), 'source': r['source'],
+                 'epoch_model': r['epoch_model'] or None}
                 for r in csv.DictReader(line for line in f if not line.startswith('#'))]

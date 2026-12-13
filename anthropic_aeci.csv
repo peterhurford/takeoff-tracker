@@ -19,6 +19,10 @@
 #   point: Model 5 (Oct 21, hollow: below the frontier), Model 6 (Nov 6), Model 7 (Nov 10),
 #   "Model 2 early", "Mythos Preview early snapshot", and the Sep 9 point Claude Opus 5.5. It
 #   names internal models in order of first internal deployment.
+# Model 7 is the Risk Update's (2026-12-10), not Kaplan's 186.3: its Figure 2.1.1.A, a raster read
+#   against the gridlines, puts every other model 0.61 below this file (sd 0.08, a calibration
+#   offset) and Model 7 0.80 above Kaplan's, so 187.7 +/-0.2; its fitted slope (32.6 a year
+#   against the paper's 32.3) fits the later snapshot.
 # kind: frontier (each lab's top released line), other (released, off it), internal.
 # epoch_model: the matching `Model version` in epoch_capabilities_index.csv, blank if none
 #   (Opus 4.1 is plotted without thinking, so left unmatched).
@@ -64,4 +68,4 @@ Anthropic,Mythos Preview Early,2026-02-24,163.97,internal,,Mythos Preview Early
 Anthropic,Model 2 Early,2026-07-10,172.05,internal,,Model 2 Early
 Anthropic,Model 5,2026-10-21,179.99,internal,,
 Anthropic,Model 6,2026-11-06,183.59,internal,,
-Anthropic,Model 7,2026-11-10,186.3,internal,,
+Anthropic,Model 7,2026-11-10,187.7,internal,,

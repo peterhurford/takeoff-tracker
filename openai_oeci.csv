@@ -1,0 +1,29 @@
+# OpenAI, GPT-6.3 Astra System Card (2026-12-11), https://deploymentsafety.openai.com/gpt-6-3-astra,
+# section 2.1.3.3.1, Figure 14: OECI v1.2, OpenAI's Epoch Capabilities Index, "largely following
+# the methodology of Epoch AI's Epoch Capabilities Index"; models at public release.
+# GPT-6.3 Astra is exact from the text: "scored 171.8 (90% bootstrap interval 168.5-173.5) ...
+#   1.7 points above GPT-6.2 Astra", so GPT-6.2 Astra is 170.1 (its interval read off the figure).
+# The rest are read off Figure 14 (a PNG) against its gridlines, +/-0.1, 90% intervals likewise;
+#   the reading reproduces 171.8 (168.4-173.5) and the o1 and GPT-6.2 Astra dates.
+# v1.2 rescored earlier models: the GPT-6.2 card's v1.1 gave GPT-5 151.2, GPT-5.5 160.1, GPT-6 Astra
+#   168.4 and GPT-6.2 Astra 170.1. Only v1.2 values go here; OpenAI warns scores "may change
+#   slightly with each new update".
+# epoch_model: the matching `Model version` in epoch_capabilities_index.csv, blank if Epoch has not
+#   scored it. A model Epoch has not scored, dated after every one it has, enters Epoch's ECI as
+#   its OECI plus the gap (ECI - OECI) of the newest model both score (`_oeci_estimates`), as
+#   `_aeci_later_internal` does for Anthropic's AECI. That gap has held +0.6 to +1.5 since GPT-5.1
+#   (GPT-6.2 Sol -0.8), unlike Claude's AECI gap, which widened from 1.4 to 9.5 over 2026.
+model,date,oeci,oeci_lo,oeci_hi,source,epoch_model
+o1,2024-12-17,143.6,141.9,146.1,figure,o1
+o3,2025-04-16,148.4,147.4,150.2,figure,o3
+GPT-5,2025-08-07,150.7,150.0,151.8,figure,GPT-5
+GPT-5.1,2025-11-13,150.3,149.6,152.0,figure,GPT-5.1
+GPT-5.2,2025-12-11,153.8,153.0,154.5,figure,GPT-5.2
+GPT-5.3 Codex,2026-02-05,156.1,155.1,156.7,figure,
+GPT-5.5,2026-04-23,159.1,158.0,159.9,figure,GPT-5.5
+GPT-5.6 Sol,2026-07-09,161.2,159.9,161.7,figure,GPT-5.6 Sol
+GPT-6 Astra,2026-09-03,167.6,164.9,168.9,figure,GPT-6 Astra
+GPT-6.1 Sol,2026-09-29,166.5,164.3,167.6,figure,GPT-6.1 Sol
+GPT-6.2 Sol,2026-11-17,168.4,165.7,169.8,figure,GPT-6.2 Sol
+GPT-6.2 Astra,2026-11-17,170.1,167.1,171.7,text,GPT-6.2 Astra
+GPT-6.3 Astra,2026-12-11,171.8,168.5,173.5,text,
