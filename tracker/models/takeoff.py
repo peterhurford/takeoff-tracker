@@ -184,7 +184,7 @@ def _tk_seed():
 # Model settings the app sets itself rather than offering as widgets.
 _TK_NOT_WIDGETS = ("onset_low", "onset_high", "years", "compute_slow_years",
                    "full_human_spread", "human_uplift_spread", "speed_slope_spread",
-                   "exp_software_spread")
+                   "exp_software_spread", "general_speedup_spread")
 
 # The RSI bar's per-scenario spread, a factor either side of its median (`tk_full_human`).
 _TK_BAR_SPREAD = takeoff.DEFAULTS["full_human_spread"]

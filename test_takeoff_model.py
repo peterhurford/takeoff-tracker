@@ -858,8 +858,9 @@ def test_point_estimate_draws_the_settings_themselves():
     np.testing.assert_allclose(point["difficulty"], tk.DEFAULTS["difficulty"])
     np.testing.assert_allclose(point["judgment_drift"], 0.1)
     np.testing.assert_allclose(point["substitution"], -0.5)
-    on = dict(speed_slope=0.44, exp_software=0.5)
+    on = dict(speed_slope=0.44, exp_software=0.5, general_speedup=0.3)
     point = tk.simulate(dict(p, **on, **tk.POINT_ESTIMATE), n=50)["draws"]
+    np.testing.assert_allclose(point["general_speedup"], 0.3)
     np.testing.assert_allclose(point["speed_slope"], 0.44)
     np.testing.assert_allclose(point["exp_software"], 0.5)
     spread = tk.simulate(dict(p, scale_dependent=50.0, **on), n=50)["draws"]
@@ -1604,7 +1605,7 @@ def _per_draw_curves(n, rng):
     "speed_copies_experiments", "speed_copies_experiments_no_ai", "cadence_internal",
     "fast_at_scale", "breakthroughs", "breakthroughs_uncapped", "follower_breakthroughs",
     "inbound", "follower_theft_once", "follower_theft_ongoing", "research_pause",
-    "deploy_lag", "deploy_lag_ai_frozen"])
+    "deploy_lag", "deploy_lag_ai_frozen", "general_speedup"])
 def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
     rng = np.random.default_rng(11)
     n = 120
@@ -1619,6 +1620,8 @@ def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
         _loops_agree(monkeypatch, dict(years=6), n)
     elif case == "app":
         _loops_agree(monkeypatch, dict(years=6, frozen_pace_low=0.46), n, **app)
+    elif case == "general_speedup":
+        _loops_agree(monkeypatch, dict(years=6, general_speedup=0.5), n, **app)
     elif case == "shared_curve":
         years = np.linspace(0, 20, 241)
         _loops_agree(monkeypatch, dict(years=6), n, onset_years=onset,
@@ -1939,4 +1942,17 @@ def test_the_frozen_ai_pace_settles_at_its_drawn_share():
     assert spread.min() < np.median(half) and spread.max() > 0.95
     with pytest.raises(ValueError, match="frozen-AI pace"):
         tk.simulate(dict(years=1, frozen_pace_low=0.9, frozen_pace_high=0.5), n=4)
+
+
+def test_the_general_speedup_speeds_every_hour_as_capability_grows():
+    """`general_speedup`: research labor gains that power of capability over
+    today's on every hour, so research runs faster than at 0, and not at all
+    with AI banned (`ai_limit` to none)."""
+    def ai_factor(g, **kw):
+        np.random.seed(4)
+        r = tk.simulate(dict(tk.POINT_ESTIMATE, years=1.5, general_speedup=g), n=30, **kw)
+        return np.median(np.asarray(r["workflow_progress"]["pace_factors"]["ai"])[:, -1])
+    assert ai_factor(1.0) > ai_factor(0.0) + 0.1
+    assert ai_factor(1.0, ai_limit=(0.0, None, None)) == pytest.approx(
+        ai_factor(0.0, ai_limit=(0.0, None, None)))
 

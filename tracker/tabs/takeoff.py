@@ -1511,6 +1511,13 @@ def _tk_adv_human_feedback(number, coding_fit):
            "the human share h falls, research labor speeds up by "
            "(h\u2080 + (1\u2212h\u2080)/s) / (h + (1\u2212h)/s): Amdahl's law, "
            "so the last stretch to RSI matters most.")
+    number("Every research hour speeds up with capability (power)", "general_speedup",
+           0.0, 3.0, 0.05,
+           "Better models also speed up the work people still do, on top of taking "
+           "more of it over: every research hour, people's included, speeds up as "
+           "capability (effective compute over today's) to this power. Each "
+           "scenario draws its own, lognormal. 0: work speeds up only as it is "
+           "handed to AI and through coding help.")
     number("AI speed rises with capability (power)", "speed_slope", 0.0, 3.0, 0.05,
            "AI's speed on automated work grows as capability (effective compute "
            "over today's) to this power, from the speed above: fewer, faster steps "

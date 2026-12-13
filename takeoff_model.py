@@ -152,6 +152,12 @@ DEFAULTS = {
     # draw's slope lognormal around it, `speed_slope_spread` the 1-sigma of its
     # log (row 25). 0 holds `ai_speed` at today's 30x.
     "speed_slope": 0.0, "speed_slope_spread": 0.69,
+    # Every research hour, people's included, speeds up `general_speedup` per
+    # log of capability over today's (help_cap), on top of handing work over:
+    # better models also make the work people still do go faster. Each draw's
+    # value lognormal around it, `general_speedup_spread` the 1-sigma of its
+    # log (row 28). 0 off.
+    "general_speedup": 0.0, "general_speedup_spread": 0.69,
     # AI researcher copies also scale with the inference compute running them
     # (total compute, cuts and the agents' share of the pool, a step lagged), to
     # this power, on top of `ai_copies` for each hour getting cheaper. 0 off.
@@ -210,7 +216,8 @@ POINT_ESTIMATE = {"uncertainty": 0, "returns_spread": 0, "judgment_spread": 0,
                   "drift_spread": 0, "substitution_spread": 0, "scale_dependent_spread": 0,
                   "scale_lag_spread": 0, "fast_share_spread": 0, "full_human_spread": 1,
                   "human_uplift_spread": 0, "agent_share_spread": 0,
-                  "speed_slope_spread": 0, "exp_software_spread": 0}
+                  "speed_slope_spread": 0, "exp_software_spread": 0,
+                  "general_speedup_spread": 0}
 PRESETS = {
     "Central": {},
     "Fast": {"software_months": 6.0, "training_months": 1.0,
@@ -292,6 +299,8 @@ def validate(params):
          "The software ceiling's low end must be positive and at most its high end (at most 60 OOM)."),
         (p["rsi_autopilot"] in (0, 1) and 0 <= p["ai_copies"] <= 2,
          "Autopilot must be on or off, and AI copies between 0 and 2."),
+        (0 <= p["general_speedup"] <= 3 and 0 <= p["general_speedup_spread"] <= 3,
+         "General speedup must be between 0 and 3, its spread between 0 and 3."),
         (0 <= p["speed_slope"] <= 3 and 0 <= p["speed_slope_spread"] <= 3
          and 0 <= p["copies_compute"] <= 2 and 0 <= p["exp_software"] < 1
          and 0 <= p["exp_software_spread"] <= 5,
@@ -1287,7 +1296,8 @@ def _k_draw(i, d, s, a, o):
             quality_log = automation_log = 0.0
         # With no AI, labor is people alone: no compute runs researchers.
         labor_log = par * ((0.0 if no_ai else compute_log) + theta * coding_log
-                           + automation_log + headcount_log)
+                           + automation_log + headcount_log
+                           + (0.0 if no_ai else d.general[i] * _k_max(help_cap, 0.0)))
         if bound:                        # a lab can always go without AI
             labor_log = _k_max(labor_log, par * (d.amdahl0[i] + head_log + theta * none_log))
         # Algorithms cheapening experiments is feedback from AI progress: none at
@@ -1635,7 +1645,7 @@ _KDraws = namedtuple("_KDraws", (
     "human0", "hire_effect", "input_rate", "exp_slope", "coding_level", "taste_slope", "drift",
     "rho", "beta", "ceiling", "scale_share", "scale_lag", "fast_fraction", "bcr", "fol_rate",
     "fol_eci_now", "fol_slope", "fol_distill", "fol_leak", "bar", "theta", "agent0", "exp0",
-    "limit_back", "auto_log", "speed_slope", "exp_soft", "jump_at", "jump_size", "jump_reset",
+    "limit_back", "auto_log", "speed_slope", "general", "exp_soft", "jump_at", "jump_size", "jump_reset",
     "in_times", "in_sizes"))
 _KSettings = namedtuple("_KSettings", (
     "years", "step", "boost", "rsi_delay", "rsi_ramp", "slow_at", "transfer", "parallel",
@@ -1692,7 +1702,7 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
             "eval_time", "scale_ratio", "amdahl0", "quality0_log", "human0", "hire_effect",
             "input_rate", "taste_slope", "drift", "rho", "beta", "ceiling", "scale_share",
             "scale_lag", "fast_fraction", "bcr", "bar", "theta", "agent0", "exp0",
-            "limit_back", "speed_slope", "exp_soft")},
+            "limit_back", "speed_slope", "general", "exp_soft")},
         has_history=per(np.asarray(v["has_history"], dtype=float)),
         exp_slope=np.zeros(n) if experiment_slopes is None else per(experiment_slopes),
         coding_level=(np.full(n, np.inf) if coding_capability is None
@@ -1977,7 +1987,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     # Rows fill in order, so appending a factor leaves the earlier draws unchanged.
     # Rows 4, 6, 7 and 11 fed retired milestones; they stay drawn so the others
     # keep their values.
-    raw = rng.uniform(-1, 1, (28, total))[:, keep_rows]
+    raw = rng.uniform(-1, 1, (29, total))[:, keep_rows]
     z = normal_scores(raw)
     spread = p["uncertainty"] / 100
     factors = np.exp(spread * z)
@@ -2041,6 +2051,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
                                   + p["human_uplift_spread"] * z[23])))
     # Each draw's AI speed slope (row 25) and experiments' software share (row 26).
     speed_slope = p["speed_slope"] * np.exp(p["speed_slope_spread"] * z[25])
+    general = p["general_speedup"] * np.exp(p["general_speedup_spread"] * z[28])
     exp_soft = np.full(n, float(p["exp_software"]))
     if 0 < p["exp_software"] < 1 and p["exp_software_spread"] > 0:
         exp_soft = 1 / (1 + np.exp(-(np.log(p["exp_software"] / (1 - p["exp_software"]))
@@ -2570,7 +2581,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
                    after_rate=after_rate, fast_time=fast_time, floor=floor,
                    reference_half=reference_half, slow_at=slow_at, bar=bar, theta=theta,
                    agent0=agent0, exp0=exp0, limit_back=limit_back,
-                   speed_slope=speed_slope, exp_soft=exp_soft,
+                   speed_slope=speed_slope, general=general, exp_soft=exp_soft,
                    own_experiments=own_experiments, boost=boost,
                    reference_train_compute=reference_train_compute,
                    grid=workflow_grid, jumping=jumping, jump_at=jump_at, jump_size=jump_size,
@@ -2754,7 +2765,8 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
             automation_log = np.zeros(n)
         # With no AI, labor is people alone: no compute runs researchers.
         labor_log = parallel * (np.where(no_ai, 0.0, compute_log)
-                                + theta * coding_log + automation_log + headcount_log)
+                                + theta * coding_log + automation_log + headcount_log
+                                + np.where(no_ai, 0.0, general * np.maximum(help_cap, 0)))
         # A lab can always go without AI, coding help included.
         labor_log = np.where(bound, np.maximum(labor_log, parallel * (amdahl0 + head_log
                                                                      + theta * none_log)),
@@ -3252,7 +3264,8 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
                   "fast_share": 100 * fast_fraction,
                   "scale_lag_oom": scale_lag / np.log(10), "full_human": 100 * bar,
                   "human_uplift": theta, "agent_share": 100 * agent0,
-                  "speed_slope": speed_slope, "exp_software": exp_soft},
+                  "speed_slope": speed_slope, "exp_software": exp_soft,
+                  "general_speedup": general},
         # Each draw's log compute growth a year before and after `slow_at`;
         # its compute is exp(log_level(t, rate, late, slow_at)) x today's.
         "compute": {"rate": compute_rate, "late": compute_late, "slow_at": slow_at},
