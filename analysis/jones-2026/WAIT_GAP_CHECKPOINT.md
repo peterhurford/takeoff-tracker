@@ -87,12 +87,27 @@ E_use the model in use (frontier as of max(t - lag, Jan 2027)), a help and b dif
   wait 0.93 -> 0.97 months, the 3-month 2.45 -> 2.69 and the indefinite 12.4 -> 13.8. Numbers
   above this line predate it.
 
-## Next step
+## The probe (one median scenario, `bridge/trace_one.py`)
 
-Find what closes the lagging run's pace gap in the model when a setting moves, which the
-fixed-path emulator misses: log one median scenario's weekly loop (help_cap and its lagged
-value, research_log, penalty, stock, deployed) in base and 3-month wait at `general_speedup` 3
-and r 0.45, and compare with the emulator run on that scenario's own base path.
+Two ways the lagging run catches up, both seen month by month:
+- **Help saturates.** `general_speedup` 3, r 1 without spread, frozen pace 0.46: the model-in-use
+  gap grows 5 -> 34 ECI over 21 months, but the research-rate loss stops at -1.0 to -1.3 log
+  from month 10 (0.16 lost per point at month 3, 0.03 at month 21); the give-back passes it by
+  month 20.
+- **Lost discoveries cut difficulty before they would have shown in ECI.** Elasticity 1.1 and
+  `general_speedup` 3: in months 3-9 the research stock trails by up to 1.3 e-folds (~11
+  ECI-equivalent) while the deployed model trails by 0.15 (~1 ECI), so difficulty falls back at
+  once and net pace loss is ~0 by month 9. The pooled fit's ~1-month stock->ECI lag is set by
+  large-gap scenarios; in a median one it is ~10 months.
+
+Every lever tried moves the 3-month wait a little; none nears Jones's 9.0 (breakthroughs off,
+paired median months): substitution elasticity 1 / 1.1 / 2: 2.30 / 2.53 / 2.71; ratio of
+difficulty to help near 1 with slower inputs: 2.80-2.96; scale-dependent share 0: 2.92;
+stacked with `general_speedup` 3 and elasticity 1.1: 3.63 (no-policy ultra then 0.94 years
+out, against Jones's ~2 to AECI 300). Indefinite waits do grow, to 20-27 months.
+
+Open: a test that holds the no-policy timing while stacking these, and one that puts
+difficulty on the deployed model rather than the research stock (Jones's Q is both).
 
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
@@ -105,7 +120,7 @@ They import `run_takeoff.py` (one directory up) and need `cpu-slots --slots 2`.
 - `bridge_runs.py <repo> <outdir> <policy>... [key=value ...]`: base / wait1 / wait3 / waitinf
   per-scenario pace, factors and ECI to `runs/bridge/<tag>_<policy>.npz`.
 - `jones_wait.py <repo> [months ...]`: Jones's 216 cases under a finite lag.
-- `bridge/`: `check.py <tag>` (paired delays), `split.py <tag>` (help vs inputs), `emul.py <tag>`
+- `bridge/`: `check.py <tag>` (paired delays), `split.py <tag>` (help vs inputs), `trace_one.py <tag>` (one median scenario by month), `emul.py <tag>`
   (per-scenario emulator), `swap.py` (shared reduced form, `TAG=` env), `aifp.py` (AIFP series).
   `jones_wait.py` and `swap.py` need a Python whose pandas parses dates (the `dev` env's
   pandas 2.2.3 segfaults in `to_datetime`; pyenv 3.14.0 works).
