@@ -287,6 +287,27 @@ kept 1 / 0.4 / 0.2: wait3 3.0 / 5.9 / 6.9; waitinf 16.2 / 21.7 / 22.4; freeze 12
 50 / 54 / 54%. A policy that speeds a lab up would get the same sharing in reverse (harder ideas than its
 own stock implies); not checked which Pacing levers do.
 
+## Meta-uncertainty packages (Dec 13, branch `claude/meta-unc`)
+
+`meta_grid.py` (configs: app defaults; `tk_general_speedup` 3; `tk_returns_spread` 100; each at give-back kept
+1 / 0.4 / 0.2) and `meta_mix.py` (per-scenario mixtures of the paired configs; 1,000 scenarios; acceleration is
+dip_check's like-for-like 0-1 year, breakthroughs on, data 0.2-0.46):
+
+| Package | Ultra median (10-90%) | P(by 2028) | 3-month wait (share >= 6 mo) | Indefinite (>= 5 yr) | Freeze | Accel |
+|---|---|---|---|---|---|---|
+| Current | Sep 2028 (Dec 2027-Mar 2030) | 64% | 3.0 (2%) | 16.2 (4%) | 12.8 | 0.23 |
+| A: kept drawn 1 / 0.4 / 0.2 at 50 / 30 / 20% | same | 64% | 3.9 (26%) | 18.8 (10%) | 16.4 | 0.23 |
+| B: A + 25% of scenarios at general_speedup 3 | Aug 2028 (Nov 2027-Mar 2030) | 67% | 3.9 (25%) | 18.0 (10%) | 14.3 | 0.28 |
+| C: B with r spread 100 | Aug 2028 (Nov 2027-May 2030) | 66% | 3.8 (22%) | 16.8 (11%) | 13.6 | 0.30 |
+| general_speedup 3 alone | May 2028 (Aug 2027-Oct 2029) | 77% | 3.3 (2%) | 14.9 (5%) | 6.8 | 0.52 |
+| r spread 100 alone | Sep 2028 (Dec 2027-Jun 2030) | 63% | 2.9 (1%) | 15.2 (5%) | 11.3 | 0.21 |
+
+Only give-back makes Jones/AIFP-like waits common. The r prior already spans their difficulty (Jones's
+b 0.093 at the 67th percentile of drawn b per point, AIFP's 0.038 at the 19th, taking b = 0.068 / r), but
+the 3-month wait is 2.8 / 3.0 / 3.2 months at r < 0.7 / 0.7-1.4 / > 1.4: help that shrinks as AI takes over
+caps it whatever b is. general_speedup 3 speeds researchers ~15% a point on top of the survey's 6-7%, so
+it breaks the survey fit, and alone pushes first-year acceleration to 0.52, above the data.
+
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
 - `wait_probe.py <repo> <tk_key> <values...>`: paired 3-month wait delay and indefinite wait.
@@ -303,6 +324,7 @@ They import `run_takeoff.py` (one directory up) and need `cpu-slots --slots 2`.
 - `compute_rate.py <repo>`: the Data Centers draws' compute growth against today's split.
 - `gb_menu.py <repo> [kept ...]`: shared give-back's delays and China's catch-up, app path.
 - `q_accel.py <repo> [run .pkl]`: log software pace on ECI, time and both, data and model.
+- `meta_grid.py <repo> <tag> kept=... [tk_key=value]`, `meta_mix.py <repo>`: meta-uncertainty packages.
 - `accel_weight.py <repo> run|report`: weighting by observed acceleration.
 - `dip_check.py <repo>`: the model's early acceleration measured as the data are.
 - `highr_accel.py <repo> name[:key=value,...]...`: first-year acceleration by r, split by factor.
