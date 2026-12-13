@@ -1644,7 +1644,7 @@ def _per_draw_curves(n, rng):
     "speed_copies_experiments", "speed_copies_experiments_no_ai", "cadence_internal",
     "fast_at_scale", "breakthroughs", "breakthroughs_uncapped", "follower_breakthroughs",
     "inbound", "follower_theft_once", "follower_theft_ongoing", "research_pause",
-    "deploy_lag", "deploy_lag_ai_frozen", "general_speedup"])
+    "deploy_lag", "deploy_lag_ai_frozen", "general_speedup", "giveback"])
 def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
     rng = np.random.default_rng(11)
     n = 120
@@ -1725,6 +1725,12 @@ def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
         _loops_agree(monkeypatch, dict(years=6), n, ai_limit=(0.5, 6.0), **app)
     elif case == "deploy_lag":
         _loops_agree(monkeypatch, dict(years=6), n, deploy_lag=(0.5, 6.0, 4.0), **app)
+    elif case == "giveback":
+        monkeypatch.setattr(tk, "COMPILED", False)
+        wp = tk.simulate(dict(years=6), n=n, **app)["workflow_progress"]
+        _loops_agree(monkeypatch, dict(years=6, giveback_kept=0.3), n,
+                     deploy_lag=(0.5, 6.0, 4.0),
+                     giveback_ref=(0.5, wp["years"], wp["difficulty_stock"]), **app)
     elif case == "deploy_lag_ai_frozen":
         _loops_agree(monkeypatch, dict(years=6), n, deploy_lag=(0.0, 9.0),
                      ai_limit=(1.0, 6.0), **app)
@@ -1758,6 +1764,53 @@ def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
                      coding_weights=fol["weights"], follower=fol,
                      experiment_rates=np.full(n, 0.8), historical_experiment_rate=0.9,
                      **extra)
+
+
+def _giveback_runs(kept, n=60, years=4):
+    """A no-policy run, and a 3-month deployment lag from year 0.5 with the
+    give-back reference taken from it at `kept`."""
+    kw = dict(n=n, onset_years=np.linspace(0.3, 1.5, n))
+    p = dict(tk.POINT_ESTIMATE, years=years)
+    base = tk.simulate(p, **kw)
+    wp = base["workflow_progress"]
+    ref = (0.5, wp["years"], wp["difficulty_stock"])
+    lagged = tk.simulate(dict(p, giveback_kept=kept), deploy_lag=(0.5, 3.0), giveback_ref=ref, **kw)
+    return base, lagged, ref, kw, p
+
+
+def _crossing(run, level):
+    wp = run["workflow_progress"]
+    out = []
+    for row in np.asarray(wp["capability_log"]):
+        k = np.flatnonzero(row >= level)
+        out.append(wp["years"][k[0]] if len(k) else np.inf)
+    return np.array(out)
+
+
+def test_a_lab_that_falls_behind_keeps_only_giveback_kept_of_the_easier_ideas():
+    """`giveback_ref` (a no-policy run's `difficulty_stock`) with `giveback_kept`
+    below 1: from its start, difficulty is that share of the run's own stock's
+    and the rest the reference's, so a deployment lag costs more; at 1 the run
+    is the plain lagged run, bit for bit; a no-policy run given its own monthly
+    stock crosses within a month of itself (linear between months)."""
+    base, full, ref, kw, p = _giveback_runs(1.0)
+    plain = tk.simulate(p, deploy_lag=(0.5, 3.0), **kw)
+    np.testing.assert_array_equal(full["workflow_progress"]["capability_log"],
+                                  plain["workflow_progress"]["capability_log"])
+    level = np.median(np.asarray(base["workflow_progress"]["capability_log"])[:, 24])
+    delay = {}
+    for kept in (1.0, 0.4, 0.0):
+        lagged = full if kept == 1 else _giveback_runs(kept)[1]
+        d = 12 * (_crossing(lagged, level) - _crossing(base, level))
+        delay[kept] = np.median(d[np.isfinite(d)])
+    assert delay[1.0] < delay[0.4] < delay[0.0]
+    own = tk.simulate(dict(p, giveback_kept=0.0), giveback_ref=(0.0, *ref[1:]), **kw)
+    moved = _crossing(own, level) - _crossing(base, level)
+    assert np.all(np.abs(moved) <= 1 / 12 + 1e-9) and np.mean(moved != 0) < 0.15
+    with pytest.raises(ValueError):
+        tk.simulate(dict(p, giveback_kept=0.5), giveback_ref=(0.5, ref[1], ref[2][:5]), **kw)
+    with pytest.raises(ValueError):
+        tk.simulate(dict(p, giveback_kept=1.5), **kw)
 
 
 def test_each_scenario_draws_its_own_agent_share():

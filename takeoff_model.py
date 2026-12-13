@@ -106,6 +106,10 @@ DEFAULTS = {
     # + `frozen_then_accel` (its acceleration then, a year) / (difficulty x today's
     # software rate), clipped to 0.05-2, so it falls as r rises. US runs only.
     "frozen_from_history": 0.0, "frozen_then_share": 1.0, "frozen_then_accel": 0.0,
+    # Share of the give-back a lab that falls behind keeps: under `giveback_ref`
+    # (a no-policy run's stock), difficulty is this share of its own stock's and
+    # the rest the reference's. 1 (all kept): difficulty reads its own stock only.
+    "giveback_kept": 1.0,
     # Human research staff growth a year until a draw's RSI, and after it.
     # More staff speed the human share of the work (Amdahl), so they matter
     # until autopilot and not after.
@@ -297,6 +301,7 @@ def validate(params):
          and -2 <= p["frozen_then_accel"] <= 2,
          "The 2024-25 frozen-AI pace must be a positive share of today's, at most 2x, "
          "and its acceleration between -2 and 2 a year."),
+        (0 <= p["giveback_kept"] <= 1, "The give-back kept must be between 0 and 1."),
         (-90 <= p["judgment_drift"] <= 300, "Judgment drift must be between -90 and 300%."),
         (0 <= p["compute_slowdown"] <= 100 and p["compute_slow_years"] >= 0,
          "Compute slowdown must be between 0 and 100% over a non-negative number of years."),
@@ -1372,6 +1377,13 @@ def _k_draw(i, d, s, a, o):
         # takes over today's human share of the work.
         sr_log = np.log(sr) + d.auto_log[i] * _k_clip(1 - share_now / d.human0[i], 0.0, 1.0)
         log_amount = sr_log + research_log + log_dt
+        if s.gb_keep < 1.0 and t >= s.gb_from - 1e-12:
+            # Give-back shared: difficulty partly reads the reference's stock.
+            _rlx, ref_pen = difficulty(np.interp(t, a.gb_years, a.gb_rows[i]), ceil_now)
+            gb_shift = penalty - ref_pen
+            if np.isfinite(gb_shift):
+                penalty -= (1.0 - s.gb_keep) * gb_shift
+                log_amount += (1.0 - s.gb_keep) * gb_shift
         pace = np.exp(_k_min(research_log - penalty, 700.0))
         updated = init + off + advance(gained, log_x, log_amount, ceil_now)
         if t >= s.pause_from - 1e-12 and t < s.pause_to - 1e-12:
@@ -1577,6 +1589,7 @@ def _k_draw(i, d, s, a, o):
                 o.follow[0, i, j], o.follow[1, i, j] = fe0, fe1
                 o.follow[2, i, j], o.follow[3, i, j] = fe2, fe3
             o.boost[i, j] = boost_log
+            o.stock[i, j] = software - init - off
             resources = research_log - judgment_log
             o.factor[0, i, j], o.factor[1, i, j] = judgment_log, resources
             o.factor[2, i, j], o.factor[3, i, j] = penalty, compute_part
@@ -1682,26 +1695,27 @@ _KSettings = namedtuple("_KSettings", (
     "has_trained", "fol_lo", "fol_step", "has_distill_scale", "has_leak_scale",
     "has_theft_scale", "jumping", "jump_share", "jump_taste", "jump_mean", "reset_cap", "copied_difficulty",
     "has_inbound", "has_theft_jump", "tj_when", "tj_share", "tj_skip", "tj_lift",
-    "has_weight_theft", "wt_when", "wt_ongoing"))
+    "has_weight_theft", "wt_when", "wt_ongoing", "gb_from", "gb_keep"))
 _KPaths = namedtuple("_KPaths", (
     "grid", "cyears", "cv0", "cv1", "cv2", "cv_2d", "cpath_years", "cpath_logs", "epath_years",
     "epath_logs", "cut_years", "cut_logs", "agents_logs", "experiments_logs", "fol_years",
     "fol_grid", "fol_table", "fol_teacher", "fol_software", "fol_trained",
-    "fol_distill_scale", "fol_leak_scale", "fol_theft_scale"))
+    "fol_distill_scale", "fol_leak_scale", "fol_theft_scale", "gb_years", "gb_rows"))
 _KOut = namedtuple("_KOut", (
     "coding", "rsi", "capability", "realized", "validated", "reference", "pace",
     "reference_pace", "agent_share", "boost", "factor", "follow", "out_coding", "out_rsi",
     "software", "deployed", "deployed_software", "fast_deployed", "training_used",
     "delivered_rate", "advantage", "stopped_at", "last_labor", "last_experiments",
     "last_pace", "last_reference_pace", "last_factors", "boost_log", "obs", "held",
-    "jump_times", "raised"))
+    "jump_times", "raised", "stock"))
 
 
 def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding, rsi,
                 outcomes, histories, pace_history, reference_pace_history,
                 agent_share_history, boost_history, factor_history, follow_history,
                 experiment_slopes, coding_capability, coding_weights, review, limit, v,
-                research_pause=(np.inf, np.inf), deploy_lag=(np.inf, np.inf, 0.0)):
+                research_pause=(np.inf, np.inf), deploy_lag=(np.inf, np.inf, 0.0),
+                giveback=None, stock_history=None):
     """Run `simulate`'s step loop compiled. Arrays it is handed (coding,
     rsi, the histories) are filled in place; the rest comes back in `_KOut`."""
     # One array type per argument (C order, writable), so one compiled
@@ -1790,7 +1804,9 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
         tj_skip=float(tj[2]) if tj is not None else 0.0,
         tj_lift=float(tj[3]) if tj is not None else 0.0,
         has_weight_theft=wt is not None, wt_when=float(wt[0]) if wt is not None else 0.0,
-        wt_ongoing=bool(wt[1]) if wt is not None else False)
+        wt_ongoing=bool(wt[1]) if wt is not None else False,
+        gb_from=float(giveback[0]) if giveback is not None else np.inf,
+        gb_keep=float(p["giveback_kept"]))
     if human_curve is not None:
         own = list(human_curve[2:])
         stage = [own[k] if k < len(own) else human_curve[1] for k in range(3)]
@@ -1817,7 +1833,9 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
         fol_table=fpath("table"), fol_teacher=fpath("teacher"),
         fol_software=fpath("software"), fol_trained=fpath("trained"),
         fol_distill_scale=fpath("distill_scale"), fol_leak_scale=fpath("leak_scale"),
-        fol_theft_scale=fpath("theft_scale"))
+        fol_theft_scale=fpath("theft_scale"),
+        gb_years=dummy_years if giveback is None else f64(giveback[1]),
+        gb_rows=dummy_logs if giveback is None else f64(giveback[2]))
     factor = np.stack([factor_history[k] for k in _K_FACTORS])
     follow = (np.stack([follow_history[k] for k in FOLLOW_CHANNELS]) if follow_history
               else np.zeros((4, 1, 1)))
@@ -1834,9 +1852,10 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
         last_experiments=np.zeros(n), last_pace=np.zeros(n),
         last_reference_pace=np.zeros(n), last_factors=np.zeros((6, n)),
         boost_log=np.zeros(n), obs=np.zeros(n, dtype=np.int64), held=np.zeros((4, n)),
-        jump_times=v["jump_times"], raised=np.zeros(n))
+        jump_times=v["jump_times"], raised=np.zeros(n), stock=stock_history)
     for arr in (o.coding, o.rsi) + tuple(histories) + (pace_history, reference_pace_history,
-                                                      agent_share_history, boost_history):
+                                                      agent_share_history, boost_history,
+                                                      stock_history):
         assert arr.flags.c_contiguous and arr.dtype == float
     _numba.set_num_threads(_K_THREADS)
     _k_run(d, s, a, o)
@@ -1856,7 +1875,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
              experiment_rates=None, historical_experiment_rate=None, follower=None,
              compute_path=None, experiment_path=None, draw_rows=None, compute_cut=None,
              review=None, ai_limit=None, train_hold=None, inbound=None,
-             research_pause=None, compute_freeze=None, deploy_lag=None):
+             research_pause=None, compute_freeze=None, deploy_lag=None, giveback_ref=None):
     """Weekly research and successor cycles, with censored milestone draws.
 
     `inbound` = (times, sizes), each draws x k: ideas found abroad that reach
@@ -1931,6 +1950,13 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     off a weekly record; training keeps its cadence, and milestones, the
     capability path and successor choices read the newest model. Autopilot
     waits until the model in use has reached RSI. Not with `follower`.
+
+    `giveback_ref`, (start, years, stock), is a no-policy run's stock that
+    difficulty reads (`workflow_progress["difficulty_stock"]`, draws x
+    `years`): from `start`, each step's difficulty is `giveback_kept` of its
+    own and the rest the reference's, and the research it buys moves to
+    match, so a lab that discovers less keeps only that share of the easier
+    ideas. Ignored at `giveback_kept` 1. Not with `follower`.
 
     `compute_freeze`, (start,) or (start, end), stops compute buildup from
     `start` until `end` (for good without one): every use's compute holds at
@@ -2335,6 +2361,19 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
                 or not lag_to > lag_from:
             raise ValueError("A deployment lag needs a start at or after today, an end "
                              "after it and a lag of more than zero months.")
+    gb_on = giveback_ref is not None and p["giveback_kept"] < 1
+    if gb_on:
+        if follower is not None:
+            raise ValueError("Shared give-back applies to a leader's run, not a follower's.")
+        gb_from = float(giveback_ref[0])
+        gb_years = np.asarray(giveback_ref[1], dtype=float)
+        gb_rows = np.asarray(giveback_ref[2], dtype=float)
+        if gb_rows.shape != (n, len(gb_years)) or len(gb_years) < 2 \
+                or np.any(np.diff(gb_years) <= 0):
+            raise ValueError("A give-back reference needs one stock row per draw on "
+                             "increasing years.")
+    # The stock difficulty reads, by month (`giveback_ref` takes it).
+    stock_history = np.zeros_like(capability_history)
     # The model each week, for the lag to read back (`deploy_lag`).
     lag_cells = int(p["years"] * 52) + 2 if lag_time > 0 else 1
     lag_cap = np.zeros((n, lag_cells))
@@ -2591,6 +2630,8 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
             coding_weights=coding_weights, review=(review_from, review_to, review_time),
             limit=(limit_from, limit_to, limit_level, limit_none),
             research_pause=(pause_from, pause_to), deploy_lag=(lag_from, lag_to, lag_time),
+            giveback=(gb_from, gb_years, gb_rows) if gb_on else None,
+            stock_history=stock_history,
             v=dict(starts=starts, halves=halves, today_hours=today_hours, auto_log=auto_log,
                    software_rate=software_rate, compute_rate=compute_rate,
                    compute_late=compute_late, exp_rate=exp_rate, exp_late=exp_late,
@@ -2887,6 +2928,22 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         sr_log = np.log(software_rate) + auto_log * np.clip(1 - share_now / human0, 0, 1)
         log_amount = sr_log + research_log + np.log(
             dt, out=np.full(n, -np.inf), where=dt > 0)
+        if gb_on:
+            # Give-back shared: difficulty partly reads the reference's stock.
+            on = t >= gb_from - 1e-12
+            if on.any():
+                k = np.clip(np.searchsorted(gb_years, t, side="right") - 1, 0, len(gb_years) - 2)
+                w = np.clip((t - gb_years[k]) / (gb_years[k + 1] - gb_years[k]), 0, 1)
+                rows_all = np.arange(n)
+                ref_stock = gb_rows[rows_all, k] + w * (gb_rows[rows_all, k + 1]
+                                                        - gb_rows[rows_all, k])
+                _rlx, ref_pen = difficulty_at(ref_stock, ceiling_now)
+                with np.errstate(invalid="ignore"):
+                    shift = penalty - ref_pen
+                on = on & np.isfinite(shift)
+                moved = np.where(on, (1 - p["giveback_kept"]) * np.where(on, shift, 0.0), 0.0)
+                penalty = penalty - moved
+                log_amount = log_amount + moved
         # Derivative of the same discovery process being integrated below,
         # in multiples of today's software-progress rate. Snapshot near the
         # end of each monthly integration interval (at most one week long).
@@ -3156,6 +3213,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         for key in follow_eci:
             follow_history[key][rows, observation_index[rows]] = follow_eci[key][rows]
         boost_history[rows, observation_index[rows]] = boost_log[rows]
+        stock_history[rows, observation_index[rows]] = (software - initial_stock - off)[rows]
         resources_log = research_log - judgment_log
         for key, values in (("judgment", judgment_log),
                             ("resources", resources_log),
@@ -3174,6 +3232,8 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     unobserved = np.arange(len(workflow_grid))[None, :] >= observation_index[:, None]
     for history, held_value in zip(histories, held_now):
         history[:] = np.where(unobserved, held_value[:, None], history)
+    stock_history[:] = np.where(unobserved, np.take_along_axis(
+        stock_history, np.maximum(observation_index - 1, 0)[:, None], axis=1), stock_history)
     total_budget =(grown(p["years"], compute_rate, compute_late, slow_at) if cpath is None
                     else np.array([np.sum(np.diff(workflow_grid) * 0.5 * (v[1:] + v[:-1])) for v in (
                         np.exp(np.interp(workflow_grid, cpath[0], row)) for row in cpath[1])]))
@@ -3277,6 +3337,8 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
             # Log compute relative to today, post-RSI boost included.
             "compute_log": compute_history,
             "pace_factors": factor_history,
+            # The stock difficulty reads (progress above today's, less forgiven).
+            "difficulty_stock": stock_history,
             "reference_pace": reference_pace_history,
             "reference_log": reference_history,
             "rate": rate_history,
