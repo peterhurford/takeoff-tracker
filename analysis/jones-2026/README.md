@@ -84,10 +84,16 @@ End-2028 ECI percentiles (mine): 10th 227, 25th 254, 50th 319, 75th 417, 90th 50
 My freeze holds compute only (staff keep growing). Freezes bite more where r≤1 (9.8–16 mo)
 than r>1 (6–8 mo): same direction as theirs, compressed.
 
-Why waits barely work in mine (tested Dec 12, at app defaults with the frozen-AI pace drawn
-0.46-1): a wait costs research what the model in use trails by, times how fast research speeds
-up per point of better model. Difficulty keeps tracking the frontier, so the wait removes only
-that AI-help part of the acceleration, never the net the AECI path shows.
+Why waits barely work in mine (Dec 12-13; `WAIT_GAP_CHECKPOINT.md` has the tests): one reduced
+form reproduces all three models' waits (Jones 9.1 against his 9.0, mine 2.2 against 2.1, AIFP's
+paths within 1 ECI). Two parts, the first tested, the second measured but not closed:
+- Help per ECI point of the model in use: mine 0.03-0.05, AIFP 0.077, Jones 0.082. Across
+  Jones's own cases the 3-month wait's cost tracks it: 2.8 months below 0.02, 4.6-6.2 at mine,
+  9.3 at 0.08 and up. His is assumed (s_K 0.75 on all compute), the data pinning only the net.
+- At matched help, my difficulty falls back about twice as fast as help is lost (his 0.4-0.85x),
+  since it reads the research stock, which leads the deployed model; a patch moving difficulty
+  onto the deployed model gave 2.9 months, not his 4.6-6.2. No setting raises my help per point
+  alone: each one also speeds the no-policy path, and the wait stays 2-3.8 months.
 
 - Not the frozen-AI pace: at 0.46 in every scenario, the 3-month wait still delays
   ultraintelligence 2.0 months (1 to 1: 2.0).
