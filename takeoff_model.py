@@ -106,10 +106,13 @@ DEFAULTS = {
     # + `frozen_then_accel` (its acceleration then, a year) / (difficulty x today's
     # software rate), clipped to 0.05-2, so it falls as r rises. US runs only.
     "frozen_from_history": 0.0, "frozen_then_share": 1.0, "frozen_then_accel": 0.0,
-    # Share of the give-back a lab that falls behind keeps: under `giveback_ref`
-    # (a no-policy run's stock), difficulty is this share of its own stock's and
-    # the rest the reference's. 1 (all kept): difficulty reads its own stock only.
-    "giveback_kept": 1.0,
+    # Share of the give-back a lab that falls behind keeps, drawn per scenario
+    # (`giveback_draws`): `giveback_kept` in 1 - the two weights of draws, `_b`
+    # and `_c` in theirs. Under `giveback_ref` (a no-policy run's stock), a run
+    # behind it has difficulty this share of its own stock's and the rest the
+    # reference's; a run ahead reads its own. 1: its own stock only.
+    "giveback_kept": 1.0, "giveback_kept_b": 0.4, "giveback_kept_c": 0.2,
+    "giveback_weight_b": 0.3, "giveback_weight_c": 0.2,
     # Human research staff growth a year until a draw's RSI, and after it.
     # More staff speed the human share of the work (Amdahl), so they matter
     # until autopilot and not after.
@@ -301,7 +304,11 @@ def validate(params):
          and -2 <= p["frozen_then_accel"] <= 2,
          "The 2024-25 frozen-AI pace must be a positive share of today's, at most 2x, "
          "and its acceleration between -2 and 2 a year."),
-        (0 <= p["giveback_kept"] <= 1, "The give-back kept must be between 0 and 1."),
+        (all(0 <= p[k] <= 1 for k in ("giveback_kept", "giveback_kept_b", "giveback_kept_c")),
+         "The give-back kept must be between 0 and 1."),
+        (p["giveback_weight_b"] >= 0 and p["giveback_weight_c"] >= 0
+         and p["giveback_weight_b"] + p["giveback_weight_c"] <= 1,
+         "The give-back weights must be at least 0 and add to at most 1."),
         (-90 <= p["judgment_drift"] <= 300, "Judgment drift must be between -90 and 300%."),
         (0 <= p["compute_slowdown"] <= 100 and p["compute_slow_years"] >= 0,
          "Compute slowdown must be between 0 and 100% over a non-negative number of years."),
@@ -750,6 +757,25 @@ def ceiling_step(log_x, log_amount, k, ceiling):
         below = np.where(left > 0, np.log(np.maximum(left, 1e-300)) / m, -np.inf)
         unit = log_x - np.exp(np.minimum(log_amount, 700)) / ceiling
     return np.where(np.abs(k - 1) < 1e-9, unit, np.where(k > 1, above, below))
+
+
+def giveback_draws(p, total, keep_rows):
+    """Each draw's give-back kept, from its own stream (the other draws stay
+    as they were): `giveback_kept_b` with chance `giveback_weight_b`,
+    `giveback_kept_c` with `giveback_weight_c`, else `giveback_kept`."""
+    u = np.random.default_rng([int(p["seed"]), 0x67626B]).random(total)[keep_rows]
+    wb, wc = p["giveback_weight_b"], p["giveback_weight_c"]
+    return np.where(u < 1 - wb - wc, p["giveback_kept"],
+                    np.where(u < 1 - wc, p["giveback_kept_b"], p["giveback_kept_c"]))
+
+
+def giveback_active(p):
+    """Whether any draw can keep less than all of its give-back."""
+    p = {**DEFAULTS, **p}
+    wa = 1 - p["giveback_weight_b"] - p["giveback_weight_c"]
+    return any(w > 0 and k < 1 for k, w in ((p["giveback_kept"], wa),
+                                             (p["giveback_kept_b"], p["giveback_weight_b"]),
+                                             (p["giveback_kept_c"], p["giveback_weight_c"])))
 
 
 def jump_draws(p, total, keep_rows, follower=False):
@@ -1377,13 +1403,13 @@ def _k_draw(i, d, s, a, o):
         # takes over today's human share of the work.
         sr_log = np.log(sr) + d.auto_log[i] * _k_clip(1 - share_now / d.human0[i], 0.0, 1.0)
         log_amount = sr_log + research_log + log_dt
-        if s.gb_keep < 1.0 and t >= s.gb_from - 1e-12:
+        if t >= s.gb_from - 1e-12 and a.gb_keep[i] < 1.0:
             # Give-back shared: difficulty partly reads the reference's stock.
             _rlx, ref_pen = difficulty(np.interp(t, a.gb_years, a.gb_rows[i]), ceil_now)
             gb_shift = penalty - ref_pen
-            if np.isfinite(gb_shift):
-                penalty -= (1.0 - s.gb_keep) * gb_shift
-                log_amount += (1.0 - s.gb_keep) * gb_shift
+            if np.isfinite(gb_shift) and gb_shift < 0:
+                penalty -= (1.0 - a.gb_keep[i]) * gb_shift
+                log_amount += (1.0 - a.gb_keep[i]) * gb_shift
         pace = np.exp(_k_min(research_log - penalty, 700.0))
         updated = init + off + advance(gained, log_x, log_amount, ceil_now)
         if t >= s.pause_from - 1e-12 and t < s.pause_to - 1e-12:
@@ -1695,12 +1721,12 @@ _KSettings = namedtuple("_KSettings", (
     "has_trained", "fol_lo", "fol_step", "has_distill_scale", "has_leak_scale",
     "has_theft_scale", "jumping", "jump_share", "jump_taste", "jump_mean", "reset_cap", "copied_difficulty",
     "has_inbound", "has_theft_jump", "tj_when", "tj_share", "tj_skip", "tj_lift",
-    "has_weight_theft", "wt_when", "wt_ongoing", "gb_from", "gb_keep"))
+    "has_weight_theft", "wt_when", "wt_ongoing", "gb_from"))
 _KPaths = namedtuple("_KPaths", (
     "grid", "cyears", "cv0", "cv1", "cv2", "cv_2d", "cpath_years", "cpath_logs", "epath_years",
     "epath_logs", "cut_years", "cut_logs", "agents_logs", "experiments_logs", "fol_years",
     "fol_grid", "fol_table", "fol_teacher", "fol_software", "fol_trained",
-    "fol_distill_scale", "fol_leak_scale", "fol_theft_scale", "gb_years", "gb_rows"))
+    "fol_distill_scale", "fol_leak_scale", "fol_theft_scale", "gb_years", "gb_rows", "gb_keep"))
 _KOut = namedtuple("_KOut", (
     "coding", "rsi", "capability", "realized", "validated", "reference", "pace",
     "reference_pace", "agent_share", "boost", "factor", "follow", "out_coding", "out_rsi",
@@ -1805,8 +1831,7 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
         tj_lift=float(tj[3]) if tj is not None else 0.0,
         has_weight_theft=wt is not None, wt_when=float(wt[0]) if wt is not None else 0.0,
         wt_ongoing=bool(wt[1]) if wt is not None else False,
-        gb_from=float(giveback[0]) if giveback is not None else np.inf,
-        gb_keep=float(p["giveback_kept"]))
+        gb_from=float(giveback[0]) if giveback is not None else np.inf)
     if human_curve is not None:
         own = list(human_curve[2:])
         stage = [own[k] if k < len(own) else human_curve[1] for k in range(3)]
@@ -1835,7 +1860,8 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
         fol_distill_scale=fpath("distill_scale"), fol_leak_scale=fpath("leak_scale"),
         fol_theft_scale=fpath("theft_scale"),
         gb_years=dummy_years if giveback is None else f64(giveback[1]),
-        gb_rows=dummy_logs if giveback is None else f64(giveback[2]))
+        gb_rows=dummy_logs if giveback is None else f64(giveback[2]),
+        gb_keep=np.ones(1) if giveback is None else f64(giveback[3]))
     factor = np.stack([factor_history[k] for k in _K_FACTORS])
     follow = (np.stack([follow_history[k] for k in FOLLOW_CHANNELS]) if follow_history
               else np.zeros((4, 1, 1)))
@@ -1953,10 +1979,11 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
 
     `giveback_ref`, (start, years, stock), is a no-policy run's stock that
     difficulty reads (`workflow_progress["difficulty_stock"]`, draws x
-    `years`): from `start`, each step's difficulty is `giveback_kept` of its
-    own and the rest the reference's, and the research it buys moves to
-    match, so a lab that discovers less keeps only that share of the easier
-    ideas. Ignored at `giveback_kept` 1. Not with `follower`.
+    `years`): from `start`, while a draw's own stock is behind it, its
+    difficulty is its drawn give-back kept (`giveback_draws`) of its own and
+    the rest the reference's, and the research it buys moves to match, so a
+    lab that discovers less keeps only that share of the easier ideas; a draw
+    ahead reads its own. Ignored where every draw keeps 1. Not with `follower`.
 
     `compute_freeze`, (start,) or (start, end), stops compute buildup from
     `start` until `end` (for good without one): every use's compute holds at
@@ -2361,7 +2388,8 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
                 or not lag_to > lag_from:
             raise ValueError("A deployment lag needs a start at or after today, an end "
                              "after it and a lag of more than zero months.")
-    gb_on = giveback_ref is not None and p["giveback_kept"] < 1
+    gb_kept = giveback_draws(p, total, keep_rows) if fol is None else np.ones(n)
+    gb_on = giveback_ref is not None and bool(np.any(gb_kept < 1))
     if gb_on:
         if follower is not None:
             raise ValueError("Shared give-back applies to a leader's run, not a follower's.")
@@ -2630,7 +2658,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
             coding_weights=coding_weights, review=(review_from, review_to, review_time),
             limit=(limit_from, limit_to, limit_level, limit_none),
             research_pause=(pause_from, pause_to), deploy_lag=(lag_from, lag_to, lag_time),
-            giveback=(gb_from, gb_years, gb_rows) if gb_on else None,
+            giveback=(gb_from, gb_years, gb_rows, gb_kept) if gb_on else None,
             stock_history=stock_history,
             v=dict(starts=starts, halves=halves, today_hours=today_hours, auto_log=auto_log,
                    software_rate=software_rate, compute_rate=compute_rate,
@@ -2940,8 +2968,9 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
                 _rlx, ref_pen = difficulty_at(ref_stock, ceiling_now)
                 with np.errstate(invalid="ignore"):
                     shift = penalty - ref_pen
+                # Only a run behind the reference (its own penalty lower) shares.
                 on = on & np.isfinite(shift)
-                moved = np.where(on, (1 - p["giveback_kept"]) * np.where(on, shift, 0.0), 0.0)
+                moved = np.where(on, (1 - gb_kept) * np.minimum(np.where(on, shift, 0.0), 0.0), 0.0)
                 penalty = penalty - moved
                 log_amount = log_amount + moved
         # Derivative of the same discovery process being integrated below,
@@ -3349,6 +3378,7 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         "progress_multiple": delivered_rate,
         "compute_matched_advantage": advantage,
         "draws": {"taste_slope": taste_slope, "difficulty": beta, "frozen_pace": frozen_pace,
+                  "giveback_kept": gb_kept,
                   "judgment_drift": drift, "substitution": rho,
                   "ceiling_oom": ceiling / np.log(10), "scale_dependent": scale_share,
                   "fast_share": 100 * fast_fraction,

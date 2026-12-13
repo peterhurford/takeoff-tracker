@@ -1728,7 +1728,7 @@ def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
     elif case == "giveback":
         monkeypatch.setattr(tk, "COMPILED", False)
         wp = tk.simulate(dict(years=6), n=n, **app)["workflow_progress"]
-        _loops_agree(monkeypatch, dict(years=6, giveback_kept=0.3), n,
+        _loops_agree(monkeypatch, dict(years=6, giveback_kept=0.3, giveback_kept_b=0.0), n,
                      deploy_lag=(0.5, 6.0, 4.0),
                      giveback_ref=(0.5, wp["years"], wp["difficulty_stock"]), **app)
     elif case == "deploy_lag_ai_frozen":
@@ -1766,15 +1766,20 @@ def test_the_compiled_loop_matches_the_numpy_loop(monkeypatch, case):
                      **extra)
 
 
+def _one_kept(kept):
+    """Every draw keeping `kept` of its give-back."""
+    return dict(giveback_kept=kept, giveback_weight_b=0.0, giveback_weight_c=0.0)
+
+
 def _giveback_runs(kept, n=60, years=4):
     """A no-policy run, and a 3-month deployment lag from year 0.5 with the
-    give-back reference taken from it at `kept`."""
+    give-back reference taken from it at `kept` in every draw."""
     kw = dict(n=n, onset_years=np.linspace(0.3, 1.5, n))
     p = dict(tk.POINT_ESTIMATE, years=years)
     base = tk.simulate(p, **kw)
     wp = base["workflow_progress"]
     ref = (0.5, wp["years"], wp["difficulty_stock"])
-    lagged = tk.simulate(dict(p, giveback_kept=kept), deploy_lag=(0.5, 3.0), giveback_ref=ref, **kw)
+    lagged = tk.simulate(dict(p, **_one_kept(kept)), deploy_lag=(0.5, 3.0), giveback_ref=ref, **kw)
     return base, lagged, ref, kw, p
 
 
@@ -1804,13 +1809,47 @@ def test_a_lab_that_falls_behind_keeps_only_giveback_kept_of_the_easier_ideas():
         d = 12 * (_crossing(lagged, level) - _crossing(base, level))
         delay[kept] = np.median(d[np.isfinite(d)])
     assert delay[1.0] < delay[0.4] < delay[0.0]
-    own = tk.simulate(dict(p, giveback_kept=0.0), giveback_ref=(0.0, *ref[1:]), **kw)
+    own = tk.simulate(dict(p, **_one_kept(0.0)), giveback_ref=(0.0, *ref[1:]), **kw)
     moved = _crossing(own, level) - _crossing(base, level)
     assert np.all(np.abs(moved) <= 1 / 12 + 1e-9) and np.mean(moved != 0) < 0.15
     with pytest.raises(ValueError):
-        tk.simulate(dict(p, giveback_kept=0.5), giveback_ref=(0.5, ref[1], ref[2][:5]), **kw)
-    with pytest.raises(ValueError):
-        tk.simulate(dict(p, giveback_kept=1.5), **kw)
+        tk.simulate(dict(p, **_one_kept(0.5)), giveback_ref=(0.5, ref[1], ref[2][:5]), **kw)
+    for bad in (dict(giveback_kept=1.5), dict(giveback_kept_c=-0.1),
+                dict(giveback_weight_b=0.7, giveback_weight_c=0.4)):
+        with pytest.raises(ValueError):
+            tk.simulate(dict(p, **bad), **kw)
+
+
+def test_each_scenario_draws_its_give_back_kept_from_its_own_stream():
+    """`giveback_draws`: 1 / 0.4 / 0.2 in 50 / 30 / 20% of draws by default,
+    from their own stream, so the weights move no other draw and the
+    no-policy run is the same bit for bit at any of them."""
+    kw = dict(n=2000, onset_years=np.full(2000, 0.5))
+    run = tk.simulate(dict(years=1), **kw)
+    kept = run["draws"]["giveback_kept"]
+    for level, share in ((1.0, .5), (0.4, .3), (0.2, .2)):
+        assert abs(np.mean(kept == level) - share) < 0.03
+    one = tk.simulate(dict(years=1, **_one_kept(1.0)), **kw)
+    np.testing.assert_array_equal(one["draws"]["giveback_kept"], 1.0)
+    for key in ("capability_log", "difficulty_stock"):
+        np.testing.assert_array_equal(run["workflow_progress"][key], one["workflow_progress"][key])
+    assert tk.giveback_active({}) and not tk.giveback_active(_one_kept(1.0))
+    assert not tk.giveback_active(dict(giveback_kept_b=1.0, giveback_kept_c=1.0))
+
+
+def test_a_lab_ahead_of_the_no_policy_run_keeps_its_own_difficulty():
+    """Sharing is one-sided: a run handed a reference stock below its own (here
+    the no-policy run's, shifted down) reads its own difficulty, bit for bit,
+    while one handed a reference above its own is slowed."""
+    base, _, ref, kw, p = _giveback_runs(1.0)
+    low = (0.5, ref[1], ref[2] - 1.0)
+    high = (0.5, ref[1], ref[2] + 1.0)
+    ahead = tk.simulate(dict(p, **_one_kept(0.0)), giveback_ref=low, **kw)
+    behind = tk.simulate(dict(p, **_one_kept(0.0)), giveback_ref=high, **kw)
+    np.testing.assert_array_equal(ahead["workflow_progress"]["capability_log"],
+                                  base["workflow_progress"]["capability_log"])
+    assert np.all(behind["workflow_progress"]["capability_log"][:, -1]
+                  < base["workflow_progress"]["capability_log"][:, -1])
 
 
 def test_each_scenario_draws_its_own_agent_share():
