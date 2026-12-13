@@ -618,6 +618,10 @@ def _tk_dist_fig(rsi, ultra, gap, today, view_end, sim_end):
     return fig
 
 
+# Where the 2024-25 pace line leaves the measured frontier.
+_TK_BASE_LINE_FROM = datetime(2026, 1, 1)
+
+
 def _tk_eci_fig(result, today, eci, markers=(), futures=False):
     """Projected ECI (median, middle 80%) against today's trend continued,
     with the measured US frontier since 2024 leading into it; with `futures`,
@@ -681,6 +685,12 @@ def _tk_eci_fig(result, today, eci, markers=(), futures=False):
         x=x, y=eci["now"] + eci["ppy"] * years, mode="lines",
         name="Today's trend continued", line=dict(color="#7f8c8d", width=1.5, dash="dash"),
         hovertemplate="%{x|%b %Y}<br>ECI %{y:.0f}<extra>Trend</extra>"))
+    base_line = _tk_eci_base_line(eci, x[-1])
+    if base_line is not None:
+        fig.add_trace(go.Scatter(
+            x=base_line[0], y=base_line[1], mode="lines", name=base_line[2],
+            line=dict(color="#7f8c8d", width=1.5, dash="dot"),
+            hovertemplate="%{x|%b %Y}<br>ECI %{y:.0f}<extra>2024\u201325 pace</extra>"))
     fig.add_vline(x=today, line_color="#555", line_width=1.5)
     _tk_add_markers(fig, markers)
     fig.add_hline(y=eci["ultra_level"], line_dash="dash", line_color=_TK_ULTRA_COLOR, line_width=1,
@@ -694,6 +704,20 @@ def _tk_eci_fig(result, today, eci, markers=(), futures=False):
                           eci["ultra_level"] + _TK_ECI_VIEW_PAST_ULTRA]),
         legend=dict(orientation="h", y=-0.12), hovermode="closest")
     return fig
+
+
+def _tk_eci_base_line(eci, end):
+    """(dates, ECI, name) of the US frontier's 2024-25 average pace continued
+    from its level at the end of 2025 (the trained frontier when there is one,
+    the last model trained by then) to `end`; None without a model by then."""
+    rows = [m for m in (eci.get("trained") or eci["frontier"]) if m['date'] < _TK_BASE_LINE_FROM]
+    if not rows or end <= _TK_BASE_LINE_FROM:
+        return None
+    start = max(m['eci_score'] for m in rows)
+    ppy = _tk_eci_scale(takeoff.DEFAULTS)[2]
+    years = (end - _TK_BASE_LINE_FROM).days / 365.25
+    return ([_TK_BASE_LINE_FROM, end], [start, start + ppy * years],
+            f"2024\u201325 pace from end-2025 ({ppy:.1f}/yr)")
 
 
 def _tk_eci_rate_fig(result, today, eci, markers=()):
@@ -2234,7 +2258,8 @@ def _tk_render_eci(result, today, eci, markers, view_end):
     rates = result["eci_rates"]
     _fn_caption(
         "Each scenario's model capability, read as Epoch's ECI, against today's "
-        "trend continued (dashed); the gap above it is the takeoff.",
+        "trend continued (dashed) and the 2024\u201325 pace continued from the end of "
+        "2025 (dotted); the gap above them is the takeoff.",
         ("read as Epoch's ECI",
          f"The ECI frontier has climbed {eci['ppy']:.1f} points a year; today's "
          "modeled capability growth is mapped to exactly that, so any faster "
