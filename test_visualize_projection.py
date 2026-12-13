@@ -5961,14 +5961,19 @@ class TestPacing:
             assert not np.any(b[~inside] <= years[-1])
 
     def test_giveback_kept_moves_policy_delays_not_the_headline(self, monkeypatch):
-        """`tk_giveback_kept` below 1: `_tk_run_cut` hands each policy run the
-        no-policy run's difficulty stock (`_tk_giveback`), so a 3-month
-        deployment lag delays ultraintelligence more, while the no-policy run's
-        ECI paths are unchanged."""
+        """Give-back kept below 1 in some scenarios (the default draws, or 0.2 in
+        all): `_tk_run_cut` hands each policy run the no-policy run's difficulty
+        stock (`_tk_giveback`), so a 3-month deployment lag delays
+        ultraintelligence more, while the no-policy run's ECI paths are
+        unchanged; 1 at every level hands none."""
         day = tr_dates._today().replace(hour=0, minute=0, second=0, microsecond=0)
         out = {}
-        for kept in (1.0, 0.2):
-            monkeypatch.setattr(_fake_st, "session_state", {"tk_giveback_kept": kept})
+        levels = {1.0: dict(tk_giveback_kept=1.0, tk_giveback_kept_b=1.0, tk_giveback_kept_c=1.0),
+                  0.5: {},
+                  0.2: dict(tk_giveback_kept=0.2, tk_giveback_weight_b=0.0,
+                            tk_giveback_weight_c=0.0)}
+        for kept, state in levels.items():
+            monkeypatch.setattr(_fake_st, "session_state", dict(state))
             run = m_takeoff_runs._tk_run_seeded(day)
             assert (m_takeoff_runs._tk_giveback(run, 0.5) is None) == (kept == 1)
             lagged = m_takeoff_runs._tk_run_cut(run, None, lag=(0.5, 3.0, None))
@@ -5976,6 +5981,8 @@ class TestPacing:
             ok = np.isfinite(free) & np.isfinite(slow) & (free > 0.5)
             out[kept] = (run["eci"]["paths"], float(np.median(slow[ok] - free[ok])))
         np.testing.assert_array_equal(out[1.0][0], out[0.2][0])
+        np.testing.assert_array_equal(out[1.0][0], out[0.5][0])
+        assert out[0.2][1] > out[0.5][1] >= out[1.0][1]
         assert out[0.2][1] > out[1.0][1] + 1 / 12
 
     def test_a_slowed_us_takes_china_breakthroughs_from_china_on_it(self, monkeypatch):

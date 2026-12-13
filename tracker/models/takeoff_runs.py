@@ -236,9 +236,9 @@ def _tk_run(today, progress=None):
 
 def _tk_giveback(run, start):
     """The no-policy `run`'s difficulty stock for a policy from `start`
-    (`_tk_simulate`'s `giveback`), or None at `giveback_kept` 1."""
+    (`_tk_simulate`'s `giveback`), or None when every draw keeps all of it."""
     stock = run["result"]["workflow_progress"].get("difficulty_stock")
-    if run["inputs"]["params"].get("giveback_kept", 1) >= 1 or stock is None:
+    if not takeoff.giveback_active(run["inputs"]["params"]) or stock is None:
         return None
     return (float(start), run["result"]["workflow_progress"]["years"], stock)
 

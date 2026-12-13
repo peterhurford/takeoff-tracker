@@ -2219,7 +2219,7 @@ def _tk_simulate(params, onset_years, model_source_digest, experiment_starts, ex
     for key in _TK_UNREAD:
         progress.pop(key)
     # Kept only where a policy run will read it (`_tk_giveback`).
-    if params.get("giveback_kept", 1) >= 1:
+    if not takeoff.giveback_active(params):
         progress.pop("difficulty_stock")
     return result
 

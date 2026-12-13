@@ -1592,15 +1592,24 @@ def _tk_adv_human_feedback(number, coding_fit):
     if not st.session_state.get("tk_frozen_from_history"):
         number("Frozen-AI pace, low (× today's)", "frozen_pace_low", 0.05, 2.0, 0.05, frozen)
         number("Frozen-AI pace, high (× today's)", "frozen_pace_high", 0.05, 2.0, 0.05, frozen)
-    number("Give-back kept by a lab that falls behind", "giveback_kept", 0.0, 1.0, 0.1,
-           "A lab that discovers less under a policy (a deployment lag, a freeze, a ban) "
-           "finds its next ideas easier, since difficulty grows with what it has found. "
-           "1 keeps all of that give-back; below 1, from the policy's start its difficulty "
-           "is this share of its own and the rest the no-policy run's, as if ideas found "
-           "elsewhere still raise the bar. The no-policy path, and so the headline dates, "
-           "do not move; every policy's delay grows as this falls. Jones et al. and AIFP "
-           "give back less than the help a lagging lab loses; this model, at 1, gives back "
-           "about twice it (analysis/jones-2026).")
+    gb_help = ("A lab that discovers less under a policy (a deployment lag, a freeze, a "
+               "ban) finds its next ideas easier, since difficulty grows with what it has "
+               "found. Kept 1 keeps all of that give-back; below 1, from the policy's start "
+               "and while the lab is behind, its difficulty is that share of its own and "
+               "the rest the no-policy run's, as if ideas found elsewhere still raise the "
+               "bar; a lab ahead reads its own. Each scenario draws one of three levels at "
+               "the weights below. The no-policy path, and so the headline dates, do not "
+               "move; every policy's delay grows as the levels fall. Jones et al. and AIFP "
+               "give back less than the help a lagging lab loses; this model, at 1, gives "
+               "back about twice it (analysis/jones-2026).")
+    number("Give-back kept by a lab that falls behind, most scenarios", "giveback_kept",
+           0.0, 1.0, 0.1, gb_help + " This level takes the scenarios the two weights leave.")
+    number("Give-back kept, second level", "giveback_kept_b", 0.0, 1.0, 0.1, gb_help)
+    number("Share of scenarios at the second level", "giveback_weight_b", 0.0, 1.0, 0.05,
+           gb_help + " The two shares add to at most 1.")
+    number("Give-back kept, third level", "giveback_kept_c", 0.0, 1.0, 0.1, gb_help)
+    number("Share of scenarios at the third level", "giveback_weight_c", 0.0, 1.0, 0.05,
+           gb_help + " The two shares add to at most 1.")
 
 
 def _tk_adv_breakthroughs_cycles(number):

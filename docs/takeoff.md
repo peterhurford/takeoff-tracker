@@ -330,11 +330,16 @@ the compiled-loop `train_hold` case).
 every use: the frontier's rise from the start, capped at the end, so growth resumes from the
 frozen level and never makes up the time lost; a `train_hold` inside it holds training at the
 frozen level rather than cutting twice (`test_a_compute_freeze_holds_every_use_and_never_catches_up`).
-`giveback_ref=` (start, years, stock) shares the give-back: from the policy's start a run's
-difficulty penalty is `giveback_kept` of its own stock's and the rest the no-policy run's
-(`workflow_progress["difficulty_stock"]`, kept in `_tk_simulate`'s result only when
-`giveback_kept` < 1), in both loops (compiled-loop `giveback` case). `_tk_run_cut` hands every
-policy run the base run's stock (`_tk_giveback`); at 1, the default, nothing changes bit for bit
+`giveback_ref=` (start, years, stock) shares the give-back: from the policy's start, while a
+draw's own stock is below the no-policy run's (`workflow_progress["difficulty_stock"]`, kept in
+`_tk_simulate`'s result only when `giveback_active`), its difficulty penalty is its drawn give-back
+kept of its own stock's and the rest the reference's; a draw ahead reads its own
+(`test_a_lab_ahead_of_the_no_policy_run_keeps_its_own_difficulty`; Pacing's compute reallocation
+puts a quarter of draws ahead, and sharing both ways moved its delay 0.3 months, `gb_speedup.py`).
+`giveback_draws` draws the share per scenario from its own stream (1 / 0.4 / 0.2 at 50 / 30 / 20%,
+`test_each_scenario_draws_its_give_back_kept_from_its_own_stream`), in both loops (compiled-loop
+`giveback` case). `_tk_run_cut` hands every policy run the base run's stock (`_tk_giveback`); with
+every level at 1 nothing changes bit for bit
 (`test_a_lab_that_falls_behind_keeps_only_giveback_kept_of_the_easier_ideas`,
 `test_giveback_kept_moves_policy_delays_not_the_headline`).
 
