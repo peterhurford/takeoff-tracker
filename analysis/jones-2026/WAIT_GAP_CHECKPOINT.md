@@ -119,8 +119,26 @@ Both follow-ups also fail (breakthroughs off, 3-month wait, paired median months
   0.5 / 0.3 (ultra 2.02 / 2.35 years).
 
 Nothing tried takes the tracker's 3-month wait past ~3.8 months; it stays about 1x the lag
-under every setting and the structural patches tried. Not yet tried: the reverse direction,
-removing Jones's features one at a time in his own ODE to see which brings him to ~1x.
+under every setting and the structural patches tried.
+
+**From Jones's side** (`jones_cases.py`, his 108 constant cases, c 6): the 3-month wait's delay
+tracks help per ECI point (lambda s_K / c), because the data pin difficulty to roughly match it:
+
+| Help per ECI point | Cases | Delay, months (5x / 2.9x compute) | Difficulty / help | AECI 300 after Jan 2027 |
+|---|---|---|---|---|
+| under 0.02 | 6 | 2.8 / 2.7 | about 0 | 1.0 years |
+| 0.02-0.035 | 12 | 4.6 / 4.6 | 0.4-0.5 | 1.1-1.2 |
+| 0.035-0.05 | 10 | 6.2 / 6.4 | 0.7-0.85 | 1.3-1.4 |
+| 0.05-0.08 | 25 | 7.6 / 8.7 | ~1 | 1.5-1.8 |
+| 0.08 and up | 55 | 9.3 / 12.3 | 1.1-1.2 | 2.1-2.5 |
+
+So within Jones's structure the tracker's 2 months needs help under 0.02 per point; at the
+tracker's measured 0.03-0.05 he gives 4.6-6.2. The remaining factor of ~2 at matched help
+is where the tracker's difficulty runs ~2x its help (b/a ~2 against his 0.4-0.85 there):
+difficulty reads the research stock, which in a median scenario leads the deployed model by
+months, so a wait's lost discoveries cut difficulty before they would have raised ECI. And
+the tracker's help per point cannot be raised alone: settings that raise it also raise the
+path's pace and the stock's lead.
 
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
@@ -133,6 +151,7 @@ They import `run_takeoff.py` (one directory up) and need `cpu-slots --slots 2`.
 - `bridge_runs.py <repo> <outdir> <policy>... [key=value ...]`: base / wait1 / wait3 / waitinf
   per-scenario pace, factors and ECI to `runs/bridge/<tag>_<policy>.npz`.
 - `jones_wait.py <repo> [months ...]`: Jones's 216 cases under a finite lag.
+- `jones_cases.py <repo> [compute x/yr]`: his constant cases one by one, delay against help per point.
 - `bridge/`: `check.py <tag>` (paired delays), `split.py <tag>` (help vs inputs), `trace_one.py <tag>` (one median scenario by month), `emul.py <tag>`
   (per-scenario emulator), `swap.py` (shared reduced form, `TAG=` env), `aifp.py` (AIFP series).
   `jones_wait.py` and `swap.py` need a Python whose pandas parses dates (the `dev` env's
