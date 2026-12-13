@@ -285,7 +285,7 @@ public and AECI series); per-point term -0.06 to +0.07 by series and window; on 
 kept 1 / 0.4 / 0.2: wait3 3.0 / 5.9 / 6.9; waitinf 16.2 / 21.7 / 22.4; freeze 12.8 / 20.9 / 21.6; abandon
 15.9 / 21.3 / 21.9. China catches the US by 2031 under wait3 in 15 / 24 / 27% of scenarios, under waitinf
 50 / 54 / 54%. A policy that speeds a lab up would get the same sharing in reverse (harder ideas than its
-own stock implies); none in Pacing does today.
+own stock implies); not checked which Pacing levers do.
 
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
