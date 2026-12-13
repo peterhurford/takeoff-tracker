@@ -232,6 +232,8 @@ def _render_rsi_cobench(rsi_end_year, current, fit, _fit_dt, dt_ci, pos_ci):
     pct = _fan_pctiles(proj_start_logit, proj_slope, proj_days,
                        (5, 10, 25, 50, 75, 90, 95), logit=True)
 
+    rsi_pts = datasets.rsi_all()   # outside `_build`: the memo keys on data it closes over
+
     def _build():
         fig = go.Figure()
         _rsi_fan_bands(fig, proj_dates, pct)
@@ -249,7 +251,7 @@ def _render_rsi_cobench(rsi_end_year, current, fit, _fit_dt, dt_ci, pos_ci):
             hoverinfo='text'))
         _rsi_median_line(fig, proj_dates, pct[50], "{:.1f}%")
 
-        for m in datasets.rsi_all():
+        for m in rsi_pts:
             _is_fr = m['is_frontier']
             fig.add_trace(go.Scatter(
                 x=[m['date']], y=[m['cobench']],
@@ -279,7 +281,7 @@ def _render_rsi_cobench(rsi_end_year, current, fit, _fit_dt, dt_ci, pos_ci):
             margin=dict(l=50, r=60, t=50, b=40),
             font=dict(color='#1a1a2e'),
             xaxis=dict(title="Release date",
-                       range=[datasets.rsi_all()[0]['date'] - timedelta(days=25), proj_end_date],
+                       range=[rsi_pts[0]['date'] - timedelta(days=25), proj_end_date],
                        **_RSI_AXIS),
             yaxis=dict(title="CoBench score (%)", range=[0, 100],
                        ticksuffix='%', **_RSI_AXIS),
@@ -1602,6 +1604,10 @@ def _render_rsi_metr():
     eci = {m['version']: m for m in _eci_rows_by_version()}
     today = _today()
     eci_today = float(st.session_state.get("tk_eci_today", _TK_ECI_TODAY))
+    # Outside `_build`: the memo keys on the data it closes over.
+    metr_eci = _metr_on_eci(rows)
+    tk_now = _tk_trained_now(eci_today, today)
+
     def _build():
         figure = go.Figure()
 
@@ -1642,7 +1648,7 @@ def _render_rsi_metr():
              orange, 'circle')
         produced = {r['model']: r['date'] for r in anth}
         projected = [dict(r, date=produced.get(r['model'], r['date']), produced=True)
-                     for r in _metr_on_eci(rows) if r['projected'] and r['kind'] == 'internal']
+                     for r in metr_eci if r['projected'] and r['kind'] == 'internal']
         dots(projected, "Claude internal: ECI, projected", orange, 'square-open',
              ys=[r['eci'] for r in projected],
              what="Projected ECI", note=" (AECI less Claude's gap at that date; bar: 80%)",
@@ -1672,7 +1678,6 @@ def _render_rsi_metr():
                 name=fit_name if show else ('fit carried to today' if dash == 'dot' else ''),
                 showlegend=show, line=dict(color=color, dash=dash, width=2)))
         # Where the Takeoff model's ECI projection starts: today's trained frontier.
-        tk_now = _tk_trained_now(eci_today, today)
         aeci_now = fit['icpt'] + fit['post'] * (today - _METR_BREAK).days / 365.25
         # Today's estimates in the chart's own shapes: a circle on METR's AECI
         # trend, a square where the takeoff model's ECI starts.
@@ -1879,6 +1884,8 @@ def _render_tasteval_multiplier(rows, end_year):
     estimates and the post-break fan, then its caption."""
     segs = _tasteval_fit(rows)
     brk = datetime.strptime(_TASTEVAL_BREAK, '%Y-%m-%d')
+    est = _tasteval_eci_estimate(rows)   # outside `_build`: the memo keys on it
+
     def _build():
         fig = go.Figure()
         for d0, d1, icpt, slope in segs:
@@ -1913,7 +1920,6 @@ def _render_tasteval_multiplier(rows, end_year):
                            f" (95% CI {r['lo']:.2f}–{r['hi']:.2f})"
                            for r in pts],
                 hoverinfo='text'))
-        est = _tasteval_eci_estimate(rows)
         if est:
             fig.add_trace(go.Scatter(
                 x=[e['date'] for e in est], y=[e['mult'] for e in est],

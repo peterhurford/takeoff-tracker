@@ -8579,6 +8579,37 @@ class TestFigMemo:
             defs["_build"] = b
             assert unkeyed("_build", set()) is None, f"line {b.lineno}: {unkeyed('_build', set())}"
 
+    def test_no_builder_reads_data(self):
+        """No `_build`, nor any helper it calls, reads a data file or this run's
+        datasets: the memo lives on `takeoff_model` and outlives a data push, so
+        data is read before the builder, where the key sees it."""
+        import ast
+        tree = _app_tree()
+        defs = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+
+        def reads(fn, seen):
+            if fn in seen or fn not in defs:
+                return None
+            seen.add(fn)
+            for n in ast.walk(defs[fn]):
+                if isinstance(n, ast.Name) and n.id in ("datasets", "run_state"):
+                    return [fn, n.id]
+                if isinstance(n, ast.Call):
+                    f = n.func
+                    name = f.id if isinstance(f, ast.Name) else getattr(f, "attr", None)
+                    if name and (name.startswith("load_") or name in ("data_path", "open")):
+                        return [fn, name]
+                    trail = reads(name, seen) if name else None
+                    if trail:
+                        return [fn] + trail
+            return None
+        builders = [n for n in ast.walk(tree)
+                    if isinstance(n, ast.FunctionDef) and n.name == "_build"]
+        assert len(builders) >= 11
+        for b in builders:
+            defs["_build"] = b
+            assert reads("_build", set()) is None, f"line {b.lineno}: {reads('_build', set())}"
+
 
 class TestTakeoffInbound:
     def test_each_us_scenario_takes_its_china_twins_new_ideas_late(self):
