@@ -1,4 +1,4 @@
-# Checkpoint: why waits barely slow the tracker, and the other models a lot (Dec 12 2026)
+# Checkpoint: why waits barely slow the tracker, and the other models a lot (Dec 12 2026, updated)
 
 Resume point for the open question: a 3-month wait before labs use new models delays
 ultraintelligence ~2.5 months in the tracker, against 9.0 months to AECI 300 in Jones et al.
@@ -49,34 +49,48 @@ Notes: the three halving-time settings are a no-op when moved together (the ladd
 the handoff; they set relative pace). The rate-per-point measure breaks down at high
 `general_speedup` as runs near the software ceiling; use the paired delay.
 
-## Open candidates (untested)
+## The bridge (Dec 12, second session)
 
-1. **How fast research slows once AI stops improving.** Tracker, frozen pace 0.46: the
-   frozen-AI pace is 0.84 of today's after 1 year, 0.70 after 2, 0.61 after 3. Jones's
-   d ln g/dt = lambda g_kappa - beta g_Q slows at the current (fast) pace times beta; not yet computed
-   for their path.
-2. **How explosive each no-policy baseline is.** Jones's Fig. 15 path reaches 300 13 months
-   after Jan 2027; the tracker gains ~30 ECI in 2027 (187.6 to 217.9, median). Not compared
-   on one scale.
-3. **Model-structure lags the ODEs lack**: training cycles, validation, pipeline and the
-   deployed-vs-found split mean research reaches ECI only through finished runs, which may
-   turn a wait into a time shift rather than a compounding loss.
+One reduced form holds all three models, in Epoch-ECI points:
+ln y(t) = ln y_b(t) + a [E_use(t) - E_b(t)] - b [E(t) - E_b(t)], with y the ECI pace,
+E_use the model in use (frontier as of max(t - lag, Jan 2027)), a help and b difficulty per point.
 
-## Plan to resume: a bridge, not more knobs
+- **It reproduces each model.** Jones's ODE with a finite lag: 3-month wait 9.1 months over
+  his 216 cases (paper 9.0), 1-month 3.5 (3.5), indefinite ~6.5 years; the constant case
+  lambda .5, s_K .75, c 6 gives 8.9 in the reduced form exactly. Tracker (breakthroughs off,
+  1,000 scenarios): per-scenario emulator 2.2-2.3 months against the model's 2.08, and 2.4-3.0
+  against 2.38 at `general_speedup` 3; deployed ECI follows the research stock within ~1 month
+  (0.73 of the gap shows), so training cycles and validation are not the missing dynamics.
+  AIFP explorer (default scenario, US lag from 2027): its wait paths fit within ~1 ECI in 2027.
+- **AIFP's own waits** (ASI, ECI 258.9): 1 month +4.0, 3 months +9.4, 12 months +24.6, 120
+  months +110; TED +7.6 at 3 months. Indefinite: its pace falls from 23 to ~10 ECI/yr in two
+  years, ~5 by 2037.
+- **Measured per ECI point** (2027): help a: tracker 0.03-0.05, AIFP 0.077, Jones 0.082;
+  difficulty b: tracker 0.053-0.086, AIFP 0.038, Jones 0.093. Help's share of 2027's
+  research-rate growth: tracker 56% (69% with the trend proxy off), Jones 81%.
+- **Help per point is not the cause, tested.** Doubling the tracker's help per point
+  (`general_speedup` 3: a 0.067-0.078) moves the 3-month wait 2.08 -> 2.38 months; doubling it
+  and lowering r so the no-policy path stays put (r 0.6 / 0.45 / 0.35, ultra 1.73-2.03 years)
+  gives 2.31 / 2.27 / 2.16, while the indefinite wait rises to 21 / 24 / 27 months. Also no
+  effect: r 1 / 2 / 3 at no spread (2.11 / 2.15 / 2.09), ceiling at 59-60 OOM (2.12), autopilot
+  off (1.94). Holding each scenario's base path fixed, the emulator predicts 7.8 months for
+  doubled help and 9.2 with no difficulty give-back: the model does not do that, so moving a
+  setting changes something the fixed-path emulator holds constant.
+- **The signature to explain:** the tracker's delay is ~0.7 x lag (1 month 0.73, 3 months 2.08)
+  and tight across scenarios (3-month: 10th-90th percentile 0.5-3.4 months); Jones's is ~3x
+  lag. In Jones the 3-month wait's rate loss holds at ~35% all the way to AECI 300; in the
+  tracker (per scenario, `general_speedup` 3) it fades, 30% at 3 months to 10% at a year to 2%
+  at 18 months. A year after RSI the lagging run's research rate is 1.5 log lower but its
+  difficulty 1.6 lower, so its pace has caught up.
+- **Trend proxy:** it keeps growing while help is held back; off, the 3-month wait costs 2.60
+  months (from 2.08) and the indefinite 17.6 (from 14.0).
 
-Single-setting sweeps have all failed. Next session:
+## Next step
 
-1. **Emulate the tracker in Jones's ODE.** Measure from the tracker the reduced-form
-   quantities Jones's model needs: the pace's elasticity to the model in use (per point),
-   to the frontier (difficulty), and input growth along the median path. Run Jones's ODE
-   (eq. 19, `jones_constant.py` / `jones_rising.py`) with them under a 3-month and an
-   indefinite wait. If the ODE reproduces 2.5 months, the gap is parameters: compare each
-   with Jones's. If not, the tracker has dynamics the ODE lacks (candidate 3): find them by
-   switching off training cycles and validation lags.
-2. **Run Jones's own parameters through the same emulator** to confirm it gives their 9.0.
-3. Then AIFP the same way, from the explorer's cached answer (IndexedDB `policy-explorer`,
-   store `answers`; `answer.labs.o1.run.series` has `eci`, `rdSpeedup`; `answer.t` monthly
-   from 2026.0).
+Find what closes the lagging run's pace gap in the model when a setting moves, which the
+fixed-path emulator misses: log one median scenario's weekly loop (help_cap and its lagged
+value, research_log, penalty, stock, deployed) in base and 3-month wait at `general_speedup` 3
+and r 0.45, and compare with the emulator run on that scenario's own base path.
 
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
@@ -86,3 +100,10 @@ Single-setting sweeps have all failed. Next session:
 - `factors_along_path.py <repo>`: pace factors along the median path.
 
 They import `run_takeoff.py` (one directory up) and need `cpu-slots --slots 2`.
+- `bridge_runs.py <repo> <outdir> <policy>... [key=value ...]`: base / wait1 / wait3 / waitinf
+  per-scenario pace, factors and ECI to `runs/bridge/<tag>_<policy>.npz`.
+- `jones_wait.py <repo> [months ...]`: Jones's 216 cases under a finite lag.
+- `bridge/`: `check.py <tag>` (paired delays), `split.py <tag>` (help vs inputs), `emul.py <tag>`
+  (per-scenario emulator), `swap.py` (shared reduced form, `TAG=` env), `aifp.py` (AIFP series).
+  `jones_wait.py` and `swap.py` need a Python whose pandas parses dates (the `dev` env's
+  pandas 2.2.3 segfaults in `to_datetime`; pyenv 3.14.0 works).
