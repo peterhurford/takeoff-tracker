@@ -115,7 +115,7 @@ are not taken as a level. `direction_adoption` (k, default <!--=d.direction_adop
 along its human-hours curve J^k times as fast, so labs delegate sooner as AI judgment grows:
 at k = 0.5 and 4x today's judgment the stage halves twice as fast. J is a function of capability, so
 RSI is still a capability threshold, only a lower one. Nothing measures k. At 0 the median
-RSI is <!--=ab.no_adoption.rsi-->Jun 2028<!--/--> (against <!--=rsi-->Mar 2028<!--/-->) and ultraintelligence <!--=ab.no_adoption.ultra-->Oct 2028<!--/--> (against <!--=ultra-->Sep 2028<!--/-->): handing direction over
+RSI is <!--=ab.no_adoption.rsi-->May 2028<!--/--> (against <!--=rsi-->Mar 2028<!--/-->) and ultraintelligence <!--=ab.no_adoption.ultra-->Oct 2028<!--/--> (against <!--=ultra-->Sep 2028<!--/-->): handing direction over
 buys research only as fast as AI judgment grows, so the RSI date is mostly a marker of the
 takeoff, not what paces it. L of 0.75 or 1.5 puts the ultraintelligence median at <!--=ab.judgment_low.ultra-->Oct 2028<!--/--> or
 <!--=ab.judgment_high.ultra-->Aug 2028<!--/-->.
@@ -322,7 +322,7 @@ first year from <!--=ab.no_scale.s3-->86<!--/-->% to <!--=s3-->76<!--/-->%; the 
 
 The ceiling raises difficulty so returns to research fall linearly to zero as a scenario's
 algorithmic efficiency nears it; no scenario then runs away without bound. It moves
-the share making 10 years of progress in RSI's first year from <!--=ab.no_ceiling.s10-->54<!--/-->% to <!--=s10-->35<!--/-->% and the
+the share making 10 years of progress in RSI's first year from <!--=ab.no_ceiling.s10-->53<!--/-->% to <!--=s10-->35<!--/-->% and the
 ultraintelligence median from <!--=ab.no_ceiling.ultra-->Aug 2028<!--/--> to <!--=ultra-->Sep 2028<!--/-->.
 
 ## Breakthroughs
@@ -353,19 +353,19 @@ At the app's defaults, building up from breakthroughs off (medians, 10th–90th 
 
 | | RSI | Ultraintelligence | 2027 ECI gain (10th/50th/90th) | 2027 spark share |
 |---|---|---|---|---|
-| Off | <!--=ab.no_jumps.rsi-->Apr 2028<!--/--> (<!--=ab.no_jumps.rsi10-->Aug 2027<!--/-->–<!--=ab.no_jumps.rsi90-->Nov 2029<!--/-->) | <!--=ab.no_jumps.ultra-->Dec 2028<!--/--> (<!--=ab.no_jumps.ultra10-->Feb 2028<!--/-->–<!--=ab.no_jumps.ultra90-->Oct 2030<!--/-->) | <!--=ab.no_jumps.g10-->18<!--/--> / <!--=ab.no_jumps.g50-->26<!--/--> / <!--=ab.no_jumps.g90-->50<!--/--> | <!--=ab.no_jumps.spark-->14<!--/-->% |
-| Jumps | <!--=ab.jumps_only.rsi-->Mar 2028<!--/--> (<!--=ab.jumps_only.rsi10-->Jul 2027<!--/-->–<!--=ab.jumps_only.rsi90-->Oct 2029<!--/-->) | <!--=ab.jumps_only.ultra-->Dec 2028<!--/--> (<!--=ab.jumps_only.ultra10-->Feb 2028<!--/-->–<!--=ab.jumps_only.ultra90-->Nov 2030<!--/-->) | <!--=ab.jumps_only.g10-->15<!--/--> / <!--=ab.jumps_only.g50-->26<!--/--> / <!--=ab.jumps_only.g90-->54<!--/--> | <!--=ab.jumps_only.spark-->23<!--/-->% |
-| + resets | <!--=ab.jumps_resets.rsi-->Mar 2028<!--/--> (<!--=ab.jumps_resets.rsi10-->Jul 2027<!--/-->–<!--=ab.jumps_resets.rsi90-->Sep 2029<!--/-->) | <!--=ab.jumps_resets.ultra-->Oct 2028<!--/--> (<!--=ab.jumps_resets.ultra10-->Jan 2028<!--/-->–<!--=ab.jumps_resets.ultra90-->Aug 2030<!--/-->) | <!--=ab.jumps_resets.g10-->16<!--/--> / <!--=ab.jumps_resets.g50-->26<!--/--> / <!--=ab.jumps_resets.g90-->68<!--/--> | <!--=ab.jumps_resets.spark-->29<!--/-->% |
-| + judgment (app) | <!--=rsi-->Mar 2028<!--/--> (<!--=rsi10-->Jul 2027<!--/-->–<!--=rsi90-->Aug 2029<!--/-->) | <!--=ultra-->Sep 2028<!--/--> (<!--=ultra10-->Dec 2027<!--/-->–<!--=ultra90-->Mar 2030<!--/-->) | <!--=g10-->16<!--/--> / <!--=g50-->26<!--/--> / <!--=g90-->83<!--/--> | <!--=spark-->32<!--/-->% |
+| Off | <!--=ab.no_jumps.rsi-->Apr 2028<!--/--> (<!--=ab.no_jumps.rsi10-->Aug 2027<!--/-->–<!--=ab.no_jumps.rsi90-->Nov 2029<!--/-->) | <!--=ab.no_jumps.ultra-->Dec 2028<!--/--> (<!--=ab.no_jumps.ultra10-->Feb 2028<!--/-->–<!--=ab.no_jumps.ultra90-->Oct 2030<!--/-->) | <!--=ab.no_jumps.g10-->18<!--/--> / <!--=ab.no_jumps.g50-->26<!--/--> / <!--=ab.no_jumps.g90-->50<!--/--> | <!--=ab.no_jumps.spark-->15<!--/-->% |
+| Jumps | <!--=ab.jumps_only.rsi-->Mar 2028<!--/--> (<!--=ab.jumps_only.rsi10-->Jul 2027<!--/-->–<!--=ab.jumps_only.rsi90-->Oct 2029<!--/-->) | <!--=ab.jumps_only.ultra-->Dec 2028<!--/--> (<!--=ab.jumps_only.ultra10-->Feb 2028<!--/-->–<!--=ab.jumps_only.ultra90-->Nov 2030<!--/-->) | <!--=ab.jumps_only.g10-->16<!--/--> / <!--=ab.jumps_only.g50-->25<!--/--> / <!--=ab.jumps_only.g90-->54<!--/--> | <!--=ab.jumps_only.spark-->23<!--/-->% |
+| + resets | <!--=ab.jumps_resets.rsi-->Mar 2028<!--/--> (<!--=ab.jumps_resets.rsi10-->Jul 2027<!--/-->–<!--=ab.jumps_resets.rsi90-->Sep 2029<!--/-->) | <!--=ab.jumps_resets.ultra-->Oct 2028<!--/--> (<!--=ab.jumps_resets.ultra10-->Jan 2028<!--/-->–<!--=ab.jumps_resets.ultra90-->Aug 2030<!--/-->) | <!--=ab.jumps_resets.g10-->16<!--/--> / <!--=ab.jumps_resets.g50-->26<!--/--> / <!--=ab.jumps_resets.g90-->68<!--/--> | <!--=ab.jumps_resets.spark-->30<!--/-->% |
+| + judgment (app) | <!--=rsi-->Mar 2028<!--/--> (<!--=rsi10-->Jul 2027<!--/-->–<!--=rsi90-->Aug 2029<!--/-->) | <!--=ultra-->Sep 2028<!--/--> (<!--=ultra10-->Dec 2027<!--/-->–<!--=ultra90-->Mar 2030<!--/-->) | <!--=g10-->16<!--/--> / <!--=g50-->26<!--/--> / <!--=g90-->78<!--/--> | <!--=spark-->32<!--/-->% |
 
 The reset chance moves the tail more than the medians:
 
 | Reset chance | RSI | Ultraintelligence | 2027 ECI gain, 90th | 2027 spark share |
 |---|---|---|---|---|
-| 0% | <!--=ab.reset_0.rsi-->Mar 2028<!--/--> | <!--=ab.reset_0.ultra-->Nov 2028<!--/--> | <!--=ab.reset_0.g90-->56<!--/--> | <!--=ab.reset_0.spark-->26<!--/-->% |
+| 0% | <!--=ab.reset_0.rsi-->Mar 2028<!--/--> | <!--=ab.reset_0.ultra-->Nov 2028<!--/--> | <!--=ab.reset_0.g90-->55<!--/--> | <!--=ab.reset_0.spark-->25<!--/-->% |
 | 40% | <!--=ab.reset_40.rsi-->Mar 2028<!--/--> | <!--=ab.reset_40.ultra-->Oct 2028<!--/--> | <!--=ab.reset_40.g90-->69<!--/--> | <!--=ab.reset_40.spark-->30<!--/-->% |
-| <!--=d.reset_chance-->60<!--/-->% (app) | <!--=rsi-->Mar 2028<!--/--> | <!--=ultra-->Sep 2028<!--/--> | <!--=g90-->83<!--/--> | <!--=spark-->32<!--/-->% |
-| 80% | <!--=ab.reset_80.rsi-->Mar 2028<!--/--> | <!--=ab.reset_80.ultra-->Sep 2028<!--/--> | <!--=ab.reset_80.g90-->93<!--/--> | <!--=ab.reset_80.spark-->34<!--/-->% |
+| <!--=d.reset_chance-->60<!--/-->% (app) | <!--=rsi-->Mar 2028<!--/--> | <!--=ultra-->Sep 2028<!--/--> | <!--=g90-->78<!--/--> | <!--=spark-->32<!--/-->% |
+| 80% | <!--=ab.reset_80.rsi-->Mar 2028<!--/--> | <!--=ab.reset_80.ultra-->Aug 2028<!--/--> | <!--=ab.reset_80.g90-->90<!--/--> | <!--=ab.reset_80.spark-->34<!--/-->% |
 
 The ECI gain is the frontier's over 2027. A spark is a 3-month gain on it of at least <!--=eci_per_10x_algo-->19.6<!--/--> ECI (10x of algorithms at the
 app's rate, in every row) starting in 2027. <!--=jump2027-->42<!--/-->% of scenarios
@@ -402,10 +402,10 @@ sigma = 1/(1 - rho), the share making 10+ years is:
 
 | | sigma < 0.5 | 0.5-1 | >= 1 | all |
 |---|---|---|---|---|
-| r < 1 | <!--=foom_r0s0-->3<!--/-->% | <!--=foom_r0s1-->8<!--/-->% | <!--=foom_r0s2-->41<!--/-->% | <!--=foom_r0s3-->20<!--/-->% |
-| r 1-2 | <!--=foom_r1s0-->15<!--/-->% | <!--=foom_r1s1-->28<!--/-->% | <!--=foom_r1s2-->79<!--/-->% | <!--=foom_r1s3-->48<!--/-->% |
-| r > 2 | <!--=foom_r2s0-->24<!--/-->% | <!--=foom_r2s1-->45<!--/-->% | <!--=foom_r2s2-->90<!--/-->% | <!--=foom_r2s3-->54<!--/-->% |
-| all | <!--=foom_r3s0-->10<!--/-->% | <!--=foom_r3s1-->21<!--/-->% | <!--=foom_r3s2-->61<!--/-->% | <!--=foom_r3s3-->35<!--/-->% |
+| r < 1 | <!--=foom_r0s0-->4<!--/-->% | <!--=foom_r0s1-->8<!--/-->% | <!--=foom_r0s2-->40<!--/-->% | <!--=foom_r0s3-->20<!--/-->% |
+| r 1-2 | <!--=foom_r1s0-->15<!--/-->% | <!--=foom_r1s1-->28<!--/-->% | <!--=foom_r1s2-->78<!--/-->% | <!--=foom_r1s3-->47<!--/-->% |
+| r > 2 | <!--=foom_r2s0-->24<!--/-->% | <!--=foom_r2s1-->47<!--/-->% | <!--=foom_r2s2-->90<!--/-->% | <!--=foom_r2s3-->55<!--/-->% |
+| all | <!--=foom_r3s0-->11<!--/-->% | <!--=foom_r3s1-->21<!--/-->% | <!--=foom_r3s2-->60<!--/-->% | <!--=foom_r3s3-->35<!--/-->% |
 
 Substitution is the main gate: below sigma 1 a minority FOOMs whatever r is, because labor
 alone can multiply research only so far against fixed experiment compute; at sigma >= 1
@@ -415,13 +415,13 @@ scales it. The model's FOOM odds therefore rest mostly on the weight sigma >= 1 
 Forethought's own measure, years of progress made in the year after RSI, is counted in
 2025-level ECI progress: the <!--=fy_unit-->13.3<!--/--> points the US frontier gained over <!--=first_year_base-->2025<!--/-->, about <!--=fy_x_per_year-->6.6<!--/-->x a year
 of effective compute here. Read through the two ECI rates, under the software ceiling and
-the scale-dependent share, its median is <!--=fy_median-->6.6<!--/-->; <!--=s3-->76<!--/-->% of scenarios make 3 years or more and
+the scale-dependent share, its median is <!--=fy_median-->6.4<!--/-->; <!--=s3-->76<!--/-->% of scenarios make 3 years or more and
 <!--=s10-->35<!--/-->% make 10, against Forethought's 57% and 18%, whose model has the ceiling but not the scale-dependent share. The yardsticks differ: Forethought counts about 10x a
 year of effective compute as a year, holds compute fixed and starts at full automation of AI
 R&D. Two features move the shares. From the defaults (<!--=s3-->76<!--/-->% and <!--=s10-->35<!--/-->%), letting every
 gain skip the training-run wait on a one-week cycle (still held to scale) gives <!--=ab.fast_all.s3-->77<!--/-->% and <!--=ab.fast_all.s10-->40<!--/-->%; labor and compute as
 substitutes (rho 0.5, no spread) gives <!--=ab.rho_half.s3-->91<!--/-->% and <!--=ab.rho_half.s10-->52<!--/-->%; both give <!--=ab.fast_rho.s3-->92<!--/-->% and <!--=ab.fast_rho.s10-->53<!--/-->%, and r at 1.2 on
-top <!--=ab.fast_rho_r.s3-->93<!--/-->% and <!--=ab.fast_rho_r.s10-->55<!--/-->%. The model also has more AI
+top <!--=ab.fast_rho_r.s3-->93<!--/-->% and <!--=ab.fast_rho_r.s10-->56<!--/-->%. The model also has more AI
 copies and autopilot, which Forethought's labor already stands for.
 
 ## Evidence calibration
@@ -568,7 +568,7 @@ single-path cut exactly (`test_a_compute_cut_by_use_moves_only_that_use`).
 Because distillation is proportional to the gap, the lag is held near the gap's time
 constant: a racing leader pulls the follower along, a paused one dries it up. At the app's
 defaults China's three milestones trail the US's by <!--=cn_trail_lo-->1.0<!--/-->–<!--=cn_trail_hi-->1.2<!--/--> years at the median; without distillation by
-<!--=ab.no_distill.cn_trail_lo-->1.6<!--/-->–<!--=ab.no_distill.cn_trail_hi-->1.8<!--/--> years, and without distillation or the leak by <!--=ab.no_distill_leak.cn_trail_lo-->4.4<!--/-->–<!--=ab.no_distill_leak.cn_trail_hi-->5.2<!--/-->, its own takeoff being bound by its
+<!--=ab.no_distill.cn_trail_lo-->1.6<!--/-->–<!--=ab.no_distill.cn_trail_hi-->1.8<!--/--> years, and without distillation or the leak by <!--=ab.no_distill_leak.cn_trail_lo-->4.1<!--/-->–<!--=ab.no_distill_leak.cn_trail_hi-->5.2<!--/-->, its own takeoff being bound by its
 small measured innovation rate. Its level today barely matters, since distillation closes
 the difference.
 

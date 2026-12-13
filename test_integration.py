@@ -2259,6 +2259,20 @@ class TestTakeoffTab:
         for head in ("CoBench", "Research direction", "METR's acceleration assessment"):
             assert head in heads
 
+    def test_metr_chart_carries_the_internal_models_after_metrs(self):
+        """Models newer than METR's assessment (Anthropic's own AECI chart) sit on
+        METR's chart as their AECI and projected ECI, apart from METR's fit."""
+        at = self._app()
+        spec = next(json.loads(c.proto.spec) for c in at.get("plotly_chart")
+                    if any((d.get("name") or "").startswith("Fit by end of training")
+                           for d in json.loads(c.proto.spec)["data"]))
+        later = {d["name"]: d for d in spec["data"] if (d.get("name") or "").startswith("Later internal")}
+        assert set(later) == {"Later internal (Anthropic's chart): ECI, projected",
+                              "Later internal: Anthropic's own AECI"}
+        for d in later.values():
+            assert [t.split(" (internal)")[0] for t in d["hovertext"]] == ["Model 5", "Model 6", "Model 7"]
+
+
     def test_jump_bar_targets_every_heading(self):
         """Every jump-bar link names a heading the tab draws, under the id
         Streamlit gives it."""
@@ -2452,7 +2466,7 @@ class TestTakeoffTab:
         assert at.session_state["_vp_booted"]
 
     def test_ultraintelligence_threshold_moves_the_card_chart_and_explainer(self):
-        """`tk_ultra_eci` relabels the card and the ECI chart's line, lifts the
+        """`tk_ultra_eci` relabels the card, lifts the
         chart's view with it, never brings ultraintelligence sooner, and shows
         in the explainer; the default leaves the card at ECI 250."""
         at = self._app()
@@ -2460,8 +2474,8 @@ class TestTakeoffTab:
         def ultra(at):
             card = next(m for m in at.metric if m.label.startswith("Ultraintelligence: ECI"))
             eci = next(json.loads(c.proto.spec) for c in _tk_charts(at)
-                       if any("Ultraintelligence: ECI" in a.get("text", "")
-                              for a in json.loads(c.proto.spec)["layout"].get("annotations", [])))
+                       if any(d.get("name") == "Projected ECI"
+                              for d in json.loads(c.proto.spec)["data"]))
             return card, eci
         card, eci = ultra(at)
         assert card.label == "Ultraintelligence: ECI 250"
@@ -2474,7 +2488,6 @@ class TestTakeoffTab:
         card, eci = ultra(at)
         assert card.label == "Ultraintelligence: ECI 300"
         assert eci["layout"]["yaxis"]["range"][1] == 350
-        assert eci["layout"]["shapes"][-1]["y0"] == 300
         try:
             assert datetime.strptime(card.value, "%b %Y") >= default_when
         except ValueError:

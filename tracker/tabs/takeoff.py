@@ -40,7 +40,7 @@ from tracker.models.takeoff import (
     _tk_pace_base_parts, _TK_PACE_COLOR, _tk_pace_comparison, _TK_PACE_GUIDES, _tk_pace_history,
     _TK_PACE_VIEW, _TK_R_REF_PARALLEL, _tk_reread_evidence, _tk_reset, _tk_rsi_odds_text,
     _tk_seed, _TK_SIM_END_YEAR, _tk_single_futures, _tk_span, _tk_span_bound, _tk_stage_shares,
-    _tk_to, _tk_trained_now, _TK_ULTRA_COLOR, _TK_ULTRA_ECI, _tk_ultra_explainer,
+    _tk_to, _tk_trained_now, _TK_ULTRA_ECI, _tk_ultra_explainer,
     _TK_ULTRA_JUMP, _tk_ultra_min, _TK_ULTRA_RANGE, _tk_uplift_band, _TK_US, _tk_workforce,
     _tk_workforce_settings, _tk_year_gain, _TK_YEARLY_BASE_YEAR, _TK_YEARLY_COLORS,
     _tk_yearly_progress, _TK_YEARLY_VIEW, _tk_yrs, _tk_first_burst,
@@ -693,9 +693,6 @@ def _tk_eci_fig(result, today, eci, markers=(), futures=False):
             hovertemplate="%{x|%b %Y}<br>ECI %{y:.0f}<extra>2024\u201325 pace</extra>"))
     fig.add_vline(x=today, line_color="#555", line_width=1.5)
     _tk_add_markers(fig, markers)
-    fig.add_hline(y=eci["ultra_level"], line_dash="dash", line_color=_TK_ULTRA_COLOR, line_width=1,
-                  annotation_text=f"Ultraintelligence: ECI {eci['ultra_level']:g}",
-                  annotation_position="top left", annotation_font_color=_TK_ULTRA_COLOR)
     fig.update_layout(
         height=420, margin=dict(l=55, r=20, t=30, b=40),
         xaxis=dict(range=[past[0]['date'] if past else x[0], x[-1]]),
@@ -703,6 +700,28 @@ def _tk_eci_fig(result, today, eci, markers=(), futures=False):
                    range=[min(m['eci_score'] for m in past) - 10,
                           eci["ultra_level"] + _TK_ECI_VIEW_PAST_ULTRA]),
         legend=dict(orientation="h", y=-0.12), hovermode="closest")
+    return fig
+
+
+_TK_TREND_LABELS = (("Today's trend continued", "Today's trend"),
+                    ("2024\u201325 pace from end-2025", "2024\u201325 pace"))
+
+
+def _tk_label_trends(fig):
+    """Light labels just above each trend line where the view ends (the lines
+    run past it), so they survive *Project through*."""
+    def secs(v):
+        return np.datetime64(str(v)[:19], "s").astype("int64")
+
+    end = fig.layout.xaxis.range[1]
+    for trace in fig.data:
+        text = next((t for n, t in _TK_TREND_LABELS if (trace.name or "").startswith(n)), None)
+        if text is None:
+            continue
+        xs = np.array([secs(v) for v in trace.x])
+        fig.add_annotation(x=end, y=float(np.interp(secs(end), xs, list(trace.y))), text=text,
+                           showarrow=False, xanchor="right", yanchor="bottom",
+                           font=dict(color="#95a5a6", size=11))
     return fig
 
 
@@ -2286,9 +2305,9 @@ def _tk_render_eci(result, today, eci, markers, view_end):
          "for both would also fit the climb but credit an algorithm-driven takeoff less, "
          f"so ultraintelligence would come later. For the first {12 * _TK_ECI_FLOOR_YEARS:g} months ECI is floored at the trend, since no new model has "
          "shipped yet."))
-    st.plotly_chart(_tf(_tk_to(_tk_eci_fig(
+    st.plotly_chart(_tf(_tk_label_trends(_tk_to(_tk_eci_fig(
         result, today, eci, markers,
-        futures=st.session_state.get("tk_single_futures", False)), view_end)),
+        futures=st.session_state.get("tk_single_futures", False)), view_end))),
         width="stretch")
     st.checkbox("Show single futures", key="tk_single_futures",
                 help="Three scenarios drawn on their own, at the 10th, 50th and 90th "

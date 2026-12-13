@@ -417,7 +417,7 @@ figure for Anthropic, unconfirmed; all five workforce assumptions are *Advanced*
 the automation index's share of today's work spread over those copies (~0.13 people), rising
 as (ECI / today's)^`_TK_AI_COMPETENCE_POWER`. Counts
 read k/M/B/T (`_tk_count`, axis `exponentformat="B"`), carried in `text` so today-forward
-can still relabel the dates. A readout, never an input), **3. What it does to capability (ECI)** (a dotted line continues the US frontier's 2024–25 average pace from the best model trained by the end of 2025, `_tk_eci_base_line`, `test_the_2024_25_pace_line_leaves_the_end_2025_frontier`; plus *How fast ECI climbs*, `_tk_eci_rate_fig`: each scenario's ECI change over a centred six-month window (`_TK_ECI_RATE_WINDOW`) per year, median and middle 80%, against today's setting and the 2024–25 average; and *2025-level ECI progress in each year* reads measured years, and this year up to today, off that trained frontier (`eci['trained']`), so the trained frontier's lead over public releases is counted; and *2025-level ECI progress in
+can still relabel the dates. A readout, never an input), **3. What it does to capability (ECI)** (no ultraintelligence line: the milestone markers date it; the two trend lines carry light labels at their right ends; a dotted line continues the US frontier's 2024–25 average pace from the best model trained by the end of 2025, `_tk_eci_base_line`, `test_the_2024_25_pace_line_leaves_the_end_2025_frontier`; plus *How fast ECI climbs*, `_tk_eci_rate_fig`: each scenario's ECI change over a centred six-month window (`_TK_ECI_RATE_WINDOW`) per year, median and middle 80%, against today's setting and the 2024–25 average; and *2025-level ECI progress in each year* reads measured years, and this year up to today, off that trained frontier (`eci['trained']`), so the trained frontier's lead over public releases is counted; and *2025-level ECI progress in
 each year*, `_tk_yearly_fig`: ECI gained per calendar year over what the frontier gained
 in `_TK_YEARLY_BASE_YEAR` (`_tk_year_gain`, 13.5 points, below the 15.7-point fitted trend
 the ECI chart uses, so these bars read ~1.16× that trend's), a different 2025 unit from
@@ -900,7 +900,7 @@ rather than Kaplan's 186.3, read off its figure): `_metr_on_eci()` called withou
 (`_aeci_later_internal`), on Epoch's scale as AECI less that chart's own Fable 5.2 gap, with
 training finish 14 days before internal release. So they reach the trained frontier, today's
 pace (`_TK_ECI_TODAY`), the start draws, Release Lag and Pacing, but not METR's fits, which
-pass METR's rows explicitly. The two charts put Model 4 within 0.2 ECI of each other this way
+pass METR's rows explicitly. METR's chart draws them apart from its fit, as orange triangles (that chart's AECI) and squares (projected ECI), training ending `_AECI_FINISH_LEAD` before internal release (`test_metr_chart_carries_the_internal_models_after_metrs`). The two charts put Model 4 within 0.2 ECI of each other this way
 (`TestAnthropicAeci`). Fable 5.2's gap (7.05 on Epoch's Dec 12 scores) is a central pick, not a fixed bias: recent
 Claude gaps of 6.5-9.5 (Opus 5 to Fable 5.2) put Model 7 (Nov 2026) at ECI 178.2-181.2. Claude's gap runs ~3
 points above GPT's on Epoch's math, puzzle and game benchmarks, whose share of ECI keeps rising,
