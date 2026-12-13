@@ -166,6 +166,22 @@ Patched, the model's own first quarter is 16.9 and the ECI floor binds (77% of d
 26.5; the Q3 dip that remains is the floor's lift fading out (`_TK_ECI_FLOOR_FADE_YEARS`) and the compute
 part running ~2 ECI/yr against the calibrated 3.3.
 
+## Third-quarter dip, after the start-up fix (branch `claude/q3dip`)
+
+`startup.py` with settings, breakthroughs off; model's own quarterly pace (ECI/yr) and its compute part.
+Default: own 16.9, 28.0, 26.5, 28.4, 31.1; compute part 0, 2.2, 2.0, 1.9, 1.8 against the calibrated 3.3;
+floor binds in 77% of draws; drawn path 26.5, 26.4, 24.6, 26.0, 28.8. Three parts:
+- Q1 is release cadence: no successor ships before the first cycle ends, so Q1 carries only the fast
+  channel (software 13.4 ECI/yr in months 1-2) and no compute. The floor covers it by design.
+- The projection's compute grows 0.845 a year (`compute_rate.py`, Data Centers draws, median) against the
+  1.045 today's split assumes. Flat compute at 2.84x: compute part 3.0, 2.7, 2.5; own path averages 26.55
+  over the first year; drawn 26.5, 26.6, 26.2, 29.1 (no dip); ultra Oct 2028, 61% (breakthroughs off;
+  default here Dec 2028, 54%). The DC projection off at its flat 2x, or re-splitting off: no change.
+- Cycles speeding up with AI (`serial_speedup`) shorten runs, so each model carries less compute: with it
+  off as well, compute part 3.1-3.3, the calibrated rate.
+No bug: the dip is the projected compute slowdown and shorter runs handing back the floor's lift. Calibrating
+today's split on the projection's compute rate would undo `test_flat_compute_reads_history_from_the_data_centers`.
+
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
 - `wait_probe.py <repo> <tk_key> <values...>`: paired 3-month wait delay and indefinite wait.
