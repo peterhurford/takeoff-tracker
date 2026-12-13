@@ -1752,9 +1752,7 @@ def _render_rsi_metr():
         ("Projected ECI",
          "Each internal model's AECI less Claude's gap at its date (fitted since "
          "2025), with 80% bars: what Epoch's index would likely read. Blue dots are "
-         "other labs' record-setting models; METR shows no others."),
-        ("Projected ECI takes it off",
-         "Triangles: internal models newer than METR's assessment, on Anthropic's own "
+         "other labs' record-setting models; METR shows no others. Triangles: internal models newer than METR's assessment, on Anthropic's own "
          "AECI chart (Dec 2026), a later fit whose scale sits a few points off METR's, "
          "so they stay off METR's fit. Their squares "
          "are the projected ECI the takeoff model's trained frontier uses."))
