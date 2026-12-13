@@ -20,7 +20,7 @@ from tracker.models.takeoff import (
     _TK_AL_HUMAN_HOURS, _tk_blend_in_time, _tk_cap, _tk_cap_lift, _tk_coding_fit_now,
     _TK_COMPUTE_SLOW_YEAR, _tk_cut_hold, _tk_cut_onset, _tk_cut_start, _tk_cycle_years, _tk_dc_compute,
     _TK_DEFAULTS, _TK_DRAW_STRIDE, _tk_eci, _TK_ECI_FLOOR_FADE_YEARS, _TK_ECI_FLOOR_YEARS,
-    _tk_eci_rates, _tk_eci_scale, _tk_eci_today_pace, _tk_first_reach, _tk_hist_compute_rate,
+    _tk_eci_rates, _tk_eci_scale, _tk_eci_today_pace, _tk_frozen_then, _tk_first_reach, _tk_hist_compute_rate,
     _tk_inbound, _tk_ladder_curves, _tk_merge_limits, _tk_nextstep_curves, _TK_NEXTSTEP_WEIGHT,
     _TK_NOT_WIDGETS, _tk_pair_onset, _TK_PAIRING_YEARS, _tk_path_at, _TK_R_REF_PARALLEL,
     _tk_rsi_activity, _tk_seed, _TK_SIM_END_YEAR, _tk_simulate, _TK_SOURCE_DIGEST,
@@ -170,6 +170,13 @@ def _tk_run(today, progress=None):
     # latest half year) holds no 10x jump, so what it measures is the smooth
     # part, and `jump_share` of the expected progress is added as jumps
     # (`test_breakthroughs_add_to_todays_measured_pace`).
+    if params["frozen_from_history"]:
+        then = _tk_frozen_then(eci_today, hist_compute)
+        if then is None:
+            return {"error": "Compute growth alone exceeds the 2024-25 pace the frozen-AI "
+                             "pace is read from."}
+        params["frozen_then_share"] = min(then["share"], 2.0)
+        params["frozen_then_accel"] = float(np.clip(then["accel"], -2, 2))
     on_top = 1 / (1 - params["jump_share"] / 100)
     params["software_months"] = params["software_months"] / (software_pace * on_top)
     # Today's research pace is that software pace, by definition; scenarios

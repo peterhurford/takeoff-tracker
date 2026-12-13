@@ -184,7 +184,8 @@ def _tk_seed():
 # Model settings the app sets itself rather than offering as widgets.
 _TK_NOT_WIDGETS = ("onset_low", "onset_high", "years", "compute_slow_years",
                    "full_human_spread", "human_uplift_spread", "speed_slope_spread",
-                   "exp_software_spread", "general_speedup_spread")
+                   "exp_software_spread", "general_speedup_spread",
+                   "frozen_then_share", "frozen_then_accel")
 
 # The RSI bar's per-scenario spread, a factor either side of its median (`tk_full_human`).
 _TK_BAR_SPREAD = takeoff.DEFAULTS["full_human_spread"]
@@ -247,6 +248,8 @@ _TK_DEFAULTS.update({
 _TK_DEFAULTS["tk_rsi_autopilot"] = bool(takeoff.DEFAULTS["rsi_autopilot"])
 _TK_DEFAULTS["tk_serial_speedup"] = bool(takeoff.DEFAULTS["serial_speedup"])
 _TK_DEFAULTS["tk_reallocate_compute"] = bool(takeoff.DEFAULTS["reallocate_compute"])
+# The frozen-AI pace from the 2024-25 trend (`_tk_frozen_then`), not the drawn range.
+_TK_DEFAULTS["tk_frozen_from_history"] = True
 
 # The model file keeps these at 0 (today's model); the app turns them on:
 # METR's horizon elasticity halved (horizon is task length, not speed), copies
@@ -1576,6 +1579,28 @@ def _tk_eci_rates(params, hist=None, ppy=None):
             "algo_ppy": algo_ppy, "ppy": ppy, "fit_n": fit['n'] if fit else None,
             "fit_margin": fit_margin, "fg_b_time": fg['b_time'] if fg else None,
             "pooled_b_time": pooled['b_time'] if pooled else None}
+
+
+# The 2024-25 window `_tk_frozen_then` reads the trained frontier's pace over.
+_TK_FROZEN_THEN = (datetime(2024, 7, 1), datetime(2025, 1, 1), datetime(2025, 7, 1))
+
+
+def _tk_frozen_then(eci_today, hist):
+    """What 2024-25's inputs sustain, in software terms, for `frozen_from_history`:
+    {'share': the software part of the trained US frontier's pace in Jan 2025 over
+    today's (`eci_today` less compute's points at `hist`), 'accel': that pace's log
+    growth a year, Jul 2024 to Jul 2025, scaled from ECI to software terms}, plus
+    the readings behind them. None if compute alone exceeds either pace."""
+    d, v = _metr_pace_series()
+    s = [x[0] for x in _metr_local_slope(d, v, list(_TK_FROZEN_THEN))]
+    c = _tk_eci_rates(takeoff.DEFAULTS, hist)["compute"] * hist
+    then, now = s[1] - c, float(eci_today) - c
+    if then <= 0 or now <= 0 or s[0] <= 0 or s[2] <= 0:
+        return None
+    span = (_TK_FROZEN_THEN[2] - _TK_FROZEN_THEN[0]).days / 365.25
+    accel_eci = float(np.log(s[2] / s[0]) / span)
+    return {"share": then / now, "accel": accel_eci * s[1] / then, "accel_eci": accel_eci,
+            "pace_then": s[1], "compute_ppy": c}
 
 
 def _tk_pace_base_parts():
