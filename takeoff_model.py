@@ -1502,8 +1502,8 @@ def _k_draw(i, d, s, a, o):
             deployed, deployed_scale = pending, pending_scale
         fast_ready = end >= fast_next - 1e-12
         if fast_ready:
-            fast_deployed = ff * fast_snapshot
-            reference_fast = ff * (init + reference_at_fast_start)
+            fast_deployed = ff * _k_max(fast_snapshot - s.fast_shipped * init, 0.0)
+            reference_fast = ff * ((1 - s.fast_shipped) * init + reference_at_fast_start)
             reference_at_fast_start = reference_gained
             fast_snapshot = software
             fast_next += _k_max(s.fast_time, s.review_time) if review(end) else s.fast_time
@@ -1649,6 +1649,16 @@ _K_THREADS = (min(_cpu_quota(), _numba.config.NUMBA_NUM_THREADS)
 _K_FACTORS = ("judgment", "resources", "difficulty", "compute", "labor", "ai")
 _K_OUTCOMES = ("human_mean", "human_worst", "human_direction", "human_experiments",
                "human_verification", "progress_multiple", "compute_matched_advantage")
+def _fast_shipped(p):
+    """Share of today's undeployed backlog whose fast share today's model already
+    carries: in the steady state fast gains ship within `fast_months`, so of
+    `pipeline_months` of backlog only the last `fast_months` wait for the fast channel.
+    Prototype switch `fast_backlog_fix` (0 restores the old full-backlog deploy)."""
+    if not p.get("fast_backlog_fix", 1) or p["pipeline_months"] <= 0:
+        return 0.0
+    return max(1.0 - p["fast_months"] / p["pipeline_months"], 0.0)
+
+
 _KDraws = namedtuple("_KDraws", (
     "starts", "halves", "today_hours", "software_rate", "compute_rate", "compute_late",
     "exp_rate", "exp_late", "exp_share", "exp_growth", "has_history", "initial_throughput",
@@ -1663,7 +1673,7 @@ _KSettings = namedtuple("_KSettings", (
     "sh0", "ai_speed", "ai_copies", "copies_compute", "fast_at_scale", "hire_rate", "after_rate",
     "judgment_today", "judgment_cap", "adoption", "coding_today", "coding_slope",
     "reallocate", "has_slopes", "trend_weight", "trend_months", "useful",
-    "autopilot", "serial_speedup", "fast_time", "review_from", "review_to", "review_time",
+    "autopilot", "serial_speedup", "fast_time", "fast_shipped", "review_from", "review_to", "review_time",
     "limit_from", "limit_to", "limit_level", "limit_none", "pause_from", "pause_to",
     "lag_from", "lag_to", "lag_time", "difficulty_on", "reference_train_compute", "own_experiments", "floor",
     "reference_half", "has_curve", "has_coding_capability", "has_coding_weights", "cw0",
@@ -1742,7 +1752,7 @@ def _k_simulate(n, p, step, fol, cpath, epath, cut, use_cut, human_curve, coding
         trend_weight=float(p["rsi_trend_weight"]), trend_months=float(p["rsi_trend_months"]),
         useful=float(p["rsi_useful_growth"]),
         autopilot=bool(p["rsi_autopilot"]), serial_speedup=bool(p["serial_speedup"]),
-        fast_time=float(v["fast_time"]), review_from=float(review[0]),
+        fast_time=float(v["fast_time"]), fast_shipped=float(_fast_shipped(p)), review_from=float(review[0]),
         review_to=float(review[1]), review_time=float(review[2]),
         limit_from=float(limit[0]), limit_to=float(limit[1]),
         limit_level=float(limit[2]), limit_none=bool(limit[3]),
@@ -3057,8 +3067,9 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         deployed[ready] = pending[ready]
         deployed_scale[ready] = pending_scale[ready]
         fast_ready = active & (end >= fast_next - 1e-12)
-        fast_deployed[fast_ready] = (fast_fraction * fast_snapshot)[fast_ready]
-        reference_fast[fast_ready] = fast_fraction[fast_ready] * (initial_stock[fast_ready]
+        fast_deployed[fast_ready] = (fast_fraction * np.maximum(
+            fast_snapshot - _fast_shipped(p) * initial_stock, 0))[fast_ready]
+        reference_fast[fast_ready] = fast_fraction[fast_ready] * ((1 - _fast_shipped(p)) * initial_stock[fast_ready]
                                                       + reference_at_fast_start[fast_ready])
         reference_at_fast_start[fast_ready] = reference_gained[fast_ready]
         fast_snapshot[fast_ready] = software[fast_ready]

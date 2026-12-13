@@ -145,6 +145,27 @@ against the tracker's (0.4-0.85 against ~2), gives 4.3-5.8, his 4.6-6.2 at the t
 App defaults: 2.69 -> 7.84 months with none; indefinite 13.8 -> 20.7 (breakthroughs still land
 in the waiting run).
 
+## Start-up overshoot (K, branch `claude/startup`, not for master)
+
+Cause: `initial_stock` is `pipeline_months` (4) of undeployed discoveries, and the fast channel
+(`fast_share` 25%, `fast_months` 1) deploys its share of the whole backlog at month 1 in every draw
+(first model step 4.5 ECI, software pace 54 ECI/yr that month). In steady state fast gains ship within a
+month, so today's model already carries the fast share of the older 3 months. Patch: `_fast_shipped`
+(1 - fast_months / pipeline_months) of the backlog is taken as shipped, in both loops (`compiled_loop`
+tests pass). `startup.py`, `FIX=0` restores the old deploy. Medians, 1,000 scenarios:
+
+| | Old | Patched |
+|---|---|---|
+| Quarterly deployed pace, breakthroughs off | 31.2, 27.1, 25.8, 28.0, 30.9, 34.2 | 26.5, 26.4, 24.6, 26.0, 28.8, 33.9 |
+| Same, breakthroughs on | 30.1, 28.2, 23.8, 26.5, 30.8, 36.3 | 26.5, 27.3, 20.3, 23.8, 26.8, 34.4 |
+| First model step | 4.5 ECI | 1.2 |
+| Like-for-like first-year acceleration, off / on | 0.02 / 0.25 | 0.07 / 0.28 |
+| Ultraintelligence / P(by end-2028), app defaults | Aug 2028 / 69% | Sep 2028 / 64% |
+
+Patched, the model's own first quarter is 16.9 and the ECI floor binds (77% of draws), so Q1 reads
+26.5; the Q3 dip that remains is the floor's lift fading out (`_TK_ECI_FLOOR_FADE_YEARS`) and the compute
+part running ~2 ECI/yr against the calibrated 3.3.
+
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
 - `wait_probe.py <repo> <tk_key> <values...>`: paired 3-month wait delay and indefinite wait.
