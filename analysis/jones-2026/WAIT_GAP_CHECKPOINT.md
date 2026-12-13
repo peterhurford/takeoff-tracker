@@ -268,6 +268,16 @@ floor binds in 77% of draws; drawn path 26.5, 26.4, 24.6, 26.0, 28.8. Three part
 No bug: the dip is the projected compute slowdown and shorter runs handing back the floor's lift. Calibrating
 today's split on the projection's compute rate would undo `test_flat_compute_reads_history_from_the_data_centers`.
 
+## Live model, partial give-back, pace against AI (Dec 13, after the start-up fix)
+
+`frozen_runs.py def` on 9730b66: Sep 2028 / 64%; paired delays wait3 3.0, waitinf 16.2, freeze 12.8,
+abandon 15.9 months (freeze was 9.7 before the start-up fix; not traced). `no_giveback.py keep=...`
+(patch in a worktree): wait3 8.1 / 7.2 / 6.0 / 4.7 / 3.0 months keeping 0 / 20 / 40 / 60 / 100% of the
+give-back; waitinf 22.2 / 21.8 / 21.2 / 20.3 / 16.2. The base run is identical with the hook on.
+`q_accel.py`: ln software pace on ECI vs time vs both fits equally (R2 within 0.06 on the trained, Epoch
+public and AECI series); per-point term -0.06 to +0.07 by series and window; on the model's own paths
+(true net negative) it returns +0.001. Pace-follows-AI is not identified by ~3 years of data.
+
 ## Scripts (`wait_gap/`, each takes the repo path first)
 
 - `wait_probe.py <repo> <tk_key> <values...>`: paired 3-month wait delay and indefinite wait.
@@ -282,6 +292,7 @@ They import `run_takeoff.py` (one directory up) and need `cpu-slots --slots 2`.
 - `accel_proto.py <repo> fit|policies|summary`: the prototype above (needs branch `claude/accel-proto`'s `_PROTO` hooks in `takeoff_model.py`).
 - `startup.py <repo> [key=value ...]`: deployed and own pace by quarter (`FIX=0`: the old full-backlog fast deploy).
 - `compute_rate.py <repo>`: the Data Centers draws' compute growth against today's split.
+- `q_accel.py <repo> [run .pkl]`: log software pace on ECI, time and both, data and model.
 - `accel_weight.py <repo> run|report`: weighting by observed acceleration.
 - `dip_check.py <repo>`: the model's early acceleration measured as the data are.
 - `highr_accel.py <repo> name[:key=value,...]...`: first-year acceleration by r, split by factor.

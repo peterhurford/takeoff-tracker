@@ -101,19 +101,24 @@ Every difference below works through a, b, or how they move as AI takes over.
 | As AI takes over | constant per point | constant | shrinks: a 3-month lag's rate loss fades from 30% to 2% over 18 months |
 | Difficulty per point (b) | 0.093, backed out of the AECI path given a | 0.038; pace = r x research effort / research stock | 0.053-0.086, from the r prior (0.5 / r) |
 | b against a | about equal: the data pin only the net | a above b | b about 2a |
-| 3-month wait from Jan 2027 | 9.0 months (AECI 300) | 9.4 (ASI, ECI 259); 7.7-10.9 under all 12 sliders | 2.9 (ultraintelligence, ECI 250) |
+| 3-month wait from Jan 2027 | 9.0 months (AECI 300) | 9.4 (ASI, ECI 259); 7.7-10.9 under all 12 sliders | 3.0 (ultraintelligence, ECI 250; Dec 13, after the start-up fix) |
 | With AI frozen | falls to the input-driven rate | 22 -> 12.6 -> 7.8 ECI/yr at +2 / +4 years; one equation with the give-back | settles at 2024-25's level, per scenario (since 59464f6): 0.55 / 0.46 / 0.29 of today's at r < 0.7 / 0.7-1.4 / > 1.4 |
-| Indefinite wait | ~6.5 years | ~9 years | 15.7 months |
+| Indefinite wait | ~6.5 years | ~9 years | 16.2 months |
 
 What makes my waits short, each tested:
 - **Help against difficulty.** Across Jones's own cases the 3-month wait tracks a: 2.8 months below
   0.02, 4.6-6.2 at mine, 9.3 at 0.08 and up. Making my waiting run pay the no-wait run's difficulty
-  (no give-back) takes it from 2.3 to 8.6 months.
+  (no give-back) takes it from 3.0 to 8.1 months; keeping 20 / 40 / 60% of the give-back, 7.2 / 6.0 /
+  4.7. The no-policy path is unchanged by construction: give-back acts only on a run that falls behind.
 - **Help that shrinks.** Doubling my help per point, with r lowered to hold the no-policy date,
   gives 2.2-2.4 months where the reduced form at constant help predicts 7.8. No setting raises my
   help without also speeding the no-policy path, and none takes the wait past ~3.8 months.
 - **Not the frozen-AI pace.** At 0.46 in every scenario the wait is 2.9 months; with AI frozen the
   indefinite wait and freezes move (13.9 -> 15.7 and 7.7 -> 9.7 months), the finite wait does not.
+- **The data cannot say whether pace follows the AI in use or time.** Fitting log software pace on
+  ECI, time, or both gives the same fit on each series (R2 within 0.06), and the per-point term flips
+  sign by series and window (-0.06 to +0.07; `q_accel.py`). The same fit on the model's own paths,
+  where help less difficulty is known to be negative, returns +0.001 (25-75% -0.011 to +0.019).
 
 What the evidence says, each piece checking only part:
 - **Staff survey:** researcher speed rises 6-7% a point. My coding slope is fitted to it; Jones's
