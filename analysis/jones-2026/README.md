@@ -15,6 +15,8 @@ Analysis of Dec 10–11 2026; my model at the app's defaults (seed 42, 1,000 dra
   models differ*): theirs about equal, mine about half, and mine shrinks as AI takes over. So a
   wait compounds in theirs and costs about the lag in mine. Since Dec 13 mine's frozen-AI pace
   falls back to 2024-25's level, as theirs falls, which moves freezes but not finite waits.
+  Since Dec 13 a lab that falls behind keeps all, 40% or 20% of the give-back (50 / 30 / 20% of
+  scenarios), which takes the 3-month wait from 3.0 to 3.9 months, 6 or more in 25% of scenarios.
 - **Their headline is fragile in ways the paper underplays**: whose frontier you fit (Epoch's
   public US frontier shows no acceleration; METR's all-developer AECI gives 8% with their own
   machinery) and assumed input growth (5×→2.9× compute moves their constant panel 44%→64%).
@@ -101,15 +103,16 @@ Every difference below works through a, b, or how they move as AI takes over.
 | As AI takes over | constant per point | constant | shrinks: a 3-month lag's rate loss fades from 30% to 2% over 18 months |
 | Difficulty per point (b) | 0.093, backed out of the AECI path given a | 0.038; pace = r x research effort / research stock | 0.053-0.086, from the r prior (0.5 / r) |
 | b against a | about equal: the data pin only the net | a above b | b about 2a |
-| 3-month wait from Jan 2027 | 9.0 months (AECI 300) | 9.4 (ASI, ECI 259); 7.7-10.9 under all 12 sliders | 3.0 (ultraintelligence, ECI 250; Dec 13, after the start-up fix) |
+| 3-month wait from Jan 2027 | 9.0 months (AECI 300) | 9.4 (ASI, ECI 259); 7.7-10.9 under all 12 sliders | 3.9 (ultraintelligence, ECI 250; >= 6 months in 25% of scenarios; Dec 13, drawn give-back) |
 | With AI frozen | falls to the input-driven rate | 22 -> 12.6 -> 7.8 ECI/yr at +2 / +4 years; one equation with the give-back | settles at 2024-25's level, per scenario (since 59464f6): 0.55 / 0.46 / 0.29 of today's at r < 0.7 / 0.7-1.4 / > 1.4 |
-| Indefinite wait | ~6.5 years | ~9 years | 16.2 months |
+| Indefinite wait | ~6.5 years | ~9 years | 18.4 months |
 
 What makes my waits short, each tested:
 - **Help against difficulty.** Across Jones's own cases the 3-month wait tracks a: 2.8 months below
   0.02, 4.6-6.2 at mine, 9.3 at 0.08 and up. Making my waiting run pay the no-wait run's difficulty
-  (no give-back) takes it from 3.0 to 8.1 months; keeping 20 / 40 / 60% of the give-back, 7.2 / 6.0 /
-  4.7. The no-policy path is unchanged by construction: give-back acts only on a run that falls behind.
+  (no give-back) takes it from 3.0 (all kept) to 8.1 months; keeping 20 / 40 / 60%, 7.2 / 6.0 / 4.7.
+  The default draws the share kept per scenario (above), so the median wait is 3.9 months, freeze 17.0
+  and abandonment 17.9. The no-policy path is unchanged: give-back acts only on a run that falls behind.
 - **Help that shrinks.** Doubling my help per point, with r lowered to hold the no-policy date,
   gives 2.2-2.4 months where the reduced form at constant help predicts 7.8. No setting raises my
   help without also speeding the no-policy path, and none takes the wait past ~3.8 months.
