@@ -2158,7 +2158,7 @@ def _render_tasteval_prediction(rows, end_year):
 def _pc_render_milestones(timing_label, today, condition=True, ramp_days=0.0,
                           end_year=None):
     """Capabilities Milestones and the automated coder blend under them. With
-    `condition` (the sidebar's "not crossed yet" checkbox, default on) both are
+    `condition` (the sidebar's "not crossed yet" checkbox, default off) both are
     conditioned on the present via `_pc_condition_on_today`: the cards read
     the same conditioned draws the blend mixes, so they cannot disagree.
     """

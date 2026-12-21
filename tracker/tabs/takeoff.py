@@ -13,7 +13,7 @@ from tracker import datasets
 from tracker.dates import _today
 from tracker.captions import _data_through, _fn_caption, _fn_line, _heading_anchor, _newest
 from tracker.widgets import _ss_number_input
-from tracker.today_forward import _add_today_diamond, _add_today_vline, _tf
+from tracker.today_forward import _add_today_diamond, _add_today_vline, _tf, _today_fwd_on
 from tracker.fig_memo import _fig_memo
 from tracker.url_state import _sync_session_to_url
 from tracker.data.rsi import (
@@ -879,9 +879,37 @@ def _tk_workforce_fig(result, today, eci, markers=()):
     return fig
 
 
+def _tk_add_eras(fig, first, measured_to, today, end):
+    """Shade and head a chart's three eras: past with readings, past without
+    (the last reading to today) and future. In today-forward mode the past is
+    off the axis and the legend takes the header's place, so nothing is drawn."""
+    if _today_fwd_on():
+        return
+    # The last two headers hang off today, so neither the view's crop nor a
+    # narrow no-data stretch runs them together.
+    eras = [(first, measured_to, "<b>Past</b><br>measured", None, "center"),
+            (measured_to, today, "<b>Past</b><br>no data", "rgba(120,120,120,0.20)", "right"),
+            (today, end, "<b>Future</b><br>projected", "rgba(41,128,185,0.045)", "left")]
+    for x0, x1, text, fill, side in eras:
+        if x1 <= x0:
+            continue
+        if fill:
+            fig.add_vrect(x0=x0, x1=x1, fillcolor=fill, line_width=0, layer="below")
+        fig.add_annotation(x=x0 + (x1 - x0) / 2 if side == "center" else today,
+                           y=1.01, yref="paper", yanchor="bottom", xanchor=side, align=side,
+                           xshift={"left": 6, "right": -6}.get(side, 0),
+                           text=text, showarrow=False, font=dict(size=11, color="#555"))
+    fig.add_annotation(x=today, y=0.14, yref="paper", xanchor="right", align="right",
+                       text=f"<b>Today</b><br>{today:%b} {today.day}", showarrow=False,
+                       font=dict(size=11, color="#333"))
+
+
 def _tk_humans_fig(result, today, ladder=None, markers=()):
     """The share of baseline human hours each research stage still takes,
-    falling toward the RSI bar, with the milestones' median dates marked."""
+    falling toward the RSI bar, with the milestones' median dates marked. With
+    `ladder`, each stage's past is drawn faint with the run's own spread on
+    its starting hours: solid where the index has a reading, dotted along the
+    index's trend from the last one to the run's start today."""
     p = result["workflow_progress"]
     x = _tk_dates(result, today)
     series = [(name, 100 * p["human_quantiles"][:, :, i], color)
@@ -905,18 +933,54 @@ def _tk_humans_fig(result, today, ladder=None, markers=()):
                                   "(median; each scenario draws its own)",
                   annotation_position="top right")
     if ladder:
+        dates = [r['date'] for r in ladder]
+        past = 100 * np.array([_tk_stage_shares(r) for r in ladder])
+        gap = [dates[-1] + (today - dates[-1]) * k / 8 for k in range(9)]
+        trend = 100 * np.array([_tk_stage_shares(_tk_ladder_start_row(d)) for d in gap])
+        # The run's 80% spread on each stage's starting hours (`simulate`'s `starts`).
+        wide = np.exp(1.2816 * result["params"]["uncertainty"] / 100)
+        for i, (name, q, color) in enumerate(series):
+            faint = _tk_rgba(color, 0.45)
+            # The trend's shape, joined to the last reading and to the run's start.
+            ends = np.log([past[-1, i] / trend[0, i], q[0, 1] / trend[-1, i]])
+            bridge = trend[:, i] * np.exp(np.linspace(*ends, len(gap)))
+            for xs, mid, alpha in ((dates, past[:, i], 0.06), (gap, bridge, 0.12)):
+                fig.add_trace(go.Scatter(
+                    x=list(xs) + list(xs)[::-1],
+                    y=np.r_[mid / wide, np.minimum(mid * wide, 100)[::-1]].tolist(),
+                    mode="lines", line=dict(width=0), fill="toself",
+                    fillcolor=_tk_rgba(color, alpha), name=f"{name}: past middle 80%",
+                    hoverinfo="skip", showlegend=False))
+            fig.add_trace(go.Scatter(
+                x=dates, y=past[:, i].tolist(), mode="lines", name=f"{name}: past estimate",
+                line=dict(color=faint, width=1.5), showlegend=False,
+                hovertemplate="%{x|%b %Y}<br>%{y:.0f}% (estimated from the index)"
+                              "<extra>" + name + "</extra>"))
+            if dates[-1] < today:
+                fig.add_trace(go.Scatter(
+                    x=gap, y=bridge.tolist(), mode="lines",
+                    name=f"{name}: no data yet", line=dict(color=faint, width=1.5, dash="dot"),
+                    hovertemplate="%{x|%b %Y}<br>%{y:.0f}% (index's trend, no reading yet)"
+                                  "<extra>" + name + "</extra>", showlegend=False))
+        # Legend keys for the two faint styles, in grey since they span the stages.
+        for label, dash in (("Past, estimated by stage", None), ("No data yet, on trend", "dot")):
+            fig.add_trace(go.Scatter(x=[today], y=[None], mode="lines", name=label,
+                                     showlegend=not _today_fwd_on(),
+                                     line=dict(color="rgba(90,90,90,0.55)", width=1.5, dash=dash)))
         fig.add_trace(go.Scatter(
-            x=[r['date'] for r in ladder],
+            x=dates,
             y=[100 * _tk_ladder_human_share(r, _TK_AL_HUMAN_HOURS) for r in ladder],
-            mode="lines+markers", name="Measured: R&D automation index",
+            mode="lines+markers", name="Measured: R&D automation index (all stages)",
             line=dict(color="#333", width=1.5), marker=dict(color="#333", size=6),
             hovertemplate="%{x|%b %Y}<br>%{y:.0f}% of R&D hours still human"
                           "<extra>Automation index, all stages</extra>"))
-        fig.add_vline(x=today, line_color="#555", line_width=1.5)
+        fig.add_vline(x=today, line_color="#333", line_width=2)
+        _tk_add_eras(fig, dates[0], dates[-1], today, x[-1])
+        fig.update_xaxes(range=[dates[0] - timedelta(days=15), x[-1]])
     _tk_add_markers(fig, markers)
     fig.update_layout(
-        height=420, margin=dict(l=55, r=20, t=30, b=40),
-        yaxis=dict(range=[0, 100], ticksuffix="%",
+        height=440, margin=dict(l=55, r=20, t=50, b=40),
+        yaxis=dict(range=[0, 101], ticksuffix="%",
                    title="Human hours still needed"),
         legend=dict(orientation="h", y=-0.12), hovermode="x unified")
     _add_today_diamond(fig, "Research direction", lambda v: f"{v:.0f}%",
@@ -2141,14 +2205,25 @@ def _tk_render_research_speeds(result, today, markers, view_end, experiment_star
 def _tk_render_people(result, today, markers, view_end):
     """Section 2: each stage's human hours falling toward the RSI bar."""
     st.subheader("2. People step out of the loop")
+    ladder = load_rsi_automation()
+    last = ladder[-1]["date"]
     _fn_caption(
         "RSI is when research direction is under the bar, after coding is automated. "
-        "Verticals mark milestone medians.",
+        "Verticals mark milestone medians. Black dots are measured; the faint lines are our "
+        f"estimate of each stage's past, dotted since the last reading ({last:%b %Y}).",
+        ("our estimate of each stage's past",
+         "Each month's index reading (the share of tasks at each automation level) times the "
+         "human hours we assume each level leaves in each stage, the same table that sets "
+         "today's start. The index is measured; its split by stage is not, so the shading "
+         "carries the model's own uncertainty about those hours back (the 80% range)."),
+        ("dotted since the last reading",
+         "The index's fitted trend carried forward to today, which is where the model starts. "
+         "The ranges here are as wide as today's; they do not widen for the missing months."),
         ("research direction is under the bar",
          "Checked per scenario, not on the medians. How fast human hours fall "
          "with capability is calibrated on the automation index; how much each "
          "level leaves people in each stage is assumed (table below)."))
-    st.plotly_chart(_tf(_tk_to(_tk_humans_fig(result, today, load_rsi_automation(), markers),
+    st.plotly_chart(_tf(_tk_to(_tk_humans_fig(result, today, ladder, markers),
                                view_end)), width="stretch")
     _tk_render_human_shares()
 
@@ -2162,8 +2237,8 @@ def _tk_render_human_shares():
         hours = _TK_AL_HUMAN_HOURS
         st.markdown("**Where today's human share comes from**")
         _fn_caption(
-            f"The R&D automation index's mix of tasks on its trend at {latest['date']:%B %Y}, "
-            "its latest rated month, times the human "
+            f"The R&D automation index's mix of tasks, its trend carried to today ({latest['date']:%b %Y}) "
+            f"from its last reading ({load_rsi_automation()[-1]['date']:%b %Y}), times the human "
             f"time each level still takes: people at {1 / _tk_ladder_human_share(latest, hours):.2f}"
             "\u00d7 their unassisted speed.",
             ("human time each level still takes",
@@ -2174,7 +2249,7 @@ def _tk_render_human_shares():
              "the person decides what ships (Anthropic's definition), so direction stays mostly "
              "human until AL5, while experiments are handed over first (Epoch's researcher "
              "interviews and Anthropic's staff studies rank the stages so; none gives numbers)."))
-        bands = _tk_al_bands(latest) + [0.0]
+        bands = _tk_al_bands(latest) + [latest['al5'] / 100]
         names = ["AL0", "AL1", "AL2", "AL3", "AL4 (AI leads, person supervises)", "AL5 (no human)"]
         stages = _tk_stage_shares(latest, hours)
         overall = _tk_overall_hours(hours)

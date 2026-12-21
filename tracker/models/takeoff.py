@@ -358,27 +358,42 @@ def _tk_overall_hours(hours):
 
 def _tk_al_bands(row):
     """Share of tasks (0-1) at exactly AL0..AL4 in one month of the ladder."""
-    cum = [100.0, row['al1'], row['al2'], row['al3'], row['al4'], 0.0]
+    cum = [100.0, row['al1'], row['al2'], row['al3'], row['al4'], row.get('al5', 0.0)]
     return [(cum[i] - cum[i + 1]) / 100 for i in range(5)]
 
 
-def _tk_ladder_start_row():
-    """Today on the R&D automation index's projection: the ladder month
-    `_tk_ladder_curve` starts from (AL2 and AL3 on their fits, AL4 on its
-    trend via `_rsi_auto_start`, nested), as a row `_tk_al_bands` reads.
+def _tk_ladder_start(when=None):
+    """(date, AL4's log-odds) on the R&D automation index's trend at `when`,
+    default today: the last labelled reading's place on the fit, carried
+    forward at the fitted rate, never before that reading."""
+    rows = load_rsi_automation()
+    cur, centre, _sigma = _rsi_auto_start(rows)
+    when = max(when or _today(), cur['date'])
+    return when, centre + _rsi_auto_fit(rows)[2] * (when - cur['date']).total_seconds() / 86400
+
+
+def _tk_ladder_start_row(when=None):
+    """Today (or `when`) on the R&D automation index's projection: where
+    `_tk_ladder_curve` starts (AL2 and AL3 on their fits, AL4 on its trend
+    via `_tk_ladder_start`, nested), as a row `_tk_al_bands` reads.
     Every "today" the Takeoff model takes from the ladder is this row, so the
     hours fitted to it put the curve's start at the speed-up setting
     (`test_activity_readout_sums_to_the_model_and_ends_with_al5`)."""
     rows = load_rsi_automation()
-    cur, centre, _sigma = _rsi_auto_start(rows)
+    date, centre = _tk_ladder_start(when)
     al4 = float(_inv_logit(centre))
     cum = {}
     for k in ('al2', 'al3'):
         b, icpt, sl = _rsi_auto_level_fit(rows, k)
-        cum[k] = float(_inv_logit(icpt + sl * (cur['date'] - b).days))
+        cum[k] = float(_inv_logit(icpt + sl * (date - b).total_seconds() / 86400))
     al3 = max(cum['al3'], al4)
     al2 = max(cum['al2'], al3)
-    return {**cur, 'al1': 100.0, 'al2': 100 * al2, 'al3': 100 * al3, 'al4': 100 * al4}
+    # AL5 trails AL4 by the card's median gap, as on the curve.
+    lag = _rsi_al5_lag(rows)
+    al5 = (float(_inv_logit(centre - _rsi_auto_fit(rows)[2] * lag['lag']))
+           if lag is not None else 0.0)
+    return {'date': date, 'al1': 100.0, 'al2': 100 * al2, 'al3': 100 * al3,
+            'al4': 100 * al4, 'al5': 100 * al5}
 
 
 _TK_AL_HUMAN_HOURS = _tk_al_hours()
@@ -665,7 +680,7 @@ def _tk_human_calibration():
 
 def _tk_ladder_curve(hours=None, years=40.0, lag_days=None, monotone=True):
     """(years ahead, human share) the R&D automation index's own projection
-    implies, from its latest rated month: the share of tasks at each level,
+    implies, from today (`_tk_ladder_start`): the share of tasks at each level,
     times `hours` per level. AL4 climbs from the projection's start at the
     milestone card's median rate, AL5 is AL4 shifted by the card's median
     lag, and AL2 and AL3 follow their own logit fits, kept nested above AL4,
@@ -686,7 +701,7 @@ def _tk_ladder_curve(hours=None, years=40.0, lag_days=None, monotone=True):
     if lag_days is None:
         lag_days = lag['lag']
     lag_days = np.asarray(lag_days, dtype=float)
-    cur, centre, _sigma = _rsi_auto_start(rows)
+    start, centre = _tk_ladder_start()
     fits = {k: _rsi_auto_level_fit(rows, k) for k in ('al2', 'al3')}
     t = np.linspace(0, years, int(years * 24) + 1)
     days = t * 365.25
@@ -695,7 +710,7 @@ def _tk_ladder_curve(hours=None, years=40.0, lag_days=None, monotone=True):
     cum = {}
     for k in ('al2', 'al3'):
         b, icpt, sl = fits[k]
-        cum[k] = _inv_logit(icpt + sl * ((cur['date'] - b).days + days))
+        cum[k] = _inv_logit(icpt + sl * ((start - b).total_seconds() / 86400 + days))
     al3 = np.maximum(cum['al3'], al4)
     al2 = np.maximum(cum['al2'], al3)
     cum_levels = [np.ones_like(t), np.ones_like(t), al2, al3, al4, al5]
@@ -719,10 +734,9 @@ def _tk_staff_al5_check(hours=None):
     base = _tk_ladder_curve(hours)
     if base is None:
         return None
-    start = rows[-1]['date']
+    start, centre = _tk_ladder_start()
     _b, _i, slope4 = _rsi_auto_fit(rows)
     slope = slope4                       # the median rate is the fit's
-    _cur, centre, _sigma = _rsi_auto_start(rows)
     lag = _rsi_al5_lag(rows)
     median_gap = lag['lag']
     to_target = (_logit(_RSI_AL5_TARGET / 100) - centre) / slope

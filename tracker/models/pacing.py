@@ -100,7 +100,7 @@ def _pc_condition_setting(notyet=None, unseen_pct=None):
     else the likelihood a crossing already made is still unseen (0.0 is the
     hard cut at today)."""
     ss = st.session_state
-    notyet = ss.get("rsi_notyet", True) if notyet is None else notyet
+    notyet = ss.get("rsi_notyet", _RSI_DEFAULTS["rsi_notyet"]) if notyet is None else notyet
     if not notyet:
         return False
     pct = ss.get("rsi_unseen_pct", _RSI_DEFAULTS["rsi_unseen_pct"]) \

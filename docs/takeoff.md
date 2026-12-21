@@ -409,7 +409,7 @@ human labor, AI capabilities and compute (`pace_factors` `labor`/`ai`/`compute`,
 `resources`; `test_pace_factors_multiply_back_to_the_pace`), then *Compute going in*
 (`_tk_compute_fig`, each draw's `workflow_progress["compute_log"]`, post-RSI boost included,
 with the milestone medians marked), then *Where the compute goes* (`_tk_compute_split_fig`: the median budget times the median split, stacked on a log axis so the top edge is *Compute going in*'s median; `TestTakeoffComputeSplit`), then *How the compute is split*), **2. People step out of the loop**
-(`_tk_humans_fig`), **Anthropic's research workforce** (`_tk_workforce_fig`: heads, humans from
+(`_tk_humans_fig`; each stage's past is faint, the index's monthly readings through `_TK_AL_HUMAN_HOURS`, solid where a reading exists, then dotted along the index's trend from the last one to the run's start today, both with the run's own `uncertainty` spread on starting hours as 80% bands; `_tk_add_eras` heads the chart Past measured / Past no data / Future projected and marks today, off in today-forward mode.), **Anthropic's research workforce** (`_tk_workforce_fig`: heads, humans from
 `_TK_HUMAN_RESEARCHERS` (3,000: the S-1/A's "majority" of ~5,300 employees in research, engineering and product) growing `_TK_HIRING_GROWTH` a year to each draw's RSI and shrinking
 by `_TK_POST_RSI_DECLINE` after, and AI copies from `_TK_AI_COPIES_TODAY` (45k, a reported
 figure for Anthropic, unconfirmed; all five workforce assumptions are *Advanced* inputs, `tk_wf_*`, read by
@@ -430,7 +430,7 @@ how fast** (`_tk_dist_fig`: density and cumulative share of the RSI and ultraint
 dates and the gap between them), then **5. China's takeoff** (below).
 `test_default_render_and_stable_rerun` pins the order.
 
-Today's human share comes from the automation index's latest mix of AL levels times the
+Today's human share comes from the automation index's mix of AL levels, on its trend today, times the
 human time each level still takes in each stage: `_TK_AL_STAGE_HOURS_PRIOR` (stages x
 AL0–AL5; direction keeps 85% at AL4, experiments 24%), each stage's sum of
 `_TK_ACTIVITIES` (nine activities, each people's hours per level as a share of an unassisted
@@ -438,8 +438,8 @@ researcher's total; AL0 sums are `takeoff.WORKFLOW_WEIGHTS`, 20/70/10,
 `test_stages_are_their_activities`; at AL3 writing code goes to 0 and directing and
 reviewing AI's work peaks, `test_al3_moves_time_from_writing_code_to_directing_ai`),
 used as they stand (`_tk_al_hours`, AL5 at 0; `test_hours_are_the_priors_as_they_stand`):
-no speed-up setting rescales them, so today's human share (~57%, people at ~1.76×) is
-what the index's mix on its trend today (`_tk_ladder_start_row`) and the priors imply.
+no speed-up setting rescales them, so today's human share (~39% on Dec 21 2026, people at ~2.6×) is
+what the index's mix on its trend today (`_tk_ladder_start_row`: the fit carried from the last reading to today, AL5 trailing by its median gap, so the start moves daily until a new reading lands, `test_the_start_is_the_index_trend_carried_to_today`) and the priors imply. The evidence cards and AL4 fan still start at the last reading (`_rsi_auto_start`).
 Direction keeps the most hours at every level short of AL5
 (`test_people_keep_directing_until_al5`). Each stage's starting share and halving time
 come from them (`_tk_human_calibration`), and section 2's table shows the arithmetic
@@ -448,10 +448,10 @@ never reads: each stage's fitted hours split among its activities by their prior
 index's projection at the median AL5 gap, and the Amdahl
 ceiling (one over the human share) in mid-2027, before AL5. Its last column sets OpenAI's zero-intervention success by O*NET category beside each activity (`_OPENAI_ONET_FOR_ACTIVITY`), a cross-check that runs against the priors' order and that nothing reads (`test_time_table_sets_openai_beside_its_activities`). Step 8 of the math likewise sets OpenAI's ~3× researcher survey (`_OPENAI_SURVEY_X`) beside Anthropic's against the implied raw speedup.
 Four defaults are read off RSI data at import (`TestTakeoffRsiCalibration`). Today's human
-share per stage is the R&D automation index's latest month read through that stage's row
+share per stage is the R&D automation index's trend today read through that stage's row
 of `_TK_AL_HUMAN_HOURS` (`_tk_stage_shares`). Research hours then follow the index's own projection, not an
 exponential: `_tk_ladder_curve` builds the human share over the coming years from the
-ladder (AL4 from the projection's start at the "AL4 reaches 90%" card's median rate, AL5 as
+ladder (AL4 from its trend today at the "AL4 reaches 90%" card's median rate, AL5 as
 AL4 shifted by an AL4→AL5 gap, AL2/AL3 on their own fits, nested), times the hours per
 level, one curve per stage (`test_each_stage_follows_its_own_ladder_curve`). `_tk_ladder_curves` gives each scenario its own gap, the AL5 card's floored
 lognormal (`_rsi_al5_gap_shape`) from a fixed seed, so RSI carries the unmeasured AL5 rung's uncertainty; one

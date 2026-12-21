@@ -2195,10 +2195,14 @@ class TestRsiTab:
         assert total > 50            # the sweep is app-wide, not one tab
 
     def test_notyet_conditioning_toggle(self):
-        """Default on: the blend table carries the reality-check column;
-        toggling off removes it and still renders."""
+        """Default off: the blend table shows plain weights; toggling on adds
+        the reality check's prior → effective reading, and off removes it."""
         at = self._rsi_app()
-        assert at.checkbox(key="rsi_notyet").value is True
+        assert at.checkbox(key="rsi_notyet").value is False
+        t = next(x.value for x in at.table if "Milestone" in x.value.columns)
+        assert not any("→" in w for w in t["Weight"])
+        at.checkbox(key="rsi_notyet").set_value(True).run()
+        _assert_no_error(at, "RSI / conditioning on")
         t = next(x.value for x in at.table if "Milestone" in x.value.columns)
         assert all("→" in w for w in t["Weight"])
         at.number_input(key="rsi_notyet_ramp").set_value(0.0).run()
@@ -2214,8 +2218,8 @@ class TestRsiTab:
         at.slider(key="rsi_atc_penalty").set_value(50).run()
         _assert_no_error(at, "RSI / subjective penalty")
         assert any("becomes 5%" in c.value for c in at.caption)
-        at.checkbox(key="rsi_notyet").set_value(False).run()
-        _assert_no_error(at, "RSI / penalty without conditioning")
+        at.checkbox(key="rsi_notyet").set_value(True).run()
+        _assert_no_error(at, "RSI / penalty with conditioning")
         assert at.slider(key="rsi_atc_penalty").value == 50
         at.slider(key="rsi_atc_penalty").set_value(0).run()
         _assert_no_error(at, "RSI / penalty off")
@@ -2438,11 +2442,28 @@ class TestTakeoffTab:
                  if d.get("showlegend") is not False and d.get("mode") == "lines"
                  and (d.get("line") or {}).get("width", 0) > 0]
         assert len(shown) == len(set(shown))
-        # Three stages (band edges + median each), then the measured index
-        # history, then today's diamond on research direction.
-        assert len(people["data"]) == 11
-        assert people["data"][-2]["name"] == "Measured: R&D automation index"
+        # Three stages (band edges + median each), each stage's past and its
+        # no-data stretch with a band apiece, two legend keys, the measured index history, then
+        # today's diamond on research direction.
+        assert len(people["data"]) == 25
+        assert people["data"][-2]["name"] == "Measured: R&D automation index (all stages)"
         assert people["data"][-1]["name"] == "Today"
+        lines = {d["name"]: d for d in people["data"] if d.get("x")}
+        for stage in ("Research direction", "Experiment design and interpretation",
+                      "Verification and integration"):
+            past, gap = lines[f"{stage}: past estimate"], lines[f"{stage}: no data yet"]
+            # The past stops at the last reading; the gap joins it to the projection.
+            assert past["x"] == people["data"][-2]["x"]
+            assert gap["x"][0] == past["x"][-1]
+            assert gap["y"][0] == pytest.approx(past["y"][-1])
+            assert gap["y"][-1] < gap["y"][0] - 3      # on trend, not held flat
+            assert gap["x"][-1][:10] == lines[stage]["x"][0][:10]
+            assert gap["line"]["dash"] == "dot" and "dash" not in past["line"]
+        heads = [a["text"] for a in people["layout"]["annotations"]]
+        for era in ("<b>Past</b><br>measured", "<b>Past</b><br>no data",
+                    "<b>Future</b><br>projected"):
+            assert era in heads
+        assert any(h.startswith("<b>Today</b>") for h in heads)
         assert [s["y0"] for s in people["layout"]["shapes"]
                 if s.get("yref") == "y"] == [5]
         before = [(m.label, m.value) for m in at.metric]
@@ -4513,9 +4534,8 @@ class TestPacingTab:
         at = self._app()
 
         def _surpass_mo(at):
-            m = next(m for m in at.metric
-                     if "Time for China to surpass" in str(m.label))
-            return _span_mo(m.value)
+            # Unrounded: the card's tenth of a year is coarser than the 1-month slack.
+            return at.session_state["_pc_surpass_mo"]
 
         assert at.select_slider(key="pc_dist_when").value == "Now"
         assert at.select_slider(key="pc_remote_when").value == "Now"

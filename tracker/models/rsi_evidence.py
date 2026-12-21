@@ -29,7 +29,7 @@ _RSI_RESET_KEYS = [
 
 _RSI_DEFAULTS = {
     "rsi_timing": "Training run finished",
-    "rsi_notyet": True,
+    "rsi_notyet": False,
     "rsi_notyet_ramp": 30.0,
     # Likelihood a crossing already made would still show no sign: the
     # reality check keeps that share of each pre-today draw (0 is the hard

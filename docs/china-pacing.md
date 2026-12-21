@@ -313,7 +313,7 @@ before release. So `_pc_report_lag()` pulls the five back
 by `_pc_report_lag_days()` (0.7–1.3× the US trained-to-release lag, sampled so the spread lands in the CI) whenever *Milestone dates point at* is not `_PC_TIMING_RELEASE`; the other seven
 are already on that clock and must not be shifted twice.
 
-A checkbox (`rsi_notyet`, default on, in the blend's *Set your own weights*
+A checkbox (`rsi_notyet`, default off, in the blend's *Set your own weights*
 expander — below its consumers, so it is read via session state a rerun early,
 like the weights themselves) conditions the cards and blend on
 "not crossed yet": `_pc_condition_on_today()` rejects samples dating a milestone

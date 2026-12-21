@@ -6131,7 +6131,7 @@ class TestPacing:
         assert sum(m_pacing._PC_RSI_WEIGHTS.values()) == 100      # ten research cards
         assert 0 <= defaults["pc_win1_start"] < m_pacing._PC_PAUSE_MO_MAX
         assert isinstance(defaults["pc_win1_start"], int)
-        assert "rsi_notyet" in keys and defaults["rsi_notyet"] is True
+        assert "rsi_notyet" in keys and defaults["rsi_notyet"] is False
         assert "rsi_notyet_ramp" in keys
 
     def test_world_stock_is_epochs_anchor_plus_every_chip_made_since(
@@ -8019,7 +8019,7 @@ class TestStaffAl5Check:
 
     def test_each_implied_gap_reproduces_the_staff_share(self):
         check = m_takeoff._tk_staff_al5_check()
-        start = d_rsi.load_rsi_automation()[-1]['date']
+        start = m_takeoff._tk_ladder_start_row()['date']      # where the curve starts
         for label, staff, gap, _date in check["survey"]:
             assert isinstance(gap, float)
             when = dict((lbl, d) for lbl, d, _s in m_takeoff._TK_STAFF_SURVEY_AI_SHARE)[label]
@@ -8067,6 +8067,20 @@ class TestTakeoffRsiCalibration:
         mean = np.array([starts[k] for k in keys]) @ takeoff_model.WORKFLOW_WEIGHTS
         assert mean == pytest.approx(
             100 * m_takeoff._tk_ladder_human_share(m_takeoff._tk_ladder_start_row()), abs=0.1)
+
+    def test_the_start_is_the_index_trend_carried_to_today(self):
+        """The model starts where the index's trend stands today, not at its
+        last reading, and exactly where the projected curve starts."""
+        last = d_rsi.load_rsi_automation()[-1]['date']
+        now, then = m_takeoff._tk_ladder_start_row(), m_takeoff._tk_ladder_start_row(last)
+        assert now['date'] == max(m_takeoff._today(), last) and then['date'] == last
+        for hours, at_now, at_then in zip(m_takeoff._TK_AL_HUMAN_HOURS,
+                                          m_takeoff._tk_stage_shares(now),
+                                          m_takeoff._tk_stage_shares(then)):
+            assert at_now == pytest.approx(m_takeoff._tk_ladder_curve(hours)[1][0], abs=1e-6)
+            assert at_now <= at_then
+        # A date before the reading is held at it.
+        assert m_takeoff._tk_ladder_start_row(datetime(2020, 1, 1)) == then
 
     def test_ladder_human_share_falls_as_automation_climbs(self):
         shares = [m_takeoff._tk_ladder_human_share(r) for r in d_rsi.load_rsi_automation()]
@@ -8139,7 +8153,8 @@ class TestTakeoffRsiCalibration:
         growth = np.exp(m_rsi_evidence._rsi_survey_fit(d_rsi.load_rsi_survey())[2] * 365.25) / copies
         e1 = float(np.log(growth) / np.log(cap ** (1 / years)))
         fit = lambda u: m_takeoff._tk_coding_fit(u, cap, comp, months)
-        assert fit(1.0) == round(e1, 2) == 0.88
+        # Falls slowly by the day: today's human share is on the index's trend.
+        assert fit(1.0) == round(e1, 2) and 0.7 < e1 < 0.95
         assert fit(1 - 1e-9) == fit(1.0)
         assert fit(0.5) > fit(0.75) > fit(0.85) > fit(1.0)
         T = d["tk_transfer"] / 100
