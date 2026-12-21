@@ -378,7 +378,7 @@ not a reading of the CSVs. Six things are load-bearing:
    output only, so Epoch's mid-2026 sales reading (31.7M, 27.8–36.0M,
    `_WC_WORLD_MID2026`) is a knot in the US-and-allied series that splits
    2026 between H1 and H2. Its arrivals reading
-   (27.39M, 24.64–30.21M, `_WC_WORLD_ARRIVED_MID2026`), a separate dataset,
+   (27.55M, 24.64–30.21M, `_WC_WORLD_ARRIVED_MID2026`), a separate dataset,
    checks the lagged series
    (`test_world_stock_is_epochs_anchor_plus_every_chip_made_since`;
    `test_world_is_china_plus_the_rest_and_shares_sum_to_100`). The published
@@ -426,7 +426,7 @@ not a reading of the CSVs. Six things are load-bearing:
    (Jan 2025) like the rest of the tab; left of the "Today" divider China's
    stock is the mix's and the world before end-2025 is the back-run, so no
    share there is measured. The caption prints China's end-Jun 2026 share
-   beside Epoch's chip imports explorer's 9.63% (`_WC_CHIP_IMPORTS_CHINA`,
+   beside Epoch's chip imports explorer's 10.08% (`_WC_CHIP_IMPORTS_CHINA`,
    `test_china_share_is_near_epochs_chip_imports_reading`); Epoch's GPU-clusters
    data is a sample of clusters, not a chip count, and is not a source. That half is
    washed out by a white `vrect` at `layer='above'` (a shaded band would sit

@@ -1,4 +1,4 @@
-"""Remote Labor Index scores (hardcoded from the Scale leaderboard and the CAIS API)."""
+"""Remote Labor Index scores (hardcoded from the Scale leaderboard, the CAIS API and system cards reporting Scale's own run)."""
 
 from datetime import datetime
 
@@ -35,6 +35,7 @@ _RLI_RAW = [
     {"name": "Gemini 4 Carbon", "date": "2026-11-10", "rli_score": 20.00},
     {"name": "Gemini 4 Hydrogen", "date": "2026-11-12", "rli_score": 15.00},  # Scale only (11-29); not on CAIS
     {"name": "Gemini 4 Neon",   "date": "2026-11-18", "rli_score": 23.33},  # Scale (seen 12-03, createdAt 10-08); CAIS too (12-12)
+    {"name": "Opus 5.6",        "date": "2026-12-21", "rli_score": 52.92},  # 127/240, Scale's run at Max effort, from the system card (8.14.1); on neither board yet
 ]
 
 

@@ -5365,13 +5365,13 @@ class TestCcWorldShares:
         assert float(c["China domestic"][0]) > cat["China domestic"]
 
     def test_the_us_holds_chip_imports_share_of_the_world_outside_china(self):
-        """Today's central split gives the US 19.8M of the 24.75M H100e
+        """Today's central split gives the US 19.35M of the 24.77M H100e
         Epoch's chip imports explorer has arrived outside China."""
         c = m_world_compute._wc_central_shares(datetime(2026, 11, 14), [0.0])
         us = float(c["US domestic"][0])
         rest = 100 - float(c[m_world_compute._WC_CN][0])
         split = m_world_compute._wc_central_split([0.0])["US domestic"][0]
-        assert split == pytest.approx(19.8 / (27.39 - 2.637), abs=1e-9)
+        assert split == pytest.approx(19.35 / (27.55 - 2.778), abs=1e-9)
         assert us / rest == pytest.approx(split)
 
     def test_china_share_is_near_epochs_chip_imports_reading(self):
@@ -6141,7 +6141,7 @@ class TestPacing:
         domestic output since, and Epoch's mid-2026 sales reading (31.7M)
         is a knot that splits CTS's 2026 total. Chips arrived: the same with
         everything but China's domestic stock read two months earlier,
-        checked by Epoch's 27.39M (24.64-30.21M) arrived by mid-2026, a
+        checked by Epoch's 27.55M (24.64-30.21M) arrived by mid-2026, a
         separate Epoch dataset. The check holds with retirements too (the
         first lines); the identity is read with the chip life off."""
         today = datetime(2026, 11, 10)
@@ -6417,9 +6417,9 @@ class TestPacing:
         fitted = 0.5 * sum(d_rli._rli_start_interval(fr, slope))
         dt = round(np.log(2) / slope)
         prev = None
-        # Bars stay above the frontier's newest score (Fable 5.2, 41.25%), else
+        # Bars stay above the frontier's newest score (Opus 5.6, 52.92%), else
         # the ETA collapses to today.
-        for target in (50.0, 70.0, m_pacing._PC_RLI_TARGET_PCT):
+        for target in (60.0, 75.0, m_pacing._PC_RLI_TARGET_PCT):
             early, med, late = m_pacing._pc_rli_eta(fr, target, n=20000)
             assert early < med < late
             want = fr[-1]['date'] + timedelta(
@@ -7740,23 +7740,23 @@ class TestLabRace:
 
     def test_frontiers_and_the_openai_internal_estimate(self):
         f = m_rsi_evidence._race_frontiers()
-        assert [n for _, _, n in f['openai']][-2:] == ['GPT-6.2 Astra', 'GPT-6.3 Astra (est. from OECI)']
+        assert [n for _, _, n in f['openai']][-2:] == ['GPT-6.3 Astra', 'GPT-Ada']
         assert not any('Pro' in n or 'pro' in n for _, _, n in f['openai'])
         assert [n for _, _, n in f['openai_pro']][-1] == 'GPT-5.5 Pro'
         assert f['anthropic_pro'] == []
         assert f['anthropic'][-1][2] == 'Claude Fable 5.2'
-        assert f['anthropic_internal'][0][1] == pytest.approx(159.3, abs=0.1)
-        assert f['anthropic_internal'][-1][1] == pytest.approx(180.65, abs=0.1)
+        assert f['anthropic_internal'][0][1] == pytest.approx(159.2, abs=0.1)
+        assert f['anthropic_internal'][-1][1] == pytest.approx(180.41, abs=0.1)
         # The Nov model's bar: its AECI 187.7 less the gaps of Opus 5 to Fable 5.2
-        # (6.5 to 9.5), joined with the sd band (to 182.45).
-        assert f['anthropic_internal'][-1][3:] == pytest.approx((178.2, 182.45), abs=0.1)
+        # (6.4 to 9.1), joined with the sd band (to 181.88).
+        assert f['anthropic_internal'][-1][3:] == pytest.approx((178.59, 181.88), abs=0.1)
         _, eci, half, _ = f['openai_internal']
-        assert eci == pytest.approx(175.2, abs=0.1) and half == pytest.approx(1.14, abs=0.1)
+        assert eci == pytest.approx(176.0, abs=0.1) and half == pytest.approx(1.48, abs=0.1)
 
     def test_leads_are_measured_months_to_match(self):
         """Fable 5 (Jun 9) held until GPT-6 Astra (Sep 3): 2.8 months; a score
-        the other lab already had is no lead; Fable 5.2's ended with GPT-6.3 Astra's
-        OECI estimate (Dec 11)."""
+        the other lab already had is no lead; Fable 5.2's ended with GPT-6.3 Astra
+        (Dec 11)."""
         f = m_rsi_evidence._race_frontiers()
         a, o = f['anthropic'], f['openai']
         leads = {r[2]: r for r in m_rsi_evidence._race_leads(a, o, datetime(2025, 1, 1))}
@@ -7771,9 +7771,9 @@ class TestLabRace:
 
     def test_the_section_summary_names_the_leader(self):
         line = m_rsi_evidence._rsi_evidence_summary("labrace")
-        assert line.startswith("Latest **OpenAI** ahead") and "172.5" in line
-        assert "GPT-6.3 Astra (est. from OECI)" in line
-        assert "internal, estimated" in line and "OpenAI ~175" in line
+        assert line.startswith("Latest **OpenAI** ahead") and "177.4" in line
+        assert "GPT-Ada" in line and "(est. from OECI)" not in line
+        assert "internal, estimated" in line and "OpenAI ~176" in line
 
 
 class TestRsiBench:
@@ -7786,13 +7786,13 @@ class TestRsiBench:
         assert rows['GPT-6.2 Astra']['score'] == 29.7
         assert rows['GPT-6 Astra']['score'] == 24.9
 
-    def test_the_cross_model_fit_reaches_90_near_eci_196(self):
-        """The logit fit over the 9 puts 90 near ECI 196 and 50 near 178; from
+    def test_the_cross_model_fit_reaches_90_near_eci_198(self):
+        """The logit fit over the 9 puts 90 near ECI 198 and 50 near 179; from
         ECI 180 at 23.5 a year, 90 comes in 2027 and 50 is already passed."""
         rows = d_rsi.load_rsibench()
         fit = m_rsi_evidence._rsibench_eci_fit(rows)
-        assert m_rsi_evidence._rsibench_eci_at(fit, 90) == pytest.approx(196.2, abs=0.5)
-        assert m_rsi_evidence._rsibench_eci_at(fit, 50) == pytest.approx(178.1, abs=0.5)
+        assert m_rsi_evidence._rsibench_eci_at(fit, 90) == pytest.approx(197.7, abs=0.5)
+        assert m_rsi_evidence._rsibench_eci_at(fit, 50) == pytest.approx(178.9, abs=0.5)
         start = (datetime(2026, 12, 3), 180.0)
         early, mid, late = m_rsi_evidence._rsibench_eta(rows, 23.5, start)
         assert early < mid < late and mid.year == 2027
@@ -7865,18 +7865,28 @@ class TestOpenAIOeci:
     """OpenAI's OECI (`openai_oeci.csv`) puts a model Epoch has not scored on
     Epoch's ECI at the newest jointly scored model's gap (`_oeci_estimates`)."""
 
-    def test_an_unscored_model_enters_at_the_newest_gap(self):
-        fr = {m['version']: m for m in d_eci.load_eci_frontier(mtime=d_eci._eci_mtime())}
-        est = fr['GPT-6.3 Astra']
-        gap = fr['GPT-6.2 Astra']['eci_score'] - 170.1
-        assert est['estimated'] and est['eci_score'] == pytest.approx(171.8 + gap, abs=0.01)
+    def test_an_unscored_model_enters_at_the_newest_gap(self, monkeypatch):
+        """GPT-Ada as if Epoch had not scored it: its OECI plus GPT-6.3 Astra's gap."""
+        rows = [dict(r, epoch_model=None if r['model'] == 'GPT-Ada' else r['epoch_model'])
+                for r in d_aeci.load_openai_oeci()]
+        monkeypatch.setattr(d_eci, 'load_openai_oeci', lambda: rows)
+        est, = d_eci._oeci_estimates([{'version': 'GPT-6.2 Astra', 'eci_score': 171.0},
+                                      {'version': 'GPT-6.3 Astra', 'eci_score': 175.0}])
+        assert est['version'] == 'GPT-Ada' and est['estimated']
+        assert est['eci_score'] == pytest.approx(176.9 + (175.0 - 174.6), abs=0.01)
         assert est['display_name'].endswith("(est. from OECI)")
-        assert not any(m.get('estimated') for v, m in fr.items() if v != 'GPT-6.3 Astra')
 
-    def test_the_estimate_drops_out_once_epoch_scores_it(self):
-        valid = [{'version': v, 'eci_score': e} for v, e in
-                 (("GPT-6.2 Astra", 170.77), ("GPT-6.3 Astra", 173.0))]
-        assert d_eci._oeci_estimates(valid) == []
+    def test_a_model_epoch_scores_is_never_estimated(self):
+        """Epoch scores every OECI row, so the frontier carries no estimate."""
+        fr = d_eci.load_eci_frontier(mtime=d_eci._eci_mtime())
+        versions = {m['version'] for m in d_eci._eci_rows_by_version()}
+        assert {r['epoch_model'] for r in d_aeci.load_openai_oeci()} <= versions
+        assert not any(m.get('estimated') for m in fr)
+
+    def test_the_file_holds_one_version_of_the_index(self):
+        """v1.3's printed values; v1.2 had GPT-6.3 Astra at 171.8."""
+        oeci = {r['model']: r['oeci'] for r in d_aeci.load_openai_oeci()}
+        assert (oeci['GPT-Ada'], oeci['GPT-6.3 Astra'], oeci['GPT-6.2 Sol']) == (176.9, 174.6, 169.9)
 
 
 class TestAnthropicAeci:
@@ -8716,13 +8726,16 @@ class TestLabAccel:
         assert google[0]['name'].startswith("Gemini 1.5 Pro")
         assert not any("Gemma" in m['name'] for m in google)
 
-    def test_anthropic_alone_is_outside_its_range(self):
+    def test_anthropic_and_openai_are_outside_their_ranges(self):
+        """GPT-6.3 Astra and GPT-Ada (Dec 2026) took OpenAI past its range."""
         rows = {r['lab']: r['trend'] for r in m_lab_accel._la_rows()}
         a = rows['Anthropic']
-        assert a['outside'] and a['months'] > a['months_hi'] > 0
+        for r in (a, rows['OpenAI']):
+            assert r['outside'] and r['months'] > r['months_hi'] > 0
+        assert a['months'] > rows['OpenAI']['months']
         assert a['new_rate'] == pytest.approx(a['rate'] + a['gap'], abs=1e-9)
         assert a['rate_lo'] < a['rate'] < a['rate_hi']
-        assert not rows['Google']['outside'] and not rows['OpenAI']['outside']
+        assert not rows['Google']['outside']
 
     def test_openai_trend_leaves_out_pro_models(self):
         openai = m_lab_accel._la_series("OpenAI")

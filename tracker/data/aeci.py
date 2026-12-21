@@ -32,7 +32,7 @@ def load_anthropic_aeci():
 
 
 def load_openai_oeci():
-    """OpenAI's OECI v1.2 points (`openai_oeci.csv`; source in its header)."""
+    """OpenAI's OECI v1.3 points (`openai_oeci.csv`; source in its header)."""
     with data_path('openai_oeci.csv').open() as f:
         return [{'model': r['model'], 'date': datetime.strptime(r['date'], '%Y-%m-%d'),
                  'oeci': float(r['oeci']), 'source': r['source'],

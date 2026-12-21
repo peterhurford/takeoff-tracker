@@ -76,7 +76,7 @@ _ANTHROPIC_REVENUE = [
 # capped at the report date. Audited period revenue is deliberately not
 # annualized into this series: it is a different unit, and at these growth rates
 # it reads well below exit ARR. RMB converts at Alibaba's own balance-sheet
-# rates, 6.8980 (2026-03-31) and 6.7851 (2026-06-30).
+# rates, 6.8980 (2026-03-31), 6.7851 (2026-06-30) and 6.7045 (2026-09-30).
 _CN_REVENUE = {
     "MiniMax": {
         "color": "#e4572e",
@@ -143,7 +143,7 @@ _CN_REVENUE = {
                  "“AI-related product revenue” (RMB 12.4B in the June 2026 "
                  "quarter), which includes GPU rental. No Qwen app revenue is "
                  "disclosed.",
-        "comparable": "Only the MaaS ARR (three points). The headline AI revenue is not",
+        "comparable": "Only the MaaS ARR (four points). The headline AI revenue is not",
         "points": [
             ("2026-05-13", 8.0 / 6.8980, "company",
              "Q4 FY26 call: “ARR on the Bailian platform was already above RMB "
@@ -159,6 +159,12 @@ _CN_REVENUE = {
              "(recently passed RMB 20B; RMB 16B in August). Converted at 6.7851. "
              "Supersedes a Goldman note (~09-24) dating RMB 20B to end of August, "
              "which contradicts the company's own RMB 16B for August."),
+            ("2026-12-17", 30.0 / 6.7045, "company",
+             "Stated by Alibaba to reporters (12-17, via 券中社 and Xinhua Finance): "
+             "“阿里巴巴MaaS ARR（AI模型与应用服务年化经常性收入）已超300亿元” (MaaS ARR has "
+             "passed RMB 30B). A floor, converted at 6.7045 (2026-09-30). The "
+             "annualization basis is not stated, and it came about a week after the "
+             "HappyWan video model's launch lifted usage."),
             # Excluded (checked 2026-10-08): Rhodium's ~$2.4B for August (via ifeng,
             # 2026-09-21), a third-party estimate for a month already carried.
             # Checked 2026-11-23: the September-quarter release, 6-K and slides (11-19) state no

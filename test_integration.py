@@ -3491,8 +3491,8 @@ class TestPacingTab:
         assert at.toggle(key="pc_internal").value is True
         assert "Model 4 (internal)" in us_line()
         # Pause late enough that China's ECI lies between the released
-        # frontier and Model 4, where only the internal line covers it.
-        _plan(at, start=m_pacing._pc_pause_default_mo() + 3)
+        # frontier and Model 7, where only the internal line covers it.
+        _plan(at, start=m_pacing._pc_pause_default_mo() + 6)
         on = behind()
         at.toggle(key="pc_internal").set_value(False).run()
         _assert_no_error(at, "Pacing / internal off")
@@ -4233,7 +4233,10 @@ class TestPacingTab:
         for i in range(2):
             a, b = month(t["With the plan (median)"].iloc[i]), month(ms["US (median, 80%)"].iloc[i])
             assert abs((a.year - b.year) * 12 + a.month - b.month) <= 1
-            assert month(t["No plan (median)"].iloc[i]) < a
+            assert month(t["No plan (median)"].iloc[i]) <= a
+        # The plan opens a month or so before the coder's median, so only RSI's
+        # median is sure to move.
+        assert month(t["No plan (median)"].iloc[1]) < month(t["With the plan (median)"].iloc[1])
         pct = lambda col, i: int(t[col].iloc[i].rstrip("%"))
         assert pct("After Mar 2029, with the plan", 1) > pct("After Mar 2029, no plan", 1) + 20
         assert t["Time bought (median, 80%)"].iloc[1].split(" ")[1] in ("mo", "yr")
@@ -5169,7 +5172,7 @@ class TestPacingTab:
         Takeoff's cards do, median and 80% range: Pacing runs each scenario's
         own Takeoff date (the coder's `coding_at`, as the card) through its
         clock rather than re-finding the ECI, which landed early wherever ECI
-        is flat before the event. Paced to 40%, every US date moves later.
+        is flat before the event. Paced to 40%, RSI and ultraintelligence move later.
         Within a month (three at the 80% ends), not to it: Pacing's samples cycle through the
         scenarios China's takeoff is twinned with (`_cn_tk_rows`), a subset
         of Takeoff's at production samples."""
@@ -5196,9 +5199,11 @@ class TestPacingTab:
         _plan(at, pace=40)
         t = next(x.value for x in at.table if "Milestone" in x.value.columns
                  and "Gap" in x.value.columns)
-        for before, after in zip(us, t["US (median, 80%)"]):
-            assert (datetime.strptime(after[:8], "%b %Y")
-                    > datetime.strptime(before[:8], "%b %Y"))
+        # The plan opens around the coder's median month, so only the two later
+        # medians must move; the coder's may not move earlier.
+        moved = [months(after[:8]) - months(before[:8])
+                 for before, after in zip(us, t["US (median, 80%)"])]
+        assert moved[0] >= 0 and min(moved[1:]) > 0, moved
 
     def test_milestone_marks_sit_at_the_shared_level(self):
         """Each milestone's US and China marks sit at the one median level

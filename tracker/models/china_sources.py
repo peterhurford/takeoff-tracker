@@ -20,9 +20,9 @@ from tracker.config import data_path
 # of the whole installed stock, with their disagreement as the spread.
 #
 # Anchors, all public and all by *location*, not owner:
-#   • Epoch, AI chip imports explorer (end-Jun 2026): US 19.8M and China
-#     2.637M (domestic production included) of 27.39M H100e arrived
-#     worldwide, ~72% and 9.63%. Epoch's GPU-clusters / AI-supercomputers
+#   • Epoch, AI chip imports explorer (end-Jun 2026): US 19.35M and China
+#     2.778M (domestic production included) of 27.55M H100e arrived
+#     worldwide, ~70% and 10.08%. Epoch's GPU-clusters / AI-supercomputers
 #     data is a sample of clusters, not a count of chips: not used.
 #   • Epoch, "Diversion and resale: estimating compute smuggling to China":
 #     660k H100e smuggled through 2025 (290k–1.6M) — about a third of

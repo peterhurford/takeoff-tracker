@@ -901,8 +901,8 @@ rather than Kaplan's 186.3, read off its figure): `_metr_on_eci()` called withou
 training finish 14 days before internal release. So they reach the trained frontier, today's
 pace (`_TK_ECI_TODAY`), the start draws, Release Lag and Pacing, but not METR's fits, which
 pass METR's rows explicitly. METR's chart draws them apart from its fit, as orange triangles (that chart's AECI) and squares (projected ECI), training ending `_AECI_FINISH_LEAD` before internal release (`test_metr_chart_carries_the_internal_models_after_metrs`). The two charts put Model 4 within 0.2 ECI of each other this way
-(`TestAnthropicAeci`). Fable 5.2's gap (7.05 on Epoch's Dec 12 scores) is a central pick, not a fixed bias: recent
-Claude gaps of 6.5-9.5 (Opus 5 to Fable 5.2) put Model 7 (Nov 2026) at ECI 178.2-181.2. Claude's gap runs ~3
+(`TestAnthropicAeci`). Fable 5.2's gap (7.29 on Epoch's Dec 21 scores) is a central pick, not a fixed bias: recent
+Claude gaps of 6.4-9.1 (Opus 5 to Fable 5.2) put Model 7 (Nov 2026) at ECI 178.6-181.3. Model 6 is an early snapshot of Opus 5.6 (its system card); it stays internal until Epoch scores Opus 5.6. Claude's gap runs ~3
 points above GPT's on Epoch's math, puzzle and game benchmarks, whose share of ECI keeps rising,
 so recheck the gap when Epoch scores the next Claude model.
 
@@ -926,7 +926,7 @@ ECI on *log* loss, so a rate is ECI points per 1% drop and the two labs' dataset
 unit; `_loss_eci_at` runs the 2026 rate to the newest internal model (`TestAnthropicLoss`).
 
 `_render_lab_race()` (*Anthropic vs OpenAI on ECI*) draws each lab's released record-setters
-on Epoch's ECI from 2024 (`_race_frontiers`). OpenAI's newest release can be an estimate from its own OECI
+on Epoch's ECI from 2024 (`_race_frontiers`). A release Epoch has not scored can be an estimate from OpenAI's own OECI
 (`openai_oeci.csv`, `_oeci_estimates`: OECI plus the gap of the newest model Epoch also scores),
 labelled "(est. from OECI)" until Epoch scores it (`TestOpenAIOeci`). OpenAI's Pro variants (`_eci_is_inference_tier`, the rule Takeoff's pace
 uses) sit off the line as hollow markers: a separate higher-inference product with no Anthropic equivalent, none scored

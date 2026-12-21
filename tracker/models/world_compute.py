@@ -23,11 +23,11 @@ _WC_CN = "China domestic"
 # They split whatever the world total leaves outside China, so only their
 # ratios matter. The four besides the US are world shares as published; the
 # US is sized from Epoch's chip imports explorer to hold
-# `_WC_US_OF_NON_CHINA` of the world outside China, 19.8M of the
-# 27.39M - 2.637M H100e arrived by end-Jun 2026, its 80% range the same
+# `_WC_US_OF_NON_CHINA` of the world outside China, 19.35M of the
+# 27.55M - 2.778M H100e arrived by end-Jun 2026, its 80% range the same
 # ratio to central as before (68-82 around 76)
 # (`test_the_us_holds_chip_imports_share_of_the_world_outside_china`).
-_WC_US_OF_NON_CHINA = 19.8 / (27.39 - 2.637)
+_WC_US_OF_NON_CHINA = 19.35 / (27.55 - 2.778)
 _WC_REGIONS_EX_US = (
     ("SEA", 3.0, 1.5, 6.0),
     ("UAE", 0.6, 0.3, 1.5),
@@ -44,14 +44,14 @@ _WC_LABELS = (_WC_REGIONS[0][0], _WC_CN) + tuple(
     lab for lab, *_ in _WC_REGIONS[1:])
 _WC_NOTES = {
     "US domestic":
-        "Epoch's AI chip imports explorer puts the US at 19.8M of 27.39M "
-        "H100e arrived worldwide by end-Jun 2026 (~72%), and IFP at ~77% of "
+        "Epoch's AI chip imports explorer puts the US at 19.35M of 27.55M "
+        "H100e arrived worldwide by end-Jun 2026 (~70%), and IFP at ~77% of "
         "the world's AI compute at end-2026.",
     "China domestic":
         "Computed, not set: the China tab's compute mix inside China "
         "(domestic chips, legal sales, smuggling) over the world total. "
         "The published estimates disagree most here: Epoch's chip imports "
-        "explorer says 9.6% (end-Jun 2026), the AI-2027 tracker 12%, Epoch's "
+        "explorer says 10.1% (end-Jun 2026), the AI-2027 tracker 12%, Epoch's "
         "own smuggling "
         "estimate about 9% at end-2025, and IFP's chip count about 7% at "
         "end-2026.",
@@ -61,10 +61,8 @@ _WC_NOTES = {
         "Chinese labs. SemiAnalysis has Chinese firms leasing about 1.45 GW "
         "in Asia outside China in 2026, flattening near 2.9 GW by 2029.",
     "UAE":
-        "Epoch's AI chip imports explorer does not list the UAE: it sits in "
-        "\u201cAll others\u201d, 1.0M H100e cumulative to Jun 2026 across "
-        "every unlisted country, with UAE accelerator trade about $1.2B over "
-        "2023Q3\u20132026Q2. Epoch's Stargate UAE page has 0 MW operational "
+        "Epoch's AI chip imports explorer puts the UAE at 92k H100e "
+        "cumulative to Jun 2026, 0.3% of the world. Epoch's Stargate UAE page has 0 MW operational "
         "at its last image, 200 MW projected for Dec 2026 and a 1 GW median "
         "for Jan 2028, nothing sourced beyond; after Iranian strikes on Gulf "
         "data centers (Mar 2026), Reuters reports the 5 GW campus being "
@@ -84,7 +82,7 @@ _WC_NOTES = {
 # split the non-China total (`_wc_split_paths`), so only their ratios matter;
 # the total itself comes from the world identity below.
 #   • US (2.1×, 1.65–2.75×): below the rest on purpose, so its share of the
-#     compute outside China falls from ~80% today to ~77% at end-2030, as in
+#     compute outside China falls from ~78% today to ~75% at end-2030, as in
 #     CTS's compute paper (Dec 2026: the US takes 84% of the compute added
 #     outside China in 2026, 82% in 2027 and 76% from 2028, as building
 #     outside the US gains share). The catalogue's US sites aggregate to
@@ -101,9 +99,8 @@ _WC_NOTES = {
 #     top end stays wide for the US hyperscalers' share of Johor, which that
 #     series omits.
 #   • UAE (2.2×, 1.5–3.5×): Other's central rate, so its share roughly holds.
-#     Epoch's AI chip imports explorer leaves it inside "All others" (1.0M
-#     H100e cumulative to Jun 2026 across every unlisted country; UAE
-#     accelerator trade ~$1.2B over 2023Q3–2026Q2), and Epoch's Stargate UAE
+#     Epoch's AI chip imports explorer has it at 92k H100e cumulative to
+#     Jun 2026 (Dec 2026 update), and Epoch's Stargate UAE
 #     page has 0 MW operational, 253k H100e / 200 MW projected Dec 2026 and
 #     2.02M H100e / 1 GW median Jan 2028, nothing sourced beyond. Reuters has
 #     the 5 GW campus redesigned as dispersed sites after Iranian strikes on
@@ -155,8 +152,8 @@ _WC_WORLD_MID2026 = (datetime(2026, 6, 30), 31.7e6, 27.8e6, 36.0e6)
 
 # Installed means arrived: Epoch's AI chip imports explorer assumes a chip
 # arrives about two months after it is sold, an assumption, not a
-# measurement, and reads 27.39M H100e arrived worldwide by end-Jun 2026 (90%
-# 24.64-30.21M). `_wc_stocks` reads the US-and-allied part of the world that
+# measurement, and reads 27.55M H100e arrived worldwide by end-Jun 2026 (90%
+# 24.64-30.21M at launch; its Dec 2026 update gives no new interval). `_wc_stocks` reads the US-and-allied part of the world that
 # much earlier; China's in-China stock is not lagged (its legal and smuggled
 # channels are customs- or arrival-based, and its domestic chips never ship).
 # `_WC_WORLD_MID2026` is a knot in the unlagged series, this checks the
@@ -174,14 +171,14 @@ _WC_ARRIVAL_LAG_YEARS = 2 / 12
 _WC_US_WIDE_FROM = 2027
 _WC_US_LOW_RATIO = 60 / 119
 _WC_US_HIGH_RATIO = 109 / 119
-_WC_WORLD_ARRIVED_MID2026 = (datetime(2026, 6, 30), 27.39e6, 24.64e6, 30.21e6)
+_WC_WORLD_ARRIVED_MID2026 = (datetime(2026, 6, 30), 27.55e6, 24.64e6, 30.21e6)
 
 # Epoch's AI chip imports explorer (`_WC_SOURCE_CHIP_IMPORTS`): China,
-# domestic production included, at 2.637M H100e of 27.39M arrived worldwide
-# at end-Jun 2026 (China's conditional 90% 2.26-2.96M), as (date, share %,
+# domestic production included, at 2.778M H100e of 27.55M arrived worldwide
+# at end-Jun 2026 (Dec 9 2026 update of ai_chip_trade_by_country.csv), as (date, share %,
 # China H100e, world H100e). The share chart's caption prints ours beside it
 # (`test_china_share_is_near_epochs_chip_imports_reading`).
-_WC_CHIP_IMPORTS_CHINA = (datetime(2026, 6, 30), 9.63, 2.637e6, 27.39e6)
+_WC_CHIP_IMPORTS_CHINA = (datetime(2026, 6, 30), 10.08, 2.778e6, 27.55e6)
 
 
 def _wc_region_of(country):
