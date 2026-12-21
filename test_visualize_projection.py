@@ -7861,6 +7861,26 @@ class TestMetrAeci:
         assert 170 < m4['eci'] < 177
 
 
+class TestInternalRangesAndDates:
+    """The internal models' range bars and the system-card training dates."""
+
+    def test_a_dated_test_sets_the_finish(self):
+        """GPT-Ada was red-teamed before release less the usual lag."""
+        fin, rel = m_eci._eci_training_finish(), {m['version']: m['date'] for m in d_eci._eci_rows_by_version()}
+        for v, tested in m_eci._FIRST_TESTED.items():
+            assert fin[v] == tested - m_eci._AECI_FINISH_LEAD
+            assert fin[v] < rel[v] - timedelta(days=m_eci._eci_snapshot_lag_days())
+
+    def test_anthropic_ranges_hold_their_points(self):
+        fin = m_eci._eci_training_finish()
+        ranges = m_eci._eci_internal_ranges(trained=True)
+        for m in m_eci._eci_internal_models():
+            r = ranges[m['display_name']]
+            assert r['eci'][0] <= m['eci_score'] <= r['eci'][1]
+            assert r['date'][0] <= fin[m['display_name']] <= r['date'][1]
+        assert all(r['date'] is None for r in m_eci._eci_internal_ranges(trained=False).values())
+
+
 class TestOpenAIOeci:
     """OpenAI's OECI (`openai_oeci.csv`) puts a model Epoch has not scored on
     Epoch's ECI at the newest jointly scored model's gap (`_oeci_estimates`)."""
@@ -8747,7 +8767,6 @@ class TestLabAccel:
         a = rows['Anthropic']
         for r in (a, rows['OpenAI']):
             assert r['outside'] and r['months'] > r['months_hi'] > 0
-        assert a['months'] > rows['OpenAI']['months']
         assert a['new_rate'] == pytest.approx(a['rate'] + a['gap'], abs=1e-9)
         assert a['rate_lo'] < a['rate'] < a['rate_hi']
         assert not rows['Google']['outside']
@@ -8763,11 +8782,13 @@ class TestLabAccel:
         assert m_lab_accel._la_pace(s)['ratio'] > m_lab_accel._la_pace(
             m_lab_accel._la_series("Anthropic"))['ratio']
 
-    def test_at_release_only_anthropic_moves(self):
-        """Only Anthropic's training-finish dates are measured; every other lab's
-        are release less one lag, so its trend and gap are the same at release."""
+    def test_at_release_only_labs_with_their_own_dates_move(self):
+        """Anthropic's models and GPT-Ada have their own training-finish dates;
+        every other model's is release less one lag, so its lab's gap is the
+        same at release."""
         tr = {r['lab']: r['trend'] for r in m_lab_accel._la_rows()}
         rel = {r['lab']: r['trend'] for r in m_lab_accel._la_rows(trained=False)}
-        for lab in ("OpenAI", "Google", "DeepSeek"):
+        for lab in ("Google", "DeepSeek"):
             assert rel[lab]['months'] == pytest.approx(tr[lab]['months'], abs=0.05)
-        assert rel['Anthropic']['months'] < tr['Anthropic']['months']
+        for lab in ("Anthropic", "OpenAI"):
+            assert rel[lab]['months'] < tr[lab]['months']

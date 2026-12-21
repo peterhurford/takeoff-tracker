@@ -134,9 +134,9 @@ def _la_pace_fig(rows, internal, us_base):
 
 def render_lab_accel():
     rows = _la_rows()
-    # Only Anthropic's models carry measured training-finish dates (METR's);
-    # every other lab's are its release less one assumed lag, so its trend and
-    # gap are the same at release. The release reading rides along as a check.
+    # Only Anthropic's models (METR's estimates) and GPT-Ada (`_FIRST_TESTED`)
+    # carry their own training-finish dates; every other model's is its release
+    # less one assumed lag, so those labs' gaps are the same at release. The release reading rides along as a check.
     at_release = {r['lab']: r['trend'] for r in _la_rows(trained=False)}
     internal = _la_anthropic_internal()
     us_base = _la_us_base()
@@ -160,8 +160,8 @@ def render_lab_accel():
                    f"frontier models, read in months at that line's "
                    f"{lead['trend']['rate']:.1f} points a year. Dated at release instead, "
                    f"{_la_mo(at_release[lead['lab']]['months'])} (±"
-                   f"{at_release[lead['lab']]['months_hi']:.1f}): only Anthropic's dates are "
-                   "measured, so only its reading moves.")
+                   f"{at_release[lead['lab']]['months_hi']:.1f}): only Anthropic's models and "
+                   "GPT-Ada have their own dates, so only those two labs' readings move.")
     c2.metric("Outside the 90% range", f"{len(out)} of {len(rows)} labs",
               help="A lab whose latest model is further off its line than a model on trend "
                    "lands 90% of the time: evidence the trend has changed, not proof.")
@@ -184,9 +184,12 @@ def render_lab_accel():
          "unlikely on the old trend; grey: inside it. The bar's whisker is the trend's 80% "
          "interval. " + _LA_START_NOTE),
         ("estimated training finish",
-         "Anthropic's from METR (Fable 5.2 finished ~Aug 26 and shipped Nov 9); every other "
-         "lab's are release less one assumed lag, so a lab that also held a model back would "
-         "not show it. At release dates Anthropic reads "
+         "Anthropic's from METR (Fable 5.2 finished ~Aug 26 and shipped Nov 9); GPT-Ada's from its "
+         "system card, which has it under test on Nov 22; every other model's is release less "
+         "one assumed lag, so a lab that also held a model back would not show it. At release "
+         "dates OpenAI reads "
+         f"{_la_mo(at_release['OpenAI']['months'])} (±{at_release['OpenAI']['months_hi']:.1f}), "
+         "Anthropic "
          f"{_la_mo(at_release['Anthropic']['months'])} (±{at_release['Anthropic']['months_hi']:.1f}) "
          "and no other lab moves."),
         ("OpenAI's Pro models are left out", _LA_PRO_NOTE))

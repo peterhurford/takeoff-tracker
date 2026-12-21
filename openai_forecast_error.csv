@@ -1,0 +1,13 @@
+# OpenAI, Introducing OpenAI Voyager (2026-12-21), https://openai.com/index/voyager/
+# ForecastBench chart, exact from the chart data embedded in the page: percent reduction in
+# Brier score relative to the market and community consensus, on 824 backtested questions
+# from nine rounds held after all five models' knowledge cutoffs.
+# "Internal Model" is unnamed and unreleased; the text calls it "a candidate model for Voyager".
+# Its date is the page's: OpenAI gives none for the model.
+# epoch_model: the matching `Model version` in epoch_capabilities_index.csv, blank if none.
+model,date,reduction,kind,epoch_model
+GPT-6 Astra,2026-09-03,1.2,public,GPT-6 Astra
+GPT-6.2 Astra,2026-11-17,4.3,public,GPT-6.2 Astra
+GPT-6.3 Astra,2026-12-11,6.6,public,GPT-6.3 Astra
+GPT-Ada,2026-12-21,7.8,public,GPT-Ada
+Internal Model,2026-12-21,14.5,internal,

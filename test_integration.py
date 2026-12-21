@@ -15,6 +15,7 @@ import base64
 import json
 import re
 from itertools import combinations
+from unittest.mock import patch
 from tracker.config import N_SAMPLES
 from tracker.dates import _pc_add_months
 from tracker.fmt import _pc_span
@@ -41,6 +42,7 @@ from tracker.models import rsi_evidence as m_rsi_evidence
 from tracker.models import takeoff as m_takeoff
 from tracker.models import takeoff_china as m_takeoff_china
 from tracker.models import world_compute as m_world_compute
+from tracker.tabs import eci as t_eci
 from tracker.tabs import metr as t_metr
 from tracker.tabs import revenue as t_revenue
 from tracker.tabs import rli as t_rli
@@ -549,6 +551,24 @@ class TestEciTab:
         assert at.query_params.get("eci_internal") in ("0", ["0"])
         assert not at.session_state[m_eci._ECI_INTERNAL_ON]
         assert all(not m.get('internal') for m in m_eci._eci_entity_models("US best"))
+
+    def test_internal_models_carry_range_bars(self):
+        """Each Anthropic internal model draws its ECI range and, dated at
+        training finish, its date window; released ones only say Epoch's."""
+        at = _fresh_app()
+        at.run()
+        _switch_tab(at, "ECI")
+        chart = lambda: json.loads(at.get("plotly_chart")[0].proto.spec)["data"]
+        date_bars = lambda: sum(t.get("meta") == "vpDateBar" for t in chart())
+        barred = [t for t in chart() if "error_y" in t]
+        assert len(barred) > 5 and date_bars() == len(barred)
+        assert not any("Epoch's range" in str(t.get("hovertext")) for t in barred)
+        assert any("Epoch's range" in str(t.get("hovertext")) for t in chart())
+        at.toggle(key="eci_trained").set_value(False).run()
+        _assert_no_error(at, "ECI / at release")
+        assert not date_bars() and any("error_y" in t for t in chart())
+        at.toggle(key="eci_internal").set_value(False).run()
+        assert not any("error_y" in t for t in chart())
 
     def test_metr_toggle_puts_horizons_on_the_trend_hover(self):
         """*ECI→METR projections* adds METR p50/p80 to the trend and

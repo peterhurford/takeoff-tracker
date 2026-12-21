@@ -28,6 +28,7 @@ from tracker.projection import (
 )
 from tracker.models.eci import (
     _eci_default_break_idx, _ECI_DEFAULT_BREAKS, _eci_edge_label_groups, _eci_entity_data,
+    _eci_internal_ranges,
     _ECI_ENTITY_FOR_SLUG, _ECI_ENTITY_OPTIONS, _eci_entity_short, _ECI_ENTITY_SLUG,
     _ECI_INTERNAL_ON, _eci_label_positions, _eci_leader_first, _eci_next_milestones,
     _ECI_NONE_LABEL, _eci_order_entities, _ECI_PPY_HELP, _eci_same_frontier,
@@ -581,6 +582,21 @@ def _eci_add_models(fig, cfg, tab_all, tab_frontier_all, bt_lookup, fr_textpos, 
     """Every scored model: grey also-rans within `nf_cutoff` of the frontier,
     then the frontier, named on the chart only there."""
     eci_metr_proj = cfg['metr_proj']
+    trained = bool(st.session_state.get(_ECI_TRAINED_ON))
+    ranges = _eci_internal_ranges(trained) if any(m.get('internal') for m in tab_all) else {}
+
+    def range_hover(m):
+        rng = ranges.get(m['display_name'])
+        if rng:
+            # A zero-width range is a model Epoch scored under its release name.
+            return ((f"<br>80% range {rng['eci'][0]:.1f}–{rng['eci'][1]:.1f}"
+                     if rng['eci'][1] > rng['eci'][0] else "") + (
+                f"<br>Training finished {rng['date'][0]:%b %d} – {rng['date'][1]:%b %d, %Y}"
+                if rng['date'] else ""))
+        if m.get('eci_range'):
+            return f"<br>Epoch's range {m['eci_range'][0]:.1f}–{m['eci_range'][1]:.1f}"
+        return ""
+
     for m in tab_all:
         if m['is_frontier'] or m['eci_score'] < nf_cutoff:
             continue
@@ -588,7 +604,7 @@ def _eci_add_models(fig, cfg, tab_all, tab_frontier_all, bt_lookup, fr_textpos, 
         hover += gap_hover(m['eci_score'], m['date'])
         if eci_metr_proj:
             hover += _eci_metr_hover(m['eci_score'])
-        _fc_add_also_ran(fig, m['date'], m['eci_score'], hover)
+        _fc_add_also_ran(fig, m['date'], m['eci_score'], hover + range_hover(m))
 
     # Then plot frontier models (the rest are named on hover only)
     for idx_m, m in enumerate(tab_frontier_all):
@@ -600,6 +616,7 @@ def _eci_add_models(fig, cfg, tab_all, tab_frontier_all, bt_lookup, fr_textpos, 
             hover += _eci_metr_hover(m['eci_score'])
         if m.get('internal'):
             hover += "<br>Internal model: ECI projected from METR's AECI"
+        hover += range_hover(m)
 
         # Anthropic's internal models (the *Anthropic internal models* toggle)
         # are orange diamonds, METR's colour for them.
@@ -609,6 +626,79 @@ def _eci_add_models(fig, cfg, tab_all, tab_frontier_all, bt_lookup, fr_textpos, 
             bt=bt_lookup.get(m['display_name']),
             color='#e67e22' if m.get('internal') else '#4F8DFD',
             symbol='diamond' if m.get('internal') else 'circle')
+        if m['display_name'] in ranges:
+            _eci_add_range_bars(fig, m['date'], m['eci_score'], ranges[m['display_name']])
+
+
+_ECI_BAR_COLOR = 'rgba(230,126,34,0.28)'   # faint; `_render_bar_hover` lifts the hovered one
+
+
+def _eci_add_range_bars(fig, date, eci, rng):
+    """Faint error bars on the last trace drawn, an estimated point: `rng['eci']`
+    and, where the date is an estimate too, `rng['date']`. The date bar is a
+    trace of its own, right after the point's, where the hover script looks for
+    it: Plotly draws no error bars along a date axis."""
+    lo, hi = rng['eci']
+    fig.data[-1].update(error_y=dict(
+        type='data', symmetric=False, array=[hi - eci], arrayminus=[eci - lo],
+        color=_ECI_BAR_COLOR, thickness=1.5, width=3))
+    if rng['date']:
+        fig.add_trace(go.Scatter(
+            x=list(rng['date']), y=[eci, eci], mode='lines+markers', meta='vpDateBar',
+            line=dict(color=_ECI_BAR_COLOR, width=1.5),
+            marker=dict(symbol='line-ns', size=6, color=_ECI_BAR_COLOR,
+                        line=dict(color=_ECI_BAR_COLOR, width=1.5)),
+            hoverinfo='skip', showlegend=False))
+
+
+def _render_bar_hover():
+    """Darken a point's error bars while it is hovered: Plotly has no hover
+    style for them, so this page script finds the hovered trace's own."""
+    st.html(
+        """
+        <script>
+        (function () {
+          function lift(gd, i, on) {
+            var pt = gd._fullData[i], bar = gd._fullData[i + 1];
+            var paths = ".trace" + pt.uid + " .errorbar path";
+            if (bar && bar.meta === "vpDateBar") {
+              paths += ", .trace" + bar.uid + " path";
+            }
+            gd.querySelectorAll(paths).forEach(function (p) {
+              if (p.__vpFaint === undefined) { p.__vpFaint = p.style.strokeOpacity; }
+              p.style.strokeOpacity = on ? "0.9" : p.__vpFaint;
+            });
+          }
+          function bind(gd) {
+            if (gd.__vpBars || !gd.on) { return; }
+            gd.__vpBars = true;
+            gd.on("plotly_hover", function (e) {
+              e.points.forEach(function (p) { lift(gd, p.curveNumber, true); });
+            });
+            gd.on("plotly_unhover", function (e) {
+              e.points.forEach(function (p) { lift(gd, p.curveNumber, false); });
+            });
+          }
+          function scan() {
+            document.querySelectorAll(".js-plotly-plot").forEach(function (gd) {
+              if (gd.layout && gd.layout.meta && gd.layout.meta.vpBars) { bind(gd); }
+            });
+          }
+          if (!window.__vpBarsWatch) {
+            window.__vpBarsWatch = true;
+            var queued = false;
+            new MutationObserver(function () {
+              if (queued) { return; }
+              queued = true;
+              requestAnimationFrame(function () { queued = false; scan(); });
+            }).observe(document.body, {childList: true, subtree: true});
+          }
+          scan();
+        })();
+        </script>
+        """,
+        unsafe_allow_javascript=True,
+    )
 
 
 def _eci_cards_and_tables(cards, cfg, fit, current, gap_fn, milestone_list,
@@ -768,10 +858,12 @@ def _render_eci_tab(tab_all, tab_frontier_all, tab_frontier_names, p,
                            font=dict(size=10))
     _fc_layout(fig, [tab_all[0]['date'] - timedelta(days=30), _x_hi],
                _fc_yaxis("ECI Score", [y_min, y_max]))
+    fig.update_layout(meta=dict(vpBars=True))
 
     # ── Render chart + metrics ──────────────────────────────────────────────
     cards = st.container()   # the cards are computed after the chart, shown above it
     st.plotly_chart(_tf(fig), width="stretch")
+    _render_bar_hover()
     if eci_is_backtesting and eci_backtest_results:
         _backtest_summary(eci_backtest_results)
 
@@ -820,6 +912,8 @@ def render_eci():
                  "projected ECI scores: METR's AECI less Claude's AECI-minus-ECI "
                  "gap at that date. Dated when METR dates them, at first internal "
                  "use, not at a public release. "
+                 "Faint bars are 80% ranges for the ECI and, at training "
+                 "finish, the plausible dates. "
                  "China has no internal models in the data, and none are left out: "
                  "Chinese labs mostly ship open weights within weeks of a run "
                  "ending (the 21-day China lag), so US internal against China "

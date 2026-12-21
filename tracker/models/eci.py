@@ -317,12 +317,20 @@ def _eci_redate_trained(models):
     return _mark_eci_frontier(sorted(out, key=lambda m: m['date']), 'eci_score')
 
 
+# Epoch version -> the first day its system card shows the model under test, where
+# that is earlier than the release less the usual lag allows. GPT-Ada: red-teamed
+# from Nov 22 (system card), against an assumed finish of Nov 30.
+_FIRST_TESTED = {'GPT-Ada': datetime(2026, 11, 22)}
+
+
 def _eci_training_finish():
     """{Epoch version or internal display name: METR's estimated finish}; the
     internal models after METR's assessment (`_aeci_later_internal`) finish
-    `_AECI_FINISH_LEAD` before their internal release, METR's central lead."""
+    `_AECI_FINISH_LEAD` before their internal release, METR's central lead, and
+    a release in `_FIRST_TESTED` as long before its first dated test."""
     out = {f"{r['model']} (internal)": r['date'] - _AECI_FINISH_LEAD
            for r in _aeci_later_internal(0.0)}
+    out.update({k: d - _AECI_FINISH_LEAD for k, d in _FIRST_TESTED.items()})
     for r in load_metr_aeci():
         if r['chart'] != 'anthropic' or r['produced'] is None:
             continue
@@ -376,6 +384,22 @@ def _eci_internal_models():
              'eci_score': float(r['eci']), 'organization': 'Anthropic',
              'country': 'United States of America', 'internal': True}
             for r in _metr_on_eci() if r['kind'] == 'internal']
+
+
+def _eci_internal_ranges(trained):
+    """{display name: {'eci': (lo, hi), 'date': (lo, hi) or None}} for
+    Anthropic's internal models: the ECI range Takeoff's lab race draws
+    (`_race_internal_bar`) and, dated at training finish, METR's plausible
+    window, 0-28 days before first internal use for models after METR's. First
+    internal use itself is known, so it has no window."""
+    from tracker.models.rsi_evidence import _race_internal_bar   # imports this module
+    window = {r['model']: (r['produced_lo'], r['produced_hi']) for r in load_metr_aeci()
+              if r['chart'] == 'anthropic' and r['produced_lo'] and r['produced_hi']}
+    return {f"{r['model']} (internal)": {
+                'eci': _race_internal_bar(r),
+                'date': (window.get(r['model'], (r['date'] - 2 * _AECI_FINISH_LEAD, r['date']))
+                         if trained else None)}
+            for r in _metr_on_eci() if r['kind'] == 'internal'}
 
 
 def _eci_entity_data(label):

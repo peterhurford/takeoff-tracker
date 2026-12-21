@@ -37,6 +37,7 @@ Today's date sets what "new" means: find each source's newest entry first. `docs
 |---|---|---|
 | ECI | `epoch_capabilities_index.csv` | `epoch.ai/data/eci_scores.csv` + `all_ai_models.csv`, through `convert_eci.py` (it prints stale `ALIASES`) |
 | ECI, unscored OpenAI models | `openai_oeci.csv` | OECI in each new OpenAI system card |
+| OpenAI forecasting scores (on file, drawn nowhere) | `openai_forecast_error.csv` | OpenAI's Voyager page and later posts; with more scored models, retest it as a guide to ECI |
 | METR Horizon | `benchmark_results_1_1.yaml`; `metr_q4_2026_horizons.csv`, `metr_q4_2026_mci.csv` | `metr.org/assets/benchmark_results_1_1.yaml`; `metr.org/blog` and `metr.org/notes` for a newer capability update (chart JSON beside each figure) |
 | Remote Labor Index, Employment | `_RLI_RAW` | `labs.scale.com/leaderboard/rli`, `dashboard.safe.ai/api/rli`, **and** every new system card |
 | Data Centers | `data_centers.csv`, `data_center_timelines.csv` | `epoch.ai/data/data_centers/` |

@@ -96,6 +96,8 @@ def load_eci_frontier(mtime=None, country=None, orgs=None, full_window=False):
             'eci_score': score,
             'organization': r.get('Organization', ''),
             'country': r.get('Country', ''),
+            'eci_range': ((float(r['ECI low']), float(r['ECI high']))
+                          if r.get('ECI low') and r.get('ECI high') else None),
         })
 
     valid.extend(_oeci_estimates(valid))

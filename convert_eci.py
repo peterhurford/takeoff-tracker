@@ -11,7 +11,7 @@ import sys
 
 COLUMNS = ['Model version', 'ECI Score', 'Release date', 'Organization', 'Country',
            'Model accessibility', 'Training compute (FLOP)', 'Confidence',
-           'Model name', 'Description', 'Display name']
+           'Model name', 'Description', 'Display name', 'ECI low', 'ECI high']
 
 # eci_scores.csv name -> all_ai_models.csv name, where the two spell one model
 # differently. Each pairing reproduces the compute Epoch's former per-version
@@ -46,6 +46,8 @@ def convert(eci_rows, model_rows):
             'Model name': name,
             'Description': '',
             'Display name': r['Display name'] or name,
+            'ECI low': r.get('eci_ci_low', ''),
+            'ECI high': r.get('eci_ci_high', ''),
         })
     return out
 
