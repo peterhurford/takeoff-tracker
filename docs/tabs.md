@@ -85,8 +85,10 @@ guard it.
 ## Frontier Thresholds
 
 `?tab=thresholds` dispatches to `frontier_thresholds.render(st)`. The events in
-`frontier_thresholds.json` transcribe the user-supplied September 6, 2026 timeline;
-they are not independently source-verified. Keep model/configuration, domains,
+`frontier_thresholds.json` transcribe the user-supplied timeline through September 6, 2026
+(not independently verified); later ones come from each lab's own document, linked in
+`provenance`. Google's "cannot be ruled out" is a Precaution, not a crossing. Three labs only;
+small models and inherited ratings are left out. Keep model/configuration, domains,
 framework version, assessment type, date qualifications, and safeguards together.
 Do not map the lab-specific labels onto a common severity axis. The default view selects one risk category (`ft_category`) and renders separate
 bordered lab panels. `CATEGORY_MILESTONES` supplies curated domain-specific labels

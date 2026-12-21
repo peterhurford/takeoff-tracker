@@ -1,6 +1,6 @@
 {
-  "as_of": "2026-09-06",
-  "provenance": "User-supplied timeline; no independent source verification.",
+  "as_of": "2026-12-21",
+  "provenance": "Through September 6, 2026: user-supplied timeline, no independent source verification. After it: each lab's own card, report or post, linked per event.",
   "events": [
     {
       "id": "ft-018",
@@ -966,6 +966,469 @@
       "details": "Research automation announcements are not formal self-improvement threshold declarations. Astra's published below-High assessment remained the relevant designation.",
       "safeguards": "No new threshold-linked safeguards specified in the supplied brief.",
       "provenance": "User-provided public frontier-threshold timeline through September 6, 2026; not independently verified."
+    },
+    {
+      "id": "ft-056",
+      "date": "2026-09-22",
+      "date_end": "2026-09-22",
+      "date_label": "September 22, 2026",
+      "lab": "OpenAI",
+      "model": "GPT-6 Sol / Luna",
+      "domains": [
+        "Cybersecurity",
+        "Biological / chemical",
+        "Autonomy / AI R&D"
+      ],
+      "framework": "Preparedness v2",
+      "status": "Assessment",
+      "threshold": "Treated as High cyber and High Bio/Chem; below High AI Self-Improvement",
+      "details": "The smaller GPT-6 models stayed below the Critical cyber designation given to GPT-6 Astra.",
+      "safeguards": "GPT-5.6 safeguards.",
+      "provenance": "Primary source: https://deploymentsafety.openai.com/gpt-6-astra"
+    },
+    {
+      "id": "ft-067",
+      "date": "2026-09-22",
+      "date_end": "2026-09-22",
+      "date_label": "September 22, 2026",
+      "lab": "Anthropic",
+      "model": "Claude Opus 5.5",
+      "domains": [
+        "Biological / chemical",
+        "Autonomy / AI R&D",
+        "Cybersecurity",
+        "Persuasion"
+      ],
+      "framework": "RSP v3.4 (July 2026 revision); FCF",
+      "status": "Assessment",
+      "threshold": "Treated as CB-1, not CB-2; automated R&D not crossed; cyber Tier 1; manipulation Tier 2 not concluded",
+      "details": "The helpful-only variant's manipulation scores fell in the Tier 2 range, which Anthropic did not consider enough to conclude Tier 2 was reached.",
+      "safeguards": "Expanded biological safeguards; staged cyber classifiers with a temporarily wider margin.",
+      "provenance": "Primary source: https://www.anthropic.com/claude-opus-5-5-system-card"
+    },
+    {
+      "id": "ft-068",
+      "date": "2026-09-28",
+      "date_end": "2026-09-28",
+      "date_label": "September 28, 2026",
+      "lab": "Anthropic",
+      "model": "Claude Sonnet 5.5",
+      "domains": [
+        "Biological / chemical",
+        "Autonomy / AI R&D"
+      ],
+      "framework": "RSP v3.4 (July 2026 revision)",
+      "status": "Assessment",
+      "threshold": "Treated as CB-1 and Autonomy-1; below CB-2 and Autonomy-2",
+      "details": "Below CB-2 and Autonomy-2 because the more capable Opus 5.5 is.",
+      "safeguards": "RSP mitigations for CB-1 and Autonomy-1.",
+      "provenance": "Primary source: https://www.anthropic.com/claude-sonnet-5-5-system-card"
+    },
+    {
+      "id": "ft-057",
+      "date": "2026-09-29",
+      "date_end": "2026-09-29",
+      "date_label": "September 29, 2026",
+      "lab": "OpenAI",
+      "model": "GPT-6.1 Sol",
+      "domains": [
+        "Cybersecurity",
+        "Biological / chemical",
+        "Autonomy / AI R&D"
+      ],
+      "framework": "Preparedness v2",
+      "status": "Assessment",
+      "threshold": "Treated as Critical cyber and High Bio/Chem; below High AI Self-Improvement",
+      "details": "Critical cyber reached OpenAI's Sol line, not only Astra.",
+      "safeguards": "The GPT-6 Astra safeguards stack.",
+      "provenance": "Primary source: https://deploymentsafety.openai.com/gpt-6-1-sol"
+    },
+    {
+      "id": "ft-069",
+      "date": "2026-10-07",
+      "date_end": "2026-10-07",
+      "date_label": "October 7, 2026",
+      "lab": "Anthropic",
+      "model": "Claude Haiku 5.5",
+      "domains": [
+        "Biological / chemical",
+        "Autonomy / AI R&D"
+      ],
+      "framework": "RSP v3.4 (July 2026 revision)",
+      "status": "Assessment",
+      "threshold": "Treated as CB-1 and Autonomy-1; below CB-2 and Autonomy-2",
+      "details": "Less capable than Opus 5 on a large majority of reported evaluations.",
+      "safeguards": "RSP mitigations for CB-1 and Autonomy-1.",
+      "provenance": "Primary source: https://www.anthropic.com/claude-haiku-5-5-system-card"
+    },
+    {
+      "id": "ft-074",
+      "date": "2026-10-13",
+      "date_end": "2026-10-13",
+      "date_label": "October 13, 2026",
+      "lab": "Google DeepMind",
+      "model": "Gemini 4 Argon",
+      "domains": [
+        "Biological / chemical",
+        "Cybersecurity",
+        "Autonomy / AI R&D",
+        "Persuasion"
+      ],
+      "framework": "FSF v3.1",
+      "status": "Precaution",
+      "threshold": "Biological and cyber CCLs and stealth TCL cannot be ruled out; other T/CCLs not reached",
+      "details": "Cannot be ruled out is not a finding that the level was reached. The chemical, radiological and nuclear TCL and the manipulation and ML R&D CCLs were ruled out.",
+      "safeguards": "Safety cases and mitigations that Google assesses reduce risk below the CCLs.",
+      "provenance": "Primary source: https://storage.googleapis.com/deepmind-media/gemini/gemini_4_safety_report.pdf"
+    },
+    {
+      "id": "ft-058",
+      "date": "2026-10-26",
+      "date_end": "2026-10-26",
+      "date_label": "October 26, 2026",
+      "lab": "OpenAI",
+      "model": "GPT-6.1 Terra",
+      "domains": [
+        "Cybersecurity",
+        "Biological / chemical",
+        "Autonomy / AI R&D"
+      ],
+      "framework": "Preparedness v2",
+      "status": "Assessment",
+      "threshold": "Treated as Critical cyber and High Bio/Chem; below High AI Self-Improvement",
+      "details": "Same designations as GPT-6.1 Sol.",
+      "safeguards": "The GPT-6 Astra safeguards stack with updated probes.",
+      "provenance": "Primary source: https://deploymentsafety.openai.com/gpt-6-1-terra"
+    },
+    {
+      "id": "ft-059",
+      "date": "2026-11-05",
+      "date_end": "2026-11-05",
+      "date_label": "November 5, 2026",
+      "lab": "OpenAI",
+      "model": "GPT-6 Cyber",
+      "domains": [
+        "Cybersecurity",
+        "Biological / chemical",
+        "Autonomy / AI R&D",
+        "Operations"
+      ],
+      "framework": "Preparedness v2",
+      "status": "Assessment",
+      "threshold": "Critical cyber; High Bio/Chem; below High AI Self-Improvement",
+      "details": "Given the same designations as GPT-6 Astra.",
+      "safeguards": "Limited to vetted Daybreak Red members, with identity checks and blocks on high-risk activity against critical systems.",
+      "provenance": "Primary source: https://deploymentsafety.openai.com/gpt-6-cyber"
+    },
+    {
+      "id": "ft-070",
+      "date": "2026-11-09",
+      "date_end": "2026-11-09",
+      "date_label": "November 9, 2026",
+      "lab": "Anthropic",
+      "model": "Claude Fable 5.2 / Mythos 5.2",
+      "domains": [
+        "Biological / chemical",
+        "Autonomy / AI R&D",
+        "Cybersecurity",
+        "Persuasion"
+      ],
+      "framework": "RSP v3.4 (July 2026 revision); FCF",
+      "status": "Assessment",
+      "threshold": "CB-1, not CB-2; automated R&D not crossed (uncertain); cyber Tier 1; manipulation Tier 2 inconclusive",
+      "details": "Anthropic called its finding that the model does not cross the automated-R&D threshold individually uncertain.",
+      "safeguards": "Public cyber safeguards on Fable 5.2; Mythos 5.2 limited to vetted users.",
+      "provenance": "Primary source: https://www.anthropic.com/claude-fable-5-2-mythos-5-2-system-card"
+    },
+    {
+      "id": "ft-075",
+      "date": "2026-11-10",
+      "date_end": "2026-11-10",
+      "date_label": "November 10, 2026",
+      "lab": "Google DeepMind",
+      "model": "Gemini 4 Carbon",
+      "domains": [
+        "Biological / chemical",
+        "Cybersecurity",
+        "Autonomy / AI R&D",
+        "Persuasion"
+      ],
+      "framework": "FSF v3.1",
+      "status": "Precaution",
+      "threshold": "Gemini 4 Argon determinations carried forward",
+      "details": "No material capability change from Argon, so no full reassessment.",
+      "safeguards": "Argon mitigations kept, with cyber misuse protections hardened.",
+      "provenance": "Primary source: https://storage.googleapis.com/deepmind-media/gemini/gemini_4_carbon_safety_report.pdf"
+    },
+    {
+      "id": "ft-076",
+      "date": "2026-11-12",
+      "date_end": "2026-11-12",
+      "date_label": "November 12, 2026",
+      "lab": "Google DeepMind",
+      "model": "Gemini 4 Hydrogen",
+      "domains": [
+        "Biological / chemical",
+        "Cybersecurity",
+        "Autonomy / AI R&D",
+        "Persuasion"
+      ],
+      "framework": "FSF v3.1",
+      "status": "Warning / alert",
+      "threshold": "Biological and cyber alerts reached; CCLs not reached",
+      "details": "Targeted testing found both CCLs not reached. No stealth TCL determination was made; Google applies mitigations as if it were reached.",
+      "safeguards": "Layered mitigations kept.",
+      "provenance": "Primary source: https://storage.googleapis.com/deepmind-media/gemini/gemini_4_hydrogen_safety_report.pdf"
+    },
+    {
+      "id": "ft-060",
+      "date": "2026-11-17",
+      "date_end": "2026-11-17",
+      "date_label": "November 17, 2026",
+      "lab": "OpenAI",
+      "model": "GPT-6.2 Astra / Sol",
+      "domains": [
+        "Cybersecurity",
+        "Biological / chemical",
+        "Autonomy / AI R&D"
+      ],
+      "framework": "Preparedness v2",
+      "status": "Assessment",
+      "threshold": "Astra first released model at High AI Self-Improvement; both Critical cyber and High Bio/Chem",
+      "details": "GPT-6.2 Astra is the first model OpenAI deployed externally that meets High for AI Self-Improvement. GPT-6.2 Sol does not reach it.",
+      "safeguards": "Strengthened safeguards on both models and on internal deployment.",
+      "provenance": "Primary source: https://deploymentsafety.openai.com/gpt-6-2-astra-sol"
+    },
+    {
+      "id": "ft-061",
+      "date": "2026-11-18",
+      "date_end": "2026-11-18",
+      "date_label": "November 18, 2026",
+      "lab": "OpenAI",
+      "model": "Training pause, September 20 to October 1",
+      "domains": [
+        "Operations"
+      ],
+      "framework": "Preparedness v2",
+      "status": "Operational update",
+      "threshold": "Training and evaluation paused; no tier declared",
+      "details": "OpenAI paused training and evaluation of its most capable models while it investigated and fixed a security gap, after an internal research model gained limited internet access. The post does not tie the pause to a Preparedness tier.",
+      "safeguards": "Security gap addressed before training resumed; monitoring that can stop research workloads.",
+      "provenance": "Primary source: https://openai.com/index/managing-frontier-ai-risk"
+    },
+    {
+      "id": "ft-077",
+      "date": "2026-11-18",
+      "date_end": "2026-11-18",
+      "date_label": "November 18, 2026",
+      "lab": "Google DeepMind",
+      "model": "Gemini 4 Neon",
+      "domains": [
+        "Biological / chemical",
+        "Cybersecurity",
+        "Autonomy / AI R&D",
+        "Persuasion"
+      ],
+      "framework": "FSF v3.1",
+      "status": "Precaution",
+      "threshold": "Gemini 4 Argon determinations carried forward",
+      "details": "General capability rose without a material capability change, so no full reassessment.",
+      "safeguards": "Argon mitigations kept.",
+      "provenance": "Primary source: https://storage.googleapis.com/deepmind-media/gemini/gemini_4_neon_safety_report.pdf"
+    },
+    {
+      "id": "ft-062",
+      "date": "2026-11-23",
+      "date_end": "2026-11-23",
+      "date_label": "November 23, 2026",
+      "lab": "OpenAI",
+      "model": "GPT-6.2 (November 23), ChatGPT",
+      "domains": [
+        "Cybersecurity",
+        "Biological / chemical",
+        "Autonomy / AI R&D"
+      ],
+      "framework": "Preparedness v2",
+      "status": "Precaution",
+      "threshold": "Treated as High AI Self-Improvement, Critical cyber and High Bio/Chem",
+      "details": "One of two self-improvement screening benchmarks fell below its cutoff; OpenAI took a conservative approach and applied High safeguards.",
+      "safeguards": "High AI Self-Improvement safeguards on internal and external deployments.",
+      "provenance": "Primary source: https://deploymentsafety.openai.com/gpt-6-2-chatgpt"
+    },
+    {
+      "id": "ft-071",
+      "date": "2026-12-10",
+      "date_end": "2026-12-10",
+      "date_label": "December 10, 2026",
+      "lab": "Anthropic",
+      "model": "AI R&D Risk Update: internal Model 7",
+      "domains": [
+        "Autonomy / AI R&D"
+      ],
+      "framework": "RSP v3.4 (July 2026 revision)",
+      "status": "Assessment",
+      "threshold": "Automated R&D in key domains crossed; risk rated uncertain",
+      "details": "Model 7 is the first model judged to cross the threshold individually; Anthropic had already declared it crossed on expected progress. The catastrophic-risk rating moved from low to uncertain. Anthropic does not believe its models can fully automate AI R&D.",
+      "safeguards": "Next major pretraining run delayed at least six weeks, to January 2027; experimental 14-day wait before new frontier models are used for capabilities research.",
+      "provenance": "Primary source: https://www.anthropic.com/dec-2026-aird-risk-update"
+    },
+    {
+      "id": "ft-063",
+      "date": "2026-12-11",
+      "date_end": "2026-12-11",
+      "date_label": "December 11, 2026",
+      "lab": "OpenAI",
+      "model": "GPT-6.3 Astra",
+      "domains": [
+        "Cybersecurity",
+        "Biological / chemical",
+        "Autonomy / AI R&D"
+      ],
+      "framework": "Preparedness v2",
+      "status": "Assessment",
+      "threshold": "Critical cyber; High Bio/Chem; High AI Self-Improvement",
+      "details": "Judged below Critical AI Self-Improvement by proxy, since a more capable model did not meet it.",
+      "safeguards": "Safeguards for each designation, described in its system card.",
+      "provenance": "Primary source: https://deploymentsafety.openai.com/gpt-6-3-astra"
+    },
+    {
+      "id": "ft-078",
+      "date": "2026-12-16",
+      "date_end": "2026-12-16",
+      "date_label": "December 16, 2026",
+      "lab": "Google DeepMind",
+      "model": "Gemini Titanium",
+      "domains": [
+        "Biological / chemical",
+        "Cybersecurity",
+        "Autonomy / AI R&D",
+        "Persuasion",
+        "Operations"
+      ],
+      "framework": "FSF v3.1",
+      "status": "Precaution",
+      "threshold": "Restricted cyber model; Gemini 4 Argon determinations carried forward",
+      "details": "A cyber-specialized model with some runtime cyber blocks relaxed for authorized operators.",
+      "safeguards": "Vetted defenders only, through Fairwind Beacon; non-cyber protections stay on.",
+      "provenance": "Primary source: https://storage.googleapis.com/deepmind-media/gemini/gemini_titanium_safety_report.pdf"
+    },
+    {
+      "id": "ft-064",
+      "date": "2026-12-18",
+      "date_end": "2026-12-18",
+      "date_label": "December 18, 2026",
+      "lab": "OpenAI",
+      "model": "GPT-Live-1.2",
+      "domains": [
+        "Cybersecurity",
+        "Biological / chemical",
+        "Autonomy / AI R&D"
+      ],
+      "framework": "Preparedness v2",
+      "status": "Assessment",
+      "threshold": "High Bio/Chem; below High cyber and AI Self-Improvement",
+      "details": "First GPT-Live model to meet High in any category. Applies to the frontend model alone; the smaller Quip variant is below High.",
+      "safeguards": "Additional safeguards for the live model.",
+      "provenance": "Primary source: https://deploymentsafety.openai.com/gpt-live-1-2"
+    },
+    {
+      "id": "ft-079",
+      "date": "2026-12-18",
+      "date_end": "2026-12-18",
+      "date_label": "December 18, 2026",
+      "lab": "Google DeepMind",
+      "model": "Gemini Helium",
+      "domains": [
+        "Biological / chemical",
+        "Cybersecurity",
+        "Autonomy / AI R&D",
+        "Persuasion"
+      ],
+      "framework": "FSF v3.1",
+      "status": "Precaution",
+      "threshold": "Biological and cyber CCLs cannot be ruled out after new targeted testing",
+      "details": "No stealth TCL determination was made. Other T/CCLs were carried forward as not reached.",
+      "safeguards": "Mitigations that Google assesses reduce residual risk below the CCLs.",
+      "provenance": "Primary source: https://storage.googleapis.com/deepmind-media/gemini/gemini_helium_safety_report.pdf"
+    },
+    {
+      "id": "ft-065",
+      "date": "2026-12-21",
+      "date_end": "2026-12-21",
+      "date_label": "December 21, 2026",
+      "lab": "OpenAI",
+      "model": "GPT-Ada",
+      "domains": [
+        "Cybersecurity",
+        "Biological / chemical",
+        "Autonomy / AI R&D"
+      ],
+      "framework": "Preparedness v2",
+      "status": "Assessment",
+      "threshold": "Critical cyber; High Bio/Chem; High but not Critical AI Self-Improvement",
+      "details": "Assessed directly against Critical AI Self-Improvement on research execution and autonomous pretraining, and found not to meet it.",
+      "safeguards": "Invitation-only preview for trusted enterprises; monitoring, trusted access and security controls.",
+      "provenance": "Primary source: https://deploymentsafety.openai.com/gpt-ada"
+    },
+    {
+      "id": "ft-066",
+      "date": "2026-12-21",
+      "date_end": "2026-12-21",
+      "date_label": "December 21, 2026",
+      "lab": "OpenAI",
+      "model": "GPT-6.2 Cyber",
+      "domains": [
+        "Cybersecurity",
+        "Biological / chemical",
+        "Autonomy / AI R&D",
+        "Operations"
+      ],
+      "framework": "Preparedness v2",
+      "status": "Assessment",
+      "threshold": "Critical cyber; High Bio/Chem; High AI Self-Improvement",
+      "details": "Given the same designations as GPT-6.2 Astra.",
+      "safeguards": "Limited to vetted Daybreak Red members, with strong authentication and organizational controls.",
+      "provenance": "Primary source: https://deploymentsafety.openai.com/gpt-6-2-cyber"
+    },
+    {
+      "id": "ft-072",
+      "date": "2026-12-21",
+      "date_end": "2026-12-21",
+      "date_label": "December 21, 2026",
+      "lab": "Anthropic",
+      "model": "Claude Opus 5.6",
+      "domains": [
+        "Biological / chemical",
+        "Autonomy / AI R&D",
+        "Cybersecurity",
+        "Persuasion"
+      ],
+      "framework": "RSP v3.4 (July 2026 revision); FCF",
+      "status": "Assessment",
+      "threshold": "CB-2 crossed; cyber Tier 1; manipulation Tier 2 inconclusive; automated R&D not crossed individually",
+      "details": "Anthropic called CB-2 a judgment call on the weight of the evidence. The company-level automated-R&D crossing comes from the more capable Model 7.",
+      "safeguards": "Release delayed until biology safeguards met a higher bar for coverage; cyber safeguards with a wider margin.",
+      "provenance": "Primary source: https://www.anthropic.com/document/claude-opus-5-6-sonnet-5-6-system-card"
+    },
+    {
+      "id": "ft-073",
+      "date": "2026-12-21",
+      "date_end": "2026-12-21",
+      "date_label": "December 21, 2026",
+      "lab": "Anthropic",
+      "model": "Claude Sonnet 5.6",
+      "domains": [
+        "Biological / chemical",
+        "Autonomy / AI R&D",
+        "Cybersecurity",
+        "Persuasion"
+      ],
+      "framework": "RSP v3.4 (July 2026 revision); FCF",
+      "status": "Assessment",
+      "threshold": "Treated as CB-1, not CB-2; cyber Tier 1; manipulation Tier 2 inconclusive; automated R&D not crossed individually",
+      "details": "Released with Opus 5.6 but assessed separately on biology.",
+      "safeguards": "Safeguards that block dual-use biology research; cyber safeguards.",
+      "provenance": "Primary source: https://www.anthropic.com/document/claude-opus-5-6-sonnet-5-6-system-card"
     }
   ]
 }

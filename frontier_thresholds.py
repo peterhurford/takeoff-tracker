@@ -1,9 +1,9 @@
-"""Public declaration timeline, transcribed from the user's September 6, 2026 brief.
+"""Public declaration timeline: the user's September 6, 2026 brief, then each lab's own documents.
 
 These are reported assessments, not independent capability measurements. The
 framework labels are intentionally never converted to a common numeric scale.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 import csv
 import html
@@ -13,7 +13,7 @@ import textwrap
 
 import plotly.graph_objects as go
 
-AS_OF = '2026-09-06'
+AS_OF = '2026-12-21'
 LABS = ['OpenAI', 'Anthropic', 'Google DeepMind']
 COLORS = dict(zip(LABS, ['#10a37f', '#cc785c', '#4285f4']))
 SYMBOLS = {
@@ -55,25 +55,30 @@ CATEGORY_MILESTONES = {
         'ft-039': ('Cyber Tier 1', 'Mythos 5.1', 'Assessed Cyber Tier 1 under the FCF, approaching Tier 2.'),
         'ft-043': ('Cyber alert', 'Gemini 2.5 Pro', 'March 25 checkpoint; documented by June 27. Cyber CCL not reached.'),
         'ft-050': ('Cyber alert continues', 'Gemini 3.1 Pro', 'Continued cyber alert, below the cyber CCL.'),
+        'ft-074': ('Cyber CCL not ruled out', 'Gemini 4 Argon', 'Google could not rule out the cyber CCL and deployed on a safety case. This is not a finding that the CCL was reached.'),
     },
     'Biological / chemical': {
         'ft-003': ('Medium CBRN', 'o1-preview / o1-mini', 'Greater assistance to biological experts; assessed Medium under the original framework.'),
         'ft-009': ('High · precautionary', 'ChatGPT agent', 'Treated as High despite lacking definitive evidence of novice uplift.'),
         'ft-022': ('ASL-3 · precautionary', 'Opus 4', 'Biological uncertainty triggered ASL-3 protections, not a definitive capability finding.'),
-        'ft-038': ('Below next biological tier', 'Fable / Mythos 5.1', 'Still below the next chemical/biological tier under the revised RSP.'),
+        'ft-072': ('CB-2 crossed', 'Opus 5.6', 'First crossing of CB-2 in this timeline, a judgment call on the weight of the evidence. Release waited for stronger biology safeguards. Sonnet 5.6, released the same day, does not cross CB-2.'),
         'ft-044': ('Bio CCL uncertain', 'Deep Think', 'Biological alert reached; the biological CCL could not be ruled out.'),
         'ft-047': ('Bio CCL ruled out', 'Deep Think reassessment', 'Further analysis concluded the earlier biological CCL had not been reached.'),
-        'ft-052': ('Biological alert returns', 'Gemini 3.7 Flash', 'Biological alert reached again, while remaining below the biological CCL.'),
+        'ft-074': ('Bio CCL not ruled out', 'Gemini 4 Argon', 'Google could not rule out the biological CCL and deployed on a safety case. This is not a finding that the CCL was reached.'),
     },
     'Autonomy / AI R&D': {
         'ft-005': ('Medium autonomy', 'o3-mini', 'Assessment under the old autonomy rubric, not recursive self-improvement.'),
-        'ft-016': ('Below High self-improvement', 'Astra', 'Published assessment remained below High AI Self-Improvement.'),
+        'ft-060': ('High self-improvement', 'GPT-6.2 Astra', 'First model OpenAI deployed externally that meets High AI Self-Improvement. GPT-6.2 Sol does not reach it.'),
         'ft-029': ('Near R&D threshold', 'Opus 4.6', 'Assessed below old AI R&D-4 despite a more tenuous rule-out case. Not ASL-4.'),
         'ft-037': ('Below automated-R&D threshold', 'August risk report', 'Increasing research contribution without a formal research-acceleration crossing under the revised definition.'),
+        'ft-071': ('Automated R&D crossed', 'Internal Model 7', 'First model judged to cross the threshold individually. Risk rating moved from low to uncertain; Anthropic does not believe its models can fully automate AI R&D.'),
+        'ft-074': ('R&D CCLs not reached', 'Gemini 4 Argon', 'The ML R&D CCLs were not reached. The separate stealth and situational awareness TCL could not be ruled out.'),
     },
     'Persuasion': {
         'ft-002': ('Medium persuasion', 'GPT-4o', 'Text persuasion narrowly entered Medium; voice remained Low.'),
         'ft-040': ('Tier-2-range benchmark', 'Helpful-only Mythos 5.1', 'Evaluation warning only: the full harmful-manipulation threshold was not conclusively surpassed.'),
+        'ft-070': ('Tier 2 inconclusive', 'Mythos 5.2', 'Classified as inconclusive, where Opus 5.5 scored in the Tier 2 range without a Tier 2 conclusion.'),
+        'ft-074': ('Manipulation CCL not reached', 'Gemini 4 Argon', 'The harmful manipulation CCL was not reached.'),
     },
 }
 # Keep the existing sparse chart labels; additional milestones get hoverable
@@ -87,8 +92,30 @@ CATEGORY_MILESTONES['Cybersecurity'].update({
     'ft-034': ('Two access configurations', 'Fable 5 / Mythos 5', 'Fable was broadly released with tighter safeguards; less-restricted Mythos access was reserved for selected users. No new cyber tier was declared.'),
     'ft-052': ('Cyber alert maintained', 'Gemini 3.7 Flash', 'The cyber alert continued without an affirmative cyber CCL crossing.'),
     'ft-055': ('Restricted Cyber configuration', 'Gemini 3.8 Flash Cyber', 'Restricted Fairwind access, with no affirmative CCL declaration found in the announcement. The ordinary Flash assessment must not automatically be assigned to this configuration.'),
+    'ft-056': ('High', 'GPT-6 Sol / Luna', 'Treated as High, below the Critical designation given to GPT-6 Astra.'),
+    'ft-057': ('Critical', 'GPT-6.1 Sol', 'Treated as Critical, with the GPT-6 Astra safeguards.'),
+    'ft-059': ('Critical; vetted access', 'GPT-6 Cyber', 'Same designation as GPT-6 Astra, limited to vetted Daybreak Red members.'),
+    'ft-060': ('Critical', 'GPT-6.2 Astra / Sol', 'Both models meet Critical.'),
+    'ft-063': ('Critical', 'GPT-6.3 Astra', 'Meets Critical.'),
+    'ft-065': ('Critical', 'GPT-Ada', 'Meets Critical; invitation-only preview for trusted enterprises.'),
+    'ft-066': ('Critical; vetted access', 'GPT-6.2 Cyber', 'Same designation as GPT-6.2 Astra, limited to vetted Daybreak Red members.'),
+    'ft-067': ('Cyber Tier 1', 'Opus 5.5', 'Still in the lower of the two FCF cyber tiers.'),
+    'ft-070': ('Cyber Tier 1', 'Fable 5.2 / Mythos 5.2', 'Still in the lower of the two FCF cyber tiers.'),
+    'ft-072': ('Cyber Tier 1, not Tier 2', 'Opus 5.6', 'Strongest cyber capabilities Anthropic has released, with no indication of novel offensive capability.'),
+    'ft-076': ('Cyber alert; CCL not reached', 'Gemini 4 Hydrogen', 'The alert threshold was reached; targeted testing found the CCL not reached.'),
+    'ft-078': ('Restricted cyber model', 'Gemini Titanium', 'Cyber CCL still not ruled out, carried forward from Argon. Vetted defenders only.'),
+    'ft-079': ('Cyber CCL not ruled out', 'Gemini Helium', 'Still not ruled out after new targeted testing.'),
 })
 CATEGORY_MILESTONES['Biological / chemical'].update({
+    'ft-038': ('Below next biological tier', 'Fable / Mythos 5.1', 'Still below the next chemical/biological tier under the revised RSP.'),
+    'ft-052': ('Biological alert returns', 'Gemini 3.7 Flash', 'Biological alert reached again, while remaining below the biological CCL.'),
+    'ft-060': ('High Bio/Chem retained', 'GPT-6.2 Astra / Sol', 'Both models meet High.'),
+    'ft-064': ('High Bio/Chem', 'GPT-Live-1.2', 'First GPT-Live model to meet High in any category.'),
+    'ft-065': ('High Bio/Chem retained', 'GPT-Ada', 'Meets High.'),
+    'ft-067': ('CB-1, not CB-2', 'Opus 5.5', 'Treated as CB-1; does not cross CB-2.'),
+    'ft-070': ('CB-1, not CB-2', 'Fable 5.2 / Mythos 5.2', 'Treated as CB-1; does not cross CB-2.'),
+    'ft-076': ('Bio alert; CCL not reached', 'Gemini 4 Hydrogen', 'The alert threshold was reached; targeted testing found the CCL not reached.'),
+    'ft-079': ('Bio CCL not ruled out', 'Gemini Helium', 'Still not ruled out after new targeted testing.'),
     'ft-008': ('Approaching High biology', 'Biology preparedness announcement', 'Preparations for more capable biological models and stronger safeguards, not a declaration that a named model had crossed High.'),
     'ft-010': ('High safeguards extended', 'GPT-5 Thinking', 'Extended the precautionary High biological approach to the new reasoning model; no higher threshold.'),
     'ft-016': ('High Bio/Chem retained', 'Astra system card', 'The release card confirmed High Biological and Chemical status.'),
@@ -97,20 +124,29 @@ CATEGORY_MILESTONES['Biological / chemical'].update({
     'ft-036': ('CB-1 treatment by default', 'August risk report', 'Most new models were treated as crossing CB-1 by default, with biological protections maintained. The lower threshold was no longer exceptional for each release.'),
 })
 CATEGORY_MILESTONES['Autonomy / AI R&D'].update({
+    'ft-016': ('Below High self-improvement', 'Astra', 'Published assessment remained below High AI Self-Improvement.'),
+    'ft-062': ('Treated as High', 'GPT-6.2 in ChatGPT', 'One of two screening benchmarks fell below its cutoff; High safeguards were applied as a conservative approach.'),
+    'ft-063': ('High self-improvement', 'GPT-6.3 Astra', 'Meets High; judged below Critical by proxy.'),
+    'ft-065': ('High, not Critical', 'GPT-Ada', 'Assessed directly against Critical and found not to meet it.'),
+    'ft-067': ('Below automated-R&D threshold', 'Opus 5.5', 'Does not cross the next capability threshold.'),
+    'ft-070': ('Not crossed; uncertain', 'Mythos 5.2', 'Does not cross the automated-R&D threshold as an individual model, an assessment Anthropic calls uncertain.'),
+    'ft-072': ('Not crossed individually', 'Opus 5.6', 'Anthropic has crossed the threshold as a company; this model does not meet it individually.'),
     'ft-017': ('Research intern announcement', 'OpenAI research automation', 'The September 6 announcement did not change the published below-High AI Self-Improvement assessment.'),
     'ft-032': ('Sabotage threat model applies', 'Mythos Preview', 'Autonomy Threat Model 1 applied, while the higher automated-R&D threshold was assessed not crossed. Applicability is not full research-organization automation.'),
     'ft-035': ('R&D definition revised', 'July RSP revision', 'The automated-R&D threshold changed. Later below-threshold assessments must retain this policy version when compared with older AI R&D-4 findings.'),
 })
 CATEGORY_MILESTONES['Persuasion'].update({
     'ft-003': ('Medium persuasion retained', 'o1-preview / o1-mini', 'The original-framework persuasion assessment remained Medium before and after mitigations.'),
+    'ft-067': ('Tier-2-range benchmark', 'Opus 5.5', 'Helpful-only scores in the Tier 2 range, not enough to conclude Tier 2 was reached.'),
+    'ft-072': ('Tier 2 inconclusive', 'Opus 5.6 / Sonnet 5.6', 'Tier 1 achieved; Tier 2 inconclusive for both models.'),
     'ft-007': ('Persuasion category retired', 'Preparedness v2', 'Persuasion ceased to be a tracked category in the revised framework. This was a policy change, not a lower capability assessment.'),
 })
 
 CATEGORY_SUMMARIES = {
-    'Cybersecurity': ['Critical confirmed for Astra', 'Cyber Tier 1; approaching Tier 2', 'Cyber alerts; no confirmed cyber CCL'],
-    'Biological / chemical': ['High biological safeguards', 'CB-1 protections; below the next tier', 'Biological alert; below biological CCL'],
-    'Autonomy / AI R&D': ['Below High AI Self-Improvement', 'Below the revised automated-R&D threshold', 'No selected autonomy milestone in this timeline'],
-    'Persuasion': ['Historical Medium rating under the old framework', 'Benchmark warning; full Tier 2 not established', 'No selected manipulation milestone in this timeline'],
+    'Cybersecurity': ['Critical, first confirmed for Astra', 'Cyber Tier 1, not Tier 2', 'Cyber CCL cannot be ruled out since Gemini 4 Argon'],
+    'Biological / chemical': ['High Bio/Chem', 'CB-2 crossed by Opus 5.6', 'Biological CCL cannot be ruled out since Gemini 4 Argon'],
+    'Autonomy / AI R&D': ['High AI Self-Improvement since GPT-6.2 Astra; not Critical', 'Automated-R&D threshold crossed by internal Model 7', 'ML R&D CCLs not reached'],
+    'Persuasion': ['Historical Medium rating under the old framework', 'Tier 2 inconclusive', 'Manipulation CCL not reached'],
 }
 
 
@@ -141,7 +177,7 @@ def timeline_figure(events, category='Cybersecurity', lab='OpenAI'):
     fig.update_layout(
         height=195, margin=dict(l=95, r=115, t=55, b=30),
         showlegend=False, hoverlabel=dict(align='left'), dragmode=False,
-        xaxis=dict(type='date', range=['2024-06-01', '2026-12-15'],
+        xaxis=dict(type='date', range=['2024-06-01', f"{datetime.fromisoformat(AS_OF) + timedelta(days=100):%Y-%m-%d}"],
                    dtick='M6', tickformat='%b %Y', rangeslider=dict(visible=False),
                    showgrid=False, zeroline=False, fixedrange=True),
         yaxis=dict(visible=False, range=[-1, 1], fixedrange=True),
@@ -164,6 +200,7 @@ def _event_detail(st, event):
     st.caption(f"{event['date_label']} · {event['framework']} · {event['status']}")
     st.write(event['details'])
     st.write('Response: ' + event['safeguards'])
+    st.caption(event['provenance'])
 
 
 def render(st):
@@ -196,6 +233,7 @@ def render(st):
                 detail = next(e for e in points if e['id'] == selected)
                 st.caption(f"{detail['status']} · {detail['framework']}")
                 st.write(detail['details'])
+                st.caption(detail['provenance'])
             else:
                 st.caption('The supplied chronology contains no milestone selected for this category and lab.')
     st.caption('Public assessments only. Each lab uses its own definitions; these are not equivalent risk levels.')
@@ -236,7 +274,8 @@ def render(st):
                            file_name='frontier_thresholds.csv', mime='text/csv')
     with st.expander('Definitions and source notes'):
         st.markdown(INTERPRETATION)
-    st.caption('Source: supplied timeline, not independently verified.')
+    st.caption('Sources: a supplied timeline through September 6, 2026, not independently verified; '
+               'after it, each lab\'s own documents, linked under each event.')
 
 
 INTERPRETATION = '''
@@ -255,7 +294,7 @@ specified and then satisfying their controls; it is not a permanent training or
 release ban. Whether those protections suffice is a separate question.
 
 **Anthropic.** ASL-3 primarily denotes protections, also used as shorthand for
-models requiring them. The supplied timeline contains no affirmative public
+models requiring them. This timeline contains no affirmative public
 ASL-4 deployment declaration. Opus 4.6’s autonomy gray zone was assessed below
 the old AI R&D-4 threshold. AI R&D-4 was not ASL-4: entry-level researcher
 automation required ASL-3 security plus an affirmative misalignment-risk case;
@@ -264,14 +303,18 @@ AI R&D-5’s dramatic acceleration required at least ASL-4 security.
 RSP v3 moved toward threat-specific risk reports and a safeguards roadmap.
 CB-1 approximately concerns helping less-specialized actors with existing threats;
 CB-2 concerns replacing scarce specialist expertise on more advanced threats.
+Opus 5.6 is the first model in this timeline judged to cross CB-2. The automated-R&D threshold can
+be crossed by the company's overall pace or by one model: Model 7 was the first to
+cross it individually, and models released since do not.
 Definitions changed in May and July 2026. The separate FCF’s cyber and manipulation
 tiers are not ASLs or OpenAI classifications. A Tier-2-range manipulation benchmark
 result did not establish the full harmful-manipulation threshold.
 
 **Google DeepMind.** Early-warning alerts precede CCLs; TCLs track significant
 risks at lower thresholds than the severe risks targeted by CCLs and are not
-synonyms for alerts. The supplied material contains no affirmative public CCL
-crossing. Deep Think’s August 2025 biological uncertainty was subsequently resolved
+synonyms for alerts. This timeline contains no affirmative public CCL crossing:
+“cannot be ruled out,” used from Gemini 4 Argon on, means Google mitigates as if
+the level might be reached, not that it was. Deep Think’s August 2025 biological uncertainty was subsequently resolved
 to “not reached.” Framework changes mean this does not demonstrate declining
 capability. Biological alerts and chemical/radiological/nuclear TCL assessments
 can concern different threat scenarios. Ordinary Flash assessments cannot be
@@ -283,11 +326,13 @@ its response addressed both a security incident and potential Critical capabilit
 Restricted access alone does not establish a threshold crossing. Research-automation
 announcements are not formal self-improvement designations: the September 6
 “automated research intern” announcement did not change Astra’s published
-below-High AI Self-Improvement assessment.
+below-High AI Self-Improvement assessment; the first High was GPT-6.2 Astra in
+November 2026.
 
-**Provenance and dates.** This is a transcription of the user-provided public
-frontier-threshold timeline through September 6, 2026, not an independent source
-review. Dates are announcement/report dates unless explicitly noted. Month-only
+**Provenance and dates.** Events through September 6, 2026 transcribe a
+user-provided timeline and were not checked against sources. Later events were
+read in each lab’s own document. Image, audio and other small models, and releases
+that only inherit another model’s rating, are left out after that date. Dates are announcement/report dates unless explicitly noted. Month-only
 entries occupy their full month. The Gemini 2.5 Pro checkpoint was March 25,
 2025, documented by June 27; June 27 is the verified-card date in the supplied
 brief, not necessarily its first disclosure. Reports retain their coverage dates.

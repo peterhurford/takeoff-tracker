@@ -16,7 +16,7 @@ def _qp(at, key):
 
 def test_timeline_dates_and_distinctions():
     events = ft.load_events()
-    assert len(events) == len({e['id'] for e in events}) == 55
+    assert len(events) == len({e['id'] for e in events}) == 79
     for e in events:
         assert date.fromisoformat(e['date']) <= date.fromisoformat(e['date_end']) <= date.fromisoformat(ft.AS_OF)
         assert e['status'] in ft.SYMBOLS
@@ -27,9 +27,14 @@ def test_timeline_dates_and_distinctions():
     reversal = ft.filter_events(events, lab='Google DeepMind', status='Reassessment')
     assert len(reversal) == 1 and 'not reached' in reversal[0]['threshold']
     manipulation = ft.filter_events(events, lab='Anthropic', domain='Persuasion')
-    assert len(manipulation) == 1 and manipulation[0]['status'] == 'Warning / alert'
+    assert manipulation[0]['id'] == 'ft-040' and manipulation[0]['status'] == 'Warning / alert'
     cyber = ft.filter_events(events, search='Gemini 3.8 Flash Cyber')
     assert cyber[0]['status'] == 'Operational update'
+    # Google's "cannot be ruled out" is a precaution, never a crossing.
+    for e in ft.filter_events(events, lab='Google DeepMind', search='cannot be ruled out'):
+        assert e['status'] == 'Precaution', e['id']
+    # Events after the supplied timeline each link the lab's own document.
+    assert all('https://' in e['provenance'] for e in events if e['date'] > '2026-09-06')
 
 
 def test_chart_and_export_preserve_filter_and_date_qualifications():
@@ -59,7 +64,7 @@ def test_tab_filters_url_reset_and_empty_state():
     assert not at.exception
     assert at.selectbox(key='ft_lab').value == 'All labs'
     assert at.radio(key='ft_category').value == 'Persuasion'  # Not a timeline filter.
-    assert len(at.dataframe[-1].value) == 55
+    assert len(at.dataframe[-1].value) == 79
     assert 'ft_search' not in at.query_params
     at.selectbox(key='ft_status').set_value('Precaution').run()
     assert not at.exception
@@ -77,7 +82,7 @@ def test_invalid_url_filters_recover():
     at.query_params.update(tab='thresholds', ft_lab='unknown', ft_domain='unknown', ft_status='unknown')
     at.run()
     assert not at.exception
-    assert len(at.dataframe[-1].value) == 55
+    assert len(at.dataframe[-1].value) == 79
 
 
 def test_category_panels_never_mix_domains():
@@ -97,7 +102,7 @@ def test_category_switches_and_collapsed_details():
     assert not at.exception
     assert len(at.get('plotly_chart')) == 3
     assert all(not e.proto.expanded for e in at.expander if e.label != 'More')
-    for category, count in [('Biological / chemical', 3), ('Autonomy / AI R&D', 2), ('Persuasion', 2)]:
+    for category, count in [('Biological / chemical', 3), ('Autonomy / AI R&D', 3), ('Persuasion', 3)]:
         at.radio(key='ft_category').set_value(category).run()
         assert not at.exception
         assert len(at.get('plotly_chart')) == count
@@ -109,13 +114,14 @@ def test_added_context_is_visible_without_crowding_chart_labels():
     points = ft.milestone_events(events, 'Cybersecurity', 'OpenAI')
     assert {'ft-013', 'ft-014', 'ft-015'} <= {e['id'] for e in points}
     fig = ft.timeline_figure(events)
-    assert len(fig.data[0].x) == 6
+    assert len(fig.data[0].x) == len(points) == 13
+    assert max(fig.data[0].x) < fig.layout.xaxis.range[1]
     assert sum(bool(label) for label in fig.data[0].text) == 3
     at = AppTest.from_file('visualize_projection.py', default_timeout=30)
     at.query_params['tab'] = 'thresholds'
     at.run()
     assert not at.exception
-    assert len(at.dataframe[0].value) == 6
+    assert len(at.dataframe[0].value) == 13
     key = 'ft_detail_Cybersecurity_OpenAI'
     at.selectbox(key=key).set_value('ft-013').run()
     assert not at.exception
