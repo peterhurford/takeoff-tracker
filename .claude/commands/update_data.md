@@ -1,178 +1,123 @@
 ---
-description: Systematically refresh all data sources (METR, ECI, data centers, RLI, revenue incl. Chinese labs, RSI) and report what changed
-argument-hint: "[optional: a single source name to update just that one]"
+description: Bring every number the dashboard takes from an outside source up to date, and report what changed and what it means
+argument-hint: "[optional: one source to update, and any papers to read]"
 ---
 
-Update the dashboard's data sources to the latest available values, then report exactly what you found, changed, and left alone.
+# Update the data
 
-If `$ARGUMENTS` names a specific source (e.g. `eci`, `metr`, `datacenters`, `rli`, `revenue`, `cnrevenue`, `rsi`), update only that one. `revenue` covers both revenue tables; `cnrevenue` is the Chinese labs alone. Otherwise update all of them.
+Scope: `$ARGUMENTS`. If it names a source (`eci`, `metr`, `datacenters`, `rli`, `revenue`, `cnrevenue`, `rsi`, `china`, `thresholds`), do that one; `revenue` covers both revenue tables, `cnrevenue` the Chinese labs alone. Empty means everything. Anything else in it (papers to read, a question) is added to the full run.
 
-Today's date is authoritative for judging staleness — check the current date, then find each source's newest existing entry so you know what "new" means before researching.
+## Goal
 
-## The sources
+Peter relies on this run to catch everything. When it ends, every outside number in the app is the newest its source supports, and he knows what moved, what it means for the forecasts, and what could not be checked.
 
-Four downloadable feeds, three hardcoded tables, and hand-read, transcribed or digitized figures (RSI, China's compute). For downloadable feeds, prefer fetching the canonical file directly over hand-transcribing.
+**Done when:**
+1. **Every source has a status backed by a look at the source today:** updated, already current, or not checked and why. "No new data" from a search or a subagent is not a look at the source.
+2. **Every new paper has been checked against every metric we track**, not only the ones it was expected to carry (*The paper sweep*).
+3. **Every number derived from the data has been recomputed** and the tests pass (*What the data feeds*).
+4. **Every "revisit when" the new data triggers has been raised** (*Triggers*).
+5. **The report** says what changed, before and after, and names every gap.
 
-| Source | Type | Canonical location |
+**Must not:**
+- Invent, infer or round a value into existence. If a figure cannot be confirmed, the source stays as it is and the report says so.
+- Lose a locally curated row. Diff by key before overwriting; if a local-only row would go, stop and ask.
+- Mix scales or source classes in one series (*Standing rules*).
+- Start charting a new metric. Report it and offer.
+- Commit, push or run `warm_deploy.py` unless Peter asks.
+
+**Ask Peter first** about a low-confidence or third-party figure that would visibly bend a projection, and a change to a model default or a judgment. Everything else: decide, do it, say so.
+
+How you get there is up to you. The code is the authority on what the app reads: if it disagrees with this file, follow the code and fix this file. Fixing it is a rule change, so tell Peter.
+
+## What to check
+
+Today's date sets what "new" means: find each source's newest entry first. `docs/data-sources.md` has each file's provenance and refresh recipe; read a source's row before editing it.
+
+| Tab or use | Data | Where to look |
 |---|---|---|
-| `benchmark_results_1_1.yaml` (METR) | download | `https://metr.org/assets/benchmark_results_1_1.yaml` |
-| `metr_q4_2026_horizons.csv` (METR, pooled TH1.1 + TH2) | chart JSON beside each figure of a METR capability update | No standing URL: check `metr.org/blog` for a newer update. A 2026 model that appears only in the yaml is drawn but kept off the frontier (`docs/tabs.md`, METR Horizon row) |
-| `epoch_capabilities_index.csv` (ECI) | download two files + convert | `https://epoch.ai/data/eci_scores.csv` and `https://epoch.ai/data/all_ai_models.csv`, then `python3 convert_eci.py eci_scores.csv all_ai_models.csv epoch_capabilities_index.csv` (one row per model; it prints any stale `ALIASES`) |
-| `data_centers.csv` | download | `https://epoch.ai/data/data_centers/data_centers.csv` |
-| `data_center_timelines.csv` | download | `https://epoch.ai/data/data_centers/data_center_timelines.csv` |
-| `_RLI_RAW` (in `tracker/data/rli.py`) | hardcoded | Scale Labs RLI leaderboard `labs.scale.com/leaderboard/rli` / `remotelabor.ai` |
-| `_OPENAI_REVENUE` / `_ANTHROPIC_REVENUE` (in `tracker/data/revenue.py`) | hardcoded | Press reports (The Information, Reuters, Bloomberg, CNBC, etc.) |
-| `_CN_REVENUE` (in `tracker/data/revenue.py`): MiniMax, Zhipu, Alibaba, Moonshot, DeepSeek | hardcoded | Results calls and filings (HKEX for MiniMax 0100 / Zhipu 2513, Alibaba 6-K and earnings call) and press (The Information, Bloomberg, 36Kr, LatePost). See *Chinese labs* below |
-| RSI tables (`_RSI_RAW`, `_RSI_SURVEY`, `_RSI_DIR_RAW`, `_RSI_CODE_RAW`, `openai_experiment_velocity.csv`, `anthropic_rd_automation.csv`, `metr_aeci.csv`, `anthropic_aeci.csv`, `openai_oeci.csv` (each new OpenAI system card's OECI; fill `epoch_model` once Epoch scores a model), `openai_perplexity.csv`, `_RSIBENCH_RAW`) | hand-read figures | Sources in `docs/data-sources.md`. Recheck Scale's RSI Bench leaderboard and P-Zero's TasteVal leaderboard (`pzeroresearch.com/work/tasteval/leaderboard/`, exact values in the page's embedded data) for new models. Check new Anthropic system cards for CoBench and survey rounds — but see *CoBench: check comparability first* below. A card's problem set differs from the Risk Report's, so a score goes in via a rescale, never raw |
-| `china_compute_sources.csv` (China tab, Pacing, China's takeoff) | **hand-assembled** | Epoch chip owners and smuggling estimate, SemiAnalysis, CTS's compute paper; recipe and derivations in `docs/data-sources.md` and the file's `#` header |
-| `company_compute.csv` (China tab, *Compute by company*) | **hand-assembled** | Epoch chip users and owners zips, The Substrate, China Mobile / Telecom results; recipe in `docs/data-sources.md` and the file's `#` header |
-| `cts_duv_production.csv` (China tab, Pacing DUVi lever) | **transcribed from the page's chart script** | CTS, [*DUV Immersion Lithography*](https://techstatecraft.org/duv), Table 45. Since the 2026-11-16 revision the values live in the figure's plain HTML `table.cts-source` (Year, US, then China ceiling/push/trend with imports continuing, then banned; each cell `P10 / P50 / P90`); the base64 `<script>` after Figure 1 only reads it. Fetch with a browser User-Agent and a trailing slash (`/duv/`), else mod_security returns 406. Extract and diff. A one-off report: expect "already current" unless CTS re-versions it |
+| ECI | `epoch_capabilities_index.csv` | `epoch.ai/data/eci_scores.csv` + `all_ai_models.csv`, through `convert_eci.py` (it prints stale `ALIASES`) |
+| ECI, unscored OpenAI models | `openai_oeci.csv` | OECI in each new OpenAI system card |
+| METR Horizon | `benchmark_results_1_1.yaml`; `metr_q4_2026_horizons.csv`, `metr_q4_2026_mci.csv` | `metr.org/assets/benchmark_results_1_1.yaml`; `metr.org/blog` and `metr.org/notes` for a newer capability update (chart JSON beside each figure) |
+| Remote Labor Index, Employment | `_RLI_RAW` | `labs.scale.com/leaderboard/rli`, `dashboard.safe.ai/api/rli`, **and** every new system card |
+| Data Centers | `data_centers.csv`, `data_center_timelines.csv` | `epoch.ai/data/data_centers/` |
+| Revenue | `_OPENAI_REVENUE`, `_ANTHROPIC_REVENUE`, `_CN_REVENUE` | EDGAR (Anthropic, PBC, CIK 0002130357), TickerTrends (`blog.tickertrends.io/api/v1/archive`), results calls, press |
+| Takeoff evidence, Anthropic | `_RSI_RAW`, `_RSI_SURVEY`, `_RSI_DIR_RAW`, `_RSI_CODE_RAW`, `anthropic_rd_automation.csv`, `anthropic_aeci.csv`, `anthropic_pretraining_loss.csv` | System cards, risk reports and updates, Institute and research posts |
+| Takeoff evidence, OpenAI | `openai_experiment_velocity.csv`, `openai_task_success.csv`, `openai_code_per_contributor.csv`, `openai_perplexity.csv` | The research-acceleration and perplexity posts, and any successor |
+| Takeoff evidence, others | `metr_aeci.csv`, `_RSIBENCH_RAW`, `_TASTEVAL_*` | METR's acceleration assessment; `labs.scale.com/leaderboard/rsi-bench`; `pzeroresearch.com/work/tasteval/leaderboard/` (exact values in the page's data), its prediction figure and arXiv 2610.06824 |
+| China, Pacing | `china_compute_sources.csv`, `company_compute.csv`, `cts_duv_production.csv` | Epoch chip owners, chip users and smuggling pages; `techstatecraft.org/compute/` and `/duv/` |
+| World compute | the anchors in `tracker/models/world_compute.py` (`_WC_*`) | Epoch chip sales (`epoch.ai/data/ai_chip_sales.zip`) and chip imports (`ai_chip_trade_by_country.csv`), each with its changelog page |
+| Frontier Thresholds | `frontier_thresholds.json`, `frontier_thresholds.py` | OpenAI, Anthropic and Google DeepMind system cards, risk reports and framework revisions |
 
-Note: Employment, the ECI tab's company gap and Pacing have NO feed of their own, and the China tab has only the CTS and China-compute tables above — they derive from RLI / ECI / data centers, so updating those feeds updates them automatically. Don't hunt for separate data for them.
+Employment, the ECI company gap, Lab Acceleration and Release Lag have no feed of their own; they follow the ones above.
 
-### CoBench: check comparability before transcribing
+Confirm this list still covers the app: a data file in the repo root, a `_*_RAW` or `_*_REVENUE` table, or a source URL in `tracker/` that is missing here is drift. Fix it here.
 
-CoBench has been re-cut twice and each re-cut is a **scale break, not a refresh**. A card
-states plainly whether its scores compare to earlier ones; read that sentence before
-reading any number. Two rules follow, and they are what keep a null result out of the fan:
+## The paper sweep
 
-1. **A rescale needs the old and new scale to overlap on models the series already
-   carries.** The Fable/Mythos 5.1 card rescored Mythos 5, so `_RSI_SYSCARD_RESCALE`
-   carries its models over. The Opus 5.5 card's "CoBench 2.1" rescored only Opus 5
-   (59.6 → 53.2) and Mythos 5.1 (57.6 → 53.4), leaving four carried models with no 2.1
-   score — so neither can the series move to 2.1, nor Opus 5.5 (55.8) come back to this
-   one. It gets **no row**; the comment above `_RSI_RAW` records why.
-2. **Chained or disagreeing anchors manufacture signal.** Those two anchors imply ratios
-   4% apart and invert the pair's order (2.1 puts Mythos 5.1 above Opus 5; the older set
-   puts it below), while the card calls all three scores "not statistically
-   distinguishable" (paired p ≈ 0.2, and Opus 5.5 ran 13 days later with unmeasured
-   environment changes). Carrying it over on the mean ratio would draw a 4-point climb
-   across a flat quarter. Don't.
+A lab reports in its own papers scores that no leaderboard carries yet, so a leaderboard that lacks a model proves nothing.
 
-`_RSI_SUBSTITUTION_BAR` (85%) is unaffected — the Opus 5.5 card expects it "to carry over
-to CoBench 2.1". Add a row only when a card reports a score on a set the series already uses.
+- **Find them:** everything since the last refresh from Anthropic (news, research, Institute, system cards, risk reports), OpenAI (`openai.com/news/rss.xml`, `deploymentsafety.openai.com`), Google DeepMind model cards, METR and Epoch (including Data Insights), plus whatever Peter names.
+- **Cross them:** search each paper's full text for every metric in the table above, under its full name and its abbreviation (Remote Labor Index and RLI), then read each hit in context. Read the AI R&D, self-improvement and capability-index sections in full.
+- **Look for facts that change an assumption, not only scores:** a training run delayed or paused, a threshold crossed, a methodology revised, a lab's own estimate of its speedup.
+- **Check that you have the text.** A saved page of a few words is a failed fetch. A paper you could not open or only searched is a gap to report.
 
-### Epoch end-to-end evals: watch, not yet ingested
+## Standing rules
 
-Two single-round Epoch evals are known and deliberately not in the app (decided 2026-10-26).
-Check each run for a **second round**; that, not the first, is the trigger to pitch a chart.
+**Any source**
+- Prefer the canonical file, then a page's embedded data, then its printed labels, then digitizing. Say which, with the error.
+- One scale per series. When a source re-versions (CoBench 2.1, OECI v1.3), either move the whole series to the new version or leave the new score out. A rescale needs both versions to overlap on models already carried, and anchors that agree.
+- When you leave a figure out for a reason that will come up again, put one short comment by the table. A check that found nothing goes in the report, not in the code.
 
-- **Epoch Automation Reports** ([benchmark](https://epoch.ai/benchmarks/epoch-automation-reports),
-  2026-10-08): 11 Epoch tasks, rubric % of an Epoch employee's standard, one run, one grader.
-  Round 1 averages: Fable 5.1 65, GPT-6 Astra 65, Grok 4.6 59, Qwen 3.8 Max 53, Kimi K3 52,
-  Gemini 3.8 Flash 42. Epoch says it will add models as they ship.
-  **2026-11-17 update is a re-cut, not a second round:** new tasks, prompts and a 1-4 rubric; Fable
-  5.2 82, Opus 5.5 78, Gemini 4 Argon 67, GPT-6.2 Astra 65, Fable 5.1 64 (was 65), GPT-6 Astra 56
-  (was 65). The trigger is now a second round on this setup.
-- **InnovationEval** ([report](https://epoch.ai/publications/innovationeval), 2026-10-07):
-  rediscover SDPO unsupervised. Only GPT-5.6 Sol, uncontaminated, made real progress (~35%
-  short-answer, ~15% coding of SDPO's gain); Fable 5.1 and GPT-6 Astra memorized the paper.
-  A new round needs a new target method, so a second SDPO round is not a trend.
+**Feeds:** compare contents, not only keys, since Epoch re-scopes sites, fills blanks and re-scores models in place. Timeline sites without a metadata row must be an empty set.
 
-### Anthropic's "pre-training compute multiplier" slide: watch, not ingested
+**OECI:** a model Epoch has not scored joins the ECI frontier at OECI plus the ECI-OECI gap of the newest model with both. The gap recomputes on load, so there is nothing to refit. Fill `epoch_model` once Epoch scores the model.
 
-A roadshow slide circulated on X (2026-11), *Pre-training compute multiplier over time
-(code)*: log y-axis with **no values**, points at completion months Jul 2024, ~Apr 2025,
-~Mar 2026 and an arrow to ~Aug 2026; footnote "solely for illustrative purposes". It is in
-no SEC filing (checked 2026-11-13: S-1/A No. 2 and its graphics, all five FWPs); the
-prospectus says only "our accelerating pace of producing compute multipliers". Its segment
-slopes run 1× / 3.3× / ~6.8× under any reading. Best reading ~4× per gridline (3–4.5×): the
-first segment at Epoch's 8.4-month pre-training doubling gives 4.5×, and Anthropic's own line
-(METR rows, internal models, by `produced` date, at 5.95 ECI per 10× compute) gives 4.4× / 3.4×.
-That is ~35× by Mar 2026, ~200–560× at the arrow, now doubling every 1.2–1.5 months, and ~2×
-the 2024–25 algorithmic pace (METR: 1.9×). Upper bounds: they assume all acceleration is
-pre-training, and METR's pre-training/RL split is redacted. 10× per gridline is ruled out
-(~40 ECI points a year against 27.3 measured). Takeoff's default stays at 1.47× (decided
-2026-11-13; 29.3 points a year would move RSI 1 month, ultraintelligence 3). **Trigger:** a filed version with axis values (the final 424B4, 2026-11-19, and the IPO-closing 8-K, 2026-11-25, have none; next: the first 10-Q); check
-each run. Not to be confused with the deck's ">4x compute efficiency", which is revenue per
-dollar of compute.
+**AECI:** Anthropic's values and METR's are different fits and stay in separate files. When Epoch scores a new Claude, recheck the AECI-ECI gap.
 
-**Related, also not ingested:** METR's [*Interpreting a recent acceleration in pretraining
-loss*](https://metr.org/blog/2026-11-24-interpreting-a-recent-acceleration-in-pretraining-loss/)
-(2026-11-24) re-reads OpenAI's perplexity chart (`openai_perplexity.csv`): loss fell ~0.022/yr
-2022 to early 2026 and ~0.156/yr after a Feb 2026 break (7.1×). Revised 2026-11-30 to
-"several times faster (roughly 4 to 10 times, depending on the fit)", with a research backlog
-added as a reason the data could overstate it; it does not attribute the break to AI R&D. No new data, so no row and no change to the 1.47×
-default; treat a METR consensus view or a per-model scaling-law fit as the trigger.
+**RLI:** a score needs Scale's or CAIS's own run, from either board or a system card that says so. Secondary reports stay out, and so do the rows below the table's floor (Manus 1.0, ChatGPT agent, GPT-5.2 at default).
 
-### Revenue: source-type discipline
+**Revenue:** annualized run rate only. Forecasts, guidance and period revenue are never points.
+- **Anthropic:** company-disclosed only, never a tracker's estimate.
+- **OpenAI:** TickerTrends from 2025-12-31 on, never spliced with the lower press line. Its ChatGPT Ads, Codex and Claude Code series are product-level, not totals.
+- **Chinese labs:** each point is `(as-of date, $B, basis, note)`, basis `company` or `press`, with the quoted phrase in the note. A month-only date goes at month end, capped at the report date. MiniMax and Zhipu: the ARR stated on the call; Zhipu's API/MaaS only, monthly-annualized. Alibaba: the model-and-application-services ARR, not "AI-related product revenue", at its own period-end RMB rate. Moonshot and DeepSeek: `press` unless they publish one.
 
-The two revenue series follow different conventions on purpose, and mixing them creates a fake growth spike:
+**CoBench:** read the card's sentence on comparability before any number; the comment above `_RSI_RAW` has the current state.
 
-- **Anthropic is company-disclosed only.** Third-party trackers (TickerTrends, YipitData) run well above disclosures — TickerTrends put April 2026 at $35.6B where Anthropic itself disclosed $30B. Do not append a tracker estimate to this series without asking.
-  **Check EDGAR every run** (Anthropic, PBC, CIK 0002130357): its filings (424B prospectus, then 10-Q / 8-K once listed) state Run-Rate Revenue as of a date, a company disclosure. Add each new as-of date; a stated change ("up $10 billion from September 30") yields a point at the earlier date too.
-- **OpenAI is TickerTrends-derived** from `2025-12-31` (21.4) onward, and runs far above the press line (~$25B as of Feb 2026 per The Information / Sacra / Epoch). Keep continuing that one series rather than splicing in a press figure.
-- TickerTrends' Substack archive API (`blog.tickertrends.io/api/v1/archive`) is authoritative on post dates. Its weekly ChatGPT Ads ARR series and Codex / Claude Code tracked ARR are product-level, never a company total.
-- Always classify a candidate figure before using it: company disclosure / press report / third-party alt-data estimate / **forecast**. Forecasts and guidance ("expected to exceed $50B by end of July") are never observations. Quarterly or annual revenue is the wrong unit — these tables are annualized run-rate only.
+**China compute:** CTS's no-new-controls path supplies 2026-30, Epoch the years before. Epoch's chip imports are a check on China's share, and set the US share of the rest. `CHINA_COMPUTE_JUDGMENTS.md` records each hand-set value; change it with the number. `techstatecraft.org` returns 406 without full browser headers and a trailing slash.
 
-### RLI: two surfaces
+**Thresholds:** each event states the declaration in the lab's own terms, with its framework version, the primary source and a date. Never convert one lab's tiers to another's or infer a result from silence. Keep "treated as" apart from "assessed as", and a model's own result apart from the company's. A new event may also need the milestone labels, `CATEGORY_SUMMARIES`, `AS_OF`, the chart's date range and the interpretation text in `frontier_thresholds.py`.
 
-Check both Scale's leaderboard JSON and the CAIS API (`dashboard.safe.ai/api/rli`, plain JSON); neither alone carries every model. Fable 5 is 15.83 (38/240) on both; a circulating "16.1%" is secondary reporting and stays out. Rows below the floor are not carried (Manus 1.0, ChatGPT agent, gpt-5.2 default; the medium variant is).
+## Triggers
 
-#### Chinese labs (`_CN_REVENUE`)
+Check whether the new data meets any "Revisit when" in `CHINA_COMPUTE_JUDGMENTS.md`, or any of these, and raise it if so:
 
-One research agent for all five labs. Each point is `(as-of date, $B, basis, note)`: basis
-`company` (stated in a filing or on a results call, even when read via press) or `press`
-(people familiar, investors). The note carries the source and the quoted phrase. A
-month-only as-of goes at month end, capped at the report date. `TestRevenueChina` checks
-the shape.
+- **Epoch Automation Reports:** a second round on the 2026-11-17 setup (new tasks, 1-4 rubric; Fable 5.2 82, Opus 5.5 78). Earlier scores are not comparable. Then pitch a chart.
+- **InnovationEval:** a round on a new target method. A second round on SDPO is not a trend, since models memorized the paper.
+- **Anthropic's pre-training compute multiplier slide:** a filed version with axis values, first in the next 10-Q. Until then Takeoff's 1.47× default stays. It is not the deck's ">4x compute efficiency", which is revenue per compute dollar.
+- **METR on the pretraining-loss break** (2026-11-24 post, "roughly 4 to 10 times" faster): a METR consensus view or a per-model scaling-law fit.
+- **METR's 2027 frontier models:** test them against the doubling-time prediction in `docs/takeoff.md` (*Out-of-sample check*).
+- **Anthropic's next frontier pretraining run,** delayed from November 2026 to January 2027 (AI R&D Risk Update, 3.2.1): started, or delayed again. Takeoff does not model the delay.
 
-- **MiniMax, Zhipu:** annual results land ~late March, interims ~late August. The ARR is
-  what management says on the call, not the press release, which states period revenue
-  only. Period revenue is never annualized into the series.
-- **Zhipu is API/MaaS ARR only.** On-prem government/SOE revenue stays out. Take the
-  monthly-annualized figure, not a weekly × 52 one.
-- **Alibaba is the model-and-application-services (Bailian/MaaS) ARR only**, stated on
-  its quarterly calls (~mid-May, ~late Aug, ~mid-Nov, ~late Feb). "AI-related product
-  revenue" includes GPU rental and is never a point, and neither is guidance ("RMB 30B by
-  year-end"). Convert at Alibaba's own period-end RMB/US$ rate from the same release.
-- **Moonshot, DeepSeek** are private, so every point is `press` unless the company itself
-  publishes one. A DeepSeek IPO prospectus would be the first disclosure. If one lands,
-  use it, but if it states only period revenue, it yields no point.
-- Contradicted or unattributed figures stay out, with a comment in the table saying why,
-  as with MiniMax's April "near $400M".
+## What the data feeds
 
-## Workflow
+Recompute what the change can reach, then test. Independent commands run at the same time, each under `cpu-slots`.
 
-1. **Scope + baseline.** For each source in scope, find its newest existing entry (tail the file / grep the table) so you can tell what's genuinely new.
+| After | Run | Report |
+|---|---|---|
+| A METR or ECI change | `python refit_eci_metr.py --write` | The old and new fit, and any unmatched METR model |
+| Anything that reaches Takeoff or Pacing | `cpu-slots --slots 3 -- python scale_sens.py --write` (~10 min, in the background) | The old and new `_PC_SCALE_SENS_AT` |
+| The same, once the inputs are final | `cpu-slots --slots 2 -- python check_takeoff_numbers.py --write` (~30 s) | The numbers that changed. Read the sentence around each changed tag in `TAKEOFF_MODEL.md`; only the number is rewritten |
+| Everything | The full test suite, split into unit, integration and the rest, run together | Pass counts |
 
-2. **Research in parallel.** For the hardcoded tables (RLI, revenue, Chinese-lab revenue) and to sanity-check the feeds, launch parallel research agents — one per source — that find the canonical source and report only NEW data points beyond the current newest, with exact values, dates, and citations. Instruct them to be factual and to say "no new data" rather than invent.
+A refresh is expected to break tests that name the newest model or a current value. Before retargeting one, establish that the data moved and the code did not break, and keep what the test guards. A timeout under load is rerun alone before it is believed.
 
-3. **Apply downloadable feeds (METR, ECI, data centers).** Download the canonical file to a temp file *in the project directory* (never `/tmp` — the safety classifier flags writes outside the project). Then:
-   - Diff by key column against the current file to confirm **no locally-curated rows would be lost** (ECI key = `Model version`; DC metadata key = `Name`; timelines key = `Data center`+`Date`; METR = model keys). If any local-only rows exist, STOP and ask before overwriting.
-   - Check drift magnitude on existing rows (Epoch recomputes ECI scores live — small drift is expected and fine).
-   - **Diff existing rows' contents too, not just the key set.** A key-set diff shows added and
-     removed rows and hides the ones that matter most: Epoch re-scopes sites and fills blank
-     cells in place. One pull revised Huawei Horinger down 24% (117k → 89k H100e) by splitting
-     its campuses, and filled DayOne Nusajaya's empty `Owner` with `ByteDance #likely, Oracle
-     #likely` — which re-attributed the site off the landlord label and dropped DayOne from the
-     charted roster, failing `test_current_roster_is_what_the_tab_says_it_is`. Expect that test
-     and the ECI frontier guards to move on a refresh, and retarget them deliberately.
-   - Run the orphan check after overwriting: `set(timelines['Data center']) - set(metadata['Name'])`
-     must be empty (see `docs/data-sources.md` *Timeline rows with no metadata row*).
-   - Overwrite the file. Clean up the temp file.
+Update the docs and comments that quote a changed source or value in the same change.
 
-4. **Apply hardcoded tables (RLI, revenue, `_CN_REVENUE`).** Hand-edit new rows in `tracker/data/rli.py` and `tracker/data/revenue.py`. Keep each table's existing sort order and formatting/alignment. For revenue and any low-confidence / third-party-estimate figure that materially bends a projection, ASK the user before adding it rather than deciding unilaterally. When you exclude a figure for a reason (forecast, wrong unit, wrong source class), leave a short comment in the table saying so — otherwise the next run re-litigates it. A check that finds nothing new goes in the report, not in the code.
+## Report
 
-5. **Verify.** After each change, sanity-check with the relevant loader:
-   ```bash
-   python3 -c "from tracker.data.eci import load_eci_frontier as f; print(len(f()))"
-   ```
-   (or `tracker.data.metr.load_frontier`, `tracker.data.datacenters.load_data_centers`, `tracker.data.rli.load_rli_data`, or `tracker.tabs.revenue._cn_rev_rows()` for the Chinese labs, as appropriate). Then run `pytest -q`.
-
-6. **Refit ECI to METR.** After a METR or ECI refresh, run `python refit_eci_metr.py --write` (seconds): it refits `_ECI_METR_FIT`, the ECI-to-METR horizon conversion, and lists any METR model it could not match to an ECI score. Report the old and new fit. When METR has new 2027 frontier models, also check them against the doubling-time prediction in `docs/takeoff.md` (*Out-of-sample check*) and report it.
-7. **Rerun China's scale-dependence range.** After any change that reaches the Takeoff or Pacing defaults, run `cpu-slots --slots 3 -- python scale_sens.py --write` (~10 min): it measures China's crossing at the scale-dependent share's median and 80% edges and rewrites `_PC_SCALE_SENS_AT`, the Pacing card's help. Report the old and new line.
-
-8. **Refresh the Takeoff numbers.** After any data refresh, or a change to a Takeoff default or `takeoff_model.py`, run `cpu-slots --slots 2 -- python check_takeoff_numbers.py --write` (~30 s): it recomputes every model number `TAKEOFF_MODEL.md` and the Takeoff help texts quote, and rewrites `takeoff_numbers.json` and the doc's tags. Report the numbers it lists as changed, and read each changed tag's sentence in `TAKEOFF_MODEL.md`: the words around a number are not rewritten. Without `--write` it checks and changes nothing (`test_takeoff_numbers.py` runs the fast part).
-
-9. **Report.** Give a per-source table: Updated / Already current / Skipped (with reason). For updates, list the specific new entries (name, value, date). For "already current," state you verified against the canonical source. Surface any judgment calls and anything you deliberately left out.
-
-10. **Analyze implications.** Based on the report, see if any key assumptions in e.g. RSI timelines or the pacing plan change.
-
-## Guardrails
-
-- Never invent data values. If research can't confirm a newer figure, report the source as current and move on.
-- Diff before overwriting; never silently drop curated rows.
-- **New data on a new metric is not a refresh.** If a source starts publishing a measure the app doesn't model (a second benchmark, a different scale, an Elo series), report it and offer — do not invent a schema and start filling it in mid-refresh.
-- Don't commit or push unless the user asks.
-- If the tab/data-source structure has changed since this command was written, trust the code (`grep '^def render_'`, the loaders, and the hardcoded `_*_RAW` tables) over this list, and flag the drift so CLAUDE.md, `docs/` and this command can be updated.
+Follow Peter's reporting rules in `~/CLAUDE.md`. Include:
+- **What it means, first:** the headline forecasts before and after (RSI, ultraintelligence, China's crossing), any assumption the new evidence challenges, and anything unusual.
+- **What changed,** per source: the entry, its value, date and source.
+- **What was left out and why,** and any trigger that fired.
+- **What was not checked:** blocked, paywalled, empty, or searched but not read. Say it plainly even when it looks minor.
+- **Decisions,** each with a recommendation.
