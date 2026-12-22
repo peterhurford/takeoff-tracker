@@ -106,6 +106,15 @@ rest, so quality = h_dir + (1 - h_dir) x AI judgment. Ungated, judgment compound
 capability drove takeoff whether or not people had left; gated, it takes over as
 research direction is handed off, which is RSI.
 
+**Trend by type of work.** By default all three stages climb the levels on the automation
+index's one trend. `tk_stage_trend` can instead give each activity its own AL4 line, fitted to
+Anthropic's split by task type (`anthropic_automation_by_type.csv`, April to October 2026), with
+AL5 trailing by the same drawn gap. *Scaled to the index* adds one shift a day, common to every
+type, so their average stays the index's share: median RSI <!--=ab.split_scaled.rsi-->Apr 2028<!--/-->,
+ultraintelligence <!--=ab.split_scaled.ultra-->Oct 2028<!--/-->. *Each at its own rate* drops the shift:
+<!--=ab.split_own.rsi-->Aug 2028<!--/--> and <!--=ab.split_own.ultra-->Nov 2028<!--/-->. That dataset climbs more slowly
+than the index for every type, so the second reading mixes a slower dataset with slower work.
+
 Two settings tie that handoff to judgment. `judgment_today` (default <!--=d.judgment_today-->1<!--/-->) is AI judgment against
 people's today, L, so quality = (h_dir + (1 - h_dir) L J) / (h_dir0 + (1 - h_dir0) L), with J
 AI judgment over today's AI's: today's quality stays 1 and the calibrated pace is untouched,

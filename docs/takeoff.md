@@ -465,6 +465,12 @@ experiments, verification), elements past the second overriding stages in order.
 independently: a median ~1.6 years each to 5% of direction's start.
 `simulate(human_curve=…)` moves each stage along that shape in
 capability-equivalent years (`workflow_state`; `test_human_hours_can_follow_a_given_curve`).
+`tk_stage_trend` (default one trend for all) splits AL4 by activity instead
+(`_tk_split_al4`, `_tk_split_shares`), through the O*NET type each activity maps to
+(`_OPENAI_ONET_FOR_ACTIVITY`); activities with no type stay on the index. *Scaled* is the reading to
+trust for who trails, since every type in that dataset climbs more slowly than the index, so *own
+rate* also carries the dataset's slower pace. `_tk_run` moves each stage's start with it unless set by
+hand (`TestTakeoffStageTrend`).
 The stage halving times only set each stage's pace along its curve, as the weighted
 halving over its own; all default to the index's past-year halving, so pace is 1. The
 judgment elasticity (`taste_slope`, `_tk_taste_default`) is the geometric mean of three
@@ -913,6 +919,11 @@ duration across the post's seven bins at their geometric midpoints (`_rsi_horizo
 error bars from the same fit through every bin's sampling-envelope bound at once. The fan and
 its 40h card share `_rsi_horizon_draws`, on its own generator so the cards after it keep their
 draws; the card is in the coder blend at equal weight (`TestRsiHorizon`).
+
+`_render_rsi_completion()` sets Anthropic's autonomous completion by unit length
+(`anthropic_autonomous_completion.csv`) beside OpenAI's first and latest months. Display only: the labs
+count units and help differently, and OpenAI's months already reach the blend through the horizon
+(`TestRsiCompletion`).
 
 `_render_rsi_perplexity()` charts OpenAI's base-model log-perplexity (`openai_perplexity.csv`,
 `load_openai_perplexity`, the data Anthropic's redraw embeds), the capability lines OpenAI's chart

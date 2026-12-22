@@ -830,6 +830,34 @@ def _rsi_horizon_of(mid_min, success_pct, at=50):
             else float('inf'))
 
 
+def load_rsi_completion():
+    """Anthropic's autonomous completion by unit length, a row per month and bin
+    (`anthropic_autonomous_completion.csv`)."""
+    with data_path('anthropic_autonomous_completion.csv').open() as f:
+        return [{'month': datetime.strptime(r['month'], '%Y-%m'), 'bin': r['bin'],
+                 **{k: float(r[k]) for k in ('mid_h', 'success', 'lo90', 'hi90')}}
+                for r in csv.DictReader(line for line in f if not line.startswith('#'))]
+
+
+def load_rsi_task_success():
+    """OpenAI's zero-intervention success by task length (`openai_task_success.csv`),
+    a row per month and bin, lengths in hours."""
+    with data_path('openai_task_success.csv').open() as f:
+        return [{'month': datetime.strptime(r['start'], '%Y-%m-%d'), 'bin': r['bin'],
+                 'mid_h': float(r['mid_min']) / 60, 'success': float(r['success'])}
+                for r in csv.DictReader(line for line in f if not line.startswith('#'))]
+
+
+def load_rsi_by_type():
+    """Share (0-1) of each Epoch O*NET task type at AL4 or above, by month
+    (`anthropic_automation_by_type.csv`): (mid-month dates, {type: shares})."""
+    with data_path('anthropic_automation_by_type.csv').open() as f:
+        raw = list(csv.DictReader(line for line in f if not line.startswith('#')))
+    dates = [datetime.strptime(r['month'] + '-15', '%Y-%m-%d') for r in raw]
+    return dates, {k: np.array([float(r[k]) / 100 for r in raw])
+                   for k in raw[0] if k != 'month'}
+
+
 def load_rsi_horizon():
     """One row per month (`openai_task_success.csv`): its window, its date at
     the window's midpoint, the 50% horizon in minutes and, as `lo_min` /

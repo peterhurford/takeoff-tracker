@@ -28,7 +28,7 @@ from tracker.data.rsi import (
 from tracker.models.rsi_evidence import _metr_pace_series, _METR_PACE_BW_YEARS
 from tracker.models.takeoff import (
     _TK_AL_STAGE_HOURS_PRIOR, _TK_ACTIVITIES, _TK_COMPUTE_SLOW_YEAR, _TK_DEFAULTS,
-    _TK_MODEL_DEFAULTS, _TK_NEXTSTEP_WEIGHT, _TK_SIM_END_YEAR,
+    _TK_MODEL_DEFAULTS, _TK_NEXTSTEP_WEIGHT, _TK_SIM_END_YEAR, _TK_TREND_OWN, _TK_TREND_SCALED,
     _TK_YEARLY_BASE_YEAR,
     _tk_coding_fit, _tk_copies_yearly, _tk_eci_rates, _tk_eci_today_pace,
     _tk_evidence_chain, _tk_hist_compute_rate, _tk_ladder_curve, _tk_ladder_human_share,
@@ -447,6 +447,8 @@ ABLATIONS = {
     "boost_1x": ({"tk_rsi_compute_boost": 1.0}, ("ultra",)),
     "boost_now": ({"tk_rsi_compute_delay": 0.0}, ("ultra",)),
     "no_adoption": ({"tk_direction_adoption": 0.0}, ("rsi", "ultra")),
+    "split_scaled": ({"tk_stage_trend": _TK_TREND_SCALED}, ("rsi", "ultra")),
+    "split_own": ({"tk_stage_trend": _TK_TREND_OWN}, ("rsi", "ultra")),
     "judgment_low": ({"tk_judgment_today": 0.75}, ("ultra",)),
     "judgment_high": ({"tk_judgment_today": 1.5}, ("ultra",)),
     "no_serial": ({"tk_serial_speedup": 0.0}, ("ultra", "s10")),

@@ -37,7 +37,8 @@ from tracker.data.rsi import (
     _tasteval_predict_fan, _TASTEVAL_PREDICT_FLOOR, _TASTEVAL_PREDICT_HELDOUT,
     _tasteval_predict_mase, _TASTEVAL_PREDICT_MID, _TASTEVAL_PREDICT_RATE,
     _TASTEVAL_PREDICT_TARGET, _TASTEVAL_BOARD_URL, _TASTEVAL_SOURCE_URL, load_rsi_automation,
-    load_rsi_code, load_rsi_experiments, load_rsi_horizon, load_rsi_survey, load_tasteval,
+    load_rsi_code, load_rsi_completion, load_rsi_experiments, load_rsi_horizon, load_rsi_survey,
+    load_rsi_task_success, load_tasteval,
 )
 from tracker.data.aeci import load_anthropic_aeci, load_metr_aeci
 from tracker.models.eci import (
@@ -167,6 +168,8 @@ def render_rsi(end_year):
         _render_rsi_experiments(rsi_end_year)
     with _evidence_section("OpenAI internal task horizon", "horizon"):
         _render_rsi_horizon(rsi_end_year)
+    with _evidence_section("Autonomous work by task length, Anthropic vs OpenAI", "completion"):
+        _render_rsi_completion()
     with _evidence_section("Research direction", "direction"):
         _render_rsi_direction(rsi_end_year)
     with _evidence_section("Research taste (TasteVal)", "tasteval"):
@@ -1138,6 +1141,79 @@ def _render_rsi_horizon(end_year):
          "its sampling-envelope bound at once, wider than a per-month interval. "
          "The mix of tasks people delegate is lengthening, which this does not "
          "control for."))
+
+
+def _render_rsi_completion():
+    """Anthropic's autonomous completion by unit length, a line per month, with
+    OpenAI's first and latest months dashed. Display only."""
+    ours, theirs = load_rsi_completion(), load_rsi_task_success()
+    months = list(dict.fromkeys(r['month'] for r in ours))
+    ends = [theirs[0]['month'], theirs[-1]['month']]
+
+    def at(rows, month, name='2-4h'):
+        return next(r['success'] for r in rows if r['month'] == month and r['bin'] == name)
+    _fn_line(
+        "The share of real research work agents finish with no human help, by how long it "
+        f"would take a person. At 2\u20134 hours, Anthropic went from {at(ours, months[0]):.0f}% "
+        f"({months[0]:%b}) to {at(ours, months[-1]):.0f}% ({months[-1]:%b}) and OpenAI from "
+        f"{at(theirs, ends[0]):.0f}% ({ends[0]:%b}) to {at(theirs, ends[1]):.0f}% ({ends[1]:%b}).",
+        ("with no human help",
+         "The labs count this differently. Anthropic traces whole units of work and counts one "
+         "as assisted if a person supplied access or context; OpenAI rates tasks within coding "
+         "sessions. Each also has its own model estimate how long a person would take. Compare "
+         "the slopes, not the levels."))
+
+    def _build():
+        fig = go.Figure()
+        for month, color in zip(months, ('#f0b89f', '#e08a63', '#b8593a', '#5a2a1c')):
+            rows = [r for r in ours if r['month'] == month]
+            y = np.array([r['success'] for r in rows])
+            fig.add_trace(go.Scatter(
+                x=[r['mid_h'] for r in rows], y=y, mode='lines+markers',
+                name=f'Anthropic, {month:%b %Y}', line=dict(color=color, width=2),
+                error_y=dict(type='data', symmetric=False, thickness=1, color=color,
+                             array=np.array([r['hi90'] for r in rows]) - y,
+                             arrayminus=y - np.array([r['lo90'] for r in rows])),
+                customdata=[[r['bin'], r['lo90'], r['hi90']] for r in rows],
+                hovertemplate='%{customdata[0]}: %{y:.0f}% (90% interval '
+                              '%{customdata[1]:.0f}\u2013%{customdata[2]:.0f}%)'
+                              f'<extra>Anthropic, {month:%b %Y}</extra>'))
+        for month, color in zip(ends, ('#9cc3e6', '#1f618d')):
+            rows = [r for r in theirs if r['month'] == month]
+            fig.add_trace(go.Scatter(
+                x=[r['mid_h'] for r in rows], y=[r['success'] for r in rows],
+                mode='lines+markers', name=f'OpenAI, {month:%b %Y}',
+                line=dict(color=color, width=2, dash='dash'), marker=dict(symbol='square'),
+                customdata=[[r['bin']] for r in rows],
+                hovertemplate='%{customdata[0]}: %{y:.0f}%'
+                              f'<extra>OpenAI, {month:%b %Y}</extra>'))
+        ticks = [0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32]
+        fig.update_layout(
+            height=460, margin=dict(l=50, r=30, t=70, b=40),
+            xaxis=dict(title='Time the work would take a person (log scale)', type='log',
+                       tickvals=ticks, ticktext=[f'{v * 60:g}m' if v < 1 else f'{v:g}h'
+                                                 for v in ticks], **_RSI_AXIS),
+            yaxis=dict(title='Finished with no human help', range=[0, 100], ticksuffix='%',
+                       **_RSI_AXIS),
+            hovermode='closest', plot_bgcolor='white', paper_bgcolor='white',
+            font=dict(color='#1a1a2e'),
+            legend=dict(orientation='h', x=0, xanchor='left', y=1.02, yanchor='bottom',
+                        font=dict(color='#1a1a2e', size=11)),
+            hoverlabel=dict(bgcolor='#ffffff', font_color='#1a1a2e', bordercolor='#5c6370'))
+        return fig
+    st.plotly_chart(_fig_memo(_build), width='stretch', theme=None)
+    _fn_caption(
+        f"Sources: [Anthropic, *How AI is changing AI research*]({_RSI_AUTO_SOURCE_URL}), Figure "
+        f"A1 (Dec 2026), read off the chart; [OpenAI, *Research acceleration*]"
+        f"({_RSI_EXPERIMENT_SOURCE_URL}) (Nov 2026). Drawn at each bin's midpoint. "
+        "Not a forecast input.",
+        ("Drawn at each bin's midpoint",
+         "The geometric midpoint; the open-ended bins at each end are placed by assumption "
+         "(half the first edge, 1.4 times the last)."),
+        ("Not a forecast input",
+         "OpenAI's months already feed the automated-coder blend through the task horizon "
+         "above. Anthropic warns the mix of work changes month to month and that its labels "
+         "are not validated against human raters."))
 
 
 def _render_rsi_perplexity(end_year):

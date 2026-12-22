@@ -2030,7 +2030,8 @@ class TestRsiTab:
         start reads as the last data point."""
         import json
         at = self._rsi_app()
-        # The blend's CDF is excluded: it starts at today, so a divider
+        # Completion by task length has no calendar axis. The blend's CDF is
+        # excluded: it starts at today, so a divider
         # would sit on its own left edge. Calendar charts are the ones whose
         # explicit x range is a pair of date strings.
         charts = [json.loads(el.proto.spec)["layout"]
@@ -2041,7 +2042,7 @@ class TestRsiTab:
             return (x.get("title")
                     and len(rng) == 2 and all(isinstance(v, str) for v in rng))
         series = [L for L in charts if _calendar(L)]
-        assert series and len(series) == len(charts) - 1
+        assert series and len(series) == len(charts) - 2
         for L in series:
             notes = [a for a in L.get("annotations", [])
                      if a.get("text") == "Today"]
@@ -2276,7 +2277,7 @@ class TestTakeoffTab:
         naming its latest reading; the chart sits inside."""
         at = self._app()
         folds = [e for e in at.expander if e.label.endswith("*chart and details*")]
-        assert len(folds) == 11
+        assert len(folds) == 12
         assert all(e.label.startswith("Latest **") for e in folds)
         assert all(e.get("plotly_chart") for e in folds)
         heads = [h.value for h in at.subheader]
@@ -2343,7 +2344,7 @@ class TestTakeoffTab:
         assert any(h.value == "Takeoff" for h in at.header)
         # RSI evidence, capability pace, net pace, pace factors, their multiplication,
         # compute, people, ECI, yearly progress, the distributions, China's takeoff and its pace.
-        assert len(_tk_charts(at)) == 17
+        assert len(_tk_charts(at)) == 18
         # The evidence first, then the takeoff model.
         # The takeoff model's loop and cards lead, then the evidence, then the
         # model's charts.
@@ -2366,7 +2367,7 @@ class TestTakeoffTab:
             assert label in folded, label
         assert any(l.startswith("The multiplication at ") for l in folded)
         import json
-        dist = json.loads(_tk_charts(at)[14].proto.spec)
+        dist = json.loads(_tk_charts(at)[15].proto.spec)
         # Density and cumulative share for RSI, ultraintelligence and the gap.
         assert len(dist["data"]) == 6
         import base64
@@ -2380,7 +2381,7 @@ class TestTakeoffTab:
         titles = " ".join(a["text"] for a in evidence["layout"]["annotations"])
         for name in ("Next-step + TasteVal", "Staff speedup", "Experiments/researcher"):
             assert name in titles
-        yearly = json.loads(_tk_charts(at)[13].proto.spec)
+        yearly = json.loads(_tk_charts(at)[14].proto.spec)
         # Last year measured, this year partly, then each year to the sidebar's.
         assert yearly["data"][0]["x"] == list(range(datetime.now().year - 1, 2031))
         assert yearly["layout"]["yaxis"]["title"]["text"] == "Years of 2025-level ECI progress"
@@ -2390,7 +2391,7 @@ class TestTakeoffTab:
         assert compute["layout"]["yaxis"]["type"] == "log"
         assert {"Coding automated", "RSI", "Ultraintelligence"} <= {
             a.get("text") for a in compute["layout"]["annotations"]}
-        eci = json.loads(_tk_charts(at)[11].proto.spec)
+        eci = json.loads(_tk_charts(at)[12].proto.spec)
         [projected] = [d for d in eci["data"] if d.get("name") == "Projected ECI"]
         # The axis ends on the sidebar's year end; the line runs a month past it.
         assert eci["layout"]["xaxis"]["range"][1].startswith("2030-12-31")
@@ -2454,7 +2455,7 @@ class TestTakeoffTab:
         assert [d["name"] for d in split["data"]] == [
             "Training", "Running AI researchers", "Experiments"]
         people = json.loads(_tk_charts(at)[9].proto.spec)
-        workforce = json.loads(_tk_charts(at)[10].proto.spec)
+        workforce = json.loads(_tk_charts(at)[11].proto.spec)
         assert {"AI researchers", "Human researchers", "Total (humans + AI), FTE"} <= {
             d.get("name") for d in workforce["data"] if d.get("showlegend") is not False}
         # One legend entry per concept: no name shows twice.
@@ -2549,7 +2550,7 @@ class TestTakeoffTab:
         monkeypatch.setattr(tk, "simulate", old_simulator)
         at = self._app()
         assert tk.simulate is not old_simulator
-        assert len(_tk_charts(at)) == 17
+        assert len(_tk_charts(at)) == 18
 
     def test_present_day_feedback_and_evidence_calibration(self, monkeypatch):
         import takeoff_model as tk
@@ -2803,7 +2804,7 @@ class TestTakeoffTab:
         assert _qp(at, "tk_end_year") == ["2035"]
         # The year crops the charts; the cards come from scenarios run to 2040.
         assert [(m.label, m.value) for m in at.metric] == cards
-        eci = json.loads(_tk_charts(at)[11].proto.spec)
+        eci = json.loads(_tk_charts(at)[12].proto.spec)
         assert eci["layout"]["xaxis"]["range"][1].startswith("2035-12-31")
         at.button(key="tk_reset").click().run()
         assert at.number_input(key="tk_end_year").value == 2030
@@ -3099,7 +3100,7 @@ class TestTakeoffTab:
         """The RSI-to-ultraintelligence panel plots no negative gap, matching
         the cards."""
         at = self._app()
-        dist = json.loads(_tk_charts(at)[14].proto.spec)
+        dist = json.loads(_tk_charts(at)[15].proto.spec)
         gap = [tr for tr in dist["data"] if tr.get("legendgroup") == "gap"]
         assert gap
         def xs(x):
@@ -5303,6 +5304,21 @@ class TestPacingTab:
             assert cards["Time for China to surpass"] == "Already level"
             assert not [t for t in at.table if "Source" in t.value.columns]
 
+    def test_stage_trend_in_a_shared_link(self):
+        """The split moves RSI later at own rates and is kept from the URL; a
+        garbled value runs the default."""
+        def rsi(**params):
+            at = _fresh_app()
+            at.query_params.update(tab="takeoff", **params)
+            at.run()
+            _assert_no_error(at, f"Takeoff / {params}")
+            card = next(m.value for m in at.metric if m.label.startswith("RSI: AI directs"))
+            return datetime.strptime(card, "%b %Y")
+        base = rsi()
+        assert rsi(tk_stage_trend="By type of work, each at its own rate") > base
+        assert rsi(tk_stage_trend="Bogus") == base
+        rsi(tk_stage_trend="By type of work, scaled to the index")
+
     def test_malformed_china_settings_in_a_shared_link_are_held_in_range(self):
         """Pacing reads Takeoff's China settings without drawing their inputs,
         so a shared link's out-of-range or garbled value is clamped there."""
@@ -5633,8 +5649,8 @@ class TestTodayForwardMode:
         assert not [c for c in at.checkbox if c.key == "today_fwd"]
 
     def test_takeoff_converts_its_projections_not_the_evidence(self):
-        """The RSI projection's CDF and the twelve takeoff projections (the
-        ECI growth chart and China's takeoff included) go forward; the evidence
+        """The RSI projection's CDF and the thirteen takeoff projections (the
+        ECI growth chart, task types and China's takeoff included) go forward; the evidence
         charts above them keep their history."""
         at = _fresh_app()
         at.run()
@@ -5642,7 +5658,7 @@ class TestTodayForwardMode:
         at.checkbox(key="today_fwd").set_value(True).run()
         specs = self._specs(at)
         fwd = [sp for sp in specs if self._starts_today(sp)]
-        assert len(fwd) == 13
+        assert len(fwd) == 14
         assert fwd[0]["layout"]["yaxis"]["title"]["text"] == "Chance crossed by then"
         assert len(specs) > len(fwd)
 

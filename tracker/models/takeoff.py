@@ -23,7 +23,7 @@ from tracker.data.eci import _eci_mtime, load_eci_compute, load_eci_frontier
 from tracker.data.rsi import (
     _rsi_al5_gap_shape, _rsi_al5_lag, _RSI_AL5_TARGET, _rsi_auto_fit, _rsi_auto_level_fit,
     _rsi_auto_start, _RSI_DIR_TARGET, _rsi_experiment_window, _TASTEVAL_ECI_PER_DOUBLING,
-    load_rsi_automation, load_rsi_experiments, load_rsi_survey,
+    load_rsi_automation, load_rsi_by_type, load_rsi_experiments, load_rsi_survey,
 )
 from tracker.data.aeci import load_metr_aeci
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS
@@ -840,6 +840,14 @@ def _tk_nextstep_curves(n, seed, years=40.0, today=None):
     return t, np.maximum(excess / excess[:, :1], 1e-6)
 
 
+# How research stages share the automation index's climb (`tk_stage_trend`).
+_TK_TREND_SAME = "Same trend for all work"
+_TK_TREND_SCALED = "By type of work, scaled to the index"
+_TK_TREND_OWN = "By type of work, each at its own rate"
+_TK_STAGE_TRENDS = (_TK_TREND_SAME, _TK_TREND_SCALED, _TK_TREND_OWN)
+_TK_DEFAULTS["tk_stage_trend"] = _TK_TREND_SAME
+
+
 def _tk_blend_in_time(t, a, b, weight):
     """Per draw, the curve that reaches each level at `weight` of the way from
     when curve `a` reaches it to when `b` does (both relative to their start,
@@ -855,12 +863,13 @@ def _tk_blend_in_time(t, a, b, weight):
     return out
 
 
-def _tk_ladder_curves(hours, n, seed):
+def _tk_ladder_curves(hours, n, seed, trend=_TK_TREND_SAME):
     """(years, the stages' weighted curve, [one curve per stage]), each one
     row per draw: `_tk_ladder_curve` at `hours` (stages x levels) with each
     draw's own AL4->AL5 gap, the AL5 card's floored lognormal
-    (`_rsi_al5_gap_shape`), from a fixed seed so reruns pair. None if the
-    ladder will not fit."""
+    (`_rsi_al5_gap_shape`), from a fixed seed so reruns pair. A split `trend`
+    puts each activity on its own path (`_tk_split_shares`). None if the ladder
+    will not fit."""
     lag = _rsi_al5_lag(load_rsi_automation())
     if lag is None:
         return None
@@ -870,7 +879,83 @@ def _tk_ladder_curves(hours, n, seed):
     overall = _tk_ladder_curve(hours, lag_days=gaps)
     if overall is None:
         return None
+    if trend != _TK_TREND_SAME:
+        t = overall[0]
+        stages = np.minimum.accumulate(_tk_split_shares(trend, t * 365.25, gaps), axis=-1)
+        return t, np.tensordot(takeoff.WORKFLOW_WEIGHTS, stages, axes=1), list(stages)
     return (*overall, [_tk_ladder_curve(h, lag_days=gaps)[1] for h in hours])
+
+
+def _tk_type_fits():
+    """{task type: (log-odds today, slope per day)} of its AL4+ share, OLS over the
+    months where every type has left zero."""
+    dates, shares = load_rsi_by_type()
+    keep = np.all([v > 0 for v in shares.values()], axis=0)
+    days = np.array([(d - _tk_ladder_start()[0]).total_seconds() / 86400
+                     for d, k in zip(dates, keep) if k])
+    return {name: fit_line(days, _logit(v[keep])) for name, v in shares.items()}
+
+
+def _tk_split_al4(days, trend):
+    """AL4's log-odds at `days` from today, one row per activity in
+    `_TK_ACTIVITIES`, each on its task type's fitted line. Under
+    `_TK_TREND_SCALED` one shift a day, common to every type, makes their
+    average (weighted by unassisted hours) the index's own share, so the types
+    set only who leads and who trails. An activity with no type (work AI
+    created, and verification) stays on the index."""
+    days = np.asarray(days, dtype=float)
+    index = _tk_ladder_start()[1] + _rsi_auto_fit(load_rsi_automation())[2] * days
+    fits = _tk_type_fits()
+    types = [_OPENAI_ONET_FOR_ACTIVITY.get(name) for name, _s, _h in _TK_ACTIVITIES]
+    typed = np.array([k is not None for k in types])
+    out = np.array([index if k is None else fits[k][0] + fits[k][1] * days for k in types])
+    if trend == _TK_TREND_SCALED:
+        lines = out[typed]
+        w = np.array([h[0] for _n, _s, h in _TK_ACTIVITIES])[typed][:, None]
+        w = w / w.sum()
+        # Bisect on the smaller side of the share, in logs, so both tails resolve.
+        sign = np.where(index > 0, -1.0, 1.0)
+        goal = -np.logaddexp(0, -sign * index)
+        lo, hi = index - lines.max(axis=0), index - lines.min(axis=0)
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            got = np.log((w * np.exp(-np.logaddexp(0, -sign * (lines + mid)))).sum(axis=0))
+            low = np.where(sign > 0, got < goal, got > goal)
+            lo, hi = np.where(low, mid, lo), np.where(low, hi, mid)
+        out[typed] = lines + (lo + hi) / 2
+    return out
+
+
+def _tk_split_shares(trend, days, lag_days=None):
+    """Human share of each stage's hours (stages x draws x days) with each
+    activity on its own AL4 path (`_tk_split_al4`). AL5 trails each activity's
+    AL4 by `lag_days` (one per draw; default the index's median gap), and AL2 and
+    AL3, unpublished by type, stay on the index's fits, nested above AL4."""
+    rows = load_rsi_automation()
+    days = np.asarray(days, dtype=float)
+    gaps = np.atleast_1d(_rsi_al5_lag(rows)["lag"] if lag_days is None else lag_days)
+    start = _tk_ladder_start()[0]
+    cum = {}
+    for k in ("al2", "al3"):
+        b, icpt, sl = _rsi_auto_level_fit(rows, k)
+        cum[k] = _inv_logit(icpt + sl * ((start - b).total_seconds() / 86400 + days))
+    # AL5 reads the same paths earlier; a grid reaches back past any draw's gap.
+    grid = np.arange(days.min() - gaps.max() - 15, days.max() + 15, 15.0)
+    al4s, paths = _inv_logit(_tk_split_al4(days, trend)), _tk_split_al4(grid, trend)
+    out = np.zeros((len(takeoff.WORKFLOW_KEYS), len(gaps), len(days)))
+    for (_n, stage, hours), al4, path in zip(_TK_ACTIVITIES, al4s, paths):
+        al5 = _inv_logit(np.interp(days - gaps[:, None], grid, path))
+        al3 = np.maximum(cum["al3"], al4)
+        al2 = np.maximum(cum["al2"], al3)
+        out[takeoff.WORKFLOW_KEYS.index(stage)] += (
+            (1 - al2) * hours[1] + (al2 - al3) * hours[2] + (al3 - al4) * hours[3]
+            + (al4 - al5) * hours[4])
+    return out / np.array(takeoff.WORKFLOW_WEIGHTS)[:, None, None]
+
+
+def _tk_split_starts(trend):
+    """Today's human share per stage (0-1) under a split trend."""
+    return _tk_split_shares(trend, [0.0])[:, 0, 0]
 
 
 _TK_DEFAULTS.update(_tk_human_calibration())

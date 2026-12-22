@@ -3156,6 +3156,61 @@ class TestRsiExperiments:
         assert m_pacing._pc_rsi_experiment_eta(rows) is None
 
 
+class TestRsiCompletion:
+    """Anthropic's autonomous completion by unit length, beside OpenAI's."""
+
+    def test_the_file_reads_as_the_post_states_it(self):
+        rows = d_rsi.load_rsi_completion()
+        assert len(rows) == 28
+        assert all(r['lo90'] <= r['success'] <= r['hi90'] for r in rows)
+        # "about 20% to about 50%" at two to four hours; OpenAI's 23% to 46%.
+        ours = [r['success'] for r in rows if r['bin'] == '2-4h']
+        theirs = [r['success'] for r in d_rsi.load_rsi_task_success() if r['bin'] == '2-4h']
+        assert (ours[0], ours[-1]) == (21, 51)
+        assert (round(theirs[0]), round(theirs[-1])) == (23, 46)
+
+
+class TestTakeoffStageTrend:
+    """Research stages on Anthropic's task-type trends instead of one index."""
+    TYPED = [i for i, a in enumerate(m_takeoff._TK_ACTIVITIES)
+             if a[0] in m_takeoff._OPENAI_ONET_FOR_ACTIVITY]
+
+    def test_the_file_reads_as_the_post_prints_october(self):
+        dates, shares = d_rsi.load_rsi_by_type()
+        assert dates[-1] == datetime(2026, 10, 15)
+        assert {k: round(100 * v[-1]) for k, v in shares.items()} == {
+            "Analyze": 78, "Build": 74, "Communicate": 70, "Run": 64, "Design": 32, "Decide": 14}
+
+    def test_scaled_types_average_to_the_index(self):
+        days = np.array([-120.0, 0.0, 120.0, 400.0])
+        index = m_takeoff._tk_ladder_start()[1] \
+            + d_rsi._rsi_auto_fit(d_rsi.load_rsi_automation())[2] * days
+        w = np.array([m_takeoff._TK_ACTIVITIES[i][2][0] for i in self.TYPED])
+        al4 = stats._inv_logit(m_takeoff._tk_split_al4(days, m_takeoff._TK_TREND_SCALED))
+        assert w @ al4[self.TYPED] / w.sum() == pytest.approx(stats._inv_logit(index), rel=1e-6)
+
+    def test_types_on_the_index_reproduce_the_one_trend(self, monkeypatch):
+        """With every type on the index's own line, the split is the ladder."""
+        centre = m_takeoff._tk_ladder_start()[1]
+        slope = d_rsi._rsi_auto_fit(d_rsi.load_rsi_automation())[2]
+        monkeypatch.setattr(m_takeoff, "_tk_type_fits", lambda: {
+            k: (centre, slope) for k in d_rsi.load_rsi_by_type()[1]})
+        args = (m_takeoff._TK_AL_HUMAN_HOURS, 20, 42)
+        t, _all, same = m_takeoff._tk_ladder_curves(*args)
+        for trend in m_takeoff._TK_STAGE_TRENDS[1:]:
+            _t, _o, split = m_takeoff._tk_ladder_curves(*args, trend)
+            for a, b in zip(same, split):
+                assert b == pytest.approx(a, abs=2e-3)
+
+    def test_deciding_trails_building_and_own_rates_are_slower(self):
+        names = [a[0] for a in m_takeoff._TK_ACTIVITIES]
+        decide, build = names.index("High-level direction"), names.index("Writing code")
+        scaled, own = (m_takeoff._tk_split_al4([0.0, 365.0], t)
+                       for t in m_takeoff._TK_STAGE_TRENDS[1:])
+        assert (scaled[decide] < scaled[build]).all() and (own[decide] < own[build]).all()
+        assert own[decide, 1] < scaled[decide, 1]
+
+
 class TestRsiHorizon:
     """OpenAI's internal 50% task horizon, fitted per month from its binned
     zero-intervention success rates."""
