@@ -17,7 +17,7 @@ from tracker.widgets import (
 )
 from tracker.today_forward import _add_today_vline, _tf
 from tracker.backtest import _backtest_stats, _backtest_summary, _bt_color_for
-from tracker.projection import _add_level_line
+from tracker.projection import _FC_HOVER_DISTANCE, _add_level_line, _fc_line_hit
 from tracker.data.revenue import _ANTHROPIC_REVENUE, _CN_REVENUE, _OPENAI_REVENUE, _parse_revenue
 
 
@@ -330,19 +330,19 @@ def _rev_add_series(fig, sr, backtesting, as_of_date, show_labels):
         # Median projection line
         fig.add_trace(go.Scatter(
             x=p_dates, y=list(pcts[50]),
-            mode='lines',
             line=dict(color=base_color, width=2, dash='dash'),
             name=f'{name} median projection',
             hovertemplate='%{{x|%b %Y}}<br>{name}: %{{y:.1f}}B<extra></extra>'.format(name=name),
+            **_fc_line_hit(base_color),
         ))
 
         # OLS trend line
         fig.add_trace(go.Scatter(
             x=ols_dates, y=list(ols_vals),
-            mode='lines',
             line=dict(color=base_color, width=2),
-            name=f'{name} trend (DT={dt:.0f}d)',
-            hoverinfo='skip', showlegend=True,
+            name=f'{name} trend (DT={dt:.0f}d)', showlegend=True,
+            hovertemplate=f'%{{x|%b %Y}}<br>{name} trend: %{{y:.1f}}B<extra></extra>',
+            **_fc_line_hit(base_color),
         ))
 
     # Data points — split into used vs future when backtesting
@@ -458,7 +458,7 @@ def _rev_chart(cfg, shown, all_series, backtesting, as_of_date, x_start, proj_en
         margin=dict(l=50, r=30, t=30, b=40),
         template="plotly_white",
         legend=dict(x=0.02, y=0.98, bgcolor='rgba(255,255,255,0.8)'),
-        hovermode='x unified',
+        hovermode='closest', hoverdistance=_FC_HOVER_DISTANCE,
     )
     if cfg['log_scale']:
         tickvals = [0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30, 100, 300, 1000, 3000]

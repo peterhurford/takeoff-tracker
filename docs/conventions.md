@@ -82,6 +82,13 @@ are load-bearing:
 
 Guarded by `TestTodayForward` (unit) and `TestTodayForwardMode` (integration).
 
+## Projection charts hover per point
+
+ECI, METR, RLI and Employment (`_fc_layout`) and Revenue's `_rev_chart` hover the one dot or line under the
+pointer. A trend line carries invisible markers larger than any model's (`_fc_line_hit`):
+Plotly gives overlapping hovers to the smaller marker, so with a bare line the line would
+hide the dots it runs through (`test_projection_charts_hover_one_dot_or_line`).
+
 ## Gap bars on hover
 
 `_gap_hover(fig, top, bottom, v_label, h_label=None)` puts two lines (trace names, `hv`

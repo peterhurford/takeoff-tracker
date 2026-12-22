@@ -531,6 +531,22 @@ class TestReleaseLagTab:
             assert above and max(above) >= y - 1e-6
 
 
+@pytest.mark.parametrize("tab", ["ECI", "METR Horizon", "Remote Labor Index", "Employment", "Revenue"])
+def test_projection_charts_hover_one_dot_or_line(tab):
+    """A projection chart hovers the dot or line under the pointer, and no
+    trend line's hover marker is as small as a model's, which would hide it."""
+    at = _fresh_app()
+    at.run()
+    _switch_tab(at, tab)
+    spec = next(sp for sp in (json.loads(c.proto.spec) for c in at.get("plotly_chart"))
+                if sp["layout"].get("height") == (600 if tab == "Revenue" else 650))
+    assert spec["layout"]["hovermode"] == "closest"
+    size = lambda mode: [d["marker"]["size"] for d in spec["data"]
+                         if d.get("hoverinfo") != "skip" and d.get("mode", "").startswith(mode)]
+    if tab != "Employment":   # its one line has no models on it
+        assert min(size("lines+markers")) > max(size("markers"))
+
+
 class TestEciTab:
     """The ECI tab carries the old ECI Company Gap tab: a leaderboard, the
     projection, then the subject's months behind the reference."""

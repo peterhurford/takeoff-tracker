@@ -186,6 +186,17 @@ def _fc_days_to(needed, rate, superexp=False, halflife=None, floor=None):
 # ── Chart traces ────────────────────────────────────────────────────────────
 
 _FC_SEG_COLORS = ['#e74c3c', '#f39c12', '#27ae60']
+_FC_LINE_HIT = 20        # px, diameter of a trend line's invisible hover markers
+_FC_HOVER_DISTANCE = 8   # px past a marker's edge that still hovers it
+
+
+def _fc_line_hit(color):
+    """Trace settings that make a line hoverable without hiding the dots on it:
+    invisible markers larger than a model's, because Plotly gives overlapping
+    hovers to the smaller marker. Transparent, not opacity=0, which the legend
+    draws faintly."""
+    return dict(mode='lines+markers', hoverlabel=dict(bgcolor=color),
+                marker=dict(size=_FC_LINE_HIT, color='rgba(0,0,0,0)', line=dict(width=0)))
 
 
 def _fc_add_trend(fig, dates, y, hover, name, style='fit'):
@@ -197,8 +208,8 @@ def _fc_add_trend(fig, dates, y, hover, name, style='fit'):
         line = dict(color='#2980b9', width=2.5)
     else:
         line = dict(color=style, width=2, dash='dash')
-    fig.add_trace(go.Scatter(x=dates, y=y, mode='lines', line=line, name=name,
-                             hovertext=hover, hoverinfo='text'))
+    fig.add_trace(go.Scatter(x=dates, y=y, line=line, name=name, hovertext=hover,
+                             hoverinfo='text', **_fc_line_hit(line['color'])))
 
 
 def _fc_line_curve(curve, base, params, d0, d1):
@@ -321,7 +332,7 @@ def _fc_layout(fig, x_range, yaxis, **xaxis):
         xaxis=dict(**xaxis, range=x_range, gridcolor='rgba(0,0,0,0.1)',
                    tickfont=dict(color='#1a1a2e'), zeroline=False),
         yaxis=yaxis,
-        hovermode='x unified',
+        hovermode='closest', hoverdistance=_FC_HOVER_DISTANCE,
         legend=dict(yanchor='top', y=0.99, xanchor='left', x=0.01,
                     bgcolor='rgba(255,255,255,0.95)',
                     font=dict(color='#1a1a2e')),
