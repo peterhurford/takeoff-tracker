@@ -73,7 +73,7 @@ A lab reports in its own papers scores that no leaderboard carries yet, so a lea
 
 **OECI:** a model Epoch has not scored joins the ECI frontier at OECI plus the ECI-OECI gap of the newest model with both. The gap recomputes on load, so there is nothing to refit. Fill `epoch_model` once Epoch scores the model.
 
-**AECI:** Anthropic's values and METR's are different fits and stay in separate files. When Epoch scores a new Claude, recheck the AECI-ECI gap.
+**AECI:** Anthropic's values and METR's are different fits and stay in separate files. When Epoch scores a new Claude, recheck the AECI-ECI gap. An internal model that ships gets `released_as` and `released`, and joins the ECI frontier as an estimate until Epoch scores it; then fill `epoch_model`.
 
 **RLI:** a score needs Scale's or CAIS's own run, from either board or a system card that says so. Secondary reports stay out, and so do the rows below the table's floor (Manus 1.0, ChatGPT agent, GPT-5.2 at default).
 

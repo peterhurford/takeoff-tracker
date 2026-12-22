@@ -7893,7 +7893,8 @@ class TestLabRace:
         assert not any('Pro' in n or 'pro' in n for _, _, n in f['openai'])
         assert [n for _, _, n in f['openai_pro']][-1] == 'GPT-5.5 Pro'
         assert f['anthropic_pro'] == []
-        assert f['anthropic'][-1][2] == 'Claude Fable 5.2'
+        assert [n for _, _, n in f['anthropic']][-2:] == \
+            ['Claude Fable 5.2', 'Claude Opus 5.6 (est. from AECI)']
         assert f['anthropic_internal'][0][1] == pytest.approx(159.2, abs=0.1)
         assert f['anthropic_internal'][-1][1] == pytest.approx(180.41, abs=0.1)
         # The Nov model's bar: its AECI 187.7 less the gaps of Opus 5 to Fable 5.2
@@ -8046,16 +8047,42 @@ class TestOpenAIOeci:
         assert est['display_name'].endswith("(est. from OECI)")
 
     def test_a_model_epoch_scores_is_never_estimated(self):
-        """Epoch scores every OECI row, so the frontier carries no estimate."""
+        """Epoch scores every OECI row, so the frontier carries no OECI estimate."""
         fr = d_eci.load_eci_frontier(mtime=d_eci._eci_mtime())
         versions = {m['version'] for m in d_eci._eci_rows_by_version()}
         assert {r['epoch_model'] for r in d_aeci.load_openai_oeci()} <= versions
-        assert not any(m.get('estimated') for m in fr)
+        assert not any(m['display_name'].endswith(d_eci._OECI_EST) for m in fr)
 
     def test_the_file_holds_one_version_of_the_index(self):
         """v1.3's printed values; v1.2 had GPT-6.3 Astra at 171.8."""
         oeci = {r['model']: r['oeci'] for r in d_aeci.load_openai_oeci()}
         assert (oeci['GPT-Ada'], oeci['GPT-6.3 Astra'], oeci['GPT-6.2 Sol']) == (176.9, 174.6, 169.9)
+
+
+class TestAeciEstimates:
+    """A shipped internal model Epoch has not scored joins the released frontier
+    at its AECI less the newest scored Claude's gap (`_aeci_estimates`)."""
+
+    VALID = [{'version': 'Claude Fable 5.2', 'eci_score': 172.0}]
+
+    def test_opus_5_6_enters_at_model_6s_eci_until_epoch_scores_it(self):
+        est, = d_eci._aeci_estimates(self.VALID)
+        assert est['version'] == 'Claude Opus 5.6' and est['estimated']
+        assert est['display_name'].endswith("(est. from AECI)")
+        assert est['date'] == datetime(2026, 12, 21)
+        assert est['eci_score'] == pytest.approx(183.59 - (179.4 - 172.0))
+        scored = self.VALID + [{'version': 'Claude Opus 5.6', 'eci_score': 175.0}]
+        assert d_eci._aeci_estimates(scored) == []
+
+    def test_an_estimate_never_feeds_the_gap_fits(self):
+        """The fits read Epoch's file, not the frontier with estimates in it."""
+        assert not any('est.' in m['version'] for m in d_eci._eci_rows_by_version())
+        assert all(o['model'] != 'Model 6' for o in m_eci._metr_offsets())
+
+    def test_held_releases_count_from_their_own_evidence(self):
+        held = {r['epoch_model']: r for r in m_eci._rl_held_rows()}
+        assert [(held[k]['days_known'], held[k]['days']) for k in
+                ('Claude Opus 5.6', 'GPT-Ada', 'Claude Fable 5.2')] == [(45, 59), (29, 43), (62, 75)]
 
 
 class TestAnthropicAeci:

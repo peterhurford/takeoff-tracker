@@ -9,7 +9,8 @@ from tracker.captions import _fn_caption, _newest, _tab_intro
 from tracker.today_forward import _gap_hover
 from tracker.ship_lag import _ship_lag
 from tracker.models.eci import (
-    _eci_entity_models, _rl_lead_rows, _rl_leads_us, _rl_median, _rl_snapshot_rows,
+    _eci_entity_models, _rl_held_rows, _rl_lead_rows, _rl_leads_us, _rl_median,
+    _rl_snapshot_rows,
     _RL_TOP_TIER,
 )
 
@@ -94,13 +95,25 @@ def render_release_lag():
                "First US release at that ECI": _cell(r['US best'])}
               for r in leads])
 
+    st.subheader("Releases dated by their own evidence")
+    _fn_caption("Recent frontier models known to exist well before they shipped.",
+                ("known to exist", "The first internal use or dated test is on record; "
+                 "training finish is assumed 14 days before it. Opus 5.6 is dated at an "
+                 "early version, Model 6, so its released version finished later and "
+                 "waited less."))
+    st.table([{"Release": r['epoch_model'], "First known": f"{r['known']:%b %d, %Y}",
+               "Evidence": r['evidence'], "Released": f"{r['released']:%b %d, %Y}",
+               "Days, first known to release": r['days_known'],
+               "Days, training to release (est.)": r['days']} for r in _rl_held_rows()])
+
     st.subheader("Fable-tier releases")
     fable = [r for r in sorted(snaps, key=lambda r: r['produced'])
              if r['epoch_model'].startswith(_RL_TOP_TIER)]
     _fn_caption("Training done to release for Anthropic's top-tier line, with the "
                 "internal name where one is published.",
                 ("internal name", "Model 3 Early is Fable 5.2 (its system card, "
-                 "2026-11-09). The other internal models have no published release."))
+                 "2026-11-09). Model 6 became Opus 5.6, not a Fable; the other internal models "
+                 "have no published release."))
     st.table([{"Release": r['epoch_model'],
                "Internal name": r['model'] if r['internal_first'] else "—",
                "Training finished (est.)": f"{r['produced']:%b %d, %Y}",

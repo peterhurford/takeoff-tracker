@@ -914,7 +914,7 @@ training finish 14 days before internal release. So they reach the trained front
 pace (`_TK_ECI_TODAY`), the start draws, Release Lag and Pacing, but not METR's fits, which
 pass METR's rows explicitly. METR's chart draws them apart from its fit, as orange triangles (that chart's AECI) and squares (projected ECI), training ending `_AECI_FINISH_LEAD` before internal release (`test_metr_chart_carries_the_internal_models_after_metrs`). The two charts put Model 4 within 0.2 ECI of each other this way
 (`TestAnthropicAeci`). Fable 5.2's gap (7.29 on Epoch's Dec 21 scores) is a central pick, not a fixed bias: recent
-Claude gaps of 6.4-9.1 (Opus 5 to Fable 5.2) put Model 7 (Nov 2026) at ECI 178.6-181.3. Model 6 is an early snapshot of Opus 5.6 (its system card); it stays internal until Epoch scores Opus 5.6. Claude's gap runs ~3
+Claude gaps of 6.4-9.1 (Opus 5 to Fable 5.2) put Model 7 (Nov 2026) at ECI 178.6-181.3. Model 6 is an early version of Opus 5.6 (its system card): the internal point stays, and Opus 5.6 joins the released frontier at the same ECI, "(est. from AECI)", until Epoch scores it (`_aeci_estimates`, `TestAeciEstimates`). Claude's gap runs ~3
 points above GPT's on Epoch's math, puzzle and game benchmarks, whose share of ECI keeps rising,
 so recheck the gap when Epoch scores the next Claude model.
 

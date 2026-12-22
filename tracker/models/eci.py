@@ -327,9 +327,12 @@ def _eci_training_finish():
     """{Epoch version or internal display name: METR's estimated finish}; the
     internal models after METR's assessment (`_aeci_later_internal`) finish
     `_AECI_FINISH_LEAD` before their internal release, METR's central lead, and
-    a release in `_FIRST_TESTED` as long before its first dated test."""
+    a release that was one of them takes its date (`released_as`), and one in
+    `_FIRST_TESTED` finishes as long before its first dated test."""
     out = {f"{r['model']} (internal)": r['date'] - _AECI_FINISH_LEAD
            for r in _aeci_later_internal(0.0)}
+    out.update({r['released_as']: r['date'] - _AECI_FINISH_LEAD
+                for r in load_anthropic_aeci() if r['released_as']})
     out.update({k: d - _AECI_FINISH_LEAD for k, d in _FIRST_TESTED.items()})
     for r in load_metr_aeci():
         if r['chart'] != 'anthropic' or r['produced'] is None:
@@ -353,6 +356,28 @@ def _rl_snapshot_rows():
             for r in load_metr_aeci()
             if r['chart'] == 'anthropic' and r['produced'] is not None
             and r['epoch_model'] in rel]
+
+
+def _rl_held_rows():
+    """Releases with their own evidence of when they were trained, newest first:
+    Anthropic's shipped internal models and `_FIRST_TESTED`. 'known' is the first
+    day the model is known to exist (internal use, or a dated test); 'produced'
+    is the estimated finish before it."""
+    out = [dict(r, known=r['available'], evidence=f"internal use, as {r['model']}")
+           for r in _rl_snapshot_rows() if r['internal_first']]
+    out += [{'epoch_model': r['released_as'], 'known': r['date'], 'released': r['released'],
+             'evidence': f"internal use, as {r['model']}"}
+            for r in load_anthropic_aeci() if r['released_as']]
+    rel = {m['version']: m['date'] for m in _eci_rows_by_version()}
+    out += [{'epoch_model': k, 'known': d, 'released': rel[k],
+             'evidence': "red-teaming, in its system card"}
+            for k, d in _FIRST_TESTED.items() if k in rel]
+    fin = _eci_training_finish()
+    for r in out:
+        r['produced'] = fin[r['epoch_model']]
+        r['days'] = (r['released'] - r['produced']).days
+        r['days_known'] = (r['released'] - r['known']).days
+    return sorted(out, key=lambda r: r['released'], reverse=True)
 
 
 def _rl_model_days(model):

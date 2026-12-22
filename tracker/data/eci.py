@@ -8,7 +8,7 @@ import numpy as np
 import streamlit as st
 
 from tracker.config import data_path
-from tracker.data.aeci import load_openai_oeci
+from tracker.data.aeci import load_anthropic_aeci, load_openai_oeci
 
 
 def _eci_mtime():
@@ -70,6 +70,28 @@ def _oeci_estimates(valid):
             if r['date'] > anchor['date'] and r['model'] not in eci and not r['epoch_model']]
 
 
+_AECI_EST = " (est. from AECI)"
+
+
+def _aeci_estimates(valid):
+    """Shipped Claude models Epoch has not scored (`released_as` in
+    `anthropic_aeci.csv`), on Epoch's scale: the internal snapshot's AECI less the
+    newest scored Claude's gap, as `_aeci_later_internal` maps the same row. Each
+    drops out once Epoch scores it (`TestAeciEstimates`)."""
+    eci = {m['version']: m['eci_score'] for m in valid}
+    rows = [r for r in load_anthropic_aeci() if r['lab'] == 'Anthropic']
+    scored = [r for r in rows if r['epoch_model'] in eci]
+    if not scored:
+        return []
+    anchor = max(scored, key=lambda r: (r['date'], r['aeci']))
+    gap = anchor['aeci'] - eci[anchor['epoch_model']]
+    return [{'version': r['released_as'], 'name': r['released_as'],
+             'display_name': r['released_as'] + _AECI_EST, 'date': r['released'],
+             'eci_score': r['aeci'] - gap, 'organization': 'Anthropic',
+             'country': 'United States of America', 'estimated': True}
+            for r in rows if r['released_as'] and r['released_as'] not in eci]
+
+
 @st.cache_data
 def load_eci_frontier(mtime=None, country=None, orgs=None, full_window=False):
     csv_path = data_path('epoch_capabilities_index.csv')
@@ -100,7 +122,7 @@ def load_eci_frontier(mtime=None, country=None, orgs=None, full_window=False):
                           if r.get('ECI low') and r.get('ECI high') else None),
         })
 
-    valid.extend(_oeci_estimates(valid))
+    valid.extend(_oeci_estimates(valid) + _aeci_estimates(valid))
 
     # Dedup: keep highest-scoring variant per model name
     best_by_name = {}
