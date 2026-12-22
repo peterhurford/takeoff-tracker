@@ -114,6 +114,11 @@ type, so their average stays the index's share: median RSI <!--=ab.split_scaled.
 ultraintelligence <!--=ab.split_scaled.ultra-->Oct 2028<!--/-->. *Each at its own rate* drops the shift:
 <!--=ab.split_own.rsi-->Aug 2028<!--/--> and <!--=ab.split_own.ultra-->Nov 2028<!--/-->. That dataset climbs more slowly
 than the index for every type, so the second reading mixes a slower dataset with slower work.
+*Weighing both speeds* gives each scenario one or the other. The odds start at `tk_index_speed_prior`
+(50%) and are updated by how well each speed forecasts the split's October from its April and July:
+the types' weighted mean miss in log-odds, normal, with their scatter plus a shared shock (half-normal,
+scale 0.5, a judgment) integrated out. Median RSI <!--=ab.split_mix.rsi-->Jul 2028<!--/-->, ultraintelligence
+<!--=ab.split_mix.ultra-->Oct 2028<!--/-->. Every split draws each type's line from its fit's uncertainty.
 
 Two settings tie that handoff to judgment. `judgment_today` (default <!--=d.judgment_today-->1<!--/-->) is AI judgment against
 people's today, L, so quality = (h_dir + (1 - h_dir) L J) / (h_dir0 + (1 - h_dir0) L), with J

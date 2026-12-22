@@ -466,11 +466,13 @@ independently: a median ~1.6 years each to 5% of direction's start.
 `simulate(human_curve=…)` moves each stage along that shape in
 capability-equivalent years (`workflow_state`; `test_human_hours_can_follow_a_given_curve`).
 `tk_stage_trend` (default one trend for all) splits AL4 by activity instead
-(`_tk_split_al4`, `_tk_split_shares`), through the O*NET type each activity maps to
+(`_tk_split_al4`, `_tk_split_shares`, lines per draw from `_tk_type_draws`), through the O*NET type each activity maps to
 (`_OPENAI_ONET_FOR_ACTIVITY`); activities with no type stay on the index. *Scaled* is the reading to
 trust for who trails, since every type in that dataset climbs more slowly than the index, so *own
 rate* also carries the dataset's slower pace. `_tk_run` moves each stage's start with it unless set by
-hand (`TestTakeoffStageTrend`).
+hand (`TestTakeoffStageTrend`). *Weighing both speeds* mixes per scenario at `_tk_index_speed_odds`: the two
+speeds forecast October with errors that differ only by a constant across types, so the evidence is one
+number, the mean miss, and treating the six types as independent would overstate it.
 The stage halving times only set each stage's pace along its curve, as the weighted
 halving over its own; all default to the index's past-year halving, so pace is 1. The
 judgment elasticity (`taste_slope`, `_tk_taste_default`) is the geometric mean of three
@@ -764,12 +766,12 @@ Nine things are load-bearing.
    points leave the far tail no freedom, so
    move the 90th percentile to change it
    (`test_lag_band_is_a_long_tail_above_the_shortest_measured_step`).
-   `rsi_al5_lag_mo` sets the median. The AL5 milestone card reads it through
-   `_pc_al5_lag_days`: at its default (the ladder's lag as the box rounds it) the card
-   takes the ladder's own tail, as on a first load before the box exists; a value set by
-   hand keeps 2x itself, and is in `_pc_rsi_components`' `data_key` so the cached card
-   follows it (`test_the_al5_card_keeps_the_ladder_tail_once_the_lag_box_exists`,
-   `test_setting_the_al5_lag_moves_the_al5_card`).
+   `rsi_al5_lag_mo` moves the chart's fan and the section's own card only. The AL5 *milestone*
+   card is read off the simulation (`_tk_al5_at`): each scenario's gap along its own pace of
+   progress, capped at its RSI date under *Autopilot from RSI*, so it cannot fall after RSI. It is
+   an output: the run reads the gap, never the card, so nothing is circular. The run starts
+   below the cards, so `_fill_al5_card` draws into a slot, the raw trend until then
+   (`TestAl5FollowsTheRun`, `test_the_al5_card_follows_the_simulation`).
 9. **Both fans come off the same sampled AL4 paths**, AL5's being those paths
    shifted per sample, so the two cannot tell different stories about the rung
    they share; `_pc_rsi_al5_eta` likewise calls `_pc_rsi_auto_eta` and shifts

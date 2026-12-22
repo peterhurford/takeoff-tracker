@@ -3186,29 +3186,64 @@ class TestTakeoffStageTrend:
         index = m_takeoff._tk_ladder_start()[1] \
             + d_rsi._rsi_auto_fit(d_rsi.load_rsi_automation())[2] * days
         w = np.array([m_takeoff._TK_ACTIVITIES[i][2][0] for i in self.TYPED])
-        al4 = stats._inv_logit(m_takeoff._tk_split_al4(days, m_takeoff._TK_TREND_SCALED))
+        al4 = stats._inv_logit(m_takeoff._tk_split_al4(days, True))[:, 0]
         assert w @ al4[self.TYPED] / w.sum() == pytest.approx(stats._inv_logit(index), rel=1e-6)
 
     def test_types_on_the_index_reproduce_the_one_trend(self, monkeypatch):
         """With every type on the index's own line, the split is the ladder."""
         centre = m_takeoff._tk_ladder_start()[1]
         slope = d_rsi._rsi_auto_fit(d_rsi.load_rsi_automation())[2]
-        monkeypatch.setattr(m_takeoff, "_tk_type_fits", lambda: {
-            k: (centre, slope) for k in d_rsi.load_rsi_by_type()[1]})
+        monkeypatch.setattr(m_takeoff, "_tk_type_draws", lambda n, seed: (
+            np.full((6, n), centre), np.full((6, n), slope)))
         args = (m_takeoff._TK_AL_HUMAN_HOURS, 20, 42)
         t, _all, same = m_takeoff._tk_ladder_curves(*args)
         for trend in m_takeoff._TK_STAGE_TRENDS[1:]:
             _t, _o, split = m_takeoff._tk_ladder_curves(*args, trend)
             for a, b in zip(same, split):
-                assert b == pytest.approx(a, abs=2e-3)
+                assert b == pytest.approx(a, abs=5e-3)
+            assert m_takeoff._tk_al5_years(20, 42, trend, 0.5) == pytest.approx(
+                m_takeoff._tk_al5_years(20, 42, m_takeoff._TK_TREND_SAME, 0.5), abs=0.06)
 
     def test_deciding_trails_building_and_own_rates_are_slower(self):
         names = [a[0] for a in m_takeoff._TK_ACTIVITIES]
         decide, build = names.index("High-level direction"), names.index("Writing code")
-        scaled, own = (m_takeoff._tk_split_al4([0.0, 365.0], t)
-                       for t in m_takeoff._TK_STAGE_TRENDS[1:])
+        scaled, own = (m_takeoff._tk_split_al4([0.0, 365.0], s)[:, 0] for s in (True, False))
         assert (scaled[decide] < scaled[build]).all() and (own[decide] < own[build]).all()
         assert own[decide, 1] < scaled[decide, 1]
+
+    def test_line_draws_centre_on_the_fit_and_never_fall(self):
+        icpt, slope = m_takeoff._tk_type_draws(20000, 42)
+        fits = np.array(list(m_takeoff._tk_type_fits().values()))
+        assert np.median(icpt, axis=1) == pytest.approx(fits[:, 0], abs=0.05)
+        assert (slope > 0).all()
+        assert np.median(slope, axis=1) == pytest.approx(fits[:, 1], rel=0.1)
+
+    def test_the_mixture_draws_its_odds(self):
+        odds = m_takeoff._tk_index_speed_odds
+        assert odds(0) == 0 and odds(1) == 1
+        assert odds(0.25) < odds(0.5) < odds(0.75)
+        # The types moved into October at nearer their own rates than the index's.
+        assert odds(0.5) < 0.5
+        shared, _lines = m_takeoff._tk_split_draws(m_takeoff._TK_TREND_MIX, 1000, 42, 0.5)
+        assert shared.mean() == pytest.approx(odds(0.5), abs=0.001)
+
+
+class TestAl5FollowsTheRun:
+    """The AL5 date read off a run: its gap at the run's own pace, by RSI at the latest."""
+
+    def test_pace_and_rsi_set_the_date(self, monkeypatch):
+        import tracker.models.takeoff_runs as runs
+        monkeypatch.setattr(runs, "_tk_al5_years", lambda *a: np.array([1.0, 1.0, 1.0]))
+        years = np.linspace(0, 4, 49)
+        run = {"params": {"seed": 1, "rsi_autopilot": 1.0},
+               "result": {"events": {"RSI": np.array([3.0, 3.0, 0.5])},
+                          "capability_rate": np.array([2.0, 2.0, 2.0]),
+                          # today's pace, twice it, today's
+                          "workflow_progress": {"years": years, "capability_log": np.array(
+                              [2 * years, 4 * years, 2 * years])}}}
+        assert runs._tk_al5_at(run) == pytest.approx([1.0, 0.5, 0.5])
+        run["params"]["rsi_autopilot"] = 0.0
+        assert runs._tk_al5_at(run) == pytest.approx([1.0, 0.5, 1.0])
 
 
 class TestRsiHorizon:

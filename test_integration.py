@@ -2660,30 +2660,23 @@ class TestTakeoffTab:
                 return want, e.value
         raise AssertionError("no AL5 card")
 
-    def test_the_al5_card_keeps_the_ladder_tail_once_the_lag_box_exists(self):
-        """Once the lag box has stored its default, a recomputed AL5 card (here a
-        new seed) is the one a fresh session at that seed shows: the ladder's
-        long tail, not a hand-set lag's."""
+    def test_the_al5_card_follows_the_simulation(self):
+        """The AL5 card is an output of the run: never after RSI, moved by the
+        run's settings and not by the chart's own lag box."""
         at = self._app()
-        assert "rsi_al5_lag_mo" in at.session_state
-        at.number_input(key="tk_seed").set_value(9173).run()
+        def dates(at):
+            rsi = next(m.value for m in at.metric if m.label.startswith("RSI: AI directs"))
+            return (datetime.strptime(self._al5_card(at)[0], "%b %Y"),
+                    datetime.strptime(rsi, "%b %Y"))
+        al5, rsi = dates(at)
+        assert al5 <= rsi
         card = self._al5_card(at)
-        fresh = _fresh_app()
-        fresh.query_params["tab"] = "takeoff"
-        fresh.query_params["tk_seed"] = "9173"
-        fresh.run()
-        assert self._al5_card(fresh) == card
-        med, ci = card
-        late = ci.split(" \u2013 ")[-1]
-        gap = datetime.strptime(late, "%b %Y") - datetime.strptime(med, "%b %Y")
-        assert gap.days > 2 * 365
-
-    def test_setting_the_al5_lag_moves_the_al5_card(self):
-        at = self._app()
-        med = datetime.strptime(self._al5_card(at)[0], "%b %Y")
         at.number_input(key="rsi_al5_lag_mo").set_value(24.0).run()
         _assert_no_error(at, "Takeoff / AL5 lag 24 months")
-        assert datetime.strptime(self._al5_card(at)[0], "%b %Y") > med
+        assert self._al5_card(at) == card
+        at.checkbox(key="tk_rsi_autopilot").set_value(False).run()
+        _assert_no_error(at, "Takeoff / autopilot off")
+        assert dates(at)[0] >= al5
 
     def test_grounded_thresholds_and_workflow_floor(self):
         """A human-work floor above the RSI bar rules RSI out, and reset restores it."""
@@ -5318,6 +5311,10 @@ class TestPacingTab:
         assert rsi(tk_stage_trend="By type of work, each at its own rate") > base
         assert rsi(tk_stage_trend="Bogus") == base
         rsi(tk_stage_trend="By type of work, scaled to the index")
+        mix = "By type of work, weighing both speeds"
+        assert base <= rsi(tk_stage_trend=mix)
+        assert rsi(tk_stage_trend=mix, tk_index_speed_prior="0") >= rsi(
+            tk_stage_trend=mix, tk_index_speed_prior="100")
 
     def test_malformed_china_settings_in_a_shared_link_are_held_in_range(self):
         """Pacing reads Takeoff's China settings without drawing their inputs,

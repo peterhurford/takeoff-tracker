@@ -844,8 +844,14 @@ def _tk_nextstep_curves(n, seed, years=40.0, today=None):
 _TK_TREND_SAME = "Same trend for all work"
 _TK_TREND_SCALED = "By type of work, scaled to the index"
 _TK_TREND_OWN = "By type of work, each at its own rate"
-_TK_STAGE_TRENDS = (_TK_TREND_SAME, _TK_TREND_SCALED, _TK_TREND_OWN)
+_TK_TREND_MIX = "By type of work, weighing both speeds"
+_TK_STAGE_TRENDS = (_TK_TREND_SAME, _TK_TREND_MIX, _TK_TREND_SCALED, _TK_TREND_OWN)
 _TK_DEFAULTS["tk_stage_trend"] = _TK_TREND_SAME
+# `_TK_TREND_MIX`: the odds, before the split's own October readings, that every type
+# moves at the index's speed (%), and the spread (half-normal scale, log-odds) of the
+# shock all types share in a quarter. Judgments.
+_TK_DEFAULTS["tk_index_speed_prior"] = 50.0
+_TK_SPLIT_SHOCK = 0.5
 
 
 def _tk_blend_in_time(t, a, b, weight):
@@ -863,99 +869,232 @@ def _tk_blend_in_time(t, a, b, weight):
     return out
 
 
-def _tk_ladder_curves(hours, n, seed, trend=_TK_TREND_SAME):
+def _tk_ladder_curves(hours, n, seed, trend=_TK_TREND_SAME,
+                      prior=_TK_DEFAULTS["tk_index_speed_prior"] / 100):
     """(years, the stages' weighted curve, [one curve per stage]), each one
     row per draw: `_tk_ladder_curve` at `hours` (stages x levels) with each
     draw's own AL4->AL5 gap, the AL5 card's floored lognormal
     (`_rsi_al5_gap_shape`), from a fixed seed so reruns pair. A split `trend`
     puts each activity on its own path (`_tk_split_shares`). None if the ladder
     will not fit."""
-    lag = _rsi_al5_lag(load_rsi_automation())
-    if lag is None:
+    gaps = _tk_gap_draws(n, seed)
+    if gaps is None:
         return None
-    floor, mu, sigma = _rsi_al5_gap_shape(lag['lag'], lag['slow'], lag['floor'])
-    rng = np.random.default_rng(int(seed) + 7)
-    gaps = floor + np.exp(rng.normal(mu, sigma, n))
     overall = _tk_ladder_curve(hours, lag_days=gaps)
     if overall is None:
         return None
     if trend != _TK_TREND_SAME:
         t = overall[0]
-        stages = np.minimum.accumulate(_tk_split_shares(trend, t * 365.25, gaps), axis=-1)
+        stages = np.minimum.accumulate(_tk_split_shares(
+            t * 365.25, gaps, *_tk_split_draws(trend, n, seed, prior)), axis=-1)
         return t, np.tensordot(takeoff.WORKFLOW_WEIGHTS, stages, axes=1), list(stages)
     return (*overall, [_tk_ladder_curve(h, lag_days=gaps)[1] for h in hours])
 
 
-def _tk_type_fits():
-    """{task type: (log-odds today, slope per day)} of its AL4+ share, OLS over the
-    months where every type has left zero."""
+def _tk_type_weights(names):
+    """Each task type's share of the typed work, by unassisted hours."""
+    w = dict.fromkeys(names, 0.0)
+    for name, _s, hours in _TK_ACTIVITIES:
+        if name in _OPENAI_ONET_FOR_ACTIVITY:
+            w[_OPENAI_ONET_FOR_ACTIVITY[name]] += hours[0]
+    return np.array(list(w.values())) / sum(w.values())
+
+
+def _tk_type_points():
+    """(type names, days from today, log-odds types x months) of the AL4+ shares
+    over the months where every type has left zero."""
     dates, shares = load_rsi_by_type()
     keep = np.all([v > 0 for v in shares.values()], axis=0)
     days = np.array([(d - _tk_ladder_start()[0]).total_seconds() / 86400
                      for d, k in zip(dates, keep) if k])
-    return {name: fit_line(days, _logit(v[keep])) for name, v in shares.items()}
+    return list(shares), days, np.array([_logit(v[keep]) for v in shares.values()])
 
 
-def _tk_split_al4(days, trend):
-    """AL4's log-odds at `days` from today, one row per activity in
-    `_TK_ACTIVITIES`, each on its task type's fitted line. Under
-    `_TK_TREND_SCALED` one shift a day, common to every type, makes their
-    average (weighted by unassisted hours) the index's own share, so the types
-    set only who leads and who trails. An activity with no type (work AI
-    created, and verification) stays on the index."""
+def _tk_type_fits():
+    """{task type: (log-odds today, slope per day)}: OLS over `_tk_type_points`."""
+    names, days, y = _tk_type_points()
+    return {k: fit_line(days, row) for k, row in zip(names, y)}
+
+
+def _tk_type_draws(n, seed):
+    """(log-odds today, slope per day), each types x draws: the posterior of
+    each type's line under a flat prior, slopes kept positive, one noise
+    variance pooled across types (three points each leave one degree of freedom)."""
+    _names, days, y = _tk_type_points()
+    icpt, slope = np.array(list(_tk_type_fits().values())).T
+    mid, sxx = days.mean(), ((days - days.mean()) ** 2).sum()
+    dof = y.shape[0] * (len(days) - 2)
+    sse = ((y - icpt[:, None] - slope[:, None] * days) ** 2).sum()
+    rng = np.random.default_rng(int(seed) + 13)
+    sd = np.sqrt(sse / rng.chisquare(dof, n))
+    level = (icpt + slope * mid)[:, None] + sd / np.sqrt(len(days)) * rng.normal(size=(len(y), n))
+    z = rng.normal(size=(len(y), n))
+    for _ in range(50):
+        slopes = slope[:, None] + sd / np.sqrt(sxx) * z
+        bad = slopes <= 0
+        if not bad.any():
+            break
+        z[bad] = rng.normal(size=int(bad.sum()))
+    slopes = np.maximum(slopes, 1e-6)
+    return level - slopes * mid, slopes
+
+
+def _tk_index_speed_odds(prior):
+    """P (0-1) that the types move at the index's speed, not their own, from
+    `prior` and each account's forecast of the split's last reading off the two before.
+    The two forecasts differ only by a constant across types, so the evidence is
+    the types' weighted mean miss: normal, its variance the types' scatter plus
+    a shared shock of half-normal scale `_TK_SPLIT_SHOCK`, integrated out."""
+    names, days, y = _tk_type_points()
+    w = _tk_type_weights(names)
+    slope = (y[:, -2] - y[:, -3]) / (days[-2] - days[-3])
+    miss = y[:, -1] - y[:, -2] - slope * (days[-1] - days[-2])
+    own = float(w @ miss)
+    rows, start = load_rsi_automation(), _tk_ladder_start()[0]
+    at = lambda d: _logit(min(rows, key=lambda r: abs(
+        (r["date"] - start).total_seconds() / 86400 - d))["al4"] / 100)
+    shared = float(w @ (y[:, -1] - y[:, -2])) - (at(days[-1]) - at(days[-2]))
+    noise = np.var(miss, ddof=1) * float(w @ w)
+    tau = np.linspace(0, 6 * _TK_SPLIT_SHOCK, 2001)
+    var = tau ** 2 + noise
+    like = [float((np.exp(-tau ** 2 / 2 / _TK_SPLIT_SHOCK ** 2 - m ** 2 / 2 / var)
+                   / np.sqrt(var)).sum()) for m in (shared, own)]
+    p = float(np.clip(prior, 0, 1))
+    return p * like[0] / (p * like[0] + (1 - p) * like[1])
+
+
+def _tk_split_al4(days, shared, lines=None):
+    """AL4's log-odds at `days` from today, activities (`_TK_ACTIVITIES`) x draws x
+    days, each on its task type's line (`lines`, types x draws; default the
+    fit). In a draw whose `shared` is true, one shift a day, common to every type,
+    makes their average (weighted by unassisted hours) the index's own share, so
+    the types set only who leads and who trails. An activity with no type (work
+    AI created, and verification) stays on the index."""
     days = np.asarray(days, dtype=float)
+    names = _tk_type_points()[0]
     index = _tk_ladder_start()[1] + _rsi_auto_fit(load_rsi_automation())[2] * days
-    fits = _tk_type_fits()
-    types = [_OPENAI_ONET_FOR_ACTIVITY.get(name) for name, _s, _h in _TK_ACTIVITIES]
-    typed = np.array([k is not None for k in types])
-    out = np.array([index if k is None else fits[k][0] + fits[k][1] * days for k in types])
-    if trend == _TK_TREND_SCALED:
-        lines = out[typed]
-        w = np.array([h[0] for _n, _s, h in _TK_ACTIVITIES])[typed][:, None]
-        w = w / w.sum()
-        # Bisect on the smaller side of the share, in logs, so both tails resolve.
+    if lines is None:
+        lines = [np.array(v)[:, None] for v in zip(*_tk_type_fits().values())]
+    shared = np.broadcast_to(np.atleast_1d(shared), (lines[0].shape[1],))
+    y = lines[0][..., None] + lines[1][..., None] * days
+    if shared.any():
+        base, w = y[:, shared], _tk_type_weights(names)[:, None, None]
+        # Newton on the smaller side of the share, in logs, so both tails resolve;
+        # the shift lies between the index less the highest and the lowest line.
         sign = np.where(index > 0, -1.0, 1.0)
         goal = -np.logaddexp(0, -sign * index)
-        lo, hi = index - lines.max(axis=0), index - lines.min(axis=0)
-        for _ in range(60):
-            mid = (lo + hi) / 2
-            got = np.log((w * np.exp(-np.logaddexp(0, -sign * (lines + mid)))).sum(axis=0))
-            low = np.where(sign > 0, got < goal, got > goal)
-            lo, hi = np.where(low, mid, lo), np.where(low, hi, mid)
-        out[typed] = lines + (lo + hi) / 2
-    return out
+        lo, hi = index - base.max(axis=0), index - base.min(axis=0)
+        shift = (lo + hi) / 2
+        for _ in range(12):
+            p = _inv_logit(sign * (base + shift))
+            total = (w * p).sum(axis=0)
+            step = (np.log(total) - goal) * total / (w * p * (1 - p)).sum(axis=0)
+            shift = np.clip(shift - sign * step, lo, hi)
+            if np.abs(step).max() < 1e-7:
+                break
+        y[:, shared] = base + shift
+    flat = np.broadcast_to(index, y.shape[1:])
+    return np.array([y[names.index(_OPENAI_ONET_FOR_ACTIVITY[a[0]])]
+                     if a[0] in _OPENAI_ONET_FOR_ACTIVITY else flat for a in _TK_ACTIVITIES])
 
 
-def _tk_split_shares(trend, days, lag_days=None):
-    """Human share of each stage's hours (stages x draws x days) with each
-    activity on its own AL4 path (`_tk_split_al4`). AL5 trails each activity's
-    AL4 by `lag_days` (one per draw; default the index's median gap), and AL2 and
-    AL3, unpublished by type, stay on the index's fits, nested above AL4."""
-    rows = load_rsi_automation()
+def _tk_split_draws(trend, n, seed, prior):
+    """(shared, lines) for `n` scenarios under a split `trend`: which draws run at
+    the index's speed, all, none or, weighing both, each with the odds
+    `_tk_index_speed_odds` leaves, and each draw's line per type."""
+    odds = {_TK_TREND_SCALED: 1.0, _TK_TREND_OWN: 0.0}.get(trend)
+    if odds is None:
+        odds = _tk_index_speed_odds(prior)
+    # An even spread shuffled, so the share of scenarios is the odds, not a draw of them.
+    u = np.random.default_rng(int(seed) + 17).permutation((np.arange(n) + 0.5) / n)
+    return u < odds, _tk_type_draws(n, seed)
+
+
+def _tk_even_interp(x, start, step, y):
+    """Linear interpolation of `y` (draws x grid) at `x` (draws x points) on an even
+    grid from `start`, held past its ends."""
+    at = np.clip((x - start) / step, 0, y.shape[1] - 1.000001)
+    i = at.astype(int)
+    f = at - i
+    return np.take_along_axis(y, i, 1) * (1 - f) + np.take_along_axis(y, i + 1, 1) * f
+
+
+# The split paths' grid, days from today: before it AL4 is ~0, after it ~100%.
+_TK_SPLIT_GRID = np.arange(-8 * 365.0, 12 * 365.0, 15.0)
+
+
+def _tk_split_levels(days, gaps, shared, lines=None):
+    """Per activity, (AL4, AL5) shares, draws x days, AL5 trailing by each draw's `gaps`."""
     days = np.asarray(days, dtype=float)
-    gaps = np.atleast_1d(_rsi_al5_lag(rows)["lag"] if lag_days is None else lag_days)
+    grid, step = _TK_SPLIT_GRID, _TK_SPLIT_GRID[1] - _TK_SPLIT_GRID[0]
+    done = {}
+    for (name, _s, _h), path in zip(_TK_ACTIVITIES, _tk_split_al4(grid, shared, lines)):
+        kind = _OPENAI_ONET_FOR_ACTIVITY.get(name)
+        if kind not in done:
+            path = np.broadcast_to(path, (len(gaps), len(grid)))
+            done[kind] = tuple(_inv_logit(_tk_even_interp(
+                np.broadcast_to(x, (len(gaps), len(days))), grid[0], step, path))
+                for x in (days, days - gaps[:, None]))
+        yield done[kind]
+
+
+def _tk_split_shares(days, gaps, shared, lines=None):
+    """Human share of each stage's hours (stages x draws x days) with each
+    activity on its own path (`_tk_split_levels`). AL2 and AL3, unpublished by
+    type, stay on the index's fits, nested above AL4."""
+    rows = load_rsi_automation()
+    days, gaps = np.asarray(days, dtype=float), np.atleast_1d(gaps)
     start = _tk_ladder_start()[0]
     cum = {}
     for k in ("al2", "al3"):
         b, icpt, sl = _rsi_auto_level_fit(rows, k)
         cum[k] = _inv_logit(icpt + sl * ((start - b).total_seconds() / 86400 + days))
-    # AL5 reads the same paths earlier; a grid reaches back past any draw's gap.
-    grid = np.arange(days.min() - gaps.max() - 15, days.max() + 15, 15.0)
-    al4s, paths = _inv_logit(_tk_split_al4(days, trend)), _tk_split_al4(grid, trend)
     out = np.zeros((len(takeoff.WORKFLOW_KEYS), len(gaps), len(days)))
-    for (_n, stage, hours), al4, path in zip(_TK_ACTIVITIES, al4s, paths):
-        al5 = _inv_logit(np.interp(days - gaps[:, None], grid, path))
+    for (_n, stage, h), (al4, al5) in zip(_TK_ACTIVITIES,
+                                          _tk_split_levels(days, gaps, shared, lines)):
         al3 = np.maximum(cum["al3"], al4)
         al2 = np.maximum(cum["al2"], al3)
         out[takeoff.WORKFLOW_KEYS.index(stage)] += (
-            (1 - al2) * hours[1] + (al2 - al3) * hours[2] + (al3 - al4) * hours[3]
-            + (al4 - al5) * hours[4])
+            (1 - al2) * h[1] + (al2 - al3) * h[2] + (al3 - al4) * h[3] + (al4 - al5) * h[4])
     return out / np.array(takeoff.WORKFLOW_WEIGHTS)[:, None, None]
 
 
-def _tk_split_starts(trend):
-    """Today's human share per stage (0-1) under a split trend."""
-    return _tk_split_shares(trend, [0.0])[:, 0, 0]
+def _tk_split_path(trend, days, prior):
+    """Human share per stage (stages x days, 0-1) on the fitted lines at the index's
+    median AL5 gap; weighing both speeds, their average at the odds."""
+    odds = {_TK_TREND_SCALED: 1.0, _TK_TREND_OWN: 0.0}.get(trend)
+    odds = _tk_index_speed_odds(prior) if odds is None else odds
+    gap = np.array([_rsi_al5_lag(load_rsi_automation())["lag"]])
+    return sum(w * _tk_split_shares(days, gap, which)[:, 0]
+               for w, which in ((odds, True), (1 - odds, False)) if w)
+
+
+def _tk_gap_draws(n, seed):
+    """Each scenario's AL4-to-AL5 gap in days, from a fixed seed so reruns pair;
+    None if the ladder will not fit."""
+    lag = _rsi_al5_lag(load_rsi_automation())
+    if lag is None:
+        return None
+    floor, mu, sigma = _rsi_al5_gap_shape(lag['lag'], lag['slow'], lag['floor'])
+    return floor + np.exp(np.random.default_rng(int(seed) + 7).normal(mu, sigma, n))
+
+
+def _tk_al5_years(n, seed, trend, prior, target=_RSI_AL5_TARGET):
+    """Years of progress at today's pace until AL5 covers `target`% of all work, one
+    per scenario on the same gaps and lines as its human hours; None if the
+    ladder will not fit."""
+    gaps = _tk_gap_draws(n, seed)
+    slope = _rsi_auto_fit(load_rsi_automation())[2]
+    if gaps is None or slope <= 0:
+        return None
+    if trend == _TK_TREND_SAME:
+        return np.maximum((_logit(target / 100) - _tk_ladder_start()[1]) / slope + gaps, 0) / 365.25
+    days = np.arange(0.0, 40 * 365.25, 15.0)
+    w = np.array([h[0] for _n, _s, h in _TK_ACTIVITIES])
+    share = sum(k * al5 for k, (_a, al5) in zip(w / w.sum(), _tk_split_levels(
+        days, gaps, *_tk_split_draws(trend, n, seed, prior))) if k)
+    hit = share >= target / 100
+    return np.where(hit.any(axis=1), days[np.argmax(hit, axis=1)] / 365.25, np.inf)
 
 
 _TK_DEFAULTS.update(_tk_human_calibration())

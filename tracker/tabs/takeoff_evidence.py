@@ -8,7 +8,7 @@ import pandas
 import plotly.graph_objects as go
 import streamlit as st
 
-from tracker import datasets
+from tracker import datasets, run_state
 from tracker.dates import _today
 from tracker.config import N_SAMPLES
 from tracker.fmt import _pc_span
@@ -59,7 +59,9 @@ from tracker.models.rsi_evidence import (
 from tracker.data.rsi import (
     load_rsibench, _RSIBENCH_BOARD_URL, _RSIBENCH_SOURCE_URL, _RSIBENCH_TARGET,
 )
-from tracker.models.takeoff import _TK_ECI_TODAY, _TK_NUMBER_WORDS, _tk_trained_now
+from tracker.models.takeoff import (
+    _TK_ECI_TODAY, _TK_NUMBER_WORDS, _tk_staff_al5_note, _tk_trained_now,
+)
 from tracker.models.pacing import (
     _pc_blend_parts, _pc_card_rows, _pc_condition_setting, _pc_eta_dates, _pc_passed,
     _pc_rsi_components,
@@ -412,10 +414,11 @@ def _render_rsi_auto_steps(rows, lag):
              "Claude leading this share of Anthropic's model R&D, a person "
              "supervising: the fitted AL4 rung."),
             (cols[-1], f"al5_{_RSI_AL5_TARGET:.0f}",
-             f"AL5 reaches {_RSI_AL5_TARGET:.0f}%",
+             f"AL5 reaches {_RSI_AL5_TARGET:.0f}% (trend alone)",
              "Fully autonomous model R&D: the AL4 date shifted by the assumed "
              "AL4 \u2192 AL5 lag, raised so AL5 would still be invisible in the "
-             "latest month, as it is.")):
+             "latest month, as it is. At a constant pace; the milestone card "
+             "below follows the takeoff simulation instead.")):
         if slug in by_slug:
             early, med, late = _pc_eta_dates(by_slug[slug][2], by_slug[slug][3])
             with col:
@@ -427,7 +430,9 @@ def _render_rsi_auto_steps(rows, lag):
             st, "Months AL5 trails AL4", "rsi_al5_lag_mo",
             float(round(lag['lag'] / 30.44, 1)),
             min_value=0.0, max_value=120.0, step=0.5,
-            help="The band's median; the default is the censored ladder "
+            help="Moves this chart's AL5 fan only: the takeoff model, and the AL5 "
+                 "milestone card read from it, keep the ladder's own gap. "
+                 "The band's median; the default is the censored ladder "
                  "extrapolation. Raise it to price in that removing the "
                  "supervisor is a harder step than any rung measured "
                  "inside supervised work; the band already has a long "
@@ -2224,6 +2229,30 @@ def _render_tasteval_prediction(rows, end_year):
          "projection: predicting results is research skill, not coding."))
 
 
+def _fill_al5_card(years, today, horizon=None, end_date=None):
+    """Draw the AL5 milestone card into its slot from `_tk_al5_at`'s years per
+    scenario, or, with None (no run, or none yet), from the raw trend."""
+    slot = run_state.get().get("al5_card")
+    if slot is None:
+        return
+    box, label, note, trend = slot
+    fmt = lambda t: (f"{today + timedelta(days=float(t) * 365.25):%b %Y}"
+                     if t <= horizon else f"after {end_date:%Y}")
+    early, med, late = (
+        [f"{d:%b %Y}" for d in trend] if years is None else
+        [fmt(np.quantile(years, q, method="lower")) for q in (.1, .5, .9)])
+    with box.container():
+        st.metric(label, med, help=note if years is None else (
+            "Read from the takeoff simulation, not a separate forecast: AL5 trails AL4 by each "
+            "scenario's own gap, along that scenario's own pace of progress, and lands no later "
+            "than its RSI date, since at RSI no research stage needs people (*Autopilot from "
+            "RSI*; off, only the pace applies). It cannot check RSI. The index's trend alone, "
+            f"at a constant pace, says {trend[1]:%b %Y} (80%: {trend[0]:%b %Y} to "
+            f"{trend[2]:%b %Y}). **AL5 has no measurements: it is zero in every month.**"
+            + _tk_staff_al5_note()))
+        st.caption(f"80% CI: {early} \u2013 {late}")
+
+
 def _pc_render_milestones(timing_label, today, condition=True, ramp_days=0.0,
                           end_year=None):
     """Capabilities Milestones and the automated coder blend under them. With
@@ -2244,6 +2273,12 @@ def _pc_render_milestones(timing_label, today, condition=True, ramp_days=0.0,
             for col, (slug, lab, _anchor, _days) in zip(st.columns(_size),
                                                          _chunk):
                 early, med, late = _pc_eta_dates(_anchor, _days)
+                if slug == f"al5_{_RSI_AL5_TARGET:.0f}":
+                    # Dated by the simulation, which runs below: `_fill_al5_card`.
+                    run_state.get()["al5_card"] = (col.empty(), lab, _notes.get(slug),
+                                                   (early, med, late))
+                    _fill_al5_card(None, today)
+                    continue
                 with col:
                     if slug in passed:
                         st.metric(lab, "Passed", help=_notes.get(slug))

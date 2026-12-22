@@ -23,7 +23,8 @@ from tracker.models.takeoff import (
     _tk_eci_rates, _tk_eci_scale, _tk_eci_today_pace, _tk_frozen_then, _tk_first_reach, _tk_hist_compute_rate,
     _tk_inbound, _tk_ladder_curves, _tk_merge_limits, _tk_nextstep_curves, _TK_NEXTSTEP_WEIGHT,
     _TK_NOT_WIDGETS, _tk_pair_onset, _TK_PAIRING_YEARS, _tk_path_at, _TK_R_REF_PARALLEL,
-    _tk_rsi_activity, _tk_seed, _TK_SIM_END_YEAR, _tk_simulate, _TK_SOURCE_DIGEST, _tk_split_starts,
+    _tk_rsi_activity, _tk_seed, _TK_SIM_END_YEAR, _tk_simulate, _TK_SOURCE_DIGEST, _tk_split_path,
+    _tk_al5_years,
     _TK_STAGE_TRENDS, _TK_TREND_SAME,
     _tk_start_draws, _tk_trained_now, _tk_ultra_eci, _tk_uplift_draws, _TK_VIEW_KEYS,
     _tk_window_amdahl, _tk_window_speedup,
@@ -73,13 +74,39 @@ def _tk_stage_trend():
     return trend if trend in _TK_STAGE_TRENDS else _TK_TREND_SAME
 
 
+def _tk_speed_prior():
+    """The session's prior (0-1) that task types move at the index's speed."""
+    try:
+        prior = float(st.session_state.get("tk_index_speed_prior",
+                                           _TK_DEFAULTS["tk_index_speed_prior"]))
+    except (TypeError, ValueError):
+        prior = _TK_DEFAULTS["tk_index_speed_prior"]
+    return min(max(prior, 0.0), 100.0) / 100
+
+
+def _tk_al5_at(run):
+    """Years from today until AL5 covers `_RSI_AL5_TARGET`% of R&D, per scenario of
+    `run`: its own gap, moved along at its own pace of progress, and no later
+    than RSI when RSI ends human research (*Autopilot from RSI*). None if the
+    ladder will not fit (`TestAl5FollowsTheRun`)."""
+    result, params = run["result"], run["params"]
+    wp, rsi = result["workflow_progress"], result["events"]["RSI"]
+    need = _tk_al5_years(len(rsi), params["seed"], _tk_stage_trend(), _tk_speed_prior())
+    if need is None:
+        return None
+    done = np.maximum.accumulate(
+        np.asarray(wp["capability_log"]) / result["capability_rate"][:, None], axis=1)
+    when = np.array([np.interp(x, d, wp["years"], right=np.inf) for x, d in zip(need, done)])
+    return np.minimum(when, rsi) if params["rsi_autopilot"] else when
+
+
 def _tk_human_curves(n, seed, today):
     """Each stage's human hours for `n` scenarios, (years, ladder, direction,
     experiments, verification), or None: the automation index's own projection,
     each stage at its own hours per level and each scenario with its own AL4->AL5
     gap, research direction log-blended with the next-step study's curve."""
     trend = _tk_stage_trend()
-    human_curve = _tk_ladder_curves(_TK_AL_HUMAN_HOURS, n, seed, trend)
+    human_curve = _tk_ladder_curves(_TK_AL_HUMAN_HOURS, n, seed, trend, _tk_speed_prior())
     nextstep = _tk_nextstep_curves(n, seed, today=today)
     if human_curve is None:
         return None
@@ -126,7 +153,8 @@ def _tk_run(today, progress=None):
     # A split trend starts each stage where its own work stands; a share set by
     # hand (off its default) stays.
     if _tk_stage_trend() != _TK_TREND_SAME:
-        for k, share in zip(takeoff.WORKFLOW_KEYS, _tk_split_starts(_tk_stage_trend())):
+        for k, share in zip(takeoff.WORKFLOW_KEYS, _tk_split_path(
+                _tk_stage_trend(), [0.0], _tk_speed_prior())[:, 0]):
             if params["human_" + k] == _TK_DEFAULTS["tk_human_" + k]:
                 params["human_" + k] = round(float(100 * share), 1)
     # Every path begins today and ends at the selected calendar horizon.

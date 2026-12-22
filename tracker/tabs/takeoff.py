@@ -37,8 +37,8 @@ from tracker.models.takeoff import (
     _tk_evidence_math,
     _TK_FACTOR_VIEW, _tk_fit_workflow, _tk_mult_stops, _tk_flow_dot, _tk_follow_uplift, _TK_FUTURE_NEIGHBORS,
     _tk_gap, _tk_hist_compute_rate, _TK_JUMP_ROWS, _tk_ladder_human_share, _tk_ladder_start,
-    _tk_ladder_start_row, _tk_split_al4, _tk_split_shares, _TK_STAGE_TRENDS, _TK_TREND_OWN,
-    _TK_TREND_SAME, _tk_type_fits,
+    _tk_ladder_start_row, _tk_index_speed_odds, _tk_split_al4, _tk_split_draws, _tk_split_path, _TK_STAGE_TRENDS,
+    _TK_TREND_MIX, _TK_TREND_SAME, _tk_type_fits,
     _tk_loading, _TK_LOOP_HTML, _TK_ODDS_CAVEAT, _tk_overall_hours, _TK_PACE_BASE,
     _tk_pace_base_parts, _TK_PACE_COLOR, _tk_pace_comparison, _TK_PACE_GUIDES, _tk_pace_history,
     _TK_PACE_VIEW, _TK_R_REF_PARALLEL, _tk_reread_evidence, _tk_reset, _tk_rsi_odds_text,
@@ -53,9 +53,9 @@ from tracker.models.takeoff_china import (
     _CN_TK_RANGES, _cn_tk_source_rows, _cn_tk_start_rows,
 )
 from tracker.models.takeoff_numbers import num
-from tracker.models.takeoff_runs import _cn_tk_run, _tk_run, _tk_stage_trend
+from tracker.models.takeoff_runs import _cn_tk_run, _tk_al5_at, _tk_run, _tk_speed_prior, _tk_stage_trend
 from tracker.tabs.shared import _ship_lag_inputs
-from tracker.tabs.takeoff_evidence import render_rsi
+from tracker.tabs.takeoff_evidence import _fill_al5_card, render_rsi
 from tracker.tabs.takeoff_china import _cn_tk_fig, _cn_tk_pace_fig
 
 
@@ -907,13 +907,14 @@ def _tk_add_eras(fig, first, measured_to, today, end):
                        font=dict(size=11, color="#333"))
 
 
-def _tk_humans_fig(result, today, ladder=None, markers=(), trend=_TK_TREND_SAME):
+def _tk_humans_fig(result, today, ladder=None, markers=(), trend=_TK_TREND_SAME,
+                   prior=0.5):
     """The share of baseline human hours each research stage still takes,
     falling toward the RSI bar, with the milestones' median dates marked. With
     `ladder`, each stage's past is drawn faint with the run's own spread on
     its starting hours: solid where the index has a reading, dotted along the
     index's trend from the last one to the run's start today. A split `trend`
-    reads each stage's past off its own work's trend (`_tk_split_shares`)."""
+    reads each stage's past off its own work's trend (`_tk_split_path`)."""
     p = result["workflow_progress"]
     x = _tk_dates(result, today)
     series = [(name, 100 * p["human_quantiles"][:, :, i], color)
@@ -943,8 +944,8 @@ def _tk_humans_fig(result, today, ladder=None, markers=(), trend=_TK_TREND_SAME)
             past = 100 * np.array([_tk_stage_shares(r) for r in ladder])
             ahead = 100 * np.array([_tk_stage_shares(_tk_ladder_start_row(d)) for d in gap])
         else:
-            past, ahead = (100 * _tk_split_shares(
-                trend, [(d - today).total_seconds() / 86400 for d in ds])[:, 0].T
+            past, ahead = (100 * _tk_split_path(
+                trend, [(d - today).total_seconds() / 86400 for d in ds], prior).T
                 for ds in (dates, gap))
         # The run's 80% spread on each stage's starting hours (`simulate`'s `starts`).
         wide = np.exp(1.2816 * result["params"]["uncertainty"] / 100)
@@ -1419,13 +1420,23 @@ def _tk_sidebar_rsi(number):
                           "(charted in section 2) sets who leads and who trails, while "
                           "the total stays the index's. *Each at its own rate*: every type "
                           "climbs at its own rate in that split, which is slower than the "
-                          "index for all six. RSI's median is "
+                          "index for all six. *Weighing both speeds*: each scenario takes one "
+                          "or the other, by how well each forecast the split's last quarter. "
+                          f"RSI's median is {num('ab.split_mix.rsi')} weighing both, "
                           f"{num('ab.split_scaled.rsi')} scaled and "
                           f"{num('ab.split_own.rsi')} at own rates, against "
-                          f"{num('rsi')}. The split rests on three readings, so it is off "
+                          f"{num('rsi')} on one trend. The split rests on three readings, so it is off "
                           "by default. Reviewing AI's work and verification have no type there "
                           "and stay on the index. A human share set by hand under Advanced is "
                           "kept.")
+        if st.session_state.get("tk_stage_trend") == _TK_TREND_MIX:
+            number("Prior: types move at the index's speed (%)", "index_speed_prior",
+                   0.0, 100.0, 5.0,
+                   "The odds, before looking at how the types moved into the split's last "
+                   "reading, that all work speeds up as fast as the automation index. The "
+                   "rest goes to each type's own rate. The readings then move it, now to "
+                   f"{100 * _tk_index_speed_odds(_tk_speed_prior()):.0f}%. Raise it if you "
+                   "trust the index's pace over the split's.")
         number("Delegation follows judgment (power)", "direction_adoption", 0.0, 2.0, 0.1,
                "Labs hand research direction over faster as AI picks experiments "
                "better: direction moves along its human-hours curve J^k times as "
@@ -2021,6 +2032,7 @@ def _tk_render_headline(top, rsi_odds, bar):
             st.markdown(_tk_rsi_odds_text(rsi, horizon, today, end_date))
             st.caption(_TK_ODDS_CAVEAT)
         _tk_render_cards(result, eci, params, rsi, eci_base, horizon, today, end_date)
+        _fill_al5_card(_tk_al5_at(run), today, horizon, end_date)
         with st.expander(f"What “ultraintelligence” means, and why ECI "
                          f"{_TK_ULTRA_ECI:g}"):
             st.markdown(_tk_ultra_explainer(eci["ultra_level"]))
@@ -2247,66 +2259,102 @@ def _tk_render_people(result, today, markers, view_end):
          "Checked per scenario, not on the medians. How fast human hours fall "
          "with capability is calibrated on the automation index; how much each "
          "level leaves people in each stage is assumed (table below)."))
-    st.plotly_chart(_tf(_tk_to(_tk_humans_fig(result, today, ladder, markers, _tk_stage_trend()),
+    st.plotly_chart(_tf(_tk_to(_tk_humans_fig(result, today, ladder, markers,
+                                             _tk_stage_trend(), _tk_speed_prior()),
                                view_end)), width="stretch")
     _tk_render_human_shares()
-    _tk_render_type_trends()
+    _tk_render_type_trends(view_end)
 
 
-def _tk_types_fig(trend):
-    """Each task type's AL4+ share: Figure 5's readings, and its path from today
-    under `trend` (its own fitted rate at the default)."""
+def _tk_types_fig(trend, view_end, seed, prior, n=1000):
+    """Each task type's AL4+ share: Figure 5's readings, then the scenarios' median and
+    80% band under a split `trend`, dotted from the last reading to today."""
     dates, shares = load_rsi_by_type()
     today = _tk_ladder_start()[0]
-    ahead = np.arange(0.0, 731.0, 10)
-    path = _tk_split_al4(ahead, trend if trend != _TK_TREND_SAME else _TK_TREND_OWN)
+    since = (dates[-1] - today).total_seconds() / 86400
+    gap = np.linspace(since, 0, 7)
+    ahead = np.arange(0.0, max((view_end - today).days, 30) + 10, 10)
+    shared, lines = _tk_split_draws(trend, n, seed, prior)
+    paths = _tk_split_al4(np.r_[gap, ahead], shared, lines)
     row = {_OPENAI_ONET_FOR_ACTIVITY.get(a[0]): i for i, a in enumerate(_TK_ACTIVITIES)}
     fig = go.Figure()
     colors = {"Decide": "#c0392b", "Design": "#d68910", "Run": "#27ae60",
               "Communicate": "#16a085", "Build": "#2980b9", "Analyze": "#8e44ad"}
+    when = [today + timedelta(days=float(d)) for d in np.r_[gap, ahead]]
+    k = len(gap)
     for name, color in colors.items():
+        path = paths[row[name]].copy()
+        # Every scenario leaves from the last reading, which is measured, and is on
+        # its own path by today.
+        last = np.log(shares[name][-1] / (1 - shares[name][-1]))
+        path[:, :k] += (last - path[:, :1]) * np.linspace(1, 0, k)
+        lo, mid, hi = 100 / (1 + np.exp(-np.quantile(path, [.1, .5, .9], axis=0)))
+        for a, b, alpha in ((0, k, 0.07), (k, len(when), 0.12)):
+            fig.add_trace(go.Scatter(
+                x=when[a:b] + when[a:b][::-1], y=np.r_[hi[a:b], lo[a:b][::-1]].tolist(),
+                mode="lines", line=dict(width=0), fill="toself", fillcolor=_tk_rgba(color, alpha),
+                name=f"{name}: middle 80%", legendgroup=name, hoverinfo="skip", showlegend=False))
         fig.add_trace(go.Scatter(
             x=dates, y=100 * shares[name], mode="lines+markers", name=name,
             line=dict(color=color, width=2), legendgroup=name,
             hovertemplate="%{x|%b %Y}: %{y:.0f}%<extra>" + name + "</extra>"))
-        fig.add_trace(go.Scatter(
-            x=[today + timedelta(days=float(d)) for d in ahead],
-            y=(100 / (1 + np.exp(-path[row[name]]))).tolist(), mode="lines",
-            name=name + ", projected", legendgroup=name, showlegend=False,
-            line=dict(color=color, width=2, dash="dash"),
-            hovertemplate="%{x|%b %Y}: %{y:.0f}% (projected)<extra>" + name + "</extra>"))
-    fig.update_layout(height=420, margin=dict(l=50, r=30, t=50, b=40), hovermode="closest",
+        for a, b, label, dash in ((0, k, "no data yet", "dot"),
+                                  (k, len(when), "projected", "dash")):
+            fig.add_trace(go.Scatter(
+                x=when[a:b], y=mid[a:b].tolist(), mode="lines", name=f"{name}, {label}",
+                legendgroup=name, showlegend=False, line=dict(color=color, width=2, dash=dash),
+                # `text`, not customdata, which today-forward mode fills with its dates.
+                text=[f"{p:.0f}\u2013{q:.0f}%" for p, q in zip(lo[a:b], hi[a:b])],
+                hovertemplate="%{x|%b %Y}: %{y:.0f}% (80%: %{text}), " + label + "<extra>" + name + "</extra>"))
+    _tk_add_eras(fig, dates[0], dates[-1], today, view_end)
+    fig.update_xaxes(range=[dates[0] - timedelta(days=12), view_end])
+    fig.update_layout(height=460, margin=dict(l=50, r=30, t=50, b=40), hovermode="closest",
                       yaxis=dict(title="Tasks at AL4 or above", range=[0, 101], ticksuffix="%"),
-                      legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0))
+                      legend=dict(orientation="h", y=-0.12, yanchor="top", x=0))
     return fig
 
 
-def _tk_render_type_trends():
+def _tk_render_type_trends(view_end):
     """The expander under section 2 on Figure 5's task types."""
-    trend = _tk_stage_trend()
+    trend, prior = _tk_stage_trend(), _tk_speed_prior()
+    shown = _TK_TREND_MIX if trend == _TK_TREND_SAME else trend
     with st.expander("How fast each type of research work is being handed over",
                      key="tk_ex_types"):
-        fits = _tk_type_fits()
-        double = {k: np.log(2) / v[1] for k, v in fits.items()}
+        double = {k: np.log(2) / v[1] for k, v in _tk_type_fits().items()}
         index = np.log(2) / _rsi_auto_fit(load_rsi_automation())[2]
-        _fn_caption(
-            f"Deciding what to work on trails: {100 * load_rsi_by_type()[1]['Decide'][-1]:.0f}% of "
-            f"those tasks were led by AI in {load_rsi_by_type()[0][-1]:%b %Y}, and the odds "
-            f"double every {double['Decide']:.0f} days. "
-            + ("The model uses one trend for all work; *Automation trend by type of work* under "
-               "*What decides RSI* switches it to these."
-               if trend == _TK_TREND_SAME else f"The model now runs on: {trend.lower()}."),
+        odds = _tk_index_speed_odds(prior)
+        dates, shares = load_rsi_by_type()
+        notes = [
             ("double every",
              "Fitted to April, July and October 2026 only (January has types at zero). Every "
              f"type is slower here ({min(double.values()):.0f} to {max(double.values()):.0f} days) "
              f"than the automation index ({index:.0f} days), so part of the gap is the dataset, "
              "not the type of work. Anthropic says the two are not directly comparable and "
              "that these labels are not validated against human raters."),
-            *([("one trend for all work",
-                "Each stage still keeps its own human hours per level, so direction is handed "
-                "over last; what is shared is the pace at which tasks move up the levels.")]
-              if trend == _TK_TREND_SAME else []))
-        st.plotly_chart(_tf(_tk_types_fig(trend)), width="stretch")
+            ("Shading is the middle 80% of scenarios",
+             "Each scenario draws its own line per type from the fit's uncertainty (noise "
+             "pooled across types, as three readings each say little alone). At the index's "
+             "speed the index is taken at its fitted trend, so its own uncertainty is not in "
+             "the band.")]
+        mix = ""
+        if shown == _TK_TREND_MIX:
+            mix = (f" {100 * odds:.0f}% of scenarios move at the index's speed and "
+                   f"{100 * (1 - odds):.0f}% at each type's own.")
+            notes.append(("move at the index's speed",
+                          f"From even-handed odds of {100 * prior:.0f}% (the sidebar's prior), "
+                          "updated on which speed better forecasts October from April and July. "
+                          "It is one test on one quarter, with a judgment for how much all "
+                          "types can jump together, so the odds are soft."))
+        _fn_caption(
+            f"Deciding what to work on trails: {100 * shares['Decide'][-1]:.0f}% of "
+            f"those tasks were led by AI in {dates[-1]:%b %Y}, and the odds "
+            f"double every {double['Decide']:.0f} days.{mix} "
+            "Shading is the middle 80% of scenarios. "
+            + ("The forecast itself uses one trend for all work; *Automation trend by type of "
+               "work* under *What decides RSI* switches it to these."
+               if trend == _TK_TREND_SAME else f"The forecast runs on: {trend.lower()}."),
+            *notes)
+        st.plotly_chart(_tf(_tk_types_fig(shown, view_end, _tk_seed(), prior)), width="stretch")
 
 
 def _tk_render_human_shares():
