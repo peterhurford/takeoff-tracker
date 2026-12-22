@@ -845,8 +845,8 @@ _TK_TREND_SAME = "Same trend for all work"
 _TK_TREND_SCALED = "By type of work, scaled to the index"
 _TK_TREND_OWN = "By type of work, each at its own rate"
 _TK_TREND_MIX = "By type of work, weighing both speeds"
-_TK_STAGE_TRENDS = (_TK_TREND_SAME, _TK_TREND_MIX, _TK_TREND_SCALED, _TK_TREND_OWN)
-_TK_DEFAULTS["tk_stage_trend"] = _TK_TREND_SAME
+_TK_STAGE_TRENDS = (_TK_TREND_MIX, _TK_TREND_SAME, _TK_TREND_SCALED, _TK_TREND_OWN)
+_TK_DEFAULTS["tk_stage_trend"] = _TK_TREND_MIX
 # `_TK_TREND_MIX`: the odds, before the split's own October readings, that every type
 # moves at the index's speed (%), and the spread (half-normal scale, log-odds) of the
 # shock all types share in a quarter. Judgments.
@@ -1097,7 +1097,17 @@ def _tk_al5_years(n, seed, trend, prior, target=_RSI_AL5_TARGET):
     return np.where(hit.any(axis=1), days[np.argmax(hit, axis=1)] / 365.25, np.inf)
 
 
+def _tk_stage_starts(trend, prior):
+    """Each stage's human share today (%) under `trend`, keyed like its setting."""
+    if trend == _TK_TREND_SAME:
+        return _tk_ladder_stage_starts(load_rsi_automation())
+    return {f"tk_human_{k}": round(float(100 * v), 1)
+            for k, v in zip(takeoff.WORKFLOW_KEYS, _tk_split_path(trend, [0.0], prior)[:, 0])}
+
+
 _TK_DEFAULTS.update(_tk_human_calibration())
+_TK_DEFAULTS.update(_tk_stage_starts(_TK_DEFAULTS["tk_stage_trend"],
+                                     _TK_DEFAULTS["tk_index_speed_prior"] / 100))
 
 # Today's pace (METR's assessment): its own grey, not Compute's blue.
 _TK_PACE_COLOR = "#7f8c8d"
@@ -2578,11 +2588,11 @@ _TK_NUMBER_WORDS = "zero one two three four five six seven eight nine".split()
 
 def _tk_in_time(years, prep="in"):
     """A time from now in words: 'within a month', 'in nine months',
-    'within 15 months', 'in 2.5 years'. Months up to 18, then half years."""
+    'within 15 months', 'in 2.5 years'. Months under two years, then half years."""
     months = round(12 * years)
     if months < 1:
         return "within a month"
-    if months < 19:
+    if months < 24:
         n = _TK_NUMBER_WORDS[months] if months < 10 else str(months)
         return f"{prep} {n} month{'s' if months > 1 else ''}"
     return f"{prep} {round(2 * years) / 2:g} years"

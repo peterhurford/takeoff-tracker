@@ -28,7 +28,7 @@ from tracker.data.rsi import (
 from tracker.models.rsi_evidence import _metr_pace_series, _METR_PACE_BW_YEARS
 from tracker.models.takeoff import (
     _TK_AL_STAGE_HOURS_PRIOR, _TK_ACTIVITIES, _TK_COMPUTE_SLOW_YEAR, _TK_DEFAULTS,
-    _TK_MODEL_DEFAULTS, _TK_NEXTSTEP_WEIGHT, _TK_SIM_END_YEAR, _TK_TREND_MIX, _TK_TREND_OWN,
+    _TK_MODEL_DEFAULTS, _TK_NEXTSTEP_WEIGHT, _TK_SIM_END_YEAR, _TK_TREND_OWN, _TK_TREND_SAME,
     _TK_TREND_SCALED,
     _TK_YEARLY_BASE_YEAR,
     _tk_coding_fit, _tk_copies_yearly, _tk_eci_rates, _tk_eci_today_pace,
@@ -223,7 +223,9 @@ def _labor(d):
     floor, mu, sigma = _rsi_al5_gap_shape(lag["lag"], lag["slow"], lag["floor"])
     out = {
         "human_share": _f(100 * h),
-        "human_speed": _f(1 / h, 2),
+        # At the default trend's starts, which split the index's work by type.
+        "human_speed": _f(100 / float(takeoff.WORKFLOW_WEIGHTS @ np.array(
+            [_TK_DEFAULTS["tk_human_" + k] for k in takeoff.WORKFLOW_KEYS])), 2),
         "ai_speedup_yearly": _f(_tk_speedup_yearly(_TK_MODEL_DEFAULTS), 1),
         "copies_labor_pct": _f(100 * (_tk_copies_yearly(rows, _TK_MODEL_DEFAULTS) - 1), 1),
         "coding_fit_half": _f(_tk_coding_fit(0.5, cap, comp, months), 2),
@@ -449,7 +451,7 @@ ABLATIONS = {
     "boost_now": ({"tk_rsi_compute_delay": 0.0}, ("ultra",)),
     "no_adoption": ({"tk_direction_adoption": 0.0}, ("rsi", "ultra")),
     "split_scaled": ({"tk_stage_trend": _TK_TREND_SCALED}, ("rsi", "ultra")),
-    "split_mix": ({"tk_stage_trend": _TK_TREND_MIX}, ("rsi", "ultra")),
+    "one_trend": ({"tk_stage_trend": _TK_TREND_SAME}, ("rsi", "ultra")),
     "split_own": ({"tk_stage_trend": _TK_TREND_OWN}, ("rsi", "ultra")),
     "judgment_low": ({"tk_judgment_today": 0.75}, ("ultra",)),
     "judgment_high": ({"tk_judgment_today": 1.5}, ("ultra",)),

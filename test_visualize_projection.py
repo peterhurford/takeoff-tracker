@@ -3218,6 +3218,16 @@ class TestTakeoffStageTrend:
         assert (slope > 0).all()
         assert np.median(slope, axis=1) == pytest.approx(fits[:, 1], rel=0.1)
 
+    def test_each_trend_starts_the_stages_at_its_own_shares(self):
+        """The defaults are the default trend's starts, so a run can tell an untouched
+        setting and give it the chosen trend's."""
+        for key, share in m_takeoff._tk_stage_starts(
+                m_takeoff._TK_DEFAULTS["tk_stage_trend"],
+                m_takeoff._TK_DEFAULTS["tk_index_speed_prior"] / 100).items():
+            assert m_takeoff._TK_DEFAULTS[key] == share
+        same = m_takeoff._tk_stage_starts(m_takeoff._TK_TREND_SAME, 0.5)
+        assert same["tk_human_direction"] > m_takeoff._TK_DEFAULTS["tk_human_direction"]
+
     def test_the_mixture_draws_its_odds(self):
         odds = m_takeoff._tk_index_speed_odds
         assert odds(0) == 0 and odds(1) == 1

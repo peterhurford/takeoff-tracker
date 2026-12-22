@@ -2711,15 +2711,19 @@ class TestTakeoffTab:
 
     def test_human_share_table_reads_the_priors_as_they_stand(self):
         """Section 2's table is the index's mix times the per-level hours, with
-        no speed-up input; each stage's last cell is its starting share."""
+        no speed-up input; on one trend for all work each stage's last cell is its
+        starting share, and with work split by type a line gives the starts."""
         at = self._app()
+        starts = [at.number_input(key="tk_human_" + k).value for k in m_takeoff.takeoff.WORKFLOW_KEYS]
+        line = next(c.value for c in at.caption if "the model starts from" in str(c.value))
+        assert all(f"{v:.0f}% for " in line for v in starts)
         assert not [n for n in at.number_input if n.key == "tk_human_accel"]
         table = next(df.value for df in at.dataframe
                      if "All stages, weighted" in df.value.columns)
         share = m_takeoff._tk_ladder_human_share(m_takeoff._tk_ladder_start_row())
         assert table["All stages, weighted"].iloc[-1] == f"{100 * share:.1f}%"
-        direction = at.number_input(key="tk_human_direction").value
-        assert table.iloc[-1, 2] == f"{direction:.1f}%"
+        one = m_takeoff._tk_stage_starts(m_takeoff._TK_TREND_SAME, 0.5)
+        assert table.iloc[-1, 2] == f"{one['tk_human_direction']:.1f}%"
         activities = next(df.value for df in at.dataframe
                           if "Share of people's time today" in df.value.columns)
         assert list(activities["Activity"]) == [a[0] for a in m_takeoff._TK_ACTIVITIES]
@@ -3754,7 +3758,8 @@ class TestPacingTab:
         at.slider(key="pc_leak_cut").set_value(100).run()
         self._paired(at.slider(key="pc_leak_absorb").set_value(2.0))
         _assert_no_error(at, "Pacing / methods leak absorbed slowly")
-        assert half < surpass(at) <= base
+        # The card shows tenths of a year, where test samples can tie the first two.
+        assert half <= surpass(at) < base
         self._paired(at.slider(key="pc_leak_cut").set_value(0))
         row = diffusion(at)
         assert "leak not cut" in row["Source"]
@@ -5298,8 +5303,8 @@ class TestPacingTab:
             assert not [t for t in at.table if "Source" in t.value.columns]
 
     def test_stage_trend_in_a_shared_link(self):
-        """The split moves RSI later at own rates and is kept from the URL; a
-        garbled value runs the default."""
+        """Weighing both speeds, the default, puts RSI between one trend and own
+        rates; a garbled value runs the default."""
         def rsi(**params):
             at = _fresh_app()
             at.query_params.update(tab="takeoff", **params)
@@ -5307,14 +5312,13 @@ class TestPacingTab:
             _assert_no_error(at, f"Takeoff / {params}")
             card = next(m.value for m in at.metric if m.label.startswith("RSI: AI directs"))
             return datetime.strptime(card, "%b %Y")
-        base = rsi()
-        assert rsi(tk_stage_trend="By type of work, each at its own rate") > base
-        assert rsi(tk_stage_trend="Bogus") == base
-        rsi(tk_stage_trend="By type of work, scaled to the index")
         mix = "By type of work, weighing both speeds"
-        assert base <= rsi(tk_stage_trend=mix)
-        assert rsi(tk_stage_trend=mix, tk_index_speed_prior="0") >= rsi(
-            tk_stage_trend=mix, tk_index_speed_prior="100")
+        base, one = rsi(), rsi(tk_stage_trend="Same trend for all work")
+        own = rsi(tk_stage_trend="By type of work, each at its own rate")
+        assert one < own and one <= base <= own
+        assert rsi(tk_stage_trend="Bogus") == rsi(tk_stage_trend=mix) == base
+        rsi(tk_stage_trend="By type of work, scaled to the index")
+        assert rsi(tk_index_speed_prior="0") >= rsi(tk_index_speed_prior="100")
 
     def test_malformed_china_settings_in_a_shared_link_are_held_in_range(self):
         """Pacing reads Takeoff's China settings without drawing their inputs,

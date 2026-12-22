@@ -23,9 +23,9 @@ from tracker.models.takeoff import (
     _tk_eci_rates, _tk_eci_scale, _tk_eci_today_pace, _tk_frozen_then, _tk_first_reach, _tk_hist_compute_rate,
     _tk_inbound, _tk_ladder_curves, _tk_merge_limits, _tk_nextstep_curves, _TK_NEXTSTEP_WEIGHT,
     _TK_NOT_WIDGETS, _tk_pair_onset, _TK_PAIRING_YEARS, _tk_path_at, _TK_R_REF_PARALLEL,
-    _tk_rsi_activity, _tk_seed, _TK_SIM_END_YEAR, _tk_simulate, _TK_SOURCE_DIGEST, _tk_split_path,
+    _tk_rsi_activity, _tk_seed, _TK_SIM_END_YEAR, _tk_simulate, _TK_SOURCE_DIGEST, _tk_stage_starts,
     _tk_al5_years,
-    _TK_STAGE_TRENDS, _TK_TREND_SAME,
+    _TK_STAGE_TRENDS,
     _tk_start_draws, _tk_trained_now, _tk_ultra_eci, _tk_uplift_draws, _TK_VIEW_KEYS,
     _tk_window_amdahl, _tk_window_speedup,
 )
@@ -70,8 +70,9 @@ def _tk_run_cut_seeded(day, cut, years=None, review=None, limit=None, cap=None, 
 
 def _tk_stage_trend():
     """The session's `tk_stage_trend`, the default for anything unknown."""
-    trend = st.session_state.get("tk_stage_trend", _TK_TREND_SAME)
-    return trend if trend in _TK_STAGE_TRENDS else _TK_TREND_SAME
+    default = _TK_DEFAULTS["tk_stage_trend"]
+    trend = st.session_state.get("tk_stage_trend", default)
+    return trend if trend in _TK_STAGE_TRENDS else default
 
 
 def _tk_speed_prior():
@@ -106,6 +107,15 @@ def _tk_human_curves(n, seed, today):
     each stage at its own hours per level and each scenario with its own AL4->AL5
     gap, research direction log-blended with the next-step study's curve."""
     trend = _tk_stage_trend()
+    # The US run and China's read the same curves.
+    memo, key = run_state.memo("tk_human_curves"), (n, seed, today, trend, _tk_speed_prior())
+    if key not in memo:
+        memo[key] = _tk_build_human_curves(n, seed, today, trend)
+    return memo[key]
+
+
+def _tk_build_human_curves(n, seed, today, trend):
+    """`_tk_human_curves`, computed."""
     human_curve = _tk_ladder_curves(_TK_AL_HUMAN_HOURS, n, seed, trend, _tk_speed_prior())
     nextstep = _tk_nextstep_curves(n, seed, today=today)
     if human_curve is None:
@@ -150,13 +160,11 @@ def _tk_run(today, progress=None):
     # the session's uplift, as `_tk_follow_uplift` would set it.
     if "tk_coding_slope" not in st.session_state:
         params["coding_slope"] = _tk_coding_fit_now()
-    # A split trend starts each stage where its own work stands; a share set by
-    # hand (off its default) stays.
-    if _tk_stage_trend() != _TK_TREND_SAME:
-        for k, share in zip(takeoff.WORKFLOW_KEYS, _tk_split_path(
-                _tk_stage_trend(), [0.0], _tk_speed_prior())[:, 0]):
-            if params["human_" + k] == _TK_DEFAULTS["tk_human_" + k]:
-                params["human_" + k] = round(float(100 * share), 1)
+    # Each stage starts where the chosen trend has it; a share set by hand (off its
+    # default) stays (`test_each_trend_starts_the_stages_at_its_own_shares`).
+    for key, share in _tk_stage_starts(_tk_stage_trend(), _tk_speed_prior()).items():
+        if params[key[3:]] == _TK_DEFAULTS[key]:
+            params[key[3:]] = share
     # Every path begins today and ends at the selected calendar horizon.
     # Past coding dates stay intact; we do not invent pre-today research history.
     params["years"] = horizon

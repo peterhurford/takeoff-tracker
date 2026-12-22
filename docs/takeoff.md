@@ -465,7 +465,7 @@ experiments, verification), elements past the second overriding stages in order.
 independently: a median ~1.6 years each to 5% of direction's start.
 `simulate(human_curve=…)` moves each stage along that shape in
 capability-equivalent years (`workflow_state`; `test_human_hours_can_follow_a_given_curve`).
-`tk_stage_trend` (default one trend for all) splits AL4 by activity instead
+`tk_stage_trend` splits AL4 by activity (default *weighing both speeds*, Peter, Dec 21; one trend for all is an option)
 (`_tk_split_al4`, `_tk_split_shares`, lines per draw from `_tk_type_draws`), through the O*NET type each activity maps to
 (`_OPENAI_ONET_FOR_ACTIVITY`); activities with no type stay on the index. *Scaled* is the reading to
 trust for who trails, since every type in that dataset climbs more slowly than the index, so *own

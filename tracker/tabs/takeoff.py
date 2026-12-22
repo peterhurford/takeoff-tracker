@@ -1415,18 +1415,18 @@ def _tk_sidebar_rsi(number):
         st.selectbox("Automation trend by type of work", list(_TK_STAGE_TRENDS),
                      key="tk_stage_trend",
                      help="Which trend moves each kind of research work up the automation "
-                          "levels. *Same trend*: all follow Anthropic's R&D automation index. "
-                          "*Scaled to the index*: its Dec 2026 split by task type "
-                          "(charted in section 2) sets who leads and who trails, while "
-                          "the total stays the index's. *Each at its own rate*: every type "
-                          "climbs at its own rate in that split, which is slower than the "
-                          "index for all six. *Weighing both speeds*: each scenario takes one "
-                          "or the other, by how well each forecast the split's last quarter. "
-                          f"RSI's median is {num('ab.split_mix.rsi')} weighing both, "
-                          f"{num('ab.split_scaled.rsi')} scaled and "
-                          f"{num('ab.split_own.rsi')} at own rates, against "
-                          f"{num('rsi')} on one trend. The split rests on three readings, so it is off "
-                          "by default. Reviewing AI's work and verification have no type there "
+                          "levels. The speed comes from Anthropic's R&D automation index or "
+                          "from its Dec 2026 split by task type (charted in section 2), "
+                          "where every type climbs more slowly and deciding what to work on "
+                          "trails. *Weighing both speeds*, the default: each scenario takes "
+                          "one or the other, by how well each forecast the split's last "
+                          "quarter. *Same trend*: all work follows the index. *Scaled to the "
+                          "index*: the split sets who leads and who trails, the total stays "
+                          "the index's. *Each at its own rate*: only the split's rates. RSI's "
+                          f"median is {num('rsi')} by default, {num('ab.one_trend.rsi')} on "
+                          f"one trend, {num('ab.split_scaled.rsi')} scaled and "
+                          f"{num('ab.split_own.rsi')} at own rates. The split rests on three "
+                          "readings. Reviewing AI's work and verification have no type there "
                           "and stay on the index. A human share set by hand under Advanced is "
                           "kept.")
         if st.session_state.get("tk_stage_trend") == _TK_TREND_MIX:
@@ -1600,9 +1600,10 @@ def _tk_adv_human_feedback(number, coding_fit):
 
     for stage, key in zip(takeoff.WORKFLOW_STAGES, takeoff.WORKFLOW_KEYS):
         number(f"{stage}: human work today (%)", "human_" + key, 0.0, 100.0, 5.0,
-               "Default set from the R&D automation index above: its latest "
-               "month, read through an assumed human-time share per level for "
-               "this stage (the table in section 2).")
+               "Default set from the R&D automation index's trend today and its split "
+               "by type of work, read through an assumed human-time share per level for "
+               "this stage (the table in section 2). Left at its default, it moves with "
+               "*Automation trend by type of work*.")
         number(f"{stage}: human-work halving time (months)", "half_" + key, 1.0, 60.0, 1.0,
                "Sets this stage's pace along its own curve of human hours (the "
                "automation index's projection read through this stage's hours per "
@@ -2350,9 +2351,9 @@ def _tk_render_type_trends(view_end):
             f"those tasks were led by AI in {dates[-1]:%b %Y}, and the odds "
             f"double every {double['Decide']:.0f} days.{mix} "
             "Shading is the middle 80% of scenarios. "
-            + ("The forecast itself uses one trend for all work; *Automation trend by type of "
-               "work* under *What decides RSI* switches it to these."
-               if trend == _TK_TREND_SAME else f"The forecast runs on: {trend.lower()}."),
+            + ("The forecast is set to one trend for all work, not these; *Automation trend by "
+               "type of work* under *What decides RSI* switches it."
+               if trend == _TK_TREND_SAME else ""),
             *notes)
         st.plotly_chart(_tf(_tk_types_fig(shown, view_end, _tk_seed(), prior)), width="stretch")
 
@@ -2391,6 +2392,19 @@ def _tk_render_human_shares():
             "All stages, weighted": [f"{100 * v:.1f}%" for v in overall]
                                     + [f"{100 * _tk_ladder_human_share(latest, hours):.1f}%"],
         }), hide_index=True, width="stretch")
+        trend = _tk_stage_trend()
+        if trend != _TK_TREND_SAME:
+            starts = _tk_split_path(trend, [0.0], _tk_speed_prior())[:, 0]
+            _fn_caption(
+                "The table gives every stage the same mix of tasks. With work split by type, "
+                "the model starts from "
+                + ", ".join(f"{100 * v:.0f}% for {name.lower()}"
+                            for name, v in zip(takeoff.WORKFLOW_STAGES, starts))
+                + f": {100 * float(takeoff.WORKFLOW_WEIGHTS @ starts):.0f}% overall.",
+                ("split by type",
+                 "Each activity's share of tasks at AL4 comes from its own task type, so "
+                 "coordination, which is well ahead of deciding, brings research "
+                 "direction's start down even though deciding itself trails."))
 
         path = _tk_activity_path()
         if path is not None:
