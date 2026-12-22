@@ -3200,19 +3200,33 @@ class TestRsiHorizon:
 
 
 class TestRsiCode:
-    """Merged code per Anthropic contributor, the RSI tab's fourth series."""
+    """Code changed per Anthropic contributor, the RSI tab's fourth series."""
 
-    def test_loader_dates_each_quarter_at_its_midpoint(self):
+    def test_loader_dates_each_quarter_at_the_middle_of_its_days(self):
         rows = d_rsi.load_rsi_code()
-        assert len(rows) == len(d_rsi._RSI_CODE_RAW)
+        at = {r['q']: r for r in rows}
+        assert len(rows) == 23
         assert [r['date'] for r in rows] == sorted(r['date'] for r in rows)
-        assert d_rsi._rsi_code_mid("2026Q2") == datetime(2026, 5, 16, 12)
-        assert d_rsi._rsi_code_mid("2025Q4") == datetime(2025, 11, 16)
-        assert [r['q'] for r in rows if r['partial']] == [d_rsi._RSI_CODE_PARTIAL]
-        partial = next(r for r in rows if r['partial'])
-        assert partial['mult'] == 8.0
-        # The S-1's Q3 2026 reading sits after it, fitted, and labelled as such.
-        assert rows[-1]['q'] == "2026Q3" and rows[-1]['other'] and rows[-1]['fitted']
+        assert at["2026Q2"]['date'] == datetime(2026, 5, 16, 12)
+        assert at["2025Q4"]['date'] == datetime(2025, 11, 16)
+        # The quarter still running is dated inside the days it covers.
+        assert [r['q'] for r in rows if r['partial']] == ["2026Q4"]
+        assert rows[-1]['through'] == datetime(2026, 11, 26)
+        assert rows[-1]['date'] == datetime(2026, 10, 29)
+
+    def test_the_series_reads_as_the_post_states_it(self):
+        """146x on the endpoint (printed), about 150x in November, and about
+        30x growth from January to October."""
+        with open('anthropic_code_per_contributor.csv') as f:
+            weeks = [(r['date'], float(r['mult'])) for r in
+                     csv.DictReader(l for l in f if not l.startswith('#'))]
+        assert weeks[-1] == ('2026-11-26', 146.0)
+        month = lambda m: np.mean([v for d, v in weeks if d.startswith(m)])
+        assert month('2026-11') == pytest.approx(150, rel=0.06)
+        assert 25 < month('2026-10') / month('2026-01') < 40
+
+    def test_fitted_quarters_are_the_ones_from_2025(self):
+        rows = d_rsi.load_rsi_code()
         for r in rows:
             assert r['fitted'] == (r['date'] >= d_rsi._RSI_CODE_FIT_FROM)
 
@@ -3273,8 +3287,8 @@ class TestRsiCode:
             tuple(stats.fit_line(days, np.log([r['mult'] for r in fitted]))))
 
     def test_fan_start_is_the_fit_and_reaches_the_reading(self):
-        """The S-1's 41.7x against a ~20x fit: the fan starts on the fit and
-        its 80% band still reaches the reading."""
+        """A reading at twice the fit: the fan starts on the fit and its 80%
+        band still reaches the reading."""
         fitted, observed = np.log(20.0), np.log(41.7)
         centre, sigma = d_rsi._fan_start_on_trend(fitted, observed, np.log(1.3) / 1.282)
         assert centre == fitted and observed <= centre + 1.282 * sigma
@@ -3282,40 +3296,65 @@ class TestRsiCode:
 
 
 class TestRsiAutomation:
-    """Anthropic's R&D Automation Index — the AL4 ("AI leads") share.
+    """Anthropic's R&D Automation Index — the AL4+ share (AI leads, a human
+    supervises).
 
-    The six fitted values are transcribed from the figure's own printed
-    labels; the 90% measurement intervals are digitized from it. The bracket
-    checks below are the calibration guard on that digitization, exactly as
-    the pre-2025 mean is for the merged-code bars.
+    Every value is digitized from the Dec 2026 figure, which prints only its
+    last (51%); the bracket checks below and the band-edge guard in
+    TestRsiAutomationLadder are the calibration guards on that digitization.
     """
 
     def test_loader_dates_each_month_at_its_midpoint(self):
         rows = d_rsi.load_rsi_automation()
-        assert len(rows) == 13
+        assert len(rows) == 16
         assert [r['date'] for r in rows] == sorted(r['date'] for r in rows)
         assert rows[0]['date'] == datetime(2025, 8, 15)
-        assert rows[-1]['date'] == datetime(2026, 8, 15)
-        assert rows[-1]['al4'] == 26.0 and rows[-1]['fitted']
-        assert [r['al4'] for r in rows if r['fitted']] == [1, 3, 12, 14, 22, 26]
+        assert rows[-1]['date'] == datetime(2026, 11, 15)
+        assert len([r for r in rows if r['fitted']]) == 9
+        assert rows[-1]['al4'] == pytest.approx(47.8, abs=0.1)
 
-    def test_every_interval_brackets_its_printed_label(self):
-        """The calibration guard: the labels are transcribed and the whiskers
-        digitized, so a whisker that misses its own label is a bad read."""
+    @staticmethod
+    def _bars():
+        with open('anthropic_rd_automation.csv') as f:
+            return list(csv.DictReader(l for l in f if not l.startswith('#')))
+
+    def test_the_last_bar_reads_as_printed(self):
+        """The figure prints one value: 51% on its last bar."""
+        bars = self._bars()
+        assert bars[-1]['date'] == '2026-11-28'
+        assert round(float(bars[-1]['al4_plus'])) == 51
+        days = [datetime.strptime(b['date'], '%Y-%m-%d') for b in bars]
+        assert {(b - a).days for a, b in zip(days, days[1:])} == {7}
+
+    def test_monthly_means_reproduce_the_earlier_editions_months(self):
+        """The index's July 2026 edition published months; averaging this one's
+        weekly bars by month lands on them, which taking each month's last bar
+        does not (2.9 points RMSE on AL4+, 4.6 on AL3+)."""
+        al4 = {'2026-03': 1, '2026-04': 3, '2026-05': 12, '2026-06': 14,
+               '2026-07': 22, '2026-08': 26}
+        al3 = {'2025-10': 7.25, '2025-12': 23.62, '2026-02': 36.16,
+               '2026-04': 65.87, '2026-06': 90.07, '2026-08': 95.8}
+        rows = {r['month']: r for r in d_rsi.load_rsi_automation()}
+        rmse = lambda old, k: np.sqrt(np.mean([(rows[m][k] - v) ** 2
+                                               for m, v in old.items()]))
+        assert rmse(al4, 'al4') < 2.0 and rmse(al3, 'al3') < 2.0
+
+    def test_every_interval_brackets_its_marker(self):
+        """A whisker that misses its own marker is a bad read."""
         fitted = [r for r in d_rsi.load_rsi_automation() if r['fitted']]
-        assert len(fitted) == 6
+        assert len(fitted) == 9
         for r in fitted:
             assert r['lo'] < r['al4'] < r['hi'], r['month']
             # The figure's whiskers are a few points wide, never a whole band.
             assert r['hi'] - r['lo'] < 15.0, r['month']
 
     def test_unlabelled_months_are_charted_but_never_fitted(self):
-        """A logit fit cannot take 0, and the figure prints no value for them
-        — the post says only that February 2026 was "under 1%"."""
+        """A logit fit cannot take 0, and a pixel is a fifth of a share under
+        1%; the post says only that February 2026 was "under 1%"."""
         rows = d_rsi.load_rsi_automation()
         unfit = [r for r in rows if not r['fitted']]
         assert len(unfit) == 7
-        assert all(r['al4'] == 0.0 for r in unfit)
+        assert all(r['al4'] < d_rsi._RSI_AUTO_FIT_FROM for r in unfit)
         assert all(r['lo'] is None and r['hi'] is None for r in unfit)
         assert all(r['date'] < datetime(2026, 3, 1) for r in unfit)
         base, _icpt, _slope = d_rsi._rsi_auto_fit(rows)
@@ -3382,7 +3421,7 @@ class TestRsiAutomation:
         rows = d_rsi.load_rsi_automation()
         base, icpt, slope = d_rsi._rsi_auto_fit(rows)
         today = stats._inv_logit(
-            icpt + slope * (datetime(2026, 10, 1) - base).days) * 100
+            icpt + slope * (datetime(2026, 12, 21) - base).days) * 100
         assert today > 50.0
         assert d_rsi._RSI_AUTO_TARGET > today
 
@@ -3398,18 +3437,18 @@ class TestRsiAutomationLadder:
     """The AL2+/AL3+/AL4+ rungs and the lag between them.
 
     The rungs are cumulative shares digitized from the same stacked figure.
-    AL4 is the only level the figure prints numbers for, so AL4-digitized vs
-    AL4-printed is the calibration guard on the whole method.
+    AL4 is the only level the figure also draws as a line, so AL4's band edge
+    vs its line is the calibration guard on the whole method.
     """
 
-    def test_digitised_al4_reproduces_the_printed_labels(self):
+    def test_band_edges_reproduce_the_al4_line(self):
         """The guard: the same pixel method that produced AL2+ and AL3+,
-        applied to the one band whose truth is printed."""
+        applied to the one band the figure also draws as a line."""
         rows = [r for r in d_rsi.load_rsi_automation() if r['fitted']]
-        assert len(rows) == 6
+        assert len(rows) == 9
         errs = [abs(r['al4_dig'] - r['al4']) for r in rows]
-        assert max(errs) < 0.7, errs
-        assert np.mean(errs) < 0.4, errs
+        assert max(errs) < 0.4, errs
+        assert np.mean(errs) < 0.15, errs
 
     def test_levels_are_cumulative_and_nest(self):
         """al1 >= al2 >= al3 >= al4 at every month, all inside [0, 100].
@@ -3437,11 +3476,11 @@ class TestRsiAutomationLadder:
         assert all(r['fitted'] for r in d_rsi._rsi_auto_points(rows, 'al4'))
 
     def test_al1_is_not_a_rung(self):
-        """It is already at 95% in the first rated month and pinned at 100
-        from December, so it never shows a climb to measure."""
+        """It is already at 93% in the first rated month and at 100 from
+        December, so it never shows a climb to measure."""
         assert 'al1' not in d_rsi._RSI_AUTO_LADDER
         rows = d_rsi.load_rsi_automation()
-        assert all(r['al1'] > 95.0 for r in d_rsi._rsi_auto_points(rows, 'al1'))
+        assert all(r['al1'] > 92.0 for r in d_rsi._rsi_auto_points(rows, 'al1'))
 
     def test_the_rungs_are_near_parallel_in_log_odds(self):
         """What licenses treating each level as the one below it shifted in
@@ -3598,7 +3637,10 @@ class TestRsiMilestoneCards:
         assert anchor == want_anchor
         start = icpt + slope * (anchor - base).days
         deterministic = (target_y - start) / slope
-        assert 0.6 * deterministic < np.median(days) < 1.6 * deterministic
+        if deterministic <= 0:            # the trend is past the bar already
+            assert np.median(days) == 0
+        else:
+            assert 0.6 * deterministic < np.median(days) < 1.6 * deterministic
 
     def test_milestone_cards_are_weighted_in_the_blend(self):
         """Weights are keyed by slugs built from the target constants, so a
@@ -8268,7 +8310,8 @@ class TestPcPassed:
         staff = f"staff_{m_rsi_evidence._PC_RSI_SURVEY_TARGET_X:.0f}x"
         code = f"code_{d_rsi._RSI_CODE_TARGET:.0f}x"
         assert set(passed) >= {staff, code}
-        assert passed[code][0] == d_rsi.load_rsi_code()[-1]['date']
+        assert passed[code][0] == min(r['date'] for r in d_rsi.load_rsi_code()
+                                      if r['mult'] >= d_rsi._RSI_CODE_TARGET)
         first = min(r['date'] for r in d_rsi.load_rsi_survey()
                     if r['uplift'] >= m_rsi_evidence._PC_RSI_SURVEY_TARGET_X)
         assert passed[staff][0] == first

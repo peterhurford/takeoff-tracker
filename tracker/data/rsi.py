@@ -371,28 +371,16 @@ def load_rsi_direction():
 
 
 # The fourth substitution series, and the only one that counts output rather
-# than scoring a benchmark: lines of code merged per active contributor each
-# quarter, as a multiple of the pre-2025 average. Per-PR line counts are
-# capped at the 99th percentile and an "active contributor" is a distinct
-# author in the trailing twelve months, both per the figure's own footnote.
-#
-# Digitized from the figure in *When AI builds itself*, which prints its own
-# bar labels from 2025Q1 on; the earlier bars carry no label and are read off
-# the axis. Those bars are the normalization's own baseline — they average to
-# 1 by construction — so they are charted but not fitted
-# (`_RSI_CODE_FIT_FROM`), and their mean is the calibration guard on the
-# digitization. The post states the 2026Q2 figure in prose, which pins the
-# other end.
-#
-# `partial` marks the figure's hatched final bar: it averages only the days
-# observed when the post went up. It is fitted, at its quarter's midpoint
-# like every other bar, which dates it later than the days it covers and so
-# reads the ramp slow rather than hot.
-_RSI_CODE_SOURCE_URL = _RSI_DIR_SOURCE_URL
+# than scoring a benchmark: lines changed per active contributor, as a multiple
+# of the 2021-2024 average, from `anthropic_code_per_contributor.csv` (its
+# header carries the provenance), averaged by quarter.
+_RSI_CODE_SOURCE_URL = "https://www.anthropic.com/research/ai-changing-ai-research"
 
-# The bar: one contributor merging what that many did before 2025.
+# The bar: one contributor changing what that many did before 2025.
 _RSI_CODE_TARGET = 30.0
 
+# The quarters before it are the normalization's own baseline: charted, not
+# fitted, and their mean is the calibration guard on the digitization.
 _RSI_CODE_FIT_FROM = datetime(2025, 1, 1)
 
 # Position CI: the fit's own residual scatter (80%), rather than the survey's
@@ -400,65 +388,52 @@ _RSI_CODE_FIT_FROM = datetime(2025, 1, 1)
 _RSI_CODE_POS_FACTOR = 1.3
 
 # Where the x-axis opens. The bars before it are flat by construction and
-# only stretch the axis; they stay in the data, where their mean is the
-# calibration guard on the digitization.
+# only stretch the axis; they stay in the data.
 _RSI_CODE_CHART_FROM = datetime(2024, 1, 1)
 
-_RSI_CODE_RAW = [
-    ("2021Q2", 1.40), ("2021Q3", 1.15), ("2021Q4", 0.87),
-    ("2022Q1", 1.09), ("2022Q2", 1.17), ("2022Q3", 0.69), ("2022Q4", 0.70),
-    ("2023Q1", 1.04), ("2023Q2", 1.07), ("2023Q3", 0.98), ("2023Q4", 0.85),
-    ("2024Q1", 1.00), ("2024Q2", 0.85), ("2024Q3", 0.87), ("2024Q4", 0.89),
-    ("2025Q1", 1.20), ("2025Q2", 1.50), ("2025Q3", 1.90), ("2025Q4", 2.50),
-    ("2026Q1", 5.80), ("2026Q2", 8.00),
-    # Anthropic's S-1/A (Nov 2026): Q3 2026 code per engineer "over 45 times"
-    # the 2024 daily average; 2024 averaged ~0.90 of this chart's pre-2025
-    # baseline, so >=41.7x here. A different definition (per engineer, not per
-    # active contributor; no stated 99th-percentile cap), fitted all the same.
-    ("2026Q3", 41.7),
-]
 
-# Rows from another source than the chart, with the label each draws.
-_RSI_CODE_OTHER = {"2026Q3": "S-1 (per engineer)"}
-_RSI_CODE_PARTIAL = "2026Q2"      # the hatched bar: a quarter still running
-
-
-def _rsi_code_mid(q):
-    """Midpoint datetime of a '2026Q2' quarter label."""
+def _rsi_code_span(q):
+    """(first day, first day of the next quarter) of a '2026Q2' label."""
     y, k = int(q[:4]), int(q[-1])
-    start = datetime(y, 3 * k - 2, 1)
-    end = datetime(y + (k == 4), 3 * k % 12 + 1, 1)
-    return start + (end - start) / 2
+    return datetime(y, 3 * k - 2, 1), datetime(y + (k == 4), 3 * k % 12 + 1, 1)
 
 
 def _rsi_code_hover(r):
     """One point's hover: the quarter, its multiple and why it draws as it does."""
-    if r.get('other'):
-        tail = ("<br>Anthropic's S-1/A: over 45× the 2024 average per engineer, "
-                "restated on this chart's baseline. A different definition: per "
-                "engineer, not per active contributor")
-    elif r['partial']:
-        tail = "<br>partial quarter — the days observed so far"
+    if r['partial']:
+        tail = f"<br>partial quarter: through {r['through']:%b %d}"
     elif not r['fitted']:
         tail = "<br>pre-2025 baseline — charted, not fitted"
     else:
         tail = ""
-    return f"{r['q'][:4]} {r['q'][4:]}<br>{r['mult']:g}× pre-2025 average" + tail
+    return f"{r['q'][:4]} {r['q'][4:]}<br>{r['mult']:.3g}× pre-2025 average" + tail
 
 
 @st.cache_data
 def load_rsi_code():
-    rows = [{'q': q, 'date': _rsi_code_mid(q), 'mult': v,
-             'partial': q == _RSI_CODE_PARTIAL, 'other': _RSI_CODE_OTHER.get(q),
-             'fitted': _rsi_code_mid(q) >= _RSI_CODE_FIT_FROM}
-            for q, v in _RSI_CODE_RAW]
-    rows.sort(key=lambda r: r['date'])
+    """One row per quarter: the mean of its weeks, dated at the middle of the
+    days it covers, so a quarter still running (`partial`: its last week ends
+    over a week before the quarter does) is dated earlier than its midpoint."""
+    weeks = {}
+    with data_path('anthropic_code_per_contributor.csv').open() as f:
+        for r in csv.DictReader(line for line in f if not line.startswith('#')):
+            d = datetime.strptime(r['date'], '%Y-%m-%d')
+            weeks.setdefault(f"{d.year}Q{(d.month + 2) // 3}", []).append((d, float(r['mult'])))
+    rows = []
+    for q, pts in sorted(weeks.items()):
+        start, end = _rsi_code_span(q)
+        last = max(d for d, _m in pts)
+        partial = (end - last).days > 7
+        rows.append({'q': q, 'date': start + ((last if partial else end) - start) / 2,
+                     'mult': float(np.mean([m for _d, m in pts])),
+                     'partial': partial, 'through': last,
+                     'fitted': start >= _RSI_CODE_FIT_FROM})
     return rows
 
 
 # OpenAI's lines changed per active contributor (Nov 2026 post), daily, on its own
 # pre-2025 = 1x baseline: drawn beside Anthropic's series as a cross-lab check, never
-# fitted, since it counts lines changed (tests excluded), not lines merged.
+# fitted: it is another lab's, and leaves tests out where Anthropic's counts them.
 _RSI_OPENAI_CODE_SOURCE_URL = (
     "https://openai.com/index/research-acceleration-jagged-frontier/")
 
@@ -480,17 +455,15 @@ def _rsi_openai_code_shown():
 
 
 # The most direct of the five: not a benchmark score or an output proxy, but
-# the share of Anthropic's own model-R&D tasks a Claude judge rates at AL4
-# ("AI leads") on Epoch's automation scale. Monthly, from
-# `anthropic_rd_automation.csv`, whose header carries the provenance — the
-# six labelled values are transcribed off the figure, the 90% measurement
-# intervals digitized from it.
+# the share of Anthropic's own AI R&D work a Claude judge rates at AL4 (AI
+# leads, a human supervises) on Epoch's automation scale. Monthly, from
+# `anthropic_rd_automation.csv`, whose header carries the provenance: weekly
+# values digitized from the Dec 2026 figure, which prints only its last.
 #
 # Fitted in logit space like CoBench and the detour study: a share of a fixed
 # basket is bounded, and a score-space line runs through 100%.
-_RSI_AUTO_SOURCE_URL = (
-    "https://www.anthropic.com/institute/measuring-pace-of-ai-development")
-_RSI_AUTO_VERSION = "v2026.07"     # the index version the figure names
+_RSI_AUTO_SOURCE_URL = "https://www.anthropic.com/research/ai-changing-ai-research"
+_RSI_AUTO_VERSION = "Dec 2026"     # the edition: the post that carries the figure
 
 # The bar. The post names no threshold, so this one is the app's: Claude
 # leading all but a tenth of the work humans were doing. 90% and not a
@@ -507,6 +480,13 @@ _RSI_AUTO_TARGET = 90.0
 _RSI_AUTO_SAT_HI = 99.0
 _RSI_AUTO_FLOOR = 0.3
 
+# AL4 months under this share (%) are charted, not fitted: the post says only
+# "under 1% in February", and a pixel there moves the log-odds by a fifth.
+_RSI_AUTO_FIT_FROM = 1.0
+
+# Weekly bars a month needs to be averaged (July 2025 has one).
+_RSI_AUTO_MIN_BARS = 3
+
 # The rungs with enough unsaturated months to fit. AL1+ is already at 95% in
 # the first month and pinned at 100 from December, so it has no rate to
 # measure; it is carried in the CSV for the composition check only.
@@ -514,7 +494,7 @@ _RSI_AUTO_LADDER = ('al2', 'al3', 'al4')
 _RSI_AUTO_LABELS = {'al1': 'AL1+ (minimal AI or better)',
                     'al2': 'AL2+ (AI assists or better)',
                     'al3': 'AL3+ (AI collaborates or better)',
-                    'al4': 'AL4+ (AI leads or better)'}
+                    'al4': 'AL4+ (AI leads, human supervises)'}
 
 # The reference share the ladder's lag is measured at. The curves are close to
 # parallel but not exactly so — the higher rungs climb slightly faster — so the
@@ -535,27 +515,34 @@ _RSI_AUTO_EPOCH = datetime(2025, 8, 15)
 def load_rsi_automation():
     """Monthly cumulative shares at each automation level, at month midpoints.
 
-    `fitted` is the figure's own printed AL4 label: the unlabelled months sit
-    below its pixel floor and are charted at zero but never fitted, exactly
-    as the pre-2025 code bars are. `al4_dig` is the digitised reading of the
-    same boundary, kept only as the calibration guard on the method that
-    produced the levels the figure prints no numbers for.
+    Each month is the mean of its weekly bars, the rule that best reproduces the
+    months the index's earlier edition published (the CSV's header has the
+    errors); a month with under `_RSI_AUTO_MIN_BARS` bars is left out. `fitted`
+    is off while AL4 is under `_RSI_AUTO_FIT_FROM`: charted, never fitted, as
+    the pre-2025 code bars are. `al4` is the figure's AL4+ line; `al4_dig`, the
+    AL4 band's edge read the way the other rungs are, is only the calibration
+    guard on that method.
     """
-    rows = []
+    months = {}
     with data_path('anthropic_rd_automation.csv').open() as f:
         for r in csv.DictReader(line for line in f if not line.startswith('#')):
-            y, m = (int(v) for v in r['month'].split('-'))
-            rows.append({
-                'month': r['month'],
-                'date': datetime(y, m, 15),
-                'al1': float(r['al1_plus']),
-                'al2': float(r['al2_plus']),
-                'al3': float(r['al3_plus']),
-                'al4': float(r['al4_pct']),
-                'al4_dig': float(r['al4_dig']) if r['al4_dig'] else None,
-                'lo': float(r['lo90']) if r['lo90'] else None,
-                'hi': float(r['hi90']) if r['hi90'] else None,
-                'fitted': r['printed'] == '1'})
+            months.setdefault(r['date'][:7], []).append(r)
+    rows = []
+    for month, bars in months.items():
+        if len(bars) < _RSI_AUTO_MIN_BARS:
+            continue
+        mean = {k: float(np.mean([float(b[k]) for b in bars]))
+                for k in ('al1_plus', 'al2_plus', 'al3_plus', 'al4_plus', 'al4_band')}
+        fitted = mean['al4_plus'] >= _RSI_AUTO_FIT_FROM
+        rows.append({
+            'month': month,
+            'date': datetime(int(month[:4]), int(month[5:]), 15),
+            'al1': mean['al1_plus'], 'al2': mean['al2_plus'], 'al3': mean['al3_plus'],
+            'al4': mean['al4_plus'],
+            'al4_dig': mean['al4_band'] if fitted else None,
+            'lo': float(np.mean([float(b['lo90']) for b in bars])) if fitted else None,
+            'hi': float(np.mean([float(b['hi90']) for b in bars])) if fitted else None,
+            'fitted': fitted})
     rows.sort(key=lambda r: r['date'])
     return rows
 
@@ -563,8 +550,8 @@ def load_rsi_automation():
 def _rsi_auto_points(rows, key):
     """The months of `key` a logit fit can use.
 
-    AL4 is restricted to the months the figure labels — its unlabelled months
-    are charted zeros, not measurements. Every level then drops whatever sits
+    AL4 is restricted to its fitted months: the ones before March 2026 are
+    charted zeros, not measurements. Every level then drops whatever sits
     against the floor or the ceiling.
     """
     src = [r for r in rows if r['fitted']] if key == 'al4' else rows
@@ -593,9 +580,9 @@ def _rsi_auto_fit(rows):
     return _rsi_auto_level_fit(rows, 'al4')
 
 
-# The AL4 ramp bends: the labelled months since May climb at about half the
-# full fit's rate, and the latest sits below the fitted line, outside its own
-# 90% interval. The uncertainty is widened to hold the reading off just these
+# The AL4 ramp bends: the last four months climb at about 70% of the full
+# fit's rate (odds doubling every ~61 days against ~44), and the latest sits
+# below the fitted line, outside its own 90% interval. The uncertainty is widened to hold the reading off just these
 # months alongside the full fit, rather than refitting on four points.
 _RSI_AUTO_RECENT_N = 4
 

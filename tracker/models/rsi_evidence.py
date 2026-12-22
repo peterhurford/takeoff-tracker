@@ -217,7 +217,7 @@ def _rsi_evidence_summary(key):
                        r['uplift'] >= _PC_RSI_SURVEY_TARGET_X)
     if key == "code":
         r = load_rsi_code()[-1]
-        return reading(f"{r['mult']:.0f}×", f"code per engineer, {r['q']}",
+        return reading(f"{r['mult']:.0f}×", f"code per contributor, {r['q']}" + (" so far" if r['partial'] else ""),
                        f"{_RSI_CODE_TARGET:g}×", r['mult'] >= _RSI_CODE_TARGET)
     if key == "experiments":
         r = load_rsi_experiments()[-1]

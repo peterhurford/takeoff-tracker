@@ -681,9 +681,11 @@ its own section's fit is pinned unit-side, per section, by
 `test_eta_reproduces_the_section_defaults`. Don't re-add an in-section ETA.
 
 The tab's second section (`_render_rsi_automation()`) is the most direct of its
-series: not a score or an output count but the share of Anthropic's own model-R&D
-tasks a Claude judge rates at each rung of Epoch's automation scale, from
-`anthropic_rd_automation.csv` via `load_rsi_automation()`. **One chart carries
+series: not a score or an output count but the share of Anthropic's own AI R&D
+work a Claude judge rates at each rung of Epoch's automation scale, from
+`anthropic_rd_automation.csv` (weekly) via `load_rsi_automation()`, which averages
+each month's bars: the rule that reproduces the months the earlier edition published
+(`test_monthly_means_reproduce_the_earlier_editions_months`). **One chart carries
 all of it** — the three measured rungs (AL2+, AL3+, AL4+), the AL4 projection,
 and AL5 projected off the rungs' spacing — with both fans dated against a single
 bar, `_RSI_AUTO_TARGET` = `_RSI_AL5_TARGET` = 90%. A standalone AL5 section and a
@@ -696,23 +698,23 @@ Nine things are load-bearing.
    the monotone bounded quantity a logit fit wants: a single band's height
    rises and then falls as work moves up past it, so the AL3 *band* is
    shrinking while AL3+ still climbs.
-2. **AL4's values are transcribed; everything else is digitized.** The figure
-   prints a label only for AL4. `al4_dig` reads that same boundary by pixel
-   analysis and must match the printed `al4_pct` within ~0.6pt — that is the
-   calibration guard on the method used for the rungs with no printed truth.
+2. **Every value is digitized; the figure prints only its last (51%, Nov 28 2026).**
+   `al4` is the figure's AL4+ line; `al4_dig` reads the same share off the AL4 band's
+   edge and must match it within 0.4pt (`test_band_edges_reproduce_the_al4_line`) —
+   the calibration guard on the method used for the other rungs.
 3. **Saturated and floor months are dropped before fitting**
    (`_rsi_auto_points`, outside `_RSI_AUTO_FLOOR`..`_RSI_AUTO_SAT_HI`). AL2+
-   passes 99% in April 2026 and AL1+ in December 2025; one pixel moves a share
+   passes 99% in May 2026 and AL1+ in December 2025; one pixel moves a share
    that close to the ceiling further in log-odds than a month of progress does.
    AL1+ is carried in the CSV for the nesting check only and is deliberately
-   not in `_RSI_AUTO_LADDER` — every usable month of it is already above 95%.
-4. **AL4's unlabelled months are charted at zero and never fitted.** Aug
-   2025–Feb 2026 carry no label and no readable band; a logit fit cannot take
-   0 anyway, and the post says only that February was “under 1%”.
+   not in `_RSI_AUTO_LADDER` — every usable month of it is already above 92%.
+4. **AL4's months under `_RSI_AUTO_FIT_FROM` (1%) are charted and never fitted**
+   (Aug 2025–Feb 2026): a pixel there is a fifth of the share, and the post says
+   only that February was “under 1%”.
 5. **The position CI starts from the figure's own published interval**
    (`_rsi_auto_pos_sigma`, quoted at 90%, hence the 1.645), widened for the
-   bend. The labelled months since May (`_RSI_AUTO_RECENT_N`) climb at about
-   half the full fit's rate and the latest sits below the line, so
+   bend. The last four months (`_RSI_AUTO_RECENT_N`) climb at about 70% of
+   the full fit's rate and the latest sits below the line (47.8% against 55%), so
    `_rsi_auto_start` starts on the fit with an 80% band reaching the
    reading, and `_rsi_auto_dt_ci` stretches the slow edge to the recent
    months' own 80% t-interval. Widened, not refitted: four points can't tell a
@@ -776,12 +778,11 @@ pre-March zeros occupy the same seven points, and as markers the two were
 indistinguishable rings sitting on each other. The y-axis is floored at -3 so
 that line is not swallowed by the axis.
 
-The caveats the post states about itself ride the caption's hovers rather than a
-paragraph: the basket of tasks is frozen on a July 2026 person-time weighting
-(the post found no rise in novel tasks between its January and July baskets), and
-the levels come from a Claude judge that matched staff owners exactly 59% of the
-time — against 35% between two humans — with the disagreement concentrated at
-the AL3/AL4 boundary this series is drawn at. Guarded by `TestRsiAutomation`,
+The caveats ride the caption's hovers rather than a paragraph: the workstreams carry a
+frozen July 2026 staff-time weighting, and the levels come from a Claude judge that agreed
+with staff about as often as staff agreed with each other (exactly 59% of the time against
+35% between two humans in the earlier edition, the disagreement concentrated at the AL3/AL4
+boundary this series is drawn at). Guarded by `TestRsiAutomation`,
 `TestRsiAutomationLadder` and `TestRsiAl5`.
 
 The tab's third section (`_render_rsi_survey()`) charts the report's other
@@ -809,8 +810,8 @@ the measured points into the bottom decile. The chart draws
 `_PC_RSI_SURVEY_TARGET_X` as its bar, the same one the milestone card dates.
 
 The tab's fourth section (`_render_rsi_code()`) is the counted counterpart to
-that survey: lines merged per active contributor per quarter, as a multiple of
-the pre-2025 average, from `_RSI_CODE_RAW` via `load_rsi_code()`, fitted on
+that survey: lines changed per active contributor per quarter, as a multiple of
+the pre-2025 average, from `anthropic_code_per_contributor.csv` (weekly) via `load_rsi_code()`, fitted on
 log(multiple) like the survey and dated against `_RSI_CODE_TARGET` = 30x. Four
 things are load-bearing.
 
@@ -822,9 +823,9 @@ things are load-bearing.
    the first bar, since flat quarters only stretch the axis. All of them stay
    in the data either way — their mean is the calibration guard on the
    digitization.
-2. **The hatched final bar is fitted, at its quarter's midpoint like the rest.**
-   It averages only the days observed when the post went up, so a midpoint date
-   is later than the days it covers — which reads the ramp slow, not hot.
+2. **A quarter still running is fitted, at the middle of the days it covers**
+   (`test_loader_dates_each_quarter_at_the_middle_of_its_days`): its quarter's
+   midpoint would date it later than its data.
 3. **The position CI starts at `_RSI_CODE_POS_FACTOR`**, not the survey's
    one-significant-figure allowance: this series is counted, not self-reported.
    Every fitted evidence fan starts on the fit (`_fan_start_on_trend`),
@@ -838,11 +839,11 @@ things are load-bearing.
    and off the chart. This chart's axis is also `dtick=1`: three decades of
    minor tick labels bury the four that matter.
 
-The 2026Q3 row is Anthropic's S-1/A, not the chart: Q3 code per engineer "over 45 times" the 2024 average, restated on this chart's pre-2025 baseline (×0.90, ≥41.7×). It is fitted (doubling 160 → 117 days, so the 30× milestone is passed) but drawn as a labelled triangle (`_RSI_CODE_OTHER`), since the S-1 counts per engineer and states no 99th-percentile cap.
+The S-1/A's Q3 2026 code per engineer ("over 45 times" the 2024 average) is not a row: this series covers the quarter on one definition.
 
-OpenAI's lines changed per active contributor (`openai_code_per_contributor.csv`, `load_rsi_openai_code`) runs beside it as an orange line: each lab against its own pre-2025 average, so the slopes compare and the levels do not (changed with tests excluded is not merged). It is never fitted, and `_rsi_openai_code_shown` thins the daily 28-day average to one point a week from the chart's left edge, keeping the latest (`test_openai_line_sits_on_its_own_baseline_outside_the_fit`).
+OpenAI's lines changed per active contributor (`openai_code_per_contributor.csv`, `load_rsi_openai_code`) runs beside it as an orange line: each lab against its own pre-2025 average, so the slopes compare and the levels do not (OpenAI's leaves tests out). It is never fitted, and `_rsi_openai_code_shown` thins the daily 28-day average to one point a week from the chart's left edge, keeping the latest (`test_openai_line_sits_on_its_own_baseline_outside_the_fit`).
 
-Lines merged is an output proxy a coding model inflates directly, so the caption
+Lines changed is an output proxy a coding model inflates directly, so the caption
 and the milestone card's hover both have to keep saying it measures how much code
 ships, not how much research it settles. Guarded by `TestRsiCode`.
 

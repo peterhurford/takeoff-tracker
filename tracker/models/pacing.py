@@ -1100,7 +1100,7 @@ def _pc_passed():
          _PC_RSI_SURVEY_TARGET_X, lambda r, v: f"{v:g}\u00d7 ({r['name']})"),
         (f"code_{_RSI_CODE_TARGET:.0f}x",
          [r for r in load_rsi_code() if r['fitted']], 'mult', _RSI_CODE_TARGET,
-         lambda r, v: f"{v:g}\u00d7 ({r.get('other') or r['q']})"),
+         lambda r, v: f"{v:g}\u00d7 ({r['q']})"),
         (f"experiments_{_RSI_EXPERIMENT_TARGET:.0f}x", load_rsi_experiments(),
          'mult', _RSI_EXPERIMENT_TARGET, lambda r, v: f"{v:g}\u00d7"),
         (f"oai_horizon_{_RSI_HORIZON_TARGET_HRS:.0f}h", load_rsi_horizon(), 'h50_min',
@@ -1161,13 +1161,13 @@ def _pc_milestone_draws(timing_label, today, condition, ramp_days, n, us_lag=Non
                  f"Claude leads {_RSI_AUTO_TARGET:.0f}% of Anthropic R&D",
                  _pc_rsi_auto_eta(load_rsi_automation(), samples=True), False,
                  "The R&D automation fan above, at its defaults: single OLS "
-                 "in logit space over the six labelled months, odds-doubling "
+                 "in logit space over the months since March 2026, odds-doubling "
                  "over that fit's t-widened rate CI, stretched to the "
-                 "slower climb since May; position on the fitted line, its "
+                 "slower climb of the last four months; position on the fitted line, its "
                  "band reaching the latest reading, which sits below it. "
                  f"{_RSI_AUTO_TARGET:.0f}% is this app's bar, not the post's, "
                  "and it still has a human supervising \u2014 AL5 is zero "
-                 "throughout. Six points on a steep ramp, judged by a model "
+                 "throughout. Nine points on a steep ramp, judged by a model "
                  "against a basket frozen in July 2026; treat the narrowness "
                  "as the fit's, not the world's."))
     _cap.append((f"al5_{_RSI_AL5_TARGET:.0f}",
@@ -1195,13 +1195,13 @@ def _pc_milestone_draws(timing_label, today, condition, ramp_days, n, us_lag=Non
     _cap.append((f"code_{_RSI_CODE_TARGET:.0f}x",
                  f"Code per person reaches {_RSI_CODE_TARGET:.0f}×",
                  _pc_rsi_code_eta(load_rsi_code(), n=n, samples=True), False,
-                 "The merged-code fan above, at its defaults: OLS on "
+                 "The code-per-person fan above, at its defaults: OLS on "
                  "log(multiple) over the quarters from 2025 on, doubling "
                  "time over that fit's t-widened rate CI, position on the "
                  "fit, its band reaching the latest quarter. "
-                 f"{_RSI_CODE_TARGET:.0f}× is one contributor merging what "
+                 f"{_RSI_CODE_TARGET:.0f}× is one contributor shipping what "
                  f"{_RSI_CODE_TARGET:.0f} did before 2025 \u2014 lines "
-                 "merged, which a coding "
+                 "changed, which a coding "
                  "model inflates directly, so it is output volume rather "
                  "than research progress."))
     _cap.append((f"experiments_{_RSI_EXPERIMENT_TARGET:.0f}x",
@@ -1471,7 +1471,7 @@ def _pc_rsi_auto_eta(rows, target_pct=_RSI_AUTO_TARGET, n=None, samples=False):
     """(early, median, late) dates for the AL4 share to reach `target_pct`.
 
     The section's fan at its defaults — single OLS in logit space over the
-    labelled months, odds-doubling time lognormal over `_rsi_auto_dt_ci()`,
+    fitted months, odds-doubling time lognormal over `_rsi_auto_dt_ci()`,
     position normal over `_rsi_auto_start()`.
     Returns None if the fitted slope is flat or negative.
     """
@@ -2150,7 +2150,7 @@ def _pc_loading_done():
 # China's crossing at the defaults with no pacing, at that share's median and
 # its 80% edges. Measured, not computed live: `python scale_sens.py --write`
 # rewrites the next line (a step of the data refresh, update_data.md).
-_PC_SCALE_SENS_AT = {"measured": "Dec 2026", 22: "by end-2031 in 18% of samples", 50: "by end-2031 in 10% of samples", 78: "by end-2031 in 7% of samples"}
+_PC_SCALE_SENS_AT = {"measured": "Dec 2026", 22: "by end-2031 in 17% of samples", 50: "by end-2031 in 10% of samples", 78: "by end-2031 in 6% of samples"}
 _PC_SCALE_SENS = (
     " The date leans on one judgment, the share of algorithm gains that pay off "
     "only at scale (Takeoff, Advanced; 50%): at the defaults with no pacing, "

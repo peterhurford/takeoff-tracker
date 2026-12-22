@@ -320,14 +320,15 @@ def _render_rsi_automation(end_year):
     _fn_line(
         "The other sections measure how well models score or how much "
         "they produce. This one rates the work itself: the share of "
-        "Anthropic's model R&D tasks at each rung of Epoch's automation "
+        "Anthropic's AI R&D work at each rung of Epoch's automation "
         "scale, from **AI assists** up to **no human in the loop**.",
         ("rates the work itself",
-         "Anthropic catalogued ~15,000 granular model-R&D tasks from Slack "
-         "and internal docs into a 542-node tree, weighted each node by the "
-         "person-time it took in July 2026, and had a Claude judge assign "
-         "each one an Epoch automation level from the evidence available "
-         "that month or earlier."),
+         "Anthropic sorts its AI R&D into 542 workstreams from the records "
+         "people and agents leave in internal channels and documents, weights "
+         "each by the staff time it took in July 2026, and has a Claude judge "
+         "rate each against Epoch's automation levels. Anthropic's figure "
+         "has a bar a week, each covering the previous 30 days; this chart "
+         "averages each month's bars."),
         ("no human in the loop",
          "AL5. The rung below it, AL4, is the model “completing most of "
          "the task end-to-end from a high-level prompt, while the human "
@@ -430,8 +431,8 @@ def _render_rsi_auto_steps(rows, lag):
                  "tail, its 90th percentile at "
                  f"{_RSI_AL5_TAU_HI_MULT:g}× whatever is set here and "
                  f"never below {max(lag['slow'] * _RSI_AL5_TAU_HI_MULT, _RSI_AL5_TAU_HI_MIN_DAYS) / 30.44:.0f} "
-                 "months: the larger of twice the lag read off the AL4 months "
-                 "since May alone and 4 years, a judgment rather than a fit. No draw is shorter than "
+                 "months: the larger of twice the lag read off the last four AL4 "
+                 "months alone and 4 years, a judgment rather than a fit. No draw is shorter than "
                  f"{lag['floor'] / 30.44:.1f} months, the shortest step "
                  "measured between rungs.")
     lag_days = max(float(lag_mo) * 30.44, 1.0)
@@ -533,7 +534,7 @@ def _render_rsi_auto_chart(rows, fitted_rows, fit, cur, lag, lag_days, end_year)
                                 line=dict(color=_RSI_AUTO_COLORS[key], width=2)),
                     hoverinfo='skip', showlegend=False))
 
-        # AL4: the unlabelled months hollow at zero, the labelled ones with the
+        # AL4: the months under 1% hollow at zero, the fitted ones with the
         # figure's own 90% whiskers.
         unfit = [r for r in rows if not r['fitted']]
         if unfit:
@@ -542,8 +543,8 @@ def _render_rsi_auto_chart(rows, fitted_rows, fit, cur, lag, lag_days, end_year)
                 mode='markers',
                 marker=dict(color='#aaaaaa', size=7, symbol='circle-open',
                             line=dict(color='#777777', width=1.5)),
-                hovertext=[f"{r['date']:%b %Y}<br>No labelled AL4 value<br>"
-                           "below the figure's resolution" for r in unfit],
+                hovertext=[f"{r['date']:%b %Y}<br>AL4 under 1%<br>"
+                           "charted at zero, not fitted" for r in unfit],
                 hoverinfo='text', showlegend=False))
         fig.add_trace(go.Scatter(
             x=[r['date'] for r in fitted_rows], y=[r['al4'] for r in fitted_rows],
@@ -556,7 +557,7 @@ def _render_rsi_auto_chart(rows, fitted_rows, fit, cur, lag, lag_days, end_year)
                          array=[r['hi'] - r['al4'] for r in fitted_rows],
                          arrayminus=[r['al4'] - r['lo'] for r in fitted_rows],
                          color='rgba(79,141,253,0.85)', thickness=1.5, width=5),
-            hovertext=[f"{r['date']:%b %Y}<br>Claude leads {r['al4']:.0f}%<br>"
+            hovertext=[f"{r['date']:%b %Y}<br>AL4 or above: {r['al4']:.0f}%<br>"
                        f"90% measurement interval: {r['lo']:.1f}–{r['hi']:.1f}%"
                        for r in fitted_rows],
             hoverinfo='text'))
@@ -577,7 +578,7 @@ def _render_rsi_auto_chart(rows, fitted_rows, fit, cur, lag, lag_days, end_year)
         # the gap between where the fans meet it is the ladder's step made visible.
         fig.add_hline(
             y=_RSI_AUTO_TARGET, line=dict(color='#e74c3c', width=1.5, dash='dash'),
-            annotation_text=f"{_RSI_AUTO_TARGET:.0f}% — of model R&D tasks: "
+            annotation_text=f"{_RSI_AUTO_TARGET:.0f}% — of AI R&D work: "
                             "led by Claude (AL4+), then unsupervised (AL5)",
             annotation_position="top left",
             annotation_font=dict(size=11, color='#e74c3c'))
@@ -592,7 +593,7 @@ def _render_rsi_auto_chart(rows, fitted_rows, fit, cur, lag, lag_days, end_year)
             xaxis=dict(title="Month rated",
                        range=[rows[0]['date'] - timedelta(days=20), max(x_end, rows[-1]['date'])],
                        **_RSI_AXIS),
-            yaxis=dict(title="Share of model R&D tasks at this level or above",
+            yaxis=dict(title="Share of AI R&D work at this level or above",
                        range=[-3, 100], tick0=0, dtick=20, ticksuffix='%',
                        **_RSI_AXIS),
             hovermode='closest',
@@ -612,8 +613,8 @@ def _render_rsi_auto_caption():
         "Only AL4 is fitted — the rungs below it are against the ceiling "
         "and AL5 is never observed at all. The bar is this app's, not the "
         f"post's. Source: [Anthropic R&D Automation Index "
-        f"{_RSI_AUTO_VERSION}]({_RSI_AUTO_SOURCE_URL}); AL4 values "
-        "transcribed from the figure, everything else digitized.",
+        f"{_RSI_AUTO_VERSION}]({_RSI_AUTO_SOURCE_URL}), digitized from the "
+        "figure's weekly bars and averaged by month.",
         ("Cumulative shares",
          "Each line is “at this level or above” — the stacked "
          "figure's band boundaries, not a band's own height. Cumulative "
@@ -621,7 +622,7 @@ def _render_rsi_auto_caption():
          "band's height rises and then falls as work moves up past it, which "
          "is why the AL3 band is shrinking while AL3+ still climbs."),
         ("the rungs below it are against the ceiling",
-         "AL2+ passes 99% in April 2026 and AL1+ in December 2025. A share "
+         "AL2+ passes 99% in May 2026 and AL1+ in December 2025. A share "
          "that close to 100 carries no rate — one pixel of digitization "
          "moves its log-odds further than a month of progress does — so "
          "those months are charted hollow and dropped before fitting. AL3+ is "
@@ -636,16 +637,17 @@ def _render_rsi_auto_caption():
          "curve is measuring the wrong thing rather than measuring it "
          "imprecisely."),
         ("judged by a model",
-         "A Claude judge assigned the levels. Against staff who own the work "
-         "areas it matched exactly 59% of the time and to within one level "
-         "97% of the time, where two humans agreed exactly 35% of the time. "
-         "The post names the AL3/AL4 boundary as where that disagreement "
-         "concentrates, which is the boundary this whole series is drawn at."),
-        ("everything else digitized",
-         "The figure prints a number only for AL4, so AL4 is transcribed and "
-         "the other rungs are read by pixel analysis. Reading AL4's boundary "
-         "the same way and comparing it to the printed label is the "
-         "calibration guard on that method: the two agree within ~0.6 points."),
+         "A Claude judge assigned the levels and agreed with staff about as "
+         "often as staff agreed with each other: in the July edition, exactly "
+         "59% of the time against 35% between two humans, the disagreement "
+         "concentrated at the AL3/AL4 boundary this series is drawn at."),
+        ("digitized from the figure",
+         "The figure prints one number, 51% for its last bar (Nov 28), which "
+         "this reading reproduces; November's average is lower because the "
+         "share climbed through the month. AL4 is read off the figure's AL4+ line; the "
+         "other rungs off the band edges. Reading AL4's band edge the same "
+         "way and comparing it to the line is the calibration guard on that "
+         "method: the two agree within 0.4 points."),
         ("The bar is this app's, not the post's",
          f"The post names no threshold. {_RSI_AUTO_TARGET:.0f}% is the app's "
          "choice for both rungs — one level, so the gap between the two "
@@ -791,13 +793,13 @@ def _render_rsi_code(end_year):
     """
     _fn_line(
         "The survey asks staff how much faster they are; this counts what "
-        "they merged. Lines of code per active contributor each quarter, "
+        "they ship. Lines of code changed per active contributor each quarter, "
         "against the pre-2025 average.",
-        ("Lines of code per active contributor",
-         "Per-PR line counts capped at the 99th percentile; an active "
-         "contributor is a distinct author in the trailing twelve months. "
-         "The models driving the recent quarters include ones Anthropic had "
-         "internal access to before release, which the figure annotates."))
+        ("Lines of code changed per active contributor",
+         "Lines added plus lines deleted, tests and agent-written changes "
+         "included, each change capped at the 99th percentile of size. An "
+         "active contributor is anyone who committed code in the previous "
+         "twelve months."))
 
     rows = load_rsi_code()
     base, icpt, slope = _rsi_code_fit(rows)
@@ -849,7 +851,7 @@ def _render_rsi_code(end_year):
                        "average, tests excluded" for r in oai],
             hoverinfo='text'))
 
-        # The quarters themselves: a light connector so 21 points read as a
+        # The quarters themselves: a light connector so the quarters read as a
         # series, then markers — hollow grey for the unfitted baseline bars,
         # hollow blue for the partial quarter, as the survey draws its estimate.
         fig.add_trace(go.Scatter(
@@ -860,12 +862,9 @@ def _render_rsi_code(end_year):
                 ([r for r in rows if not r['fitted']],
                  dict(color='#aaaaaa', size=8, symbol='circle-open',
                       line=dict(color='#777777', width=2))),
-                ([r for r in rows if r['fitted'] and not r['partial'] and not r.get('other')],
+                ([r for r in rows if r['fitted'] and not r['partial']],
                  dict(color='#4F8DFD', size=11,
                       line=dict(color='white', width=2))),
-                ([r for r in rows if r.get('other')],
-                 dict(color='#4F8DFD', size=12, symbol='triangle-up',
-                      line=dict(color='white', width=1))),
                 ([r for r in rows if r['partial']],
                  dict(color='white', size=11,
                       line=dict(color='#4F8DFD', width=2)))]:
@@ -876,11 +875,6 @@ def _render_rsi_code(end_year):
                 mode='markers', marker=marker,
                 hovertext=[_rsi_code_hover(r) for r in grp],
                 hoverinfo='text', showlegend=False))
-        for r in rows:
-            if r.get('other'):
-                fig.add_annotation(x=r['date'], y=np.log10(r['mult']), text=r['other'],
-                                   showarrow=False, xanchor='right', xshift=-10,
-                                   font=dict(size=11))
 
         fig.add_hline(y=_RSI_CODE_TARGET,
                       line=dict(color='#e74c3c', width=1.5, dash='dash'))
@@ -889,7 +883,7 @@ def _render_rsi_code(end_year):
         fig.add_annotation(
             xref='x domain', x=0.01, y=np.log10(_RSI_CODE_TARGET),
             yanchor='bottom', xanchor='left', showarrow=False,
-            text=f"{_RSI_CODE_TARGET:.0f}× — one engineer merging what "
+            text=f"{_RSI_CODE_TARGET:.0f}× — one engineer shipping what "
                  f"{_RSI_CODE_TARGET:.0f} did before 2025",
             font=dict(size=11, color='#e74c3c'))
         _add_today_diamond(fig, 'Median projection', lambda v: f"{v:.1f}×", label="trend", log=True)
@@ -921,26 +915,25 @@ def _render_rsi_code(end_year):
         "Output volume, not research progress; the last quarter is partial "
         "and the fit uses the quarters from 2025 on. The orange line is OpenAI's, "
         "for comparison only. Sources: "
-        f"[Anthropic, *When AI builds itself*]({_RSI_CODE_SOURCE_URL}), bar "
-        f"values read off the figure; [OpenAI, *The jagged frontier*]"
+        f"[Anthropic, *How AI is changing AI research*]({_RSI_CODE_SOURCE_URL}), "
+        f"digitized from the figure and averaged by quarter; [OpenAI, *The jagged frontier*]"
         f"({_RSI_OPENAI_CODE_SOURCE_URL}), the chart's own data.",
         ("The orange line is OpenAI's", "Lines changed per active contributor, a "
                                         "28-day average with tests excluded, each "
                                         "lab against its own pre-2025 average. "
-                                        "Lines changed is not lines merged, so the "
+                                        "Anthropic's count includes tests, so the "
                                         "two levels are not like for like; the "
                                         "slopes are the comparison. Not fitted."),
-        ("Output volume", "Lines merged per contributor. A coding model "
+        ("Output volume", "Lines changed per contributor. A coding model "
                           "writes more lines for the same task, so some of "
                           "the multiple is verbosity rather than work done "
                           "— it measures how much code ships, not how "
                           "much research it settles."),
-        ("the last quarter is partial", "The figure hatches it: it averages "
-                                        "only the days observed when the "
-                                        "post went up, and it is plotted at "
-                                        "its quarter's midpoint like every "
-                                        "other bar, which dates it later "
-                                        "than the days it covers."),
+        ("the last quarter is partial", "It averages the weeks through "
+                                        f"{cur['through']:%b %d} and is plotted "
+                                        "at the middle of those days. The "
+                                        "series' latest 28-day average is "
+                                        "higher: 146×."),
         ("the quarters from 2025 on", "The earlier bars are the baseline the "
                                       "multiple is taken against — they "
                                       "average to 1 by construction, so there "
