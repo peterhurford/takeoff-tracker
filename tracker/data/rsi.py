@@ -851,7 +851,18 @@ def load_rsi_task_success():
 def load_rsi_by_type():
     """Share (0-1) of each Epoch O*NET task type at AL4 or above, by month
     (`anthropic_automation_by_type.csv`): (mid-month dates, {type: shares})."""
-    with data_path('anthropic_automation_by_type.csv').open() as f:
+    return _rsi_monthly_shares('anthropic_automation_by_type.csv')
+
+
+def load_rsi_by_fuzziness():
+    """The same for whole workstreams, by fifth from crispest to fuzziest
+    (`anthropic_automation_by_fuzziness.csv`)."""
+    return _rsi_monthly_shares('anthropic_automation_by_fuzziness.csv')
+
+
+def _rsi_monthly_shares(name):
+    """(mid-month dates, {column: shares 0-1}) of a CSV with a `month` column."""
+    with data_path(name).open() as f:
         raw = list(csv.DictReader(line for line in f if not line.startswith('#')))
     dates = [datetime.strptime(r['month'] + '-15', '%Y-%m-%d') for r in raw]
     return dates, {k: np.array([float(r[k]) / 100 for r in raw])

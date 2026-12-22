@@ -57,7 +57,8 @@ Test deps: `pip install -r requirements-dev.txt` (adds `pytest-xdist`). Unit tes
 - **`anthropic_pretraining_loss.csv`** — Anthropic's base-model loss by model (Kaplan, Dec 2026), values embedded in the post's HTML; display only, beside OpenAI's
 - **`anthropic_aeci.csv`** — Anthropic's own AECI per model (Kaplan, Dec 2026), exact from the page; its internal models newer than METR's join the internal models (`docs/takeoff.md`)
 - **`anthropic_code_per_contributor.csv`** — Anthropic's weekly code merged per contributor, digitized; `load_rsi_code()` averages it by quarter
-- **`anthropic_automation_by_type.csv`** / **`anthropic_autonomous_completion.csv`** — Anthropic's AL4+ share by task type (Takeoff's optional split trend) and autonomous completion by unit length (display only), both digitized
+- **`anthropic_automation_by_type.csv`** / **`anthropic_autonomous_completion.csv`** — Anthropic's AL4+ share by task type (Takeoff's split trend) and autonomous completion by unit length (display only), both digitized
+- **`anthropic_automation_by_fuzziness.csv`** — AL4+ share of whole workstreams, crispest to fuzziest fifth, digitized; evidence for how fast the split moves
 - **`openai_forecast_error.csv`** — OpenAI's ForecastBench error reductions by model (Voyager page, Dec 2026); on file only, read by nothing (`docs/data-sources.md`)
 - **`openai_oeci.csv`** — OpenAI's own ECI (OECI v1.3, GPT-Ada's system card addendum); a release Epoch has not scored yet joins the ECI frontier as an estimate (`docs/data-sources.md`)
 - **`metr_aeci.csv`** — METR's AECI points for Anthropic and the all-developer frontier, chart-digitized; read by Takeoff's *METR's acceleration assessment* section, beside Epoch's ECI

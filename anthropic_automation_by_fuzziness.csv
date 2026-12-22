@@ -1,0 +1,10 @@
+# Share (%) of Anthropic's AI R&D workstreams at AL4 or above, by fifth of workstreams from crispest to fuzziest.
+# Source: Anthropic, "How AI is changing AI research" (Dec 21, 2026), Figure 9, left panel;
+# https://www.anthropic.com/research/ai-changing-ai-research
+# Markers digitized from the chart to about 1pt (Crisp's July marker is hidden under Middle's); October is printed there.
+# Same dataset as anthropic_automation_by_type.csv, rated by whole workstream instead of by task.
+month,Crispest,Crisp,Middle,Fuzzy,Fuzziest
+2026-01,1,1,3,0,0
+2026-04,12,11,15,8,2
+2026-07,36,35,35,22,4
+2026-10,78,72,63,45,14

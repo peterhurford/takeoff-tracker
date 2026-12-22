@@ -1419,8 +1419,8 @@ def _tk_sidebar_rsi(number):
                           "from its Dec 2026 split by task type (charted in section 2), "
                           "where every type climbs more slowly and deciding what to work on "
                           "trails. *Weighing both speeds*, the default: each scenario takes "
-                          "one or the other, by how well each forecast the split's last "
-                          "quarter. *Same trend*: all work follows the index. *Scaled to the "
+                          "one or the other, by how well each forecast the last quarter "
+                          "of the split and of whole workstreams. *Same trend*: all work follows the index. *Scaled to the "
                           "index*: the split sets who leads and who trails, the total stays "
                           "the index's. *Each at its own rate*: only the split's rates. RSI's "
                           f"median is {num('rsi')} by default, {num('ab.one_trend.rsi')} on "
@@ -1432,8 +1432,8 @@ def _tk_sidebar_rsi(number):
         if st.session_state.get("tk_stage_trend") == _TK_TREND_MIX:
             number("Prior: types move at the index's speed (%)", "index_speed_prior",
                    0.0, 100.0, 5.0,
-                   "The odds, before looking at how the types moved into the split's last "
-                   "reading, that all work speeds up as fast as the automation index. The "
+                   "The odds, before looking at how the types and whole workstreams moved "
+                   "from July to October, that all work speeds up as fast as the automation index. The "
                    "rest goes to each type's own rate. The readings then move it, now to "
                    f"{100 * _tk_index_speed_odds(_tk_speed_prior()):.0f}%. Raise it if you "
                    "trust the index's pace over the split's.")
@@ -2343,9 +2343,11 @@ def _tk_render_type_trends(view_end):
                    f"{100 * (1 - odds):.0f}% at each type's own.")
             notes.append(("move at the index's speed",
                           f"From even-handed odds of {100 * prior:.0f}% (the sidebar's prior), "
-                          "updated on which speed better forecasts October from April and July. "
-                          "It is one test on one quarter, with a judgment for how much all "
-                          "types can jump together, so the odds are soft."))
+                          "updated on which speed better forecasts October, for these tasks and "
+                          "for whole workstreams grouped from crisp to fuzzy. Tasks "
+                          "favor their own rates and workstreams the index's. It is one "
+                          "quarter of one dataset, with a judgment for how much a whole "
+                          "reading can jump, so the odds are soft."))
         _fn_caption(
             f"Deciding what to work on trails: {100 * shares['Decide'][-1]:.0f}% of "
             f"those tasks were led by AI in {dates[-1]:%b %Y}, and the odds "

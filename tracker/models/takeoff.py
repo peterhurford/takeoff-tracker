@@ -23,7 +23,8 @@ from tracker.data.eci import _eci_mtime, load_eci_compute, load_eci_frontier
 from tracker.data.rsi import (
     _rsi_al5_gap_shape, _rsi_al5_lag, _RSI_AL5_TARGET, _rsi_auto_fit, _rsi_auto_level_fit,
     _rsi_auto_start, _RSI_DIR_TARGET, _rsi_experiment_window, _TASTEVAL_ECI_PER_DOUBLING,
-    load_rsi_automation, load_rsi_by_type, load_rsi_experiments, load_rsi_survey,
+    load_rsi_automation, load_rsi_by_fuzziness, load_rsi_by_type,
+    load_rsi_experiments, load_rsi_survey,
 )
 from tracker.data.aeci import load_metr_aeci
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS
@@ -847,7 +848,7 @@ _TK_TREND_OWN = "By type of work, each at its own rate"
 _TK_TREND_MIX = "By type of work, weighing both speeds"
 _TK_STAGE_TRENDS = (_TK_TREND_MIX, _TK_TREND_SAME, _TK_TREND_SCALED, _TK_TREND_OWN)
 _TK_DEFAULTS["tk_stage_trend"] = _TK_TREND_MIX
-# `_TK_TREND_MIX`: the odds, before the split's own October readings, that every type
+# `_TK_TREND_MIX`: the odds, before Anthropic's October readings, that every type
 # moves at the index's speed (%), and the spread (half-normal scale, log-odds) of the
 # shock all types share in a quarter. Judgments.
 _TK_DEFAULTS["tk_index_speed_prior"] = 50.0
@@ -903,7 +904,11 @@ def _tk_type_weights(names):
 def _tk_type_points():
     """(type names, days from today, log-odds types x months) of the AL4+ shares
     over the months where every type has left zero."""
-    dates, shares = load_rsi_by_type()
+    return _tk_logit_points(*load_rsi_by_type())
+
+
+def _tk_logit_points(dates, shares):
+    """`_tk_type_points` for any {group: monthly shares}."""
     keep = np.all([v > 0 for v in shares.values()], axis=0)
     days = np.array([(d - _tk_ladder_start()[0]).total_seconds() / 86400
                      for d, k in zip(dates, keep) if k])
@@ -939,28 +944,45 @@ def _tk_type_draws(n, seed):
     return level - slopes * mid, slopes
 
 
-def _tk_index_speed_odds(prior):
-    """P (0-1) that the types move at the index's speed, not their own, from
-    `prior` and each account's forecast of the split's last reading off the two before.
-    The two forecasts differ only by a constant across types, so the evidence is
-    the types' weighted mean miss: normal, its variance the types' scatter plus
-    a shared shock of half-normal scale `_TK_SPLIT_SHOCK`, integrated out."""
+def _tk_speed_evidence():
+    """[(miss at the index's speed, miss at the types' own, noise variance)], in
+    log-odds, for two readings of the last quarter: the split's tasks, and whole
+    workstreams by how fuzzy they are (`load_rsi_by_fuzziness`). Either speed is one
+    constant across a reading's groups, so each reading's evidence is its weighted
+    mean miss, and the noise is its groups' scatter about their own earlier pace."""
     names, days, y = _tk_type_points()
     w = _tk_type_weights(names)
-    slope = (y[:, -2] - y[:, -3]) / (days[-2] - days[-3])
-    miss = y[:, -1] - y[:, -2] - slope * (days[-1] - days[-2])
-    own = float(w @ miss)
+    _names, days_w, y_w = _tk_logit_points(*load_rsi_by_fuzziness())
     rows, start = load_rsi_automation(), _tk_ladder_start()[0]
     at = lambda d: _logit(min(rows, key=lambda r: abs(
         (r["date"] - start).total_seconds() / 86400 - d))["al4"] / 100)
-    shared = float(w @ (y[:, -1] - y[:, -2])) - (at(days[-1]) - at(days[-2]))
-    noise = np.var(miss, ddof=1) * float(w @ w)
+    own_rate = float(w @ (y[:, -2] - y[:, -3])) / (days[-2] - days[-3])
+    out = []
+    # The workstream fifths hold equal numbers of workstreams.
+    for v, d, k in ((y, days, w), (y_w, days_w, np.full(len(y_w), 1 / len(y_w)))):
+        moved, gap = v[:, -1] - v[:, -2], d[-1] - d[-2]
+        turn = moved - (v[:, -2] - v[:, -3]) / (d[-2] - d[-3]) * gap
+        out.append((float(k @ moved) - (at(d[-1]) - at(d[-2])),
+                    float(k @ moved) - own_rate * gap,
+                    float(np.var(turn, ddof=1) * (k @ k))))
+    return out
+
+
+def _tk_index_speed_odds(prior):
+    """P (0-1) that the types move at the index's speed, not their own, from
+    `prior` and how well each speed forecasts the last quarter (`_tk_speed_evidence`).
+    Misses are normal: the reading's noise plus a shock all its groups share, drawn
+    apart for each reading, its half-normal scale `_TK_SPLIT_SHOCK` common and
+    integrated out."""
     tau = np.linspace(0, 6 * _TK_SPLIT_SHOCK, 2001)
-    var = tau ** 2 + noise
-    like = [float((np.exp(-tau ** 2 / 2 / _TK_SPLIT_SHOCK ** 2 - m ** 2 / 2 / var)
-                   / np.sqrt(var)).sum()) for m in (shared, own)]
+    logs = np.zeros((2, len(tau))) - tau ** 2 / 2 / _TK_SPLIT_SHOCK ** 2
+    for *misses, noise in _tk_speed_evidence():
+        var = tau ** 2 + noise
+        for i, m in enumerate(misses):
+            logs[i] -= m ** 2 / 2 / var + np.log(var) / 2
+    like = np.exp(logs).sum(axis=1)
     p = float(np.clip(prior, 0, 1))
-    return p * like[0] / (p * like[0] + (1 - p) * like[1])
+    return float(p * like[0] / (p * like[0] + (1 - p) * like[1]))
 
 
 def _tk_split_al4(days, shared, lines=None):

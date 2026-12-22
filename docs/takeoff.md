@@ -470,9 +470,12 @@ capability-equivalent years (`workflow_state`; `test_human_hours_can_follow_a_gi
 (`_OPENAI_ONET_FOR_ACTIVITY`); activities with no type stay on the index. *Scaled* is the reading to
 trust for who trails, since every type in that dataset climbs more slowly than the index, so *own
 rate* also carries the dataset's slower pace. `_tk_run` moves each stage's start with it unless set by
-hand (`TestTakeoffStageTrend`). *Weighing both speeds* mixes per scenario at `_tk_index_speed_odds`: the two
-speeds forecast October with errors that differ only by a constant across types, so the evidence is one
-number, the mean miss, and treating the six types as independent would overstate it.
+hand (`TestTakeoffStageTrend`). *Weighing both speeds* mixes per scenario at `_tk_index_speed_odds`. Each
+speed's errors differ only by a constant across a reading's groups, so each reading (the split's tasks;
+whole workstreams by fuzziness, the index's own unit) gives one number, its mean miss
+(`_tk_speed_evidence`); treating the groups as independent would overstate it. Weighing the tasks alone
+tests the split on itself and favors own rates (`test_the_mixture_draws_its_odds`). The two readings share a
+dataset, so their separate shocks somewhat overstate the evidence.
 The stage halving times only set each stage's pace along its curve, as the weighted
 halving over its own; all default to the index's past-year halving, so pace is 1. The
 judgment elasticity (`taste_slope`, `_tk_taste_default`) is the geometric mean of three

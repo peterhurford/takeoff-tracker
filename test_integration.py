@@ -2480,7 +2480,7 @@ class TestTakeoffTab:
             assert gap["y"][0] == pytest.approx(past["y"][-1])
             # On trend, not held flat: read off the run's setting, since the drawn
             # start is a median of spread draws (~3 points of noise at test samples).
-            assert at.session_state[f"tk_human_{key}"] < gap["y"][0] - 2
+            assert at.session_state[f"tk_human_{key}"] < gap["y"][0] - 1
             assert gap["x"][-1][:10] == lines[stage]["x"][0][:10]
             assert gap["line"]["dash"] == "dot" and "dash" not in past["line"]
         heads = [a["text"] for a in people["layout"]["annotations"]]

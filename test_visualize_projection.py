@@ -3228,12 +3228,19 @@ class TestTakeoffStageTrend:
         same = m_takeoff._tk_stage_starts(m_takeoff._TK_TREND_SAME, 0.5)
         assert same["tk_human_direction"] > m_takeoff._TK_DEFAULTS["tk_human_direction"]
 
-    def test_the_mixture_draws_its_odds(self):
+    def test_the_mixture_draws_its_odds(self, monkeypatch):
         odds = m_takeoff._tk_index_speed_odds
         assert odds(0) == 0 and odds(1) == 1
         assert odds(0.25) < odds(0.5) < odds(0.75)
-        # The types moved into October at nearer their own rates than the index's.
-        assert odds(0.5) < 0.5
+        # Tasks moved into October nearer their own rates, workstreams nearer the index's.
+        tasks, streams = m_takeoff._tk_speed_evidence()
+        assert abs(tasks[0]) > abs(tasks[1]) and abs(streams[0]) < abs(streams[1])
+        both = odds(0.5)
+        with monkeypatch.context() as m:
+            m.setattr(m_takeoff, "_tk_speed_evidence", lambda: [tasks])
+            alone = odds(0.5)
+            m.setattr(m_takeoff, "_tk_speed_evidence", lambda: [streams])
+            assert alone < 0.5 < odds(0.5) and alone < both < odds(0.5)
         shared, _lines = m_takeoff._tk_split_draws(m_takeoff._TK_TREND_MIX, 1000, 42, 0.5)
         assert shared.mean() == pytest.approx(odds(0.5), abs=0.001)
 
