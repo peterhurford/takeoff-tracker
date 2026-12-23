@@ -10,6 +10,7 @@ import numpy as np
 import streamlit as st
 
 from tracker.config import data_path
+from tracker.export_law import _export_law_on
 
 
 # The Data Centers tab charts shares of what Epoch *catalogues* — frontier
@@ -148,6 +149,7 @@ _CN_SRC_BASIS = {
     "modelled": ("Epoch smuggling model", 1.0, False),
     "estimate": ("our estimate", 1.0, True),
     "cts": ("CTS, no new controls (Dec 2026)", 0.55, False),
+    "law": ("CTS's path cut by the new export-control law, our reading", 0.55, True),
     "projected": ("CTS's path at these growth rates", 0.55, True),
     "none": ("not estimated", 1.0, False),
 }
@@ -184,14 +186,63 @@ _CN_SRC_SMUGGLED_COUNT_GROWTH = 0.45
 _CN_SRC_GROWTH_KEYS = ("legal_growth", "smug_growth")
 
 
-def _cn_src_mtime():
-    return os.path.getmtime(data_path(_CN_SRC_FILE))
+# The Export Controls Modernization Act (S. 6088, `_export_law_on`), as what
+# each channel keeps of CTS's no-new-controls path by year. The derivation,
+# section by section of the act, is CHINA_COMPUTE_JUDGMENTS.md, 16; legal
+# sales are untouched. Domestic and smuggled keep a share of the year's
+# flow; remote access, a year-end stock, keeps a share of the stock.
+_CN_LAW_DOMESTIC_KEEP = {2027: 0.965, 2028: 0.83, 2029: 0.61, 2030: 0.40}
+_CN_LAW_SMUGGLED_KEEP = {2027: 1.0, 2028: 2 / 3, 2029: 2 / 3, 2030: 2 / 3}
+_CN_LAW_REMOTE_KEEP = {2027: 0.60, 2028: 0.444, 2029: 0.347, 2030: 0.333}
+
+
+def _cn_src_mtime(law=None):
+    """The cache key of China's compute mix: the file's mtime, and whether the
+    export-control law bends its path (the shared setting unless given)."""
+    return (os.path.getmtime(data_path(_CN_SRC_FILE)),
+            _export_law_on() if law is None else bool(law))
+
+
+def _cn_src_under_law(out):
+    """`out` (`load_china_compute_sources`' format) with `_CN_LAW_*` applied.
+    Each row keeps its relative range; stocks move by the flows removed."""
+    flow = {p: dict(rows) for p, rows in out["flow"].items()}
+    stock = {p: dict(rows) for p, rows in out["stock"].items()}
+
+    def scaled(row, central):
+        k = central / row[0] if row[0] else 0.0
+        return (central, row[1] * k, row[2] * k, "law")
+    for key, keep in (("domestic", _CN_LAW_DOMESTIC_KEEP),
+                      ("smuggled", _CN_LAW_SMUGGLED_KEEP)):
+        gone = 0.0
+        for y, k in keep.items():
+            f, s = out["flow"][str(y)][key], out["stock"][str(y)][key]
+            gone += f[0] * (1.0 - k)
+            if gone > 0:
+                flow[str(y)][key] = scaled(f, f[0] * k)
+                stock[str(y)][key] = scaled(s, s[0] - gone)
+    for y, k in _CN_LAW_REMOTE_KEEP.items():
+        f, s = out["flow"][str(y)]["remote"], out["stock"][str(y)]["remote"]
+        stock[str(y)]["remote"] = scaled(s, s[0] * k)
+        flow[str(y)]["remote"] = scaled(
+            f, max(s[0] * k - stock[str(y - 1)]["remote"][0], 0.0))
+    return {"flow": flow, "stock": stock}
+
+
+def _cn_src_ceiling(flow):
+    """{year: P50 M H100e a year} China's lithography allows on the AI-push
+    allocation: DUVi imports banned when the law bends `flow`."""
+    duv = load_duv_production(_duv_mtime())
+    law = flow["2027"]["domestic"][3] == "law"
+    return {y: p50 for y, _lo, p50, _hi in
+            duv[f"{'banned' if law else 'continue'}_{_DUV_BAN_ALLOC}"]}
 
 
 @st.cache_data
 def load_china_compute_sources(mtime=None):
     """{'flow'|'stock': {period: {source: (h100e, p5, p95, basis)}}}, periods
-    in file order."""
+    in file order; `mtime` is `_cn_src_mtime`'s key, whose second part says
+    whether the export-control law applies."""
     path = data_path(_CN_SRC_FILE)
     with open(path) as f:
         lines = [ln for ln in f if not ln.lstrip().startswith('#')]
@@ -199,7 +250,7 @@ def load_china_compute_sources(mtime=None):
     for r in csv.DictReader(lines):
         out[r['kind']].setdefault(r['period'], {})[r['source']] = (
             float(r['h100e']), float(r['p5']), float(r['p95']), r['basis'])
-    return out
+    return _cn_src_under_law(out) if mtime and mtime[1] else out
 
 
 def _cn_src_projection(data, growth=_DUV_CN_OUTPUT_GROWTH,
@@ -210,8 +261,8 @@ def _cn_src_projection(data, growth=_DUV_CN_OUTPUT_GROWTH,
     `data`'s format; merged over `data`'s, the retired stocks replace the
     stored ones.
 
-    The stored years are CTS's no-new-controls path, returned as stored at
-    the default rates. Another rate tilts a channel's flow k years past
+    The stored years are CTS's no-new-controls path, or that path under the
+    export-control law, returned as loaded at the default rates. Another rate tilts a channel's flow k years past
     `_CN_SRC_PROJ_YEARS`' base by (rate / default) ** k: domestic output by
     `growth` (x/yr), capped at the CTS lithography ceiling on the AI-push
     allocation (the one the DUVi levers read) when faster; legal sales and
@@ -220,8 +271,7 @@ def _cn_src_projection(data, growth=_DUV_CN_OUTPUT_GROWTH,
     their own flow's change, and a tilted row reads "projected". Remote
     access has no rate.
     """
-    duv = load_duv_production(_duv_mtime())
-    cap = {y: p50 * 1e6 for y, _lo, p50, _hi in duv[f"continue_{_DUV_BAN_ALLOC}"]}
+    cap = {y: p50 * 1e6 for y, p50 in _cn_src_ceiling(data["flow"]).items()}
     base = _CN_SRC_PROJ_YEARS[0] - 1
     tilt = {"domestic": growth / _DUV_CN_OUTPUT_GROWTH,
             "legal": (1.0 + legal_growth) / (1.0 + _CN_SRC_LEGAL_COUNT_GROWTH),
@@ -261,7 +311,7 @@ def _cn_src_extended(flow, stock):
     growth instead compounds 2030's x2.4 past the world's own chips
     (`test_the_mix_runs_on_past_2030_with_the_ceiling_and_us_output`)."""
     duv = load_duv_production(_duv_mtime())
-    cap = {y: p50 for y, _lo, p50, _hi in duv[f"continue_{_DUV_BAN_ALLOC}"]}
+    cap = _cn_src_ceiling(flow)
     us = {y: p50 for y, _lo, p50, _hi in duv["us"]}
     flow, stock = dict(flow), dict(stock)
     for y in range(max(int(p) for p in flow) + 1, _CN_SRC_EXT_LAST + 1):
@@ -465,7 +515,7 @@ def _cn_src_supply_cut(today, origin, mix):
     return _cut
 
 
-def _cn_src_compute_ratio(today, origin, mix, power):
+def _cn_src_compute_ratio(today, origin, mix, power, base=None, data=None):
     """t (years from `origin`) -> (China's installed compute under `mix` /
     with no levers) ** `power`, log-interpolated between year ends, 1 before
     the first and held after the last. `mix` is `_cn_src_with_policy`'s
@@ -475,8 +525,8 @@ def _cn_src_compute_ratio(today, origin, mix, power):
     speed-up and experiment compute by it, with `power`
     the Takeoff model's parallelization exponent: AI research labour grows
     with compute to that power there."""
-    base = _cn_src_with_policy(today)
-    pol = _cn_src_with_policy(today, **mix)
+    base = _cn_src_with_policy(today, data=base)
+    pol = _cn_src_with_policy(today, data=data, **mix)
     xs, ys = [0.0], [0.0]
     for p in base["stock"]:
         b = sum(r[0] for r in base["stock"][p].values())
@@ -489,6 +539,14 @@ def _cn_src_compute_ratio(today, origin, mix, power):
         return lambda t: 1.0
     xs, ys = np.array(xs), np.array(ys)
     return lambda t: float(np.exp(np.interp(t, xs, ys)))
+
+
+def _cn_law_ratio(today, origin):
+    """t (years from `origin`) -> China's installed compute under the
+    export-control law over CTS's no-new-controls path."""
+    return _cn_src_compute_ratio(today, origin, {}, 1.0,
+                                 base=load_china_compute_sources(_cn_src_mtime(law=False)),
+                                 data=load_china_compute_sources(_cn_src_mtime(law=True)))
 
 
 def _duv_log_p50(rows, t):
@@ -592,10 +650,27 @@ def _cn_src_total_label(h100e):
     return f"{h100e / 1e6:.1f}M" if h100e < 1e7 else f"{h100e / 1e6:.0f}M"
 
 
+def _cn_law_note():
+    """What the export-control law takes off CTS's path, in words."""
+    pct = lambda keep, y: f"{1 - keep[y]:.0%}"
+    return ("The Export Controls Modernization Act, passed Dec 21, 2026 and not yet "
+            "signed, as we read it against CTS's estimates. Chinese-made chips: no new "
+            "DUV immersion tools or parts for advanced fabs from about mid-2027, so "
+            f"output is {pct(_CN_LAW_DOMESTIC_KEEP, 2028)} lower in 2028 and "
+            f"{pct(_CN_LAW_DOMESTIC_KEEP, 2030)} in 2030. Rented: a licence to use US "
+            "chips anywhere, US data centers included, so "
+            f"{pct(_CN_LAW_REMOTE_KEEP, 2027)} less at end-2027 and "
+            f"{pct(_CN_LAW_REMOTE_KEEP, 2030)} at end-2030. Smuggled: location checks "
+            f"on exported chips, {pct(_CN_LAW_SMUGGLED_KEEP, 2028)} less from 2028 "
+            "(our judgment). Legal sales are unchanged: H200s stay licensable and "
+            "workstation cards uncontrolled. The path it starts from: ")
+
+
 def _cn_src_proj_note():
-    """CTS's no-new-controls path, in words, for its hover."""
+    """The projected path, in words, for its hover."""
     g = _DUV_CN_OUTPUT_GROWTH
-    return ("2026\u201330 is CTS's \u201cno new controls\u201d case: US "
+    return ((_cn_law_note() if _export_law_on() else "") +
+            "2026\u201330 is CTS's \u201cno new controls\u201d case: US "
             "export controls as of November 2026, the remote-access rule "
             "included. Chinese-designed chips follow China's 7nm wafer "
             f"capacity, about \u00d7{g:g}/yr in compute, with HBM never "
@@ -607,5 +682,5 @@ def _cn_src_proj_note():
             f"(about {_CN_SRC_SMUGGLED_COUNT_GROWTH:.0%} a year in count); "
             "Chinese firms want to rent 3% of the compute added outside "
             "China each year and get 80% of it, much of it in US data "
-            "centers, which the rule does not cover. The three rates are "
+            "centers, which that rule does not cover. The three rates are "
             "the Pacing tab's slider defaults.")

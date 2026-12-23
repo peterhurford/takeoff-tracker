@@ -16,7 +16,7 @@ from tracker.stats import _seeded_rng, fit_line
 from tracker.data.eci import _best_per_date, _eci_mtime, load_eci_frontier
 from tracker.data.datacenters import _DAYS_2MO
 from tracker.models.datacenters import (
-    _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO, _DC_CN_ACCESS_ABROAD, _dc_country_groups,
+    _cc_cn_band, _DC_CN_ACCESS_ABROAD, _dc_country_groups,
     _dc_country_steps, _DC_CTY_CN, _DC_CTY_CN_ACCESS, _DC_CTY_CN_DOMESTIC, _dc_cty_fit,
     _DC_CTY_PLAN_HORIZON_DAYS, _DC_CTY_US, _dc_envelope, _DC_EXCLUDE_COMPANIES, _dc_logop_ticks,
     _dc_series_for_metric, _dc_site_country, _dc_timing_shift,
@@ -597,8 +597,8 @@ def _cc_cn_channels(cc_rows, cn_fr, a_partial, g_lo=None, g_hi=None,
     below `compute` when China's compute growth is slowing. None when a fit
     is unavailable.
     """
-    g_lo = _CC_CN_COMPUTE_LO if g_lo is None else g_lo
-    g_hi = _CC_CN_COMPUTE_HI if g_hi is None else g_hi
+    g_lo = _cc_cn_band()[0] if g_lo is None else g_lo
+    g_hi = _cc_cn_band()[1] if g_hi is None else g_hi
     obs = _cc_frontier_eci_slope(cn_fr, _CC_CALIB_SINCE)
     isoc = _cc_iso_compute(cc_rows)
     inno = _cc_innovation_algo_band(cc_rows)

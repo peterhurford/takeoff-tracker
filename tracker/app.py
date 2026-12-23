@@ -20,6 +20,7 @@ from tracker.url_state import (
     _anchor_slug, _hydrate_session_from_url, _render_anchor_links, _render_changed_badge,
     _sync_session_to_url,
 )
+from tracker.export_law import _EXPORT_LAW_KEY
 from tracker.ship_lag import _SHIP_LAG_DEFAULTS
 from tracker.models.pacing import _pc_loading_done
 from tracker.tabs.eci import render_eci
@@ -241,7 +242,7 @@ def run(code_digest, seen):
     _hydrate_session_from_url()
     # The lag widgets draw on two tabs only; reassigning keeps their values
     # (and the URL's) when another tab's run would drop an undrawn widget's key.
-    for k in _SHIP_LAG_DEFAULTS:
+    for k in (*_SHIP_LAG_DEFAULTS, _EXPORT_LAW_KEY):
         if k in st.session_state:
             st.session_state[k] = st.session_state[k]
     st.session_state["_vp_booted"] = True

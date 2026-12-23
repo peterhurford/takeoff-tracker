@@ -200,6 +200,12 @@ def _patch_everywhere(monkeypatch, name, value):
         monkeypatch.setattr(m, name, value)
 
 
+@pytest.fixture
+def no_export_law(monkeypatch):
+    """US rules as of Nov 2026: CTS's path as stored."""
+    _patch_everywhere(monkeypatch, "_export_law_on", lambda: False)
+
+
 def _app_files():
     return sorted(Path(_APP_DIR, "tracker").rglob("*.py"))
 
@@ -4744,6 +4750,7 @@ class TestDcByCountry:
         assert list(m_datacenters._DC_CTY_PACE_OPTIONS)[0] == m_datacenters._DC_DEFAULTS["dc_cty_pace"]
         assert m_datacenters._DC_CTY_PACE_OPTIONS[m_datacenters._DC_DEFAULTS["dc_cty_pace"]] == 'band'
 
+    @pytest.mark.usefixtures("no_export_law")
     def test_china_extrapolates_on_the_export_control_band(self):
         """Past its plans mainland China runs on _CC_CN_COMPUTE_LO/HI, the
         pace the China tab uses, and China-accessible on the
@@ -4869,6 +4876,80 @@ class TestNoDuplicateDefinitions:
         assert not dupes, dupes
 
 
+class TestExportLaw:
+    """The Export Controls Modernization Act, on by default
+    (CHINA_COMPUTE_JUDGMENTS.md, 16)."""
+
+    def _stock(self, law):
+        d = m_china_sources.load_china_compute_sources(m_china_sources._cn_src_mtime(law=law))
+        return d["flow"], d["stock"]
+
+    def test_the_law_is_the_default_and_starts_in_2027(self):
+        assert m_china_sources._cn_src_mtime()[1] is True
+        (f0, s0), (f1, s1) = self._stock(False), self._stock(True)
+        for y in ("2022", "2025", "2026"):
+            assert f1[y] == f0[y] and s1[y] == s0[y]
+
+    def test_each_channel_keeps_its_share_and_the_books_balance(self):
+        """Domestic and smuggled flows and the rented stock keep their stated
+        shares, legal sales are untouched, stocks move by the flows' change
+        and every row keeps its order."""
+        cs = m_china_sources
+        (f0, s0), (f1, s1) = self._stock(False), self._stock(True)
+        for key, keep in (("domestic", cs._CN_LAW_DOMESTIC_KEEP),
+                          ("smuggled", cs._CN_LAW_SMUGGLED_KEEP)):
+            for y, k in keep.items():
+                assert f1[str(y)][key][0] == pytest.approx(k * f0[str(y)][key][0])
+        for y, k in cs._CN_LAW_REMOTE_KEEP.items():
+            assert s1[str(y)]["remote"][0] == pytest.approx(k * s0[str(y)]["remote"][0])
+            assert (f1[str(y)]["legal"], s1[str(y)]["legal"]) == (
+                f0[str(y)]["legal"], s0[str(y)]["legal"])
+            for key in ("domestic", "smuggled", "remote"):
+                assert s1[str(y)][key][0] - s1[str(y - 1)][key][0] == pytest.approx(
+                    f1[str(y)][key][0], rel=2e-3)
+                assert s1[str(y)][key][1] <= s1[str(y)][key][0] <= s1[str(y)][key][2]
+
+    def test_the_result_sits_between_ctss_cases(self):
+        """End-2030 use: under no new controls (113M H100e), and above CTS's
+        targeted case (23M B300e), which also has steps the act lacks."""
+        use = {law: sum(r[0] for r in self._stock(law)[1]["2030"].values())
+               for law in (False, True)}
+        assert 23e6 * 2.5265 < use[True] < 0.65 * use[False]
+
+    def test_the_training_band_loses_the_growth_the_chips_do(self, monkeypatch):
+        """The band keeps the share of its log growth that China's in-China
+        stock keeps over 2026-30; off, both bands are the stored ones."""
+        def growth(law):
+            s = self._stock(law)[1]
+            at = lambda y: sum(s[y][k][0] for k in m_china_sources._CN_SRC_IN_CHINA)
+            return np.log(at("2030") / at("2026"))
+        dc = m_datacenters
+        assert growth(True) / growth(False) == pytest.approx(dc._CC_CN_LAW_GROWTH_KEEP, abs=0.01)
+        assert dc._cc_cn_band()[1] < dc._CC_CN_COMPUTE_HI
+        assert dc._dc_cty_cn_access_pace() == dc._cc_cn_band()
+        _patch_everywhere(monkeypatch, "_export_law_on", lambda: False)
+        assert dc._cc_cn_band() == (dc._CC_CN_COMPUTE_LO, dc._CC_CN_COMPUTE_HI)
+        assert dc._dc_cty_cn_access_pace() == dc._DC_CTY_CN_ACCESS_PACE
+
+    def test_past_2030_domestic_output_follows_the_banned_ceiling(self):
+        d = m_china_sources.load_china_compute_sources(m_china_sources._cn_src_mtime())
+        duv = m_china_sources.load_duv_production(m_china_sources._duv_mtime())
+        cap = {y: m for y, _l, m, _h in duv[f"banned_{m_china_sources._DUV_BAN_ALLOC}"]}
+        f = m_china_sources._cn_src_with_policy(datetime(2026, 12, 23), data=d)["flow"]
+        assert f["2033"]["domestic"][0] / f["2032"]["domestic"][0] == pytest.approx(
+            cap[2033] / cap[2032])
+
+    def test_the_law_reaches_experiments_as_a_policy_path(self):
+        """The calibration's forward rate is the pre-law one: folded into it,
+        the cut would count only at the fitted share, 0 for most scenarios."""
+        import inspect
+        src = inspect.getsource(m_takeoff_runs._cn_tk_run)
+        assert "_cn_src_mtime(law=False)" in src and "_cn_law_ratio" in src
+        r = m_china_sources._cn_law_ratio(datetime(2026, 12, 23), datetime(2026, 12, 23))
+        assert r(0.0) == 1.0 and 0.5 < r(4.0) < 0.65 < r(2.0) < 1.0
+
+
+@pytest.mark.usefixtures("no_export_law")
 class TestChinaComputeSources:
     """China's compute by source: flows add up to stocks, and the
     hatched-estimate rows are exactly the ones with no published number."""
@@ -5804,6 +5885,7 @@ def test_multiply_fig_survives_a_runaway_pace():
 class TestPacing:
     """The Pacing tab: threshold menu, crossing math, and the entity roster."""
 
+    @pytest.mark.usefixtures("no_export_law")
     def test_compute_lead_reads_china_from_its_compute_mix(self):
         """China's installed compute is the compute mix's stock: its total at
         each year-end, log-linear between them per series, the mix's own

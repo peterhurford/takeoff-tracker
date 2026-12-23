@@ -54,7 +54,7 @@ from tracker.models.takeoff_china import (
 )
 from tracker.models.takeoff_numbers import num
 from tracker.models.takeoff_runs import _cn_tk_run, _tk_al5_at, _tk_run, _tk_speed_prior, _tk_stage_trend
-from tracker.tabs.shared import _ship_lag_inputs
+from tracker.tabs.shared import _export_law_input, _ship_lag_inputs
 from tracker.tabs.takeoff_evidence import _fill_al5_card, render_rsi
 from tracker.tabs.takeoff_china import _cn_tk_fig, _cn_tk_pace_fig
 
@@ -1142,6 +1142,7 @@ def _tk_render_china(run, today, view_end, end_date, horizon):
 def _tk_cn_sidebar(number):
     """The sidebar's *China's takeoff* settings (section 5)."""
     with st.expander("China's takeoff (section 5)"):
+        _export_law_input(st)
         _ss_number_input(
             st, "Chinese models' internal lead before release (days)", "cn_ship_lag",
             _SHIP_LAG_DEFAULTS["cn_ship_lag"], min_value=0, max_value=_SHIP_LAG_MAX, step=7,
@@ -1152,7 +1153,7 @@ def _tk_cn_sidebar(number):
                  "US's equivalent is the US lag above, plus Anthropic's internal models, "
                  "which METR's chart shows. The Pacing tab uses the same setting.")
         controls, abroad = (f"×{10 ** lo:.1f}–{10 ** hi:.1f}/yr"
-                            for lo, hi in _CN_TK_COMPUTE_OPTIONS.values())
+                            for lo, hi in (f() for f in _CN_TK_COMPUTE_OPTIONS.values()))
         st.selectbox("China's training-compute growth", list(_CN_TK_COMPUTE_OPTIONS),
                      key="tk_cn_compute",
                      help="Largest-run growth past the catalogued plans, as an 80% range: "

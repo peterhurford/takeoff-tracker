@@ -4653,6 +4653,10 @@ class TestPacingTab:
         rounds to zero, and the cuts stack multiplicatively with the slider:
         1 - (1 - slider)(1 - duv)."""
         at = self._app()
+        # The export-control law already holds both bans, so their boxes are shut.
+        assert at.checkbox(key="cn_export_law").value is True
+        assert at.checkbox(key="pc_duv_ban").disabled and at.checkbox(key="pc_duv_service").disabled
+        at.checkbox(key="cn_export_law").uncheck().run()
         # To 2035, so 100+ samples cross and the breakdown draws under every lever below.
         at.selectbox(key="pc_end_year").set_value(2035).run()
         assert at.checkbox(key="pc_duv_ban").value is False

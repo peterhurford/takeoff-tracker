@@ -7,6 +7,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from tracker import datasets
+from tracker.export_law import _EXPORT_LAW_KEY, _export_law_on
+from tracker.tabs.shared import _export_law_input
 from tracker.config import N_SAMPLES
 from tracker.fmt import _frac_words, _logop_lbl, _logop_num, _pc_span, fmt_hrs, pretty
 from tracker.stats import _pctiles
@@ -15,7 +17,7 @@ from tracker.data.eci import _eci_mtime, load_eci_compute, load_eci_frontier
 from tracker.data.datacenters import _DAYS_2MO, _DAYS_6MO
 from tracker.models.eci_metr import _eci_to_metr_p50_min, _eci_to_metr_p80_min
 from tracker.models.datacenters import (
-    _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO, _dc_add_projection_band, _DC_CTY_CN_ACCESS,
+    _cc_cn_band, _dc_add_projection_band, _DC_CTY_CN_ACCESS,
     _DC_CTY_CN, _DC_CTY_CN_DOMESTIC, _DC_CTY_US, _dc_layout, _dc_milestone_dates, _DC_REGION_COLORS,
     _dc_through, _PC_HORIZON, _dc_rgba, _dc_legend_topleft,
 )
@@ -306,7 +308,7 @@ def _cc_us_vs_china(cc_rows, today, horizon=datetime(2029, 12, 31),
         with_names=True, key=run_key, run_days=run_days)
     cn_cap_hist = [(d, np.log10(v), n, sd) for d, v, n, sd in cn_dc_fr if d <= horizon]
     cn_cap_lf = next((lf for d, lf, n, sd in reversed(cn_cap_hist) if d <= today), cn_run_lf)
-    g_cn_lo, g_cn_hi = _CC_CN_COMPUTE_LO, _CC_CN_COMPUTE_HI
+    g_cn_lo, g_cn_hi = _cc_cn_band()
     cn_cap = dict(d=cn_cf[-1][0] - _CC_RUN_COMPLETION_LAG, apex_lo=cn_run_lf,
                   apex_hi=max(cn_cap_lf, cn_run_lf), cap_lf=cn_cap_lf, hist=cn_cap_hist)
     d_yrs = (today - cn_cap['d']).days / 365.25
@@ -719,6 +721,8 @@ def _render_cc_compute_sources():
                       if flow[p]["domestic"][3] == "measured")
     end = years[-1]
     sh = {y: _cn_smuggled_share(flow[y]) for y in years}
+    law_words = ("under the new export-control law" if _export_law_on()
+                 else "with no new controls")
     in_cn = sum(flow[last_actual][k][0] for k in _CN_SRC_IN_CHINA)
     _smg = flow[last_actual]['smuggled']
     # The share at each end of the smuggled interval, the rest held at its median.
@@ -728,8 +732,8 @@ def _render_cc_compute_sources():
         "of the compute China added at home "
         f"({flow[last_actual]['smuggled'][0] / 1e3:,.0f}k of "
         f"{in_cn / 1e6:.2f}M H100e). CTS has that at "
-        f"~{sh['2026']:.0%} in 2026 and ~{sh[end]:.0%} by {end} with no "
-        "new controls, as China's own output grows fastest.",
+        f"~{sh['2026']:.0%} in 2026; {law_words}, it is ~{sh[end]:.0%} by "
+        f"{end}.",
         ("smuggled chips", "Epoch's median, with a 90% interval of "
                            f"{flow[last_actual]['smuggled'][1] / 1e3:,.0f}k"
                            f"\u2013{flow[last_actual]['smuggled'][2] / 1e6:.1f}"
@@ -739,7 +743,7 @@ def _render_cc_compute_sources():
                 "\u201cA US-China Net Assessment in AI Compute\u201d (Dec "
                 "2026), year-end stocks by pathway. Chinese designs made "
                 "at foreign foundries count with domestic chips here."),
-        ("no new controls", _cn_src_proj_note()))
+        (law_words, _cn_src_proj_note()))
     xs = years
     split = years.index(last_actual) + 0.5
 
@@ -830,8 +834,8 @@ def _render_cc_compute_sources():
     s = stock[end]
     tot = sum(r[0] for r in s.values())
     _fn_caption(
-        f"By end-{end} China could use ~{tot / 1e6:.0f}M H100e with no "
-        "new controls: "
+        f"By end-{end} China could use ~{tot / 1e6:.0f}M H100e "
+        f"{law_words}: "
         + ", ".join(f"{lab[0].lower()}{lab[1:].split(' (')[0]} "
                     f"{s[k][0] / tot:.0%}" for k, lab, _c in _CN_SOURCES)
         + ". Faded bars are projections; hatched ones are ours. "
@@ -840,10 +844,12 @@ def _render_cc_compute_sources():
         f"[CTS]({_CN_SRC_SOURCE_CTS}) for 2026\u201330.",
         ("could use", f"Deliveries since 2022, each year's retired "
                       f"{_CHIP_LIFE_YEARS} years later. Remote access is capacity "
-                      "Chinese firms rent abroad, not chips they own. US "
-                      "export controls stay as they were in November 2026."),
+                      "Chinese firms rent abroad, not chips they own. The "
+                      "sidebar's export-control switch sets the US rules."),
         ("hatched ones are ours",
-         "Remote access through 2025: the catalogue's two Johor sites "
+         ("Projected years the law changes are CTS's path cut by our reading of "
+          "the act. " if _export_law_on() else "")
+         + "Remote access through 2025: the catalogue's two Johor sites "
          "through 2024, then SemiAnalysis's leased power of Chinese "
          "hyperscalers outside China (0.85 GW at end-2025) at IFP's own "
          "end-2026 ratio, ~730 H100e per leased MW, which counts only the "
@@ -1121,6 +1127,7 @@ def render_compute_capabilities():
             "Run length", list(_PC_RUN_OPTIONS),
             index=list(_PC_RUN_OPTIONS).index(_CC_DEFAULTS["cc_run"]),
             key="cc_run")
+        _export_law_input(st)
         with st.expander("Projection range"):
             cc_end_year = st.radio(
                 "Project through", _CC_END_YEARS, horizontal=True,
@@ -1130,6 +1137,7 @@ def render_compute_capabilities():
             for k in _CC_RESET_KEYS:
                 st.session_state.pop(k, None)
             st.session_state.update(_CC_DEFAULTS)
+            st.session_state.pop(_EXPORT_LAW_KEY, None)
             st.rerun()
 
     _tab_intro("China", _CC_LEAD, through=[

@@ -9,6 +9,7 @@ import re
 import numpy as np
 
 from tracker import datasets
+from tracker.export_law import _export_law_on
 from tracker.config import data_path, N_SAMPLES
 from tracker.fmt import _fmt_duration_days, _log_op
 from tracker.stats import fit_line
@@ -867,8 +868,8 @@ def _dc_cty_pace(label, own, us_fit, mode='band'):
 
     The US, and any country with a fit under mode 'own', use their own fit.
     Under mode 'band' China's rows (_DC_CTY_CN_LABELS) use an evidence band
-    read as an 80% interval: China-accessible _DC_CTY_CN_ACCESS_PACE, the
-    others the export-control band _CC_CN_COMPUTE_LO/HI, so this tab, Pacing
+    read as an 80% interval: China-accessible `_dc_cty_cn_access_pace`, the
+    others the export-control band `_cc_cn_band`, so this tab, Pacing
     and the China tab share one domestic China pace; everyone else
     borrows the US pace. A borrowed pace is widened to keep the country's own fit inside
     the 80% cone. source is 'own', 'band' or 'us'; pace is None when there
@@ -879,8 +880,8 @@ def _dc_cty_pace(label, own, us_fit, mode='band'):
     if label == _DC_CTY_US or (mode == 'own' and own is not None):
         return own, 'own'
     if mode == 'band' and label in _DC_CTY_CN_LABELS:
-        lo, hi = (_DC_CTY_CN_ACCESS_PACE if label == _DC_CTY_CN_ACCESS
-                  else (_CC_CN_COMPUTE_LO, _CC_CN_COMPUTE_HI))
+        lo, hi = (_dc_cty_cn_access_pace() if label == _DC_CTY_CN_ACCESS
+                  else _cc_cn_band())
         ref, src = {'g': (lo + hi) / 2, 'sigma_g': (hi - lo) / (2 * 1.282)}, 'band'
     elif us_fit is None:
         return None, 'us'
@@ -1402,6 +1403,22 @@ _DC_POOL_HELP = (
 
 _CC_CN_COMPUTE_LO = 0.15   # ~1.4×/yr — export controls bite
 _CC_CN_COMPUTE_HI = 0.30   # ~2×/yr — China's recent disclosed pace holds
+# Under the export-control law the band keeps the share of its growth that
+# China's in-China chips keep over 2026-30, and the sites abroad lose their
+# premium over it, their access needing a licence (CHINA_COMPUTE_JUDGMENTS.md,
+# 16; `TestExportLaw`).
+_CC_CN_LAW_GROWTH_KEEP = 0.85
+
+
+def _cc_cn_band():
+    """(low, high) OOM/yr of the export-control band as the setting has it."""
+    k = _CC_CN_LAW_GROWTH_KEEP if _export_law_on() else 1.0
+    return _CC_CN_COMPUTE_LO * k, _CC_CN_COMPUTE_HI * k
+
+
+def _dc_cty_cn_access_pace():
+    """(low, high) OOM/yr of China-accessible sites, as the setting has it."""
+    return _cc_cn_band() if _export_law_on() else _DC_CTY_CN_ACCESS_PACE
 
 
 def _dc_meta_mtime():

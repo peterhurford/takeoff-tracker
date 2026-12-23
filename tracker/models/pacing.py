@@ -33,7 +33,7 @@ from tracker.data.revenue import _ANTHROPIC_REVENUE, _OPENAI_REVENUE
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS
 from tracker.models.eci import _eci_internal_models
 from tracker.models.datacenters import (
-    _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO, _DC_CN_ACCESS_ABROAD, _DC_CN_USABLE,
+    _cc_cn_band, _DC_CN_ACCESS_ABROAD, _DC_CN_USABLE,
     _DC_CN_USABLE_LOGIT_SD,
     _dc_company_networked_series, _dc_country_groups, _dc_country_steps, _DC_CTY_CN,
     _DC_CTY_CN_ACCESS, _DC_CTY_CN_DOMESTIC, _dc_cty_fit, _DC_CTY_PLAN_HORIZON_DAYS, _DC_CTY_US,
@@ -2463,7 +2463,7 @@ def _pc_china_compute(today, anchor_d, lv, cuts, chk_pace, a_partial, n_s, t_tod
     domestic, over when whichever of the two regains the old level first, and a run that
     fell to domestic takes its place in the domestic band after. At s = 1 that is the fall to domestic
     alone (`test_part_remote_cut_sets_back_less_than_a_full_one`)."""
-    g_lo_eff, g_hi_eff = _CC_CN_COMPUTE_LO, _CC_CN_COMPUTE_HI
+    g_lo_eff, g_hi_eff = _cc_cn_band()
     # The DUVi cuts go year by year, so a cut that binds in the 2030s costs nothing sooner.
     duv_path = _duv_cut_path(
         range(today.year, _CN_SRC_EXT_LAST + 1), lv.duv_ban,
@@ -2655,8 +2655,9 @@ def _pc_compute_info(*, today, pause_d, horizon, caps, caps_now, cc, cr, lv, us_
     # mid-band.
     g_dom_base = None
     if cc.chk_dom is not None:
-        hi = min(_CC_CN_COMPUTE_HI, max(cc.chk_dom['g'], 0.05))
-        g_dom_base = 0.5 * (min(_CC_CN_COMPUTE_LO, hi) + hi)
+        lo, hi = _cc_cn_band()
+        hi = min(hi, max(cc.chk_dom['g'], 0.05))
+        g_dom_base = 0.5 * (min(lo, hi) + hi)
     # China's runs grow at one pace from the pause, so the supply cut is averaged from the
     # pause to the horizon.
     h = horizon if horizon is not None else _PC_HORIZON

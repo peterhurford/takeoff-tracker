@@ -23,7 +23,7 @@ from tracker.data.datacenters import _DAYS_2MO, _DAYS_6MO
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS
 from tracker.models.eci_metr import _eci_to_metr_p50_min, _eci_to_metr_p80_min
 from tracker.models.datacenters import (
-    _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO, _dc_add_projection_band, _dc_color, _dc_country_groups, _dc_country_steps,
+    _cc_cn_band, _dc_add_projection_band, _dc_color, _dc_country_groups, _dc_country_steps,
     _DC_CTY_CN, _DC_CTY_CN_ACCESS, _DC_CTY_CN_DOMESTIC, _DC_CTY_COLORS, _DC_CTY_OTHER_COLORS, _DC_CTY_US, _DC_DEFAULTS,
     _dc_hidden_companies, _DC_NETWORK_OPTIONS, _dc_network_site_clusters, _dc_series_for_metric,
     _dc_site_country, _dc_through, _DC_TIMING_OPTIONS, _dc_timing_shift,
@@ -74,7 +74,8 @@ from tracker.models.takeoff_runs import _tk_hist_compute
 from tracker.models.pacing_plan import (
     _pc_china_paths, _pc_plan_when, _pc_takeoff_us, _pc_us_takeoff_runs,
 )
-from tracker.tabs.shared import _ship_lag_inputs
+from tracker.export_law import _EXPORT_LAW_KEY
+from tracker.tabs.shared import _export_law_input, _ship_lag_inputs
 from tracker.tabs.eci_gap import _ecg_frontier_date_at_score
 
 
@@ -527,7 +528,8 @@ def _pc_render_compute_mix(ci):
            f"{ci['horizon'].year}." if ci['horizon'].year > int(end) else ""),
         ("these settings",
          "Chips China can use, from the China tab's compute mix "
-         "(Epoch to 2025, CTS's no-new-controls path for 2026\u201330, our "
+         "(Epoch to 2025, CTS's path for 2026\u201330, under the "
+         "export-control law when it is switched on, our "
          "extension after). "
          "Past 2027 legal sales grow "
          f"{100 * m.get('legal_growth', _CN_SRC_LEGAL_COUNT_GROWTH):.0f}% "
@@ -1285,6 +1287,7 @@ def _pc_render_chip_levers(lv, today, end):
     smuggling, each help quoting its cut to China's domestic compute growth to `end`.
     Settings drawn below their help text (under *Advanced*) are read from session state, a
     rerun early."""
+    law = _export_law_input(st)
     lv.cut_remote = st.slider(
         "Cut Chinese remote access to compute abroad by", 0, 100,
         value=_PC_DEFAULTS["pc_cut_remote"], step=5, format="%d%%",
@@ -1299,32 +1302,34 @@ def _pc_render_chip_levers(lv, today, end):
              "run abroad below the domestic cluster, a deeper cut costs "
              "China no more in its largest run, only in total compute. "
              "From today unless dated later under *Advanced*.")
+    _law_has = ("Greyed out: the export-control law above already includes it. "
+                if law else "")
     _imp_cut = _duv_policy_cut(today, end, growth=_pc_setting("pc_duv_growth")) or 0.0
     lv.duv_ban = st.checkbox(
         "Ban DUV immersion lithography exports to China from 2027",
-        key="pc_duv_ban",
-        help="The China-wide DUVi import ban CTS proposes (Brown & Khan, "
+        key="pc_duv_ban", disabled=law,
+        help=_law_has + "The China-wide DUVi import ban CTS proposes (Brown & Khan, "
              f"[report]({_DUV_SOURCE_URL})). It lowers the report's ceiling "
              "on China's AI chip output, but China's real output today sits "
              "far below even the banned ceiling, so the ban bites only once "
              f"output grows into it: **{_imp_cut:.0%}** less growth to "
              f"{end.year}. That cut comes off China's domestic compute "
              "growth, compounding with the other chip levers. See the "
-             "China tab's lithography chart.")
+             "China tab's lithography chart.") and not law
     _svc_path = _duv_cut_path(
         (2028,), False,
         _pc_setting("pc_duv_decay") / 100.0, _pc_setting("pc_duv_growth"),
         _pc_setting("pc_duv_wafer") / 100.0)
     lv.duv_service = st.checkbox(
         "Ban servicing of DUVi at China's advanced fabs from 2027",
-        key="pc_duv_service",
-        help="No foreign servicing, spare parts or field upgrades for the "
+        key="pc_duv_service", disabled=law,
+        help=_law_has + "No foreign servicing, spare parts or field upgrades for the "
              "scanners making China's AI chips, so that fleet erodes at the "
              "rate set under *Advanced*. The output bound by 7nm wafer "
              "capacity shrinks with it at once; the HBM-limited rest only "
              "once the fleet falls below what HBM supply allows. At these "
              f"settings: **{_svc_path['2028']:.0%}** less chip-output "
-             "growth in 2028.")
+             "growth in 2028.") and not law
     lv.legal_growth = st.slider(
         "Legal US chip sales grow, chips a year past 2027", 0, 100,
         value=_PC_DEFAULTS["pc_legal_growth"], step=5, format="%d%%",
@@ -1726,7 +1731,7 @@ def _pc_render_cut_note(box, tk, tk_free, eq, moved, banned):
 def _pc_store_leak_share(today, payoff_label, pure, inno, soft, us_rate_s):
     """The leak's share of US software progress, for the leak slider's help (drawn above, so
     it reads this a rerun late)."""
-    _cal = _cn_tk_calibration(_eci_mtime(), _cn_src_mtime(), payoff_label)
+    _cal = _cn_tk_calibration(_eci_mtime(), _cn_src_mtime(law=False), payoff_label)
     _hist = _tk_hist_compute(today)
     st.session_state["_pc_leak_share"] = (
         _cn_tk_leak(_cal, _hist)[0] if _cal is not None and _hist is not None
@@ -2538,7 +2543,7 @@ def _pc_render_us_pause(today, pause_d, caps, run_days=_DAYS_2MO,
     n_s = N_SAMPLES
     chk_pace, us_fit, g_s, us_rate, us_rate_s = _pc_us_climb(
         today, run_days, us_steps, us_fr, cr.b_algo, cr.a_partial, n_s)
-    g_mid = 0.5 * (_CC_CN_COMPUTE_LO + _CC_CN_COMPUTE_HI)
+    g_mid = 0.5 * sum(_cc_cn_band())
     cr.pace_lo, cr.pace_hi, _ = _cc_cn_pace_band(
         cn_fr, cr.ch['obs'] if cr.ch else cr.a_mid + cr.a_partial * g_mid)
     # Every sample pauses on the plan's date; the bar carries the pace spread, the date not.
@@ -2805,7 +2810,7 @@ def _pc_render_sidebar():
         if st.button("Reset to defaults", key="pc_reset"):
             for k in _PC_RESET_KEYS:
                 st.session_state.pop(k, None)
-            for k in _SHIP_LAG_DEFAULTS:
+            for k in (*_SHIP_LAG_DEFAULTS, _EXPORT_LAW_KEY):
                 st.session_state.pop(k, None)    # redrawn at the default
             st.session_state.update(_PC_DEFAULTS)
             st.rerun()

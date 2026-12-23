@@ -4,6 +4,7 @@ import frontier_thresholds as thresholds
 
 from tracker.today_forward import _TODAY_FWD_DEFAULTS, _TODAY_FWD_KEY
 from tracker.url_state import _URL_EXCLUDED_SUFFIXES
+from tracker.export_law import _EXPORT_LAW_DEFAULTS
 from tracker.ship_lag import _SHIP_LAG_DEFAULTS
 from tracker.models.eci import _eci_tab_defaults, _eci_tab_reset_keys
 from tracker.models.datacenters import _DC_DEFAULTS, _DC_RESET_KEYS
@@ -36,6 +37,7 @@ def every_tab():
         (_PC_RESET_KEYS, _PC_DEFAULTS),
         ([_TODAY_FWD_KEY], _TODAY_FWD_DEFAULTS),
         (list(_SHIP_LAG_DEFAULTS), _SHIP_LAG_DEFAULTS),
+        (list(_EXPORT_LAW_DEFAULTS), _EXPORT_LAW_DEFAULTS),
     ]:
         keys.extend(ks)
         defaults.update(ds)

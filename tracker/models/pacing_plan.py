@@ -7,7 +7,7 @@ import numpy as np
 from tracker.dates import _pc_add_months
 from tracker.stats import _seeded_rng
 from tracker.models.china_sources import _cn_src_compute_ratio
-from tracker.models.datacenters import _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO
+from tracker.models.datacenters import _cc_cn_band
 from tracker.models.china import (
     _cc_cn_crossing_sim, _CC_DIFF_ABSORB_YRS, _cc_frontier_level_sd, _cc_release_gap_days,
 )
@@ -179,7 +179,7 @@ def _pc_cn_takeoff_paths(today, tk, *, n_s, draw, t_day, cn_ship, anchor_eci, cn
     # With no lever moved, the paced run is the free one (Takeoff's own,
     # usually cached already): skip rerunning it to a shorter horizon.
     levers = set(pc) - {"payoff", "absorb", "horizon"}
-    default_band = _CN_TK_COMPUTE_OPTIONS[_cn_tk_settings()["compute"]]
+    default_band = _CN_TK_COMPUTE_OPTIONS[_cn_tk_settings()["compute"]]()
     if pc.get("band") is not None and tuple(pc["band"]) == tuple(default_band):
         levers.discard("band")
     if not levers and payoff == _PC_DEFAULTS["pc_payoff"] \
@@ -191,7 +191,7 @@ def _pc_cn_takeoff_paths(today, tk, *, n_s, draw, t_day, cn_ship, anchor_eci, cn
         return None
     domestic = None
     if comp_shadow is not None:
-        lo, hi = pc.get("band") or _CN_TK_COMPUTE_OPTIONS[_cn_tk_settings()["compute"]]
+        lo, hi = pc.get("band") or _CN_TK_COMPUTE_OPTIONS[_cn_tk_settings()["compute"]]()
         r = rate(years, cn["inputs"]["compute_rates"] / np.log(10)) if bent else \
             np.broadcast_to((cn["inputs"]["compute_rates"] / np.log(10))[:, None],
                             (n_tk, len(years)))
@@ -304,7 +304,7 @@ def _pc_china_paths(today, horizon, *, us, level_s, teacher_s, anchor_d, anchor_
     _, _, traj_free = _cc_cn_crossing_sim(
         anchor_eci, level_s, inno_lo=cr.inno[0], inno_hi=cr.inno[1],
         **{**kw, 'us_path': us.path_free_cn,
-           'g_lo': _CC_CN_COMPUTE_LO, 'g_hi': _CC_CN_COMPUTE_HI,
+           'g_lo': _cc_cn_band()[0], 'g_hi': _cc_cn_band()[1],
            'comp_dead': None, 'comp_slow': None, 't_pause': None,
            't_dist_stop': None, 'dist_teacher': None,
            'speedup_scale': None, 'comp_cut': None, 'diff_flow': lambda t: 1.0,

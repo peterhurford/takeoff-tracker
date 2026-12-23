@@ -11,9 +11,10 @@ from tracker import run_state
 from tracker.stats import _seeded_rng
 from tracker.data.eci import _eci_mtime
 from tracker.data.rsi import load_rsi_automation, load_rsi_experiments
+from tracker.export_law import _export_law_on
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS
 from tracker.models.eci import _eci_pace_frontier
-from tracker.models.china_sources import _cn_src_mtime
+from tracker.models.china_sources import _cn_law_ratio, _cn_src_mtime
 from tracker.models.china import _CC_CN_HIST_COMPUTE, _CC_DIFF_ABSORB_YRS
 from tracker.models.takeoff import (
     _PC_FREEZE, _PC_RESEARCH,
@@ -406,7 +407,7 @@ def _cn_tk_run(today, run=None, pacing=None):
     if not isinstance(run, dict) or "error" in run:
         return None
     pc = pacing or {}
-    cal = _cn_tk_calibration(_eci_mtime(), _cn_src_mtime(), pc.get("payoff"))
+    cal = _cn_tk_calibration(_eci_mtime(), _cn_src_mtime(law=False), pc.get("payoff"))
     if cal is None:
         return None
     cfg = _cn_tk_settings()
@@ -426,7 +427,7 @@ def _cn_tk_run(today, run=None, pacing=None):
     innovation = np.maximum(ch["innovation"] * k, _CN_TK_INNOVATION_FLOOR)
     software_scale = innovation / (w_s * np.log(2) * 12 / params["software_months"])
     rng = np.random.default_rng(seed + 11)
-    lo, hi = pc.get("band") or _CN_TK_COMPUTE_OPTIONS[cfg["compute"]]
+    lo, hi = pc.get("band") or _CN_TK_COMPUTE_OPTIONS[cfg["compute"]]()
     oom = np.maximum(0.5 * (lo + hi) + rng.standard_normal(n) * (hi - lo) / (2 * 1.2816), 0.0)
     compute_rates = oom * np.log(10)
     experiment_rates = cal["exp_fwd"] * np.exp(_CN_TK_EXP_SPREAD * rng.standard_normal(n))
@@ -498,10 +499,17 @@ def _cn_tk_run(today, run=None, pacing=None):
         compute_path = (years, np.concatenate(
             [np.zeros((n, 1)), np.cumsum(0.5 * (r[:, 1:] + r[:, :-1]) * np.diff(years), axis=1)],
             axis=1))
-    if pc.get("experiment_offset") is not None:
+    # The export-control law is a policy path too, so its loss counts whole
+    # even where the fitted share is 0 (docs/takeoff.md, section 5).
+    offset = pc.get("experiment_offset")
+    if _export_law_on():
+        ratio = _cn_law_ratio(day, day)
+        offset = (np.log([ratio(t) for t in years])
+                  + (0.0 if offset is None else np.asarray(offset, dtype=float)))
+    if offset is not None:
         base = np.concatenate([[0.0], np.cumsum(0.5 * (slow[1:] + slow[:-1]) * np.diff(years))])
         experiment_path = (years, experiment_rates[:, None] * base[None, :]
-                           + np.asarray(pc["experiment_offset"], dtype=float)[None, :])
+                           + np.asarray(offset, dtype=float)[None, :])
     human_curve = _tk_human_curves(full_n, params["seed"], day)
     if human_curve is not None:
         human_curve = (human_curve[0],) + tuple(

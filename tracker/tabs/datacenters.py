@@ -14,10 +14,10 @@ from tracker.captions import _fn_caption, _fn_line, _tab_intro
 from tracker.data.eci import _eci_mtime, load_eci_compute, load_eci_frontier
 from tracker.data.datacenters import _DAYS_2MO, _DAYS_6MO, _DC_UTILIZATION
 from tracker.models.datacenters import (
-    _dc_rgba, _dc_legend_topleft, _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO,
+    _dc_rgba, _dc_legend_topleft, _cc_cn_band,
     _dc_add_projection_band, _dc_axis_ticks, _dc_co_label, _dc_color,
     _dc_company_networked_series, _dc_company_peak_h100, _dc_company_series, _dc_cty_band,
-    _DC_CTY_CN_ACCESS_PACE, _DC_CTY_CN_DOMESTIC, _DC_CTY_COLORS, _dc_cty_lag_months,
+    _dc_cty_cn_access_pace, _DC_CTY_CN_DOMESTIC, _DC_CTY_COLORS, _dc_cty_lag_months,
     _dc_cty_month_grid, _DC_CTY_OTHER_COLORS, _DC_CTY_PACE_OPTIONS, _DC_CTY_PACE_SOURCE,
     _DC_CTY_PLAN_HORIZON_DAYS, _dc_cty_projection, _DC_CTY_SIGMA_G_FLOOR, _DC_CTY_SINCE_YEARS,
     _dc_cty_slip_sigma, _DC_CTY_US, _DC_DEFAULTS, _DC_END_YEARS, _dc_envelope,
@@ -396,11 +396,11 @@ def _dc_sidebar():
                 help="Past the catalogued plans. The evidence band puts "
                      "mainland China on the China tab's "
                      "export-control pace, "
-                     f"×{10 ** _CC_CN_COMPUTE_LO:.1f}–"
-                     f"×{10 ** _CC_CN_COMPUTE_HI:.1f}/yr, and "
+                     f"×{10 ** _cc_cn_band()[0]:.1f}–"
+                     f"×{10 ** _cc_cn_band()[1]:.1f}/yr, and "
                      "China-accessible on the offshore buildout's, "
-                     f"×{10 ** _DC_CTY_CN_ACCESS_PACE[0]:.1f}–"
-                     f"×{10 ** _DC_CTY_CN_ACCESS_PACE[1]:.1f}/yr.")
+                     f"×{10 ** _dc_cty_cn_access_pace()[0]:.1f}–"
+                     f"×{10 ** _dc_cty_cn_access_pace()[1]:.1f}/yr.")
             cty_since = st.radio(
                 "Fit trend since", _DC_CTY_SINCE_YEARS, horizontal=True,
                 index=_DC_CTY_SINCE_YEARS.index(_DC_DEFAULTS["dc_cty_since"]),

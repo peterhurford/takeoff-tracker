@@ -27,6 +27,7 @@ from tracker.data.rsi import (
     load_rsi_experiments, load_rsi_survey,
 )
 from tracker.data.aeci import load_metr_aeci
+from tracker.export_law import _EXPORT_LAW_DEFAULTS
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS
 from tracker.models.eci import _eci_pace_frontier, _metr_on_eci, _tk_trained_frontier
 from tracker.models.datacenters import (
@@ -1143,6 +1144,7 @@ def _tk_reset():
     st.session_state.pop("_tk_coding_auto", None)
     st.session_state["us_ship_lag"] = _SHIP_LAG_DEFAULTS["us_ship_lag"]
     st.session_state["cn_ship_lag"] = _SHIP_LAG_DEFAULTS["cn_ship_lag"]
+    st.session_state.update(_EXPORT_LAW_DEFAULTS)
     st.session_state.pop("_tk_fit_message", None)
 
 

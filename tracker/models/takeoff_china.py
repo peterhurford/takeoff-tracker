@@ -10,7 +10,7 @@ import takeoff_model as takeoff
 from tracker.data.eci import _eci_mtime, load_eci_compute, load_eci_frontier
 from tracker.ship_lag import _ship_lag
 from tracker.models.eci import _metr_on_eci, _rl_leads_claude, _rl_median, _rl_model_days
-from tracker.models.datacenters import _CC_CN_COMPUTE_HI, _CC_CN_COMPUTE_LO, _DC_CTY_CN_ACCESS_PACE
+from tracker.models.datacenters import _cc_cn_band, _dc_cty_cn_access_pace
 from tracker.models.china_sources import _cn_src_projection, load_china_compute_sources
 from tracker.models.china import (
     _CC_CALIB_SINCE, _cc_cn_channels, _cc_country_frontier, _cc_frontier_anchor,
@@ -26,8 +26,8 @@ from tracker.models.pacing import _pc_compute_payoff, _PC_DEFAULTS, _PC_PAYOFF_O
 # the export-control band (CHINA_COMPUTE_JUDGMENTS.md §1) or the
 # China-accessible band with the offshore sites (§2).
 _CN_TK_COMPUTE_OPTIONS = {
-    "Export-control band": (_CC_CN_COMPUTE_LO, _CC_CN_COMPUTE_HI),
-    "China-accessible (sites abroad)": _DC_CTY_CN_ACCESS_PACE}
+    "Export-control band": _cc_cn_band,
+    "China-accessible (sites abroad)": _dc_cty_cn_access_pace}
 
 # Experiment compute grows with China's total installed AI compute (every
 # channel, `china_compute_sources.csv`): its growth over the latest stored
@@ -64,7 +64,8 @@ def _cn_tk_calibration(mtime, src_mtime, payoff=None):
     compute, innovation, diffusion and distillation), 'cn_fr', 'anchor'
     (`_cc_frontier_anchor`),
     'exp_hist' / 'exp_fwd' (log growth a year of China's total installed
-    compute)}, or None without the fits."""
+    compute, before the export-control law, which `_cn_tk_run` adds as a
+    policy path)}, or None without the fits."""
     cc_rows = load_eci_compute(mtime=mtime)
     eci_all = load_eci_frontier(mtime=mtime)
     us_fr = _cc_country_frontier(eci_all, 'United States of America')

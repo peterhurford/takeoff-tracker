@@ -370,7 +370,7 @@ At the app's defaults, building up from breakthroughs off (medians, 10th–90th 
 |---|---|---|---|---|
 | Off | <!--=ab.no_jumps.rsi-->Apr 2028<!--/--> (<!--=ab.no_jumps.rsi10-->Sep 2027<!--/-->–<!--=ab.no_jumps.rsi90-->Jul 2029<!--/-->) | <!--=ab.no_jumps.ultra-->Nov 2028<!--/--> (<!--=ab.no_jumps.ultra10-->Mar 2028<!--/-->–<!--=ab.no_jumps.ultra90-->Jul 2030<!--/-->) | <!--=ab.no_jumps.g10-->18<!--/--> / <!--=ab.no_jumps.g50-->25<!--/--> / <!--=ab.no_jumps.g90-->44<!--/--> | <!--=ab.no_jumps.spark-->13<!--/-->% |
 | Jumps | <!--=ab.jumps_only.rsi-->Mar 2028<!--/--> (<!--=ab.jumps_only.rsi10-->Aug 2027<!--/-->–<!--=ab.jumps_only.rsi90-->May 2029<!--/-->) | <!--=ab.jumps_only.ultra-->Dec 2028<!--/--> (<!--=ab.jumps_only.ultra10-->Feb 2028<!--/-->–<!--=ab.jumps_only.ultra90-->Aug 2030<!--/-->) | <!--=ab.jumps_only.g10-->16<!--/--> / <!--=ab.jumps_only.g50-->24<!--/--> / <!--=ab.jumps_only.g90-->52<!--/--> | <!--=ab.jumps_only.spark-->22<!--/-->% |
-| + resets | <!--=ab.jumps_resets.rsi-->Mar 2028<!--/--> (<!--=ab.jumps_resets.rsi10-->Aug 2027<!--/-->–<!--=ab.jumps_resets.rsi90-->May 2029<!--/-->) | <!--=ab.jumps_resets.ultra-->Oct 2028<!--/--> (<!--=ab.jumps_resets.ultra10-->Dec 2027<!--/-->–<!--=ab.jumps_resets.ultra90-->Apr 2030<!--/-->) | <!--=ab.jumps_resets.g10-->16<!--/--> / <!--=ab.jumps_resets.g50-->24<!--/--> / <!--=ab.jumps_resets.g90-->68<!--/--> | <!--=ab.jumps_resets.spark-->28<!--/-->% |
+| + resets | <!--=ab.jumps_resets.rsi-->Mar 2028<!--/--> (<!--=ab.jumps_resets.rsi10-->Aug 2027<!--/-->–<!--=ab.jumps_resets.rsi90-->May 2029<!--/-->) | <!--=ab.jumps_resets.ultra-->Oct 2028<!--/--> (<!--=ab.jumps_resets.ultra10-->Dec 2027<!--/-->–<!--=ab.jumps_resets.ultra90-->May 2030<!--/-->) | <!--=ab.jumps_resets.g10-->16<!--/--> / <!--=ab.jumps_resets.g50-->24<!--/--> / <!--=ab.jumps_resets.g90-->68<!--/--> | <!--=ab.jumps_resets.spark-->28<!--/-->% |
 | + judgment (app) | <!--=rsi-->Mar 2028<!--/--> (<!--=rsi10-->Jul 2027<!--/-->–<!--=rsi90-->Mar 2029<!--/-->) | <!--=ultra-->Aug 2028<!--/--> (<!--=ultra10-->Nov 2027<!--/-->–<!--=ultra90-->Nov 2029<!--/-->) | <!--=g10-->16<!--/--> / <!--=g50-->25<!--/--> / <!--=g90-->92<!--/--> | <!--=spark-->32<!--/-->% |
 
 The reset chance moves the tail more than the medians:
@@ -395,15 +395,15 @@ both through China's own research and a leak; China's jumps replace its smooth r
 rather than adding to it, so that overlap is the smooth model's, and
 `jump_corr` only sets which scenarios are lucky together. Chinese jumps reach the US <!--=d.cn_jump_lag-->6<!--/--> months later at
 `tk_cn_jump_leak` (<!--=d.cn_jump_leak-->100<!--/-->%) of their unshared part, 1 - `jump_corr`, through a second US run.
-China gets a jump before its paired US scenario in <!--=cn_jump_first-->5<!--/-->% of scenarios. Without the leak back the US medians are
+China gets a jump before its paired US scenario in <!--=cn_jump_first-->4<!--/-->% of scenarios. Without the leak back the US medians are
 <!--=ab.no_leak_back.rsi-->Mar 2028<!--/--> for RSI and <!--=ab.no_leak_back.ultra-->Aug 2028<!--/--> for ultraintelligence (against <!--=rsi-->Mar 2028<!--/--> and <!--=ultra-->Aug 2028<!--/-->) and their 90th percentiles
 <!--=ab.no_leak_back.rsi90-->Apr 2029<!--/--> and <!--=ab.no_leak_back.ultra90-->Feb 2030<!--/--> (against <!--=rsi90-->Mar 2029<!--/--> and <!--=ultra90-->Nov 2029<!--/-->). The leak back is one pass, adding a US and a China run to each Takeoff
 rerun. Resets raise a scenario's ceiling by at most `reset_cap_oom` (<!--=d.reset_cap_oom-->3<!--/-->) in all: uncapped, a runaway
 taking many jumps raised it without limit. With copied ideas counting toward China's
 difficulty and the cap, China catches the US by 2031 (its ECI at or above its paired US scenario's in some month
-before 2031, no pacing policy) in <!--=cn_catch_2031-->15<!--/-->% of scenarios
-(<!--=ab.no_jumps.cn_catch_2031-->3<!--/-->% without breakthroughs, <!--=ab.copied_free.cn_catch_2031-->49<!--/-->% with copying a stock of its own), and China's
-ultraintelligence is <!--=cn_ultra-->Apr 2029<!--/--> (<!--=ab.no_jumps.cn_ultra-->Nov 2029<!--/--> without breakthroughs). With fast gains not held to scale (`fast_at_scale` off) that share is <!--=ab.no_fast_at_scale.cn_catch_2031-->20<!--/-->%
+before 2031, no pacing policy) in <!--=cn_catch_2031-->12<!--/-->% of scenarios
+(<!--=ab.no_jumps.cn_catch_2031-->1<!--/-->% without breakthroughs, <!--=ab.copied_free.cn_catch_2031-->46<!--/-->% with copying a stock of its own), and China's
+ultraintelligence is <!--=cn_ultra-->Apr 2029<!--/--> (<!--=ab.no_jumps.cn_ultra-->Nov 2029<!--/--> without breakthroughs). With fast gains not held to scale (`fast_at_scale` off) that share is <!--=ab.no_fast_at_scale.cn_catch_2031-->17<!--/-->%
 and the US medians <!--=ab.no_fast_at_scale.rsi-->Feb 2028<!--/--> for RSI and <!--=ab.no_fast_at_scale.ultra-->May 2028<!--/--> for ultraintelligence.
 
 The judgment elasticity is still calibrated once at the ρ setting, not per draw.
@@ -417,10 +417,10 @@ sigma = 1/(1 - rho), the share making 10+ years is:
 
 | | sigma < 0.5 | 0.5-1 | >= 1 | all |
 |---|---|---|---|---|
-| r < 1 | <!--=foom_r0s0-->7<!--/-->% | <!--=foom_r0s1-->17<!--/-->% | <!--=foom_r0s2-->55<!--/-->% | <!--=foom_r0s3-->30<!--/-->% |
-| r 1-2 | <!--=foom_r1s0-->30<!--/-->% | <!--=foom_r1s1-->47<!--/-->% | <!--=foom_r1s2-->82<!--/-->% | <!--=foom_r1s3-->58<!--/-->% |
+| r < 1 | <!--=foom_r0s0-->7<!--/-->% | <!--=foom_r0s1-->16<!--/-->% | <!--=foom_r0s2-->56<!--/-->% | <!--=foom_r0s3-->30<!--/-->% |
+| r 1-2 | <!--=foom_r1s0-->32<!--/-->% | <!--=foom_r1s1-->48<!--/-->% | <!--=foom_r1s2-->82<!--/-->% | <!--=foom_r1s3-->59<!--/-->% |
 | r > 2 | <!--=foom_r2s0-->37<!--/-->% | <!--=foom_r2s1-->67<!--/-->% | <!--=foom_r2s2-->88<!--/-->% | <!--=foom_r2s3-->65<!--/-->% |
-| all | <!--=foom_r3s0-->19<!--/-->% | <!--=foom_r3s1-->36<!--/-->% | <!--=foom_r3s2-->69<!--/-->% | <!--=foom_r3s3-->45<!--/-->% |
+| all | <!--=foom_r3s0-->19<!--/-->% | <!--=foom_r3s1-->36<!--/-->% | <!--=foom_r3s2-->70<!--/-->% | <!--=foom_r3s3-->45<!--/-->% |
 
 Substitution is the main gate: below sigma 1 a minority FOOMs whatever r is, because labor
 alone can multiply research only so far against fixed experiment compute; at sigma >= 1
@@ -560,8 +560,8 @@ run; everything else is the same equation.
   (its training scale did not make them). `copied_difficulty` (app <!--=d.copied_difficulty-->1<!--/-->) of it counts toward
   the follower's own difficulty and ceiling, since copied ideas come from the pool its own
   research draws on: at 0, China nearing its ceiling held its own research's full run plus
-  everything copied, and passed the US late in a runaway (<!--=ab.copied_free_no_jumps.cn_catch_2031-->30<!--/-->% of scenarios by 2031 without
-  breakthroughs; <!--=ab.no_jumps.cn_catch_2031-->3<!--/-->% at 1). Each channel's cumulative ECI is `follow_eci`.
+  everything copied, and passed the US late in a runaway (<!--=ab.copied_free_no_jumps.cn_catch_2031-->28<!--/-->% of scenarios by 2031 without
+  breakthroughs; <!--=ab.no_jumps.cn_catch_2031-->1<!--/-->% at 1). Each channel's cumulative ECI is `follow_eci`.
 
 `compute_path` / `experiment_path` replace constant compute growth with log paths, for
 policy that bends a country's compute over time (the post-RSI boost then multiplies the
@@ -585,8 +585,8 @@ single-path cut exactly (`test_a_compute_cut_by_use_moves_only_that_use`).
 
 Because distillation is proportional to the gap, the lag is held near the gap's time
 constant: a racing leader pulls the follower along, a paused one dries it up. At the app's
-defaults China's three milestones trail the US's by <!--=cn_trail_lo-->0.7<!--/-->–<!--=cn_trail_hi-->1.2<!--/--> years at the median; without distillation by
-<!--=ab.no_distill.cn_trail_lo-->1.1<!--/-->–<!--=ab.no_distill.cn_trail_hi-->1.5<!--/--> years, and without distillation or the leak by <!--=ab.no_distill_leak.cn_trail_lo-->3.6<!--/-->–<!--=ab.no_distill_leak.cn_trail_hi-->4.3<!--/-->, its own takeoff being bound by its
+defaults China's three milestones trail the US's by <!--=cn_trail_lo-->0.8<!--/-->–<!--=cn_trail_hi-->1.2<!--/--> years at the median; without distillation by
+<!--=ab.no_distill.cn_trail_lo-->1.2<!--/-->–<!--=ab.no_distill.cn_trail_hi-->1.6<!--/--> years, and without distillation or the leak by <!--=ab.no_distill_leak.cn_trail_lo-->4.0<!--/-->–<!--=ab.no_distill_leak.cn_trail_hi-->5.0<!--/-->, its own takeoff being bound by its
 small measured innovation rate. Its level today barely matters, since distillation closes
 the difference.
 

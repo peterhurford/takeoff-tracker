@@ -570,7 +570,10 @@ US* lines are paired per-draw gaps (`_tk_gap`, censored like the takeoff gaps). 
    `_CN_TK_EXP_SPREAD`). The fitted share of that growth is 0 in most of China's scenarios
    (its measured research pace is slow), so a policy cut to installed compute is taken
    whole instead of at that share, or no chip control would reach China's research
-   (`test_a_cut_to_experiment_compute_slows_a_follower_whose_share_is_zero`).
+   (`test_a_cut_to_experiment_compute_slows_a_follower_whose_share_is_zero`). The
+   export-control law (`cn_export_law`, on by default) enters the same way, as a path
+   against the pre-law rate, and lowers the training band (CHINA_COMPUTE_JUDGMENTS.md, 16;
+   `test_the_law_reaches_experiments_as_a_policy_path`).
 4. **The ECI path is floored like the US's** (China's own slope for
    `_TK_ECI_FLOOR_YEARS`, fading), and the source table (`_cn_tk_source_rows`) quotes
    each source's median gain, which need not add to the median total.
