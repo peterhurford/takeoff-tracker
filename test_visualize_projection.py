@@ -7906,12 +7906,12 @@ class TestLabRace:
         assert [n for _, _, n in f['openai_pro']][-1] == 'GPT-5.5 Pro'
         assert f['anthropic_pro'] == []
         assert [n for _, _, n in f['anthropic']][-2:] == \
-            ['Claude Fable 5.2', 'Claude Opus 5.6 (est. from AECI)']
+            ['Claude Fable 5.2', 'Claude Opus 5.6']
         assert f['anthropic_internal'][0][1] == pytest.approx(159.2, abs=0.1)
-        assert f['anthropic_internal'][-1][1] == pytest.approx(180.41, abs=0.1)
-        # The Nov model's bar: its AECI 187.7 less the gaps of Opus 5 to Fable 5.2
-        # (6.4 to 9.1), joined with the sd band (to 181.88).
-        assert f['anthropic_internal'][-1][3:] == pytest.approx((178.59, 181.88), abs=0.1)
+        assert f['anthropic_internal'][-1][1] == pytest.approx(178.81, abs=0.1)
+        # The Nov model's bar: its AECI 187.7 less the gaps of Opus 5 to Opus 5.6
+        # (6.4 to 9.1), joined with the sd band (from 177.34).
+        assert f['anthropic_internal'][-1][3:] == pytest.approx((177.34, 181.27), abs=0.1)
         _, eci, half, _ = f['openai_internal']
         assert eci == pytest.approx(176.0, abs=0.1) and half == pytest.approx(1.48, abs=0.1)
 
@@ -7933,7 +7933,7 @@ class TestLabRace:
 
     def test_the_section_summary_names_the_leader(self):
         line = m_rsi_evidence._rsi_evidence_summary("labrace")
-        assert line.startswith("Latest **OpenAI** ahead") and "177.4" in line
+        assert line.startswith("Latest **OpenAI** ahead") and "GPT-Ada 177.2" in line
         assert "GPT-Ada" in line and "(est. from OECI)" not in line
         assert "internal, estimated" in line and "OpenAI ~176" in line
 
@@ -8077,7 +8077,10 @@ class TestAeciEstimates:
 
     VALID = [{'version': 'Claude Fable 5.2', 'eci_score': 172.0}]
 
-    def test_opus_5_6_enters_at_model_6s_eci_until_epoch_scores_it(self):
+    def test_a_shipped_model_enters_as_an_estimate_until_epoch_scores_it(self):
+        """Opus 5.6 against an Epoch file that lacks it; the live file scores it."""
+        assert not any(m['display_name'].endswith(d_eci._AECI_EST)
+                       for m in d_eci.load_eci_frontier(mtime=d_eci._eci_mtime()))
         est, = d_eci._aeci_estimates(self.VALID)
         assert est['version'] == 'Claude Opus 5.6' and est['estimated']
         assert est['display_name'].endswith("(est. from AECI)")
@@ -8089,7 +8092,16 @@ class TestAeciEstimates:
     def test_an_estimate_never_feeds_the_gap_fits(self):
         """The fits read Epoch's file, not the frontier with estimates in it."""
         assert not any('est.' in m['version'] for m in d_eci._eci_rows_by_version())
-        assert all(o['model'] != 'Model 6' for o in m_eci._metr_offsets())
+
+    def test_a_shipped_model_is_no_internal_point_but_keeps_its_first_use_date(self):
+        """Opus 5.6 is the papers' Model 6: one point, under its public name at
+        Epoch's score, on the trained frontier from its first internal use."""
+        assert not {'Model 6', 'Claude Opus 5.6'} & {
+            p['model'] for p in m_eci._metr_on_eci()}
+        eci = {m['version']: m for m in d_eci._eci_rows_by_version()}
+        rec, = [r for r in m_eci._tk_trained_frontier() if r['name'] == 'Claude Opus 5.6']
+        assert rec['date'] == datetime(2026, 11, 6) < eci['Claude Opus 5.6']['date']
+        assert rec['eci_score'] == eci['Claude Opus 5.6']['eci']
 
     def test_held_releases_count_from_their_own_evidence(self):
         held = {r['epoch_model']: r for r in m_eci._rl_held_rows()}
@@ -8132,20 +8144,21 @@ class TestAnthropicAeci:
                    for p in m_eci._metr_on_eci(d_aeci.load_metr_aeci()))
 
     def test_the_working_papers_internal_models_join_in_order(self):
-        """Models 5-7 (Jones et al. 2026, Figure 1, the same 4 December scores):
-        all three reach `_metr_on_eci` after METR's Model 4, on its gap; Model 5
-        sits under Model 4 so only 6 and 7 set trained-frontier records."""
+        """Models 5 and 7 (Jones et al. 2026, the same 4 December scores) reach
+        `_metr_on_eci` after METR's Model 4, each on the gap of the newest Claude
+        Epoch scores at its date: Fable 5.2's, then Opus 5.6's. Model 5 sits under
+        Model 4, so only 7 sets a trained-frontier record."""
         aeci = {r['model']: (r['date'], r['aeci']) for r in d_aeci.load_anthropic_aeci()}
-        assert [aeci[f'Model {k}'][1] for k in (5, 6, 7)] == [179.99, 183.59, 187.7]
-        assert aeci['Model 5'][0] < aeci['Model 6'][0] < aeci['Model 7'][0]
+        assert [aeci[k][1] for k in ('Model 5', 'Claude Opus 5.6', 'Model 7')] == \
+            [179.99, 183.59, 187.7]
+        assert aeci['Model 5'][0] < aeci['Claude Opus 5.6'][0] < aeci['Model 7'][0]
         on = {p['model']: p for p in m_eci._metr_on_eci()}
-        m4, m5, m6, m7 = (on[f'Model {k}']['eci'] for k in (4, 5, 6, 7))
-        assert m5 < m4 < m6 < m7
-        # Each is its AECI less one shared gap (Fable 5.2's on Anthropic's chart).
-        gaps = {round(aeci[f'Model {k}'][1] - on[f'Model {k}']['eci'], 6) for k in (5, 6, 7)}
-        assert len(gaps) == 1
+        assert on['Model 5']['eci'] < on['Model 4']['eci'] < on['Model 7']['eci']
+        eci = {m['version']: m['eci'] for m in d_eci._eci_rows_by_version()}
+        for k, anchor in (('Model 5', 'Claude Fable 5.2'), ('Model 7', 'Claude Opus 5.6')):
+            assert aeci[k][1] - on[k]['eci'] == pytest.approx(aeci[anchor][1] - eci[anchor])
         names = [r['name'] for r in m_eci._tk_trained_frontier()]
-        assert names[-2:] == ['Model 6', 'Model 7'] and 'Model 5' not in names
+        assert names[-2:] == ['Claude Opus 5.6', 'Model 7'] and 'Model 5' not in names
         # The early snapshots METR also has stay METR's: no second point per model.
         assert sum(p['model'] == 'Model 2 Early' for p in m_eci._metr_on_eci()) == 1
 

@@ -1,290 +1,293 @@
 Model version,ECI Score,Release date,Organization,Country,Model accessibility,Training compute (FLOP),Confidence,Model name,Description,Display name,ECI low,ECI high
-GPT-Ada,177.39,2026-12-21,OpenAI,United States of America,Limited access,,Confident,GPT-Ada,,GPT-Ada,172.72,182.81
-GPT-6.3 Astra,174.75,2026-12-11,OpenAI,United States of America,API access,,Confident,GPT-6.3 Astra,,GPT-6.3 Astra,170.83,179.36
-Claude Fable 5.2,172.11,2026-11-09,Anthropic,United States of America,API access,,Confident,Claude Fable 5.2,,Claude Fable 5.2,168.85,175.93
-GPT-6.2 Astra,171.07,2026-11-17,OpenAI,United States of America,API access,,Unknown,GPT-6.2 Astra,,GPT-6.2 Astra,167.85,174.76
-Gemini 4 Neon,170.9,2026-11-18,Google DeepMind,United States of America,API access,,Confident,Gemini 4 Neon,,Gemini 4 Neon,167.74,174.39
-Gemini 4 Carbon,169.62,2026-11-10,Google DeepMind,United States of America,API access,,Unknown,Gemini 4 Carbon,,Gemini 4 Carbon,166.61,172.99
-GPT-6 Astra,169.43,2026-09-03,OpenAI,United States of America,API access,9.4e+26,Likely,GPT-6 Astra,,GPT-6 Astra,166.54,172.73
-GPT-6.2 Sol,169.37,2026-11-17,OpenAI,United States of America,API access,,Unknown,GPT-6.2 Sol,,GPT-6.2 Sol,166.35,172.78
-Claude Opus 5.5,168.29,2026-09-22,Anthropic,United States of America,API access,,Unknown,Claude Opus 5.5,,Claude Opus 5.5,165.48,171.56
-GPT-6.1 Sol,168.02,2026-09-29,OpenAI,United States of America,API access,,Unknown,GPT-6.1 Sol,,GPT-6.1 Sol,165.2,171.22
-GPT-6.1 Terra,167.51,2026-10-26,OpenAI,United States of America,API access,,Unknown,GPT-6.1 Terra,,GPT-6.1 Terra,164.66,170.75
-Gemini 4 Argon,166.49,2026-10-13,Google DeepMind,United States of America,API access,,Unknown,Gemini 4 Argon,,Gemini 4 Argon,163.85,169.39
-Claude Fable 5.1,166.24,2026-09-01,Anthropic,United States of America,API access,,Unknown,Claude Fable 5.1,,Claude Fable 5.1,163.63,169.19
-Claude Sonnet 5.5,165.92,2026-09-28,Anthropic,United States of America,API access,,Unknown,Claude Sonnet 5.5,,Claude Sonnet 5.5,163.32,168.8
-Gemini 4 Hydrogen,165.64,2026-11-12,Google DeepMind,United States of America,API access,,Confident,Gemini 4 Hydrogen,,Gemini 4 Hydrogen,163.1,168.57
-Claude Opus 5,164.25,2026-07-24,Anthropic,United States of America,API access,,Unknown,Claude Opus 5,,Claude Opus 5,161.77,166.97
-GPT-6 Sol,163.79,2026-09-22,OpenAI,United States of America,API access,,Unknown,GPT-6 Sol,,GPT-6 Sol,161.42,166.43
-Claude Fable 5,163.64,2026-06-09,Anthropic,United States of America,API access,,Unknown,Claude Fable 5,,Claude Fable 5,161.35,166.24
-GPT-5.5 Pro,162.96,2026-04-23,OpenAI,United States of America,API access,,Likely,GPT-5.5 Pro,,GPT-5.5 Pro,160.2,166.06
-GPT-5.6 Sol,162.89,2026-07-09,OpenAI,United States of America,API access,,Unknown,GPT-5.6 Sol,,GPT-5.6 Sol,160.66,165.4
-Muse Wonder,161.67,2026-10-12,Meta AI,United States of America,API access,,Unknown,Muse Wonder,,Muse Wonder,159.47,164.09
-Kimi K3.1 Pro,161.07,2026-10-23,Moonshot,China,Open weights (restricted use),2.0001e+25,Speculative,Kimi K3.1 Pro,,Kimi K3.1 Pro,158.94,163.5
-GPT-5.6 Terra,160.52,2026-07-09,OpenAI,United States of America,API access,,Unknown,GPT-5.6 Terra,,GPT-5.6 Terra,158.37,162.84
-Tencent Hy4,160.31,2026-11-04,Tencent,China,Open weights (restricted use),,Confident,Tencent Hy4,,Tencent Hy4,158.05,162.79
-GPT-5.4 Pro,160.25,2026-03-05,OpenAI,United States of America,API access,,Likely,GPT-5.4 Pro,,GPT-5.4 Pro,157.81,162.97
-Muse Ember 1.1,160.23,2026-12-08,Meta AI,United States of America,API access,,Confident,Muse Ember 1.1,,Muse Ember 1.1,157.82,162.92
-Mistral 5 Flash Preview,160.2,2026-12-17,"Mistral AI,Nvidia","United States of America,France",Open weights (restricted use),4.34e+24,Confident,Mistral 5 Flash Preview,,Mistral 5 Flash Preview,157.77,162.98
-GPT-5.5,160.15,2026-04-23,OpenAI,United States of America,API access,,Likely,GPT-5.5,,GPT-5.5,158.16,162.34
-Claude Haiku 5.5,160.05,2026-10-07,Anthropic,United States of America,API access,,Unknown,Claude Haiku 5.5,,Claude Haiku 5.5,157.97,162.32
-Claude Opus 4.8,159.58,2026-05-28,Anthropic,United States of America,API access,,Unknown,Claude Opus 4.8,,Claude Opus 4.8,157.57,161.83
-Qwen4-Max,159.55,2026-11-16,Alibaba,China,API access,,Confident,Qwen4-Max,,Qwen4-Max,157.41,161.95
-DeepSeek V4.1 Flash 1017,158.75,2026-10-17,DeepSeek,China,Open weights (unrestricted),4.32e+24,Confident,DeepSeek V4.1 Flash 1017,,DeepSeek V4.1 Flash 1017,156.7,161.02
-Inkling 2 Small,158.45,2026-11-05,Thinking Machines,United States of America,Open weights (unrestricted),2.13418e+23,Likely,Inkling 2 Small,,Inkling 2 Small,155.93,161.21
-Kimi K3,158.37,2026-07-16,Moonshot,China,Open weights (non-commercial),2.0001e+25,Speculative,Kimi K3,,Kimi K3,156.53,160.5
-Gemini 3.7 Flash,158.36,2026-08-13,Google DeepMind,United States of America,API access,,Unknown,Gemini 3.7 Flash,,Gemini 3.7 Flash,156.41,160.55
-Gemini 3.8 Flash,158.2,2026-09-02,Google DeepMind,United States of America,API access,,Unknown,Gemini 3.8 Flash,,Gemini 3.8 Flash,156.35,160.32
-Muse Spark 1.3,158.15,2026-09-02,Meta AI,United States of America,API access,,Unknown,Muse Spark 1.3,,Muse Spark 1.3,156.22,160.27
-Muse Ember,158.07,2026-11-09,Meta AI,United States of America,API access,,Unknown,Muse Ember,,Muse Ember,155.95,160.39
-GPT-5.4,157.68,2026-03-05,OpenAI,United States of America,API access,,Likely,GPT-5.4,,GPT-5.4,155.89,159.63
-Grok 4.6,157.62,2026-08-12,xAI,United States of America,API access,,Confident,Grok 4.6,,Grok 4.6,155.72,159.73
-GLM-5.4,157.54,2026-11-23,Z.ai (Zhipu AI),China,API access,,Confident,GLM-5.4,,GLM-5.4,155.42,159.88
-Qwen 3.8 Max,157.39,2026-08-02,Alibaba,China,API access,,Confident,Qwen 3.8 Max,,Qwen 3.8 Max,155.42,159.5
-Amazon Ergo,157.21,2026-12-01,Amazon,United States of America,Open weights (restricted use),,Confident,Amazon Ergo,,Amazon Ergo,155.14,159.35
-Mistral 5 Nano Preview,157.19,2026-12-17,"Mistral AI,Nvidia","United States of America,France",Open weights (restricted use),8.44e+23,Confident,Mistral 5 Nano Preview,,Mistral 5 Nano Preview,154.69,159.89
-GPT-5.2 Pro,157.15,2025-12-11,OpenAI,United States of America,API access,,Likely,GPT-5.2 Pro,,GPT-5.2 Pro,154.98,159.53
-Claude Opus 4.7,156.92,2026-04-16,Anthropic,United States of America,API access,,Likely,Claude Opus 4.7,,Claude Opus 4.7,155.2,158.92
-GLM-5.3,156.82,2026-08-14,Z.ai (Zhipu AI),China,Open weights (restricted use),,Confident,GLM-5.3,,GLM-5.3,154.91,158.95
-GPT-6 Luna,156.81,2026-09-22,OpenAI,United States of America,API access,,Unknown,GPT-6 Luna,,GPT-6 Luna,155.05,158.75
-Claude Sonnet 5,156.73,2026-06-30,Anthropic,United States of America,API access,,Unknown,Claude Sonnet 5,,Claude Sonnet 5,154.88,158.76
-DeepSeek V4.1 Flash,156.68,2026-09-09,DeepSeek,China,Open weights (unrestricted),4.32e+24,Likely,DeepSeek V4.1 Flash,,DeepSeek V4.1 Flash,154.87,158.7
-GPT-5.6 Luna,156.63,2026-07-09,OpenAI,United States of America,API access,,Unknown,GPT-5.6 Luna,,GPT-5.6 Luna,154.88,158.57
-Muse Glimmer 1.5,156.34,2026-12-18,Meta AI,United States of America,Open weights (unrestricted),,Confident,Muse Glimmer 1.5,,Muse Glimmer 1.5,154.1,158.74
-Grok 4.7,156.23,2026-09-21,xAI,United States of America,API access,,Likely,Grok 4.7,,Grok 4.7,154.37,158.26
-Claude Opus 4.6,155.99,2026-02-05,Anthropic,United States of America,API access,,Likely,Claude Opus 4.6,,Claude Opus 4.6,154.31,157.84
-Gemini 3.1 Pro,155.75,2026-02-19,Google DeepMind,United States of America,API access,,Likely,Gemini 3.1 Pro,,Gemini 3.1 Pro,154.09,157.56
-DeepSeek V4 Pro 0813,155.68,2026-08-13,DeepSeek,China,Open weights (unrestricted),9.702e+24,Confident,DeepSeek V4 Pro 0813,,DeepSeek V4 Pro 0813,153.88,157.6
-Qwen3.8 Max (0902),155.65,2026-09-01,Alibaba,China,API access,,,Qwen3.8 Max (0902),,Qwen3.8 Max (0902),153.6,157.78
-Muse Spark Open,155.22,2026-10-15,Meta AI,United States of America,Open weights (restricted use),,Confident,Muse Spark Open,,Muse Spark Open,153.17,157.48
-Gemini 3.5 Flash,154.98,2026-05-19,Google DeepMind,United States of America,API access,,Unknown,Gemini 3.5 Flash,,Gemini 3.5 Flash,153.19,156.97
-Gemini 3.6 Flash,154.85,2026-07-21,Google DeepMind,United States of America,API access,,Unknown,Gemini 3.6 Flash,,Gemini 3.6 Flash,153.11,156.79
-Grok 4.5,154.73,2026-07-08,xAI,United States of America,API access,,Likely,Grok 4.5,,Grok 4.5,152.98,156.69
-Muse Glimmer 1.5 INT4,154.73,2026-12-18,Meta AI,United States of America,Open weights (unrestricted),,Confident,Muse Glimmer 1.5 INT4,,Muse Glimmer 1.5 INT4,152.55,157.04
-Muse Spark 1.2,154.68,2026-08-05,Meta AI,United States of America,API access,,Unknown,Muse Spark 1.2,,Muse Spark 1.2,152.45,157.04
-Muse Spark 1.1,154.59,2026-07-09,Meta AI,United States of America,API access,,Unknown,Muse Spark 1.1,,Muse Spark 1.1,152.09,157.26
-Qwen3.7-Max,154.37,2026-05-19,Alibaba,China,API access,,Unknown,Qwen3.7-Max,,Qwen3.7-Max,152.49,156.39
-GPT-5.2,154.36,2025-12-11,OpenAI,United States of America,API access,,Unknown,GPT-5.2,,GPT-5.2,152.76,156.09
-DeepSeek V4 Flash 0731,154.09,2026-07-31,DeepSeek,China,Open weights (unrestricted),2.496e+24,Likely,DeepSeek V4 Flash 0731,,DeepSeek V4 Flash 0731,152.26,156.03
-Mistral Large 4,153.9,2026-10-29,Mistral AI,France,Open weights (restricted use),1.24e+25,Confident,Mistral Large 4,,Mistral Large 4,151.3,156.53
-GLM-5.3-Flash,153.45,2026-08-20,Z.ai (Zhipu AI),China,Open weights (unrestricted),3.24e+24,Likely,GLM-5.3-Flash,,GLM-5.3-Flash,151.72,155.28
-GLM-5.2,152.97,2026-06-16,Z.ai (Zhipu AI),China,Open weights (unrestricted),,Confident,GLM-5.2,,GLM-5.2,151.39,154.68
-Gemini 3 Pro,152.67,2025-11-18,Google DeepMind,United States of America,API access,,Unknown,Gemini 3 Pro,,Gemini 3 Pro,151.07,154.37
-Mistral Large 4 Preview,152.47,2026-10-06,Mistral AI,France,Open weights (restricted use),,,Mistral Large 4 Preview,,Mistral Large 4 Preview,150.74,154.29
-Gemini 3 Flash,152.17,2025-12-17,Google DeepMind,United States of America,API access,,Unknown,Gemini 3 Flash,,Gemini 3 Flash,150.66,153.81
-Muse Spark,151.88,2026-04-08,Meta AI,United States of America,API access,,Unknown,Muse Spark,,Muse Spark,149.99,153.93
-Claude Sonnet 4.6,151.88,2026-02-17,Anthropic,United States of America,API access,,Likely,Claude Sonnet 4.6,,Claude Sonnet 4.6,150.28,153.6
-Grok 4.20,151.73,2026-02-17,xAI,United States of America,API access,,Likely,Grok 4.20,,Grok 4.20,150.16,153.44
-Kimi K2.6,151.51,2026-04-20,Moonshot,China,Open weights (unrestricted),,Confident,Kimi K2.6,,Kimi K2.6,149.7,153.34
-GPT-5 Pro,151.48,2025-10-07,OpenAI,United States of America,API access,,Unknown,GPT-5 Pro,,GPT-5 Pro,149.46,153.54
-Claude Opus 4.5,151.14,2025-11-24,Anthropic,United States of America,API access,,Unknown,Claude Opus 4.5,,Claude Opus 4.5,149.66,152.66
-Inkling 2 Mini,151.02,2026-11-20,Thinking Machines,United States of America,Open weights (unrestricted),,Confident,Inkling 2 Mini,,Inkling 2 Mini,149.22,152.88
-Kimi K2.7 Code,151.0,2026-06-12,Moonshot,China,Open weights (unrestricted),,Confident,Kimi K2.7 Code,,Kimi K2.7 Code,149.07,153.01
-Beam 1.0,150.91,2026-10-05,Reflection,United States of America,Open weights (unrestricted),3.2844e+24,Likely,Beam 1.0,,Beam 1.0,148.8,153.07
-Qwen4-35B-A3B,150.89,2026-12-04,Alibaba,China,Open weights (unrestricted),,Confident,Qwen4-35B-A3B,,Qwen4-35B-A3B,148.88,153.02
-Qwen 3.8 27B,150.74,2026-08-14,Alibaba,China,Open weights (unrestricted),,Confident,Qwen 3.8 27B,,Qwen 3.8 27B,148.94,152.51
-GPT-5.1,150.67,2025-11-13,OpenAI,United States of America,API access,,Unknown,GPT-5.1,,GPT-5.1,149.18,152.16
-Inkling-Small,150.49,2026-07-15,Thinking Machines,United States of America,Open weights (unrestricted),,Confident,Inkling-Small,,Inkling-Small,148.74,152.24
-GLM-5.1,150.4,2026-04-07,Z.ai (Zhipu AI),China,Open weights (unrestricted),,Confident,GLM-5.1,,GLM-5.1,148.51,152.32
+GPT-Ada,177.25,2026-12-21,OpenAI,United States of America,Limited access,,Confident,GPT-Ada,,GPT-Ada,172.55,182.73
+Claude Opus 5.6,174.7,2026-12-21,Anthropic,United States of America,API access,,Confident,Claude Opus 5.6,,Claude Opus 5.6,169.98,180.18
+GPT-6.3 Astra,174.66,2026-12-11,OpenAI,United States of America,API access,,Confident,GPT-6.3 Astra,,GPT-6.3 Astra,170.54,179.24
+Claude Fable 5.2,172.09,2026-11-09,Anthropic,United States of America,API access,,Confident,Claude Fable 5.2,,Claude Fable 5.2,168.64,175.92
+GPT-6.2 Astra,171.04,2026-11-17,OpenAI,United States of America,API access,,Unknown,GPT-6.2 Astra,,GPT-6.2 Astra,167.78,174.69
+Gemini 4 Neon,170.89,2026-11-18,Google DeepMind,United States of America,API access,,Confident,Gemini 4 Neon,,Gemini 4 Neon,167.62,174.55
+Gemini 4 Carbon,169.61,2026-11-10,Google DeepMind,United States of America,API access,,Unknown,Gemini 4 Carbon,,Gemini 4 Carbon,166.55,173.11
+GPT-6 Astra,169.43,2026-09-03,OpenAI,United States of America,API access,9.4e+26,Likely,GPT-6 Astra,,GPT-6 Astra,166.37,172.84
+GPT-6.2 Sol,169.33,2026-11-17,OpenAI,United States of America,API access,,Unknown,GPT-6.2 Sol,,GPT-6.2 Sol,166.13,172.89
+Claude Sonnet 5.6,168.94,2026-12-21,Anthropic,United States of America,API access,,Confident,Claude Sonnet 5.6,,Claude Sonnet 5.6,165.36,172.79
+Claude Opus 5.5,168.29,2026-09-22,Anthropic,United States of America,API access,,Unknown,Claude Opus 5.5,,Claude Opus 5.5,165.35,171.53
+GPT-6.1 Sol,168.0,2026-09-29,OpenAI,United States of America,API access,,Unknown,GPT-6.1 Sol,,GPT-6.1 Sol,165.1,171.29
+GPT-6.1 Terra,167.52,2026-10-26,OpenAI,United States of America,API access,,Unknown,GPT-6.1 Terra,,GPT-6.1 Terra,164.51,170.79
+Gemini Helium,166.72,2026-12-18,Google DeepMind,United States of America,Unknown,,,Gemini Helium,,Gemini Helium,163.64,170.2
+Gemini 4 Argon,166.5,2026-10-13,Google DeepMind,United States of America,API access,,Unknown,Gemini 4 Argon,,Gemini 4 Argon,163.8,169.61
+Claude Fable 5.1,166.26,2026-09-01,Anthropic,United States of America,API access,,Unknown,Claude Fable 5.1,,Claude Fable 5.1,163.52,169.16
+Claude Sonnet 5.5,165.94,2026-09-28,Anthropic,United States of America,API access,,Unknown,Claude Sonnet 5.5,,Claude Sonnet 5.5,163.25,168.92
+Gemini 4 Hydrogen,165.63,2026-11-12,Google DeepMind,United States of America,API access,,Confident,Gemini 4 Hydrogen,,Gemini 4 Hydrogen,162.99,168.51
+Claude Opus 5,164.26,2026-07-24,Anthropic,United States of America,API access,,Unknown,Claude Opus 5,,Claude Opus 5,161.76,166.94
+GPT-6 Sol,163.85,2026-09-22,OpenAI,United States of America,API access,,Unknown,GPT-6 Sol,,GPT-6 Sol,161.35,166.57
+Claude Fable 5,163.62,2026-06-09,Anthropic,United States of America,API access,,Unknown,Claude Fable 5,,Claude Fable 5,161.18,166.31
+GPT-5.5 Pro,163.01,2026-04-23,OpenAI,United States of America,API access,,Likely,GPT-5.5 Pro,,GPT-5.5 Pro,160.22,166.08
+GPT-5.6 Sol,162.92,2026-07-09,OpenAI,United States of America,API access,,Unknown,GPT-5.6 Sol,,GPT-5.6 Sol,160.6,165.55
+Muse Wonder,161.66,2026-10-12,Meta AI,United States of America,API access,,Unknown,Muse Wonder,,Muse Wonder,159.39,164.2
+Kimi K3.1 Pro,161.08,2026-10-23,Moonshot,China,Open weights (restricted use),2.0001e+25,Speculative,Kimi K3.1 Pro,,Kimi K3.1 Pro,158.81,163.6
+GPT-5.6 Terra,160.56,2026-07-09,OpenAI,United States of America,API access,,Unknown,GPT-5.6 Terra,,GPT-5.6 Terra,158.35,163.09
+GPT-5.4 Pro,160.3,2026-03-05,OpenAI,United States of America,API access,,Likely,GPT-5.4 Pro,,GPT-5.4 Pro,157.78,163.12
+Tencent Hy4,160.29,2026-11-04,Tencent,China,Open weights (restricted use),,Confident,Tencent Hy4,,Tencent Hy4,157.97,162.81
+Muse Ember 1.1,160.28,2026-12-08,Meta AI,United States of America,API access,,Confident,Muse Ember 1.1,,Muse Ember 1.1,157.86,162.97
+GPT-5.5,160.16,2026-04-23,OpenAI,United States of America,API access,,Likely,GPT-5.5,,GPT-5.5,158.06,162.5
+Mistral 5 Flash Preview,160.13,2026-12-17,"Mistral AI,Nvidia","France,United States of America",Open weights (restricted use),4.34e+24,Confident,Mistral 5 Flash Preview,,Mistral 5 Flash Preview,157.7,162.71
+Claude Haiku 5.5,160.05,2026-10-07,Anthropic,United States of America,API access,,Unknown,Claude Haiku 5.5,,Claude Haiku 5.5,157.88,162.42
+Claude Opus 4.8,159.6,2026-05-28,Anthropic,United States of America,API access,,Unknown,Claude Opus 4.8,,Claude Opus 4.8,157.59,161.84
+Qwen4-Max,159.55,2026-11-16,Alibaba,China,API access,,Confident,Qwen4-Max,,Qwen4-Max,157.32,162.06
+DeepSeek V4.1 Flash 1017,158.75,2026-10-17,DeepSeek,China,Open weights (unrestricted),4.32e+24,Confident,DeepSeek V4.1 Flash 1017,,DeepSeek V4.1 Flash 1017,156.64,161.14
+Inkling 2 Small,158.46,2026-11-05,Thinking Machines,United States of America,Open weights (unrestricted),2.13418e+23,Likely,Inkling 2 Small,,Inkling 2 Small,155.92,161.29
+Kimi K3,158.36,2026-07-16,Moonshot,China,Open weights (non-commercial),2.0001e+25,Speculative,Kimi K3,,Kimi K3,156.4,160.52
+Gemini 3.7 Flash,158.32,2026-08-13,Google DeepMind,United States of America,API access,,Unknown,Gemini 3.7 Flash,,Gemini 3.7 Flash,156.33,160.48
+Gemini 3.8 Flash,158.17,2026-09-02,Google DeepMind,United States of America,API access,,Unknown,Gemini 3.8 Flash,,Gemini 3.8 Flash,156.17,160.26
+Muse Spark 1.3,158.15,2026-09-02,Meta AI,United States of America,API access,,Unknown,Muse Spark 1.3,,Muse Spark 1.3,156.19,160.35
+Muse Ember,158.09,2026-11-09,Meta AI,United States of America,API access,,Unknown,Muse Ember,,Muse Ember,155.96,160.36
+GPT-5.4,157.69,2026-03-05,OpenAI,United States of America,API access,,Likely,GPT-5.4,,GPT-5.4,155.85,159.75
+Grok 4.6,157.62,2026-08-12,xAI,United States of America,API access,,Confident,Grok 4.6,,Grok 4.6,155.66,159.79
+GLM-5.4,157.52,2026-11-23,Z.ai (Zhipu AI),China,API access,,Confident,GLM-5.4,,GLM-5.4,155.23,159.91
+Mistral 5 Nano Preview,157.43,2026-12-17,"Mistral AI,Nvidia","France,United States of America",Open weights (restricted use),8.44e+23,Confident,Mistral 5 Nano Preview,,Mistral 5 Nano Preview,155.23,159.89
+Qwen 3.8 Max,157.4,2026-08-02,Alibaba,China,API access,,Confident,Qwen 3.8 Max,,Qwen 3.8 Max,155.3,159.59
+Amazon Ergo,157.22,2026-12-01,Amazon,United States of America,Open weights (restricted use),,Confident,Amazon Ergo,,Amazon Ergo,155.04,159.54
+GPT-5.2 Pro,157.21,2025-12-11,OpenAI,United States of America,API access,,Likely,GPT-5.2 Pro,,GPT-5.2 Pro,154.89,159.72
+Claude Opus 4.7,156.92,2026-04-16,Anthropic,United States of America,API access,,Likely,Claude Opus 4.7,,Claude Opus 4.7,155.07,158.92
+GPT-6 Luna,156.86,2026-09-22,OpenAI,United States of America,API access,,Unknown,GPT-6 Luna,,GPT-6 Luna,154.96,158.83
+GLM-5.3,156.81,2026-08-14,Z.ai (Zhipu AI),China,Open weights (restricted use),,Confident,GLM-5.3,,GLM-5.3,154.83,159.01
+Muse Glimmer 1.5,156.81,2026-12-18,Meta AI,United States of America,Open weights (unrestricted),,Confident,Muse Glimmer 1.5,,Muse Glimmer 1.5,154.58,159.18
+GPT-5.6 Luna,156.71,2026-07-09,OpenAI,United States of America,API access,,Unknown,GPT-5.6 Luna,,GPT-5.6 Luna,154.85,158.73
+Claude Sonnet 5,156.7,2026-06-30,Anthropic,United States of America,API access,,Unknown,Claude Sonnet 5,,Claude Sonnet 5,154.79,158.81
+DeepSeek V4.1 Flash,156.66,2026-09-09,DeepSeek,China,Open weights (unrestricted),4.32e+24,Likely,DeepSeek V4.1 Flash,,DeepSeek V4.1 Flash,154.74,158.67
+Grok 4.7,156.2,2026-09-21,xAI,United States of America,API access,,Likely,Grok 4.7,,Grok 4.7,154.32,158.23
+Claude Opus 4.6,155.96,2026-02-05,Anthropic,United States of America,API access,,Likely,Claude Opus 4.6,,Claude Opus 4.6,154.23,157.84
+Gemini 3.1 Pro,155.75,2026-02-19,Google DeepMind,United States of America,API access,,Likely,Gemini 3.1 Pro,,Gemini 3.1 Pro,154.06,157.61
+DeepSeek V4 Pro 0813,155.68,2026-08-13,DeepSeek,China,Open weights (unrestricted),9.702e+24,Confident,DeepSeek V4 Pro 0813,,DeepSeek V4 Pro 0813,153.8,157.71
+Qwen3.8 Max (0902),155.64,2026-09-01,Alibaba,China,API access,,,Qwen3.8 Max (0902),,Qwen3.8 Max (0902),153.58,157.84
+Muse Spark Open,155.25,2026-10-15,Meta AI,United States of America,Open weights (restricted use),,Confident,Muse Spark Open,,Muse Spark Open,153.21,157.47
+Gemini 3.5 Flash,154.94,2026-05-19,Google DeepMind,United States of America,API access,,Unknown,Gemini 3.5 Flash,,Gemini 3.5 Flash,153.12,156.85
+Gemini 3.6 Flash,154.83,2026-07-21,Google DeepMind,United States of America,API access,,Unknown,Gemini 3.6 Flash,,Gemini 3.6 Flash,153.04,156.74
+Muse Glimmer 1.5 INT4,154.76,2026-12-18,Meta AI,United States of America,Open weights (unrestricted),,Confident,Muse Glimmer 1.5 INT4,,Muse Glimmer 1.5 INT4,152.44,157.09
+Grok 4.5,154.74,2026-07-08,xAI,United States of America,API access,,Likely,Grok 4.5,,Grok 4.5,152.99,156.67
+Muse Spark 1.2,154.69,2026-08-05,Meta AI,United States of America,API access,,Unknown,Muse Spark 1.2,,Muse Spark 1.2,152.41,157.12
+Muse Spark 1.1,154.59,2026-07-09,Meta AI,United States of America,API access,,Unknown,Muse Spark 1.1,,Muse Spark 1.1,152.13,157.27
+Qwen3.7-Max,154.38,2026-05-19,Alibaba,China,API access,,Unknown,Qwen3.7-Max,,Qwen3.7-Max,152.49,156.32
+GPT-5.2,154.37,2025-12-11,OpenAI,United States of America,API access,,Unknown,GPT-5.2,,GPT-5.2,152.76,156.16
+DeepSeek V4 Flash 0731,154.09,2026-07-31,DeepSeek,China,Open weights (unrestricted),2.496e+24,Likely,DeepSeek V4 Flash 0731,,DeepSeek V4 Flash 0731,152.28,156.08
+Mistral Large 4,153.9,2026-10-29,Mistral AI,France,Open weights (restricted use),1.24e+25,Confident,Mistral Large 4,,Mistral Large 4,151.34,156.51
+GLM-5.3-Flash,153.42,2026-08-20,Z.ai (Zhipu AI),China,Open weights (unrestricted),3.24e+24,Likely,GLM-5.3-Flash,,GLM-5.3-Flash,151.68,155.32
+GLM-5.2,153.0,2026-06-16,Z.ai (Zhipu AI),China,Open weights (unrestricted),,Confident,GLM-5.2,,GLM-5.2,151.3,154.85
+Gemini 3 Pro,152.7,2025-11-18,Google DeepMind,United States of America,API access,,Unknown,Gemini 3 Pro,,Gemini 3 Pro,151.13,154.37
+Mistral Large 4 Preview,152.47,2026-10-06,Mistral AI,France,Open weights (restricted use),,,Mistral Large 4 Preview,,Mistral Large 4 Preview,150.69,154.28
+Gemini 3 Flash,152.17,2025-12-17,Google DeepMind,United States of America,API access,,Unknown,Gemini 3 Flash,,Gemini 3 Flash,150.64,153.79
+Muse Spark,151.93,2026-04-08,Meta AI,United States of America,API access,,Unknown,Muse Spark,,Muse Spark,150.05,153.91
+Claude Sonnet 4.6,151.88,2026-02-17,Anthropic,United States of America,API access,,Likely,Claude Sonnet 4.6,,Claude Sonnet 4.6,150.28,153.66
+Grok 4.20,151.69,2026-02-17,xAI,United States of America,API access,,Likely,Grok 4.20,,Grok 4.20,150.01,153.42
+Kimi K2.6,151.52,2026-04-20,Moonshot,China,Open weights (unrestricted),,Confident,Kimi K2.6,,Kimi K2.6,149.71,153.33
+GPT-5 Pro,151.48,2025-10-07,OpenAI,United States of America,API access,,Unknown,GPT-5 Pro,,GPT-5 Pro,149.49,153.5
+Claude Opus 4.5,151.12,2025-11-24,Anthropic,United States of America,API access,,Unknown,Claude Opus 4.5,,Claude Opus 4.5,149.63,152.71
+Kimi K2.7 Code,151.02,2026-06-12,Moonshot,China,Open weights (unrestricted),,Confident,Kimi K2.7 Code,,Kimi K2.7 Code,149.01,153.07
+Inkling 2 Mini,150.96,2026-11-20,Thinking Machines,United States of America,Open weights (unrestricted),,Confident,Inkling 2 Mini,,Inkling 2 Mini,149.25,152.85
+Beam 1.0,150.88,2026-10-05,Reflection,United States of America,Open weights (unrestricted),3.2844e+24,Likely,Beam 1.0,,Beam 1.0,148.7,153.16
+Qwen4-35B-A3B,150.88,2026-12-04,Alibaba,China,Open weights (unrestricted),,Confident,Qwen4-35B-A3B,,Qwen4-35B-A3B,148.81,152.96
+Qwen 3.8 27B,150.7,2026-08-14,Alibaba,China,Open weights (unrestricted),,Confident,Qwen 3.8 27B,,Qwen 3.8 27B,148.92,152.58
+GPT-5.1,150.67,2025-11-13,OpenAI,United States of America,API access,,Unknown,GPT-5.1,,GPT-5.1,149.17,152.28
+Inkling-Small,150.49,2026-07-15,Thinking Machines,United States of America,Open weights (unrestricted),,Confident,Inkling-Small,,Inkling-Small,148.78,152.27
+GLM-5.1,150.35,2026-04-07,Z.ai (Zhipu AI),China,Open weights (unrestricted),,Confident,GLM-5.1,,GLM-5.1,148.46,152.23
 GPT-5,150.0,2025-08-07,OpenAI,United States of America,API access,6.6e+25,Speculative,GPT-5,,GPT-5,,
-DeepSeek-V4-Pro,149.95,2026-04-24,DeepSeek,China,Open weights (unrestricted),9.702e+24,Likely,DeepSeek-V4-Pro,,DeepSeek-V4-Pro,148.25,151.76
-Doubao-Seed-2.0 Pro,149.89,2026-02-14,ByteDance,China,API access,,Unknown,Doubao-Seed-2.0 Pro,,Doubao-Seed-2.0 Pro,146.69,153.48
-Grok 4.3 Beta,149.59,2026-04-17,xAI,United States of America,Hosted access (no API),,Likely,Grok 4.3 Beta,,Grok 4.3 Beta,147.74,151.49
-GPT-5.4 Mini,149.24,2026-03-17,OpenAI,United States of America,API access,,Likely,GPT-5.4 Mini,,GPT-5.4 Mini,147.57,150.97
-Qwen 3.6 Max (Preview),149.21,2026-04-20,Alibaba,China,API access,,,Qwen 3.6 Max (Preview),,Qwen 3.6 Max (Preview),147.4,151.07
-Doubao Seed 2.0 Lite (Apr 2026),149.19,2026-04-28,ByteDance,China,API access,,Confident,Doubao Seed 2.0 Lite (Apr 2026),,Doubao Seed 2.0 Lite (Apr 2026),145.95,152.76
-MiniMax-M3,148.79,2026-06-01,MiniMax,China,Open weights (restricted use),,Confident,MiniMax-M3,,MiniMax-M3,146.74,150.82
-Qwen 3.6 Plus,148.54,2026-03-31,Alibaba,China,API access,,Unknown,Qwen 3.6 Plus,,Qwen 3.6 Plus,146.67,150.38
-Kimi K2.5,148.5,2026-01-27,Moonshot,China,Open weights (unrestricted),5.8e+24,Likely,Kimi K2.5,,Kimi K2.5,146.97,150.03
-Inkling,147.97,2026-07-15,Thinking Machines,United States of America,Open weights (unrestricted),1.1e+25,Likely,Inkling,,Inkling,146.39,149.56
-Qwen3.7-Plus,147.59,2026-06-02,Alibaba,China,API access,,Unknown,Qwen3.7-Plus,,Qwen3.7-Plus,145.57,149.54
-Qwen3.5 397B-A17B,147.54,2026-02-13,Alibaba,China,Open weights (unrestricted),,Likely,Qwen3.5 397B-A17B,,Qwen3.5 397B-A17B,145.49,149.7
-o3-pro,147.32,2025-06-10,OpenAI,United States of America,API access,,Unknown,o3-pro,,o3-pro,145.38,149.32
-Claude Sonnet 4.5,147.15,2025-09-29,Anthropic,United States of America,API access,,Unknown,Claude Sonnet 4.5,,Claude Sonnet 4.5,145.72,148.63
-o3,146.9,2025-04-16,OpenAI,United States of America,API access,,Unknown,o3,,o3,145.42,148.35
-Qwen 3.5 Plus (hosted 397B-A17B),146.84,2026-02-16,Alibaba,China,API access,,Likely,Qwen 3.5 Plus (hosted 397B-A17B),,Qwen 3.5 Plus (hosted 397B-A17B),144.98,148.69
-Nemotron 3 Ultra,146.83,2026-06-04,Nvidia,United States of America,Open weights (unrestricted),6.6e+24,Likely,Nemotron 3 Ultra,,Nemotron 3 Ultra,144.79,148.76
-Qwen3.6 27B,146.71,2026-04-22,Alibaba,China,Open weights (unrestricted),,Confident,Qwen3.6 27B,,Qwen3.6 27B,144.57,148.88
-DeepSeek-V4-Flash,146.7,2026-04-24,DeepSeek,China,Open weights (unrestricted),2.496e+24,Likely,DeepSeek-V4-Flash,,DeepSeek-V4-Flash,143.42,150.14
-Grok 4,146.59,2025-07-09,xAI,United States of America,API access,5.0000000000001e+26,Speculative,Grok 4,,Grok 4,145.17,148.09
-GPT-5.4 Nano,146.59,2026-03-17,OpenAI,United States of America,API access,,Likely,GPT-5.4 Nano,,GPT-5.4 Nano,144.85,148.32
-GLM-5,146.32,2026-02-11,Z.ai (Zhipu AI),China,Open weights (unrestricted),6.84e+24,Likely,GLM-5,,GLM-5,144.67,147.93
-DeepSeek-V3.2,145.95,2025-12-01,DeepSeek,China,Open weights (unrestricted),4.2e+24,Likely,DeepSeek-V3.2,,DeepSeek-V3.2,144.44,147.5
-Gemma 4 31B IT,145.89,2026-04-02,Google DeepMind,United States of America,Open weights (restricted use),,Likely,Gemma 4 31B IT,,Gemma 4 31B IT,144.0,147.74
-GPT-5 mini,145.85,2025-08-07,OpenAI,United States of America,API access,,Unknown,GPT-5 mini,,GPT-5 mini,144.25,147.4
-Kimi K2 Thinking,145.77,2025-11-06,Moonshot,China,Open weights (restricted use),4.2e+24,Likely,Kimi K2 Thinking,,Kimi K2 Thinking,143.85,147.64
-MiniMax-M2.5,145.67,2026-02-12,MiniMax,China,Open weights (unrestricted),,Likely,MiniMax-M2.5,,MiniMax-M2.5,143.61,147.65
-Gemini 3.5 Flash-Lite,145.57,2026-07-21,Google DeepMind,United States of America,API access,,Unknown,Gemini 3.5 Flash-Lite,,Gemini 3.5 Flash-Lite,143.95,147.2
-Gemma 4 31B IT QAT,145.36,2026-06-05,Google DeepMind,United States of America,Open weights (unrestricted),,Confident,Gemma 4 31B IT QAT,,Gemma 4 31B IT QAT,143.11,147.63
-Doubao Seed 1.8,145.12,2025-12-18,ByteDance,China,API access,,Unknown,Doubao Seed 1.8,,Doubao Seed 1.8,142.11,148.28
-o4-mini,145.06,2025-04-16,OpenAI,United States of America,API access,,Unknown,o4-mini,,o4-mini,143.43,146.65
-Gemini 2.5 Pro (Jun 2025),144.78,2025-06-05,Google DeepMind,United States of America,API access,,Unknown,Gemini 2.5 Pro (Jun 2025),,Gemini 2.5 Pro (Jun 2025),143.32,146.22
-DeepSeek-V3.2-Exp,144.47,2025-09-29,DeepSeek,China,Open weights (unrestricted),4.18e+24,Confident,DeepSeek-V3.2-Exp,,DeepSeek-V3.2-Exp,142.13,146.79
-Qwen3.7 Flash,144.45,2026-07-27,Alibaba,China,API access,,Unknown,Qwen3.7 Flash,,Qwen3.7 Flash,142.1,146.73
-Grok 4 Fast,144.32,2025-09-19,xAI,United States of America,API access,,Unknown,Grok 4 Fast,,Grok 4 Fast,142.08,146.55
-Claude Opus 4.1,144.29,2025-08-05,Anthropic,United States of America,API access,,Unknown,Claude Opus 4.1,,Claude Opus 4.1,142.53,145.99
-Gemini 3.1 Flash-Lite,144.29,2026-03-03,Google,United States of America,API access,,Likely,Gemini 3.1 Flash-Lite,,Gemini 3.1 Flash-Lite,142.35,146.17
-Gemini 2.5 Pro (Mar 2025),144.28,2025-03-31,Google DeepMind,United States of America,API access,,Unknown,Gemini 2.5 Pro (Mar 2025),,Gemini 2.5 Pro (Mar 2025),142.31,146.27
-Qwen 3.5 Flash (hosted 35B-A3B),144.08,2026-02-25,Alibaba,China,API access,,Likely,Qwen 3.5 Flash (hosted 35B-A3B),,Qwen 3.5 Flash (hosted 35B-A3B),142.01,146.13
-Qwen 3.6 Flash,144.02,2026-04-27,Alibaba,China,API access,,,Qwen 3.6 Flash,,Qwen 3.6 Flash,141.95,145.98
-Qwen3.5-35B-A3B,143.9,2026-02-24,Alibaba,China,Open weights (unrestricted),,Confident,Qwen3.5-35B-A3B,,Qwen3.5-35B-A3B,141.36,146.49
-Qwen 3.6 35B-A3B,143.89,2026-04-14,Alibaba,China,Open weights (unrestricted),,Confident,Qwen 3.6 35B-A3B,,Qwen 3.6 35B-A3B,142.04,145.73
-GLM-4.7,143.85,2025-12-22,Z.ai (Zhipu AI),China,Open weights (unrestricted),4.42e+24,Likely,GLM-4.7,,GLM-4.7,142.02,145.73
-Qwen3-235B-A22B-Thinking (Jul 2025),143.6,2025-07-25,Alibaba,China,Open weights (unrestricted),4.752e+24,Likely,Qwen3-235B-A22B-Thinking (Jul 2025),,Qwen3-235B-A22B-Thinking (Jul 2025),141.58,145.54
-Claude Opus 4,143.17,2025-05-22,Anthropic,United States of America,API access,,Unknown,Claude Opus 4,,Claude Opus 4,141.55,144.76
-Qwen3-Max,142.17,2025-09-24,Alibaba,China,API access,1.512e+25,Speculative,Qwen3-Max,,Qwen3-Max,140.09,144.23
-Claude Sonnet 4,142.02,2025-05-22,Anthropic,United States of America,API access,,Unknown,Claude Sonnet 4,,Claude Sonnet 4,140.39,143.5
-Claude Haiku 4.5,141.92,2025-10-15,Anthropic,United States of America,API access,,Unknown,Claude Haiku 4.5,,Claude Haiku 4.5,140.14,143.58
-Gemini 2.5 Flash (Sep 2025),141.88,2025-09-25,Google DeepMind,United States of America,API access,,,Gemini 2.5 Flash (Sep 2025),,Gemini 2.5 Flash (Sep 2025),138.96,144.61
-Gemini 2.5 Flash (Jun 2025),141.45,2025-06-17,Google DeepMind,United States of America,API access,,,Gemini 2.5 Flash (Jun 2025),,Gemini 2.5 Flash (Jun 2025),139.04,143.67
-Gemini 2.5 Flash (May 2025),141.4,2025-05-20,Google DeepMind,United States of America,API access,,,Gemini 2.5 Flash (May 2025),,Gemini 2.5 Flash (May 2025),139.08,143.59
-Claude 3.7 Sonnet,141.29,2025-02-24,Anthropic,United States of America,API access,3.35e+25,Likely,Claude 3.7 Sonnet,,Claude 3.7 Sonnet,139.59,142.88
-Gemma 4 26B A4B,141.23,2026-04-02,Google DeepMind,United States of America,Open weights (unrestricted),,Confident,Gemma 4 26B A4B,,Gemma 4 26B A4B,138.98,143.44
-o1,141.05,2024-12-17,OpenAI,United States of America,API access,,Unknown,o1,,o1,139.36,142.73
-DeepSeek-R1 (May 2025),140.84,2025-05-28,DeepSeek,China,Open weights (unrestricted),3.3e+24,Confident,DeepSeek-R1 (May 2025),,DeepSeek-R1 (May 2025),138.95,142.62
-DeepSeek-V3.1,140.7,2025-08-21,DeepSeek,China,Open weights (unrestricted),3.594058e+24,Confident,DeepSeek-V3.1,,DeepSeek-V3.1,137.48,143.84
-Gemini 2.5 Pro (May 2025),140.62,2025-05-06,Google DeepMind,United States of America,API access,,Unknown,Gemini 2.5 Pro (May 2025),,Gemini 2.5 Pro (May 2025),138.25,143.01
-Gemini 2.5 Flash (Apr 2025),140.56,2025-04-17,Google DeepMind,United States of America,API access,,,Gemini 2.5 Flash (Apr 2025),,Gemini 2.5 Flash (Apr 2025),138.02,142.88
-Kimi K2 (Jul 2025),140.48,2025-07-12,Moonshot,China,Open weights (restricted use),2.976e+24,Confident,Kimi K2 (Jul 2025),,Kimi K2 (Jul 2025),137.37,143.37
-o3-mini,140.42,2025-01-31,OpenAI,United States of America,API access,,Unknown,o3-mini,,o3-mini,138.66,142.13
-Grok-3 mini,140.32,2025-06-24,xAI,United States of America,API access,,Unknown,Grok-3 mini,,Grok-3 mini,138.38,142.16
-gpt-oss-120b,139.73,2025-08-05,OpenAI,United States of America,Open weights (unrestricted),4.94e+24,Confident,gpt-oss-120b,,gpt-oss-120b,137.89,141.55
-Mistral Medium 3.5,139.69,2026-04-28,Mistral AI,France,Open weights (restricted use),,Confident,Mistral Medium 3.5,,Mistral Medium 3.5,136.76,142.45
-Qwen3.5-9B,139.44,2026-02-24,Alibaba,China,Open weights (restricted use),,Confident,Qwen3.5-9B,,Qwen3.5-9B,137.12,141.7
-GPT-5 nano,138.88,2025-08-07,OpenAI,United States of America,API access,,Unknown,GPT-5 nano,,GPT-5 nano,136.95,140.77
-DeepSeek-R1,138.64,2025-01-20,DeepSeek,China,Open weights (unrestricted),3.3e+24,Confident,DeepSeek-R1,,DeepSeek-R1,136.71,140.49
-Qwen3-235B-A22B,138.43,2025-04-28,Alibaba,China,Open weights (unrestricted),4.752e+24,Likely,Qwen3-235B-A22B,,Qwen3-235B-A22B,136.12,140.66
-Qwen3-235B-A22B-Instruct (Jul 2025),138.37,2025-07-25,Alibaba,China,Open weights (unrestricted),4.752e+24,Likely,Qwen3-235B-A22B-Instruct (Jul 2025),,Qwen3-235B-A22B-Instruct (Jul 2025),136.05,140.65
-Grok 3,138.16,2025-04-09,xAI,United States of America,API access,3.5e+26,Likely,Grok 3,,Grok 3,136.2,139.98
-Qwen3-30B-A3B-Thinking (Jul 2025),138.14,2025-07-30,Alibaba,China,Open weights (unrestricted),6.48e+23,Likely,Qwen3-30B-A3B-Thinking (Jul 2025),,Qwen3-30B-A3B-Thinking (Jul 2025),135.62,140.52
-Qwen3-32B,136.73,2025-04-29,Alibaba,China,Open weights (unrestricted),7.0848e+24,Confident,Qwen3-32B,,Qwen3-32B,134.42,139.01
-GPT-4.5,136.72,2025-02-27,OpenAI,United States of America,API access,3.8e+26,Likely,GPT-4.5,,GPT-4.5,134.57,138.75
-QwQ-32B,136.38,2025-03-05,Alibaba,China,Open weights (unrestricted),3.51e+24,Speculative,QwQ-32B,,QwQ-32B,133.66,139.05
-GPT-4.1,136.28,2025-04-14,OpenAI,United States of America,API access,,Unknown,GPT-4.1,,GPT-4.1,134.27,138.14
-Qwen3-14B,135.92,2025-04-29,Alibaba,China,Open weights (unrestricted),3.1968e+24,Confident,Qwen3-14B,,Qwen3-14B,133.26,138.41
-DeepSeek-V3 (Mar 2025),135.39,2025-03-24,DeepSeek,China,Open weights (restricted use),3.3e+24,Confident,DeepSeek-V3 (Mar 2025),,DeepSeek-V3 (Mar 2025),133.28,137.41
-Gemini 2.0 Pro,135.36,2025-02-05,Google DeepMind,United States of America,Hosted access (no API),,Unknown,Gemini 2.0 Pro,,Gemini 2.0 Pro,132.6,138.02
-o1-mini,135.2,2024-09-12,OpenAI,United States of America,API access,,Unknown,o1-mini,,o1-mini,132.9,137.32
-gpt-oss-20b,134.76,2025-08-05,OpenAI,United States of America,Open weights (unrestricted),5.49e+23,Confident,gpt-oss-20b,,gpt-oss-20b,132.15,137.17
-Qwen3-30B-A3B-Instruct (Jul 2025),134.59,2025-07-29,Alibaba,China,Open weights (unrestricted),6.48e+23,Likely,Qwen3-30B-A3B-Instruct (Jul 2025),,Qwen3-30B-A3B-Instruct (Jul 2025),131.69,137.29
-GPT-4.1 mini,134.58,2025-04-14,OpenAI,United States of America,API access,,Unknown,GPT-4.1 mini,,GPT-4.1 mini,132.46,136.66
-Qwen3-30B-A3B,134.09,2025-04-29,Alibaba,China,Open weights (unrestricted),6.48e+23,Likely,Qwen3-30B-A3B,,Qwen3-30B-A3B,131.47,136.54
-Gemini 2.0 Flash (Feb 2025),133.81,2025-02-05,"Google DeepMind,Google",United States of America,API access,,,Gemini 2.0 Flash (Feb 2025),,Gemini 2.0 Flash (Feb 2025),131.45,136.06
-Gemini 2.0 Flash Thinking (Jan 2025),133.51,2025-01-21,"Google DeepMind,Google",United States of America,API access,,,Gemini 2.0 Flash Thinking (Jan 2025),,Gemini 2.0 Flash Thinking (Jan 2025),130.59,136.13
-o1-preview,133.39,2024-09-12,OpenAI,United States of America,API access,,Unknown,o1-preview,,o1-preview,130.85,135.79
-Claude 3.5 Sonnet (October 2024),133.12,2024-10-22,Anthropic,United States of America,API access,,Unknown,Claude 3.5 Sonnet (October 2024),,Claude 3.5 Sonnet (October 2024),130.78,135.38
-Mistral Medium 3,133.1,2025-05-07,Mistral AI,France,API access,,Unknown,Mistral Medium 3,,Mistral Medium 3,130.4,135.62
-Gemini 2.5 Flash-Lite (Jun 2025),133.07,2025-06-17,Google DeepMind,United States of America,API access,,,Gemini 2.5 Flash-Lite (Jun 2025),,Gemini 2.5 Flash-Lite (Jun 2025),129.3,136.55
-Llama 4 Maverick,132.26,2025-04-06,Meta AI,United States of America,Open weights (restricted use),2.244000000001e+24,Likely,Llama 4 Maverick,,Llama 4 Maverick,129.8,134.51
-Qwen3-8B,132.04,2025-04-28,Alibaba,China,Open weights (unrestricted),1.7712e+24,Confident,Qwen3-8B,,Qwen3-8B,129.04,134.78
-DeepSeek-V3,131.74,2024-12-26,DeepSeek,China,Open weights (restricted use),3.3e+24,Confident,DeepSeek-V3,,DeepSeek-V3,129.1,134.18
-Qwen2.5-Max,131.28,2025-01-25,Alibaba,China,API access,,Unknown,Qwen2.5-Max,,Qwen2.5-Max,128.48,133.86
-Gemini 1.5 Pro (Sept 2024),130.47,2024-09-24,Google DeepMind,United States of America,API access,,,Gemini 1.5 Pro (Sept 2024),,Gemini 1.5 Pro (Sept 2024),127.79,132.96
+DeepSeek-V4-Pro,149.94,2026-04-24,DeepSeek,China,Open weights (unrestricted),9.702e+24,Likely,DeepSeek-V4-Pro,,DeepSeek-V4-Pro,148.26,151.7
+Doubao-Seed-2.0 Pro,149.81,2026-02-14,ByteDance,China,API access,,Unknown,Doubao-Seed-2.0 Pro,,Doubao-Seed-2.0 Pro,146.6,153.35
+Grok 4.3 Beta,149.62,2026-04-17,xAI,United States of America,Hosted access (no API),,Likely,Grok 4.3 Beta,,Grok 4.3 Beta,147.82,151.55
+Qwen 3.6 Max (Preview),149.23,2026-04-20,Alibaba,China,API access,,,Qwen 3.6 Max (Preview),,Qwen 3.6 Max (Preview),147.41,151.13
+Doubao Seed 2.0 Lite (Apr 2026),149.23,2026-04-28,ByteDance,China,API access,,Confident,Doubao Seed 2.0 Lite (Apr 2026),,Doubao Seed 2.0 Lite (Apr 2026),146.02,152.75
+GPT-5.4 Mini,149.23,2026-03-17,OpenAI,United States of America,API access,,Likely,GPT-5.4 Mini,,GPT-5.4 Mini,147.53,150.89
+MiniMax-M3,148.75,2026-06-01,MiniMax,China,Open weights (restricted use),,Confident,MiniMax-M3,,MiniMax-M3,146.67,150.86
+Qwen 3.6 Plus,148.59,2026-03-31,Alibaba,China,API access,,Unknown,Qwen 3.6 Plus,,Qwen 3.6 Plus,146.69,150.51
+Kimi K2.5,148.48,2026-01-27,Moonshot,China,Open weights (unrestricted),5.8e+24,Likely,Kimi K2.5,,Kimi K2.5,146.91,150.05
+Inkling,147.92,2026-07-15,Thinking Machines,United States of America,Open weights (unrestricted),1.1e+25,Likely,Inkling,,Inkling,146.35,149.51
+Qwen3.7-Plus,147.6,2026-06-02,Alibaba,China,API access,,Unknown,Qwen3.7-Plus,,Qwen3.7-Plus,145.6,149.7
+Qwen3.5 397B-A17B,147.58,2026-02-13,Alibaba,China,Open weights (unrestricted),,Likely,Qwen3.5 397B-A17B,,Qwen3.5 397B-A17B,145.45,149.79
+o3-pro,147.32,2025-06-10,OpenAI,United States of America,API access,,Unknown,o3-pro,,o3-pro,145.31,149.33
+Claude Sonnet 4.5,147.14,2025-09-29,Anthropic,United States of America,API access,,Unknown,Claude Sonnet 4.5,,Claude Sonnet 4.5,145.71,148.59
+o3,146.89,2025-04-16,OpenAI,United States of America,API access,,Unknown,o3,,o3,145.4,148.42
+Qwen 3.5 Plus (hosted 397B-A17B),146.86,2026-02-16,Alibaba,China,API access,,Likely,Qwen 3.5 Plus (hosted 397B-A17B),,Qwen 3.5 Plus (hosted 397B-A17B),145.03,148.67
+Nemotron 3 Ultra,146.79,2026-06-04,Nvidia,United States of America,Open weights (unrestricted),6.6e+24,Likely,Nemotron 3 Ultra,,Nemotron 3 Ultra,144.73,148.82
+Qwen3.6 27B,146.67,2026-04-22,Alibaba,China,Open weights (unrestricted),,Confident,Qwen3.6 27B,,Qwen3.6 27B,144.55,148.83
+DeepSeek-V4-Flash,146.65,2026-04-24,DeepSeek,China,Open weights (unrestricted),2.496e+24,Likely,DeepSeek-V4-Flash,,DeepSeek-V4-Flash,143.42,150.1
+GPT-5.4 Nano,146.61,2026-03-17,OpenAI,United States of America,API access,,Likely,GPT-5.4 Nano,,GPT-5.4 Nano,144.85,148.36
+Grok 4,146.56,2025-07-09,xAI,United States of America,API access,5.0000000000001e+26,Speculative,Grok 4,,Grok 4,145.02,148.11
+GLM-5,146.32,2026-02-11,Z.ai (Zhipu AI),China,Open weights (unrestricted),6.84e+24,Likely,GLM-5,,GLM-5,144.62,147.99
+DeepSeek-V3.2,145.95,2025-12-01,DeepSeek,China,Open weights (unrestricted),4.2e+24,Likely,DeepSeek-V3.2,,DeepSeek-V3.2,144.4,147.46
+GPT-5 mini,145.87,2025-08-07,OpenAI,United States of America,API access,,Unknown,GPT-5 mini,,GPT-5 mini,144.2,147.49
+Gemma 4 31B IT,145.85,2026-04-02,Google DeepMind,United States of America,Open weights (restricted use),,Likely,Gemma 4 31B IT,,Gemma 4 31B IT,144.02,147.66
+Kimi K2 Thinking,145.79,2025-11-06,Moonshot,China,Open weights (restricted use),4.2e+24,Likely,Kimi K2 Thinking,,Kimi K2 Thinking,143.95,147.59
+MiniMax-M2.5,145.65,2026-02-12,MiniMax,China,Open weights (unrestricted),,Likely,MiniMax-M2.5,,MiniMax-M2.5,143.51,147.71
+Gemini 3.5 Flash-Lite,145.51,2026-07-21,Google DeepMind,United States of America,API access,,Unknown,Gemini 3.5 Flash-Lite,,Gemini 3.5 Flash-Lite,143.87,147.2
+Gemma 4 31B IT QAT,145.34,2026-06-05,Google DeepMind,United States of America,Open weights (unrestricted),,Confident,Gemma 4 31B IT QAT,,Gemma 4 31B IT QAT,143.16,147.55
+Doubao Seed 1.8,145.14,2025-12-18,ByteDance,China,API access,,Unknown,Doubao Seed 1.8,,Doubao Seed 1.8,142.18,148.42
+o4-mini,145.06,2025-04-16,OpenAI,United States of America,API access,,Unknown,o4-mini,,o4-mini,143.53,146.58
+Gemini 2.5 Pro (Jun 2025),144.76,2025-06-05,Google DeepMind,United States of America,API access,,Unknown,Gemini 2.5 Pro (Jun 2025),,Gemini 2.5 Pro (Jun 2025),143.26,146.22
+DeepSeek-V3.2-Exp,144.44,2025-09-29,DeepSeek,China,Open weights (unrestricted),4.18e+24,Confident,DeepSeek-V3.2-Exp,,DeepSeek-V3.2-Exp,142.18,146.82
+Qwen3.7 Flash,144.41,2026-07-27,Alibaba,China,API access,,Unknown,Qwen3.7 Flash,,Qwen3.7 Flash,142.08,146.73
+Gemini 2.5 Pro (Mar 2025),144.29,2025-03-31,Google DeepMind,United States of America,API access,,Unknown,Gemini 2.5 Pro (Mar 2025),,Gemini 2.5 Pro (Mar 2025),142.28,146.3
+Grok 4 Fast,144.29,2025-09-19,xAI,United States of America,API access,,Unknown,Grok 4 Fast,,Grok 4 Fast,142.09,146.47
+Claude Opus 4.1,144.23,2025-08-05,Anthropic,United States of America,API access,,Unknown,Claude Opus 4.1,,Claude Opus 4.1,142.47,145.93
+Gemini 3.1 Flash-Lite,144.2,2026-03-03,Google,United States of America,API access,,Likely,Gemini 3.1 Flash-Lite,,Gemini 3.1 Flash-Lite,142.21,146.19
+Qwen 3.5 Flash (hosted 35B-A3B),144.06,2026-02-25,Alibaba,China,API access,,Likely,Qwen 3.5 Flash (hosted 35B-A3B),,Qwen 3.5 Flash (hosted 35B-A3B),142.07,146.11
+Qwen 3.6 Flash,143.98,2026-04-27,Alibaba,China,API access,,,Qwen 3.6 Flash,,Qwen 3.6 Flash,142.0,145.99
+Qwen 3.6 35B-A3B,143.91,2026-04-14,Alibaba,China,Open weights (unrestricted),,Confident,Qwen 3.6 35B-A3B,,Qwen 3.6 35B-A3B,142.05,145.77
+Qwen3.5-35B-A3B,143.87,2026-02-24,Alibaba,China,Open weights (unrestricted),,Confident,Qwen3.5-35B-A3B,,Qwen3.5-35B-A3B,141.31,146.5
+GLM-4.7,143.81,2025-12-22,Z.ai (Zhipu AI),China,Open weights (unrestricted),4.42e+24,Likely,GLM-4.7,,GLM-4.7,141.84,145.82
+Qwen3-235B-A22B-Thinking (Jul 2025),143.58,2025-07-25,Alibaba,China,Open weights (unrestricted),4.752e+24,Likely,Qwen3-235B-A22B-Thinking (Jul 2025),,Qwen3-235B-A22B-Thinking (Jul 2025),141.64,145.55
+Claude Opus 4,143.14,2025-05-22,Anthropic,United States of America,API access,,Unknown,Claude Opus 4,,Claude Opus 4,141.5,144.69
+Qwen3-Max,142.19,2025-09-24,Alibaba,China,API access,1.512e+25,Speculative,Qwen3-Max,,Qwen3-Max,140.0,144.33
+Claude Sonnet 4,142.0,2025-05-22,Anthropic,United States of America,API access,,Unknown,Claude Sonnet 4,,Claude Sonnet 4,140.37,143.56
+Gemini 2.5 Flash (Sep 2025),141.9,2025-09-25,Google DeepMind,United States of America,API access,,,Gemini 2.5 Flash (Sep 2025),,Gemini 2.5 Flash (Sep 2025),139.12,144.56
+Claude Haiku 4.5,141.9,2025-10-15,Anthropic,United States of America,API access,,Unknown,Claude Haiku 4.5,,Claude Haiku 4.5,140.08,143.65
+Gemini 2.5 Flash (Jun 2025),141.48,2025-06-17,Google DeepMind,United States of America,API access,,,Gemini 2.5 Flash (Jun 2025),,Gemini 2.5 Flash (Jun 2025),139.08,143.81
+Gemini 2.5 Flash (May 2025),141.39,2025-05-20,Google DeepMind,United States of America,API access,,,Gemini 2.5 Flash (May 2025),,Gemini 2.5 Flash (May 2025),139.0,143.58
+Claude 3.7 Sonnet,141.26,2025-02-24,Anthropic,United States of America,API access,3.35e+25,Likely,Claude 3.7 Sonnet,,Claude 3.7 Sonnet,139.54,142.88
+Gemma 4 26B A4B,141.17,2026-04-02,Google DeepMind,United States of America,Open weights (unrestricted),,Confident,Gemma 4 26B A4B,,Gemma 4 26B A4B,138.9,143.41
+o1,141.02,2024-12-17,OpenAI,United States of America,API access,,Unknown,o1,,o1,139.37,142.65
+DeepSeek-R1 (May 2025),140.85,2025-05-28,DeepSeek,China,Open weights (unrestricted),3.3e+24,Confident,DeepSeek-R1 (May 2025),,DeepSeek-R1 (May 2025),138.95,142.63
+DeepSeek-V3.1,140.72,2025-08-21,DeepSeek,China,Open weights (unrestricted),3.594058e+24,Confident,DeepSeek-V3.1,,DeepSeek-V3.1,137.51,143.9
+Gemini 2.5 Pro (May 2025),140.63,2025-05-06,Google DeepMind,United States of America,API access,,Unknown,Gemini 2.5 Pro (May 2025),,Gemini 2.5 Pro (May 2025),138.28,142.93
+Gemini 2.5 Flash (Apr 2025),140.51,2025-04-17,Google DeepMind,United States of America,API access,,,Gemini 2.5 Flash (Apr 2025),,Gemini 2.5 Flash (Apr 2025),137.97,142.86
+Kimi K2 (Jul 2025),140.45,2025-07-12,Moonshot,China,Open weights (restricted use),2.976e+24,Confident,Kimi K2 (Jul 2025),,Kimi K2 (Jul 2025),137.39,143.34
+o3-mini,140.43,2025-01-31,OpenAI,United States of America,API access,,Unknown,o3-mini,,o3-mini,138.6,142.11
+Grok-3 mini,140.31,2025-06-24,xAI,United States of America,API access,,Unknown,Grok-3 mini,,Grok-3 mini,138.35,142.14
+gpt-oss-120b,139.69,2025-08-05,OpenAI,United States of America,Open weights (unrestricted),4.94e+24,Confident,gpt-oss-120b,,gpt-oss-120b,137.82,141.55
+Mistral Medium 3.5,139.62,2026-04-28,Mistral AI,France,Open weights (restricted use),,Confident,Mistral Medium 3.5,,Mistral Medium 3.5,136.69,142.57
+Qwen3.5-9B,139.42,2026-02-24,Alibaba,China,Open weights (restricted use),,Confident,Qwen3.5-9B,,Qwen3.5-9B,137.12,141.67
+GPT-5 nano,138.89,2025-08-07,OpenAI,United States of America,API access,,Unknown,GPT-5 nano,,GPT-5 nano,136.84,140.82
+DeepSeek-R1,138.64,2025-01-20,DeepSeek,China,Open weights (unrestricted),3.3e+24,Confident,DeepSeek-R1,,DeepSeek-R1,136.73,140.49
+Qwen3-235B-A22B,138.4,2025-04-28,Alibaba,China,Open weights (unrestricted),4.752e+24,Likely,Qwen3-235B-A22B,,Qwen3-235B-A22B,136.04,140.67
+Qwen3-235B-A22B-Instruct (Jul 2025),138.35,2025-07-25,Alibaba,China,Open weights (unrestricted),4.752e+24,Likely,Qwen3-235B-A22B-Instruct (Jul 2025),,Qwen3-235B-A22B-Instruct (Jul 2025),135.92,140.63
+Grok 3,138.18,2025-04-09,xAI,United States of America,API access,3.5e+26,Likely,Grok 3,,Grok 3,136.2,140.13
+Qwen3-30B-A3B-Thinking (Jul 2025),138.09,2025-07-30,Alibaba,China,Open weights (unrestricted),6.48e+23,Likely,Qwen3-30B-A3B-Thinking (Jul 2025),,Qwen3-30B-A3B-Thinking (Jul 2025),135.63,140.49
+Qwen3-32B,136.71,2025-04-29,Alibaba,China,Open weights (unrestricted),7.0848e+24,Confident,Qwen3-32B,,Qwen3-32B,134.3,138.93
+GPT-4.5,136.7,2025-02-27,OpenAI,United States of America,API access,3.8e+26,Likely,GPT-4.5,,GPT-4.5,134.68,138.71
+QwQ-32B,136.35,2025-03-05,Alibaba,China,Open weights (unrestricted),3.51e+24,Speculative,QwQ-32B,,QwQ-32B,133.78,138.84
+GPT-4.1,136.27,2025-04-14,OpenAI,United States of America,API access,,Unknown,GPT-4.1,,GPT-4.1,134.3,138.14
+Qwen3-14B,135.9,2025-04-29,Alibaba,China,Open weights (unrestricted),3.1968e+24,Confident,Qwen3-14B,,Qwen3-14B,133.31,138.3
+DeepSeek-V3 (Mar 2025),135.35,2025-03-24,DeepSeek,China,Open weights (restricted use),3.3e+24,Confident,DeepSeek-V3 (Mar 2025),,DeepSeek-V3 (Mar 2025),133.16,137.4
+Gemini 2.0 Pro,135.34,2025-02-05,Google DeepMind,United States of America,Hosted access (no API),,Unknown,Gemini 2.0 Pro,,Gemini 2.0 Pro,132.67,137.92
+o1-mini,135.18,2024-09-12,OpenAI,United States of America,API access,,Unknown,o1-mini,,o1-mini,132.94,137.29
+gpt-oss-20b,134.74,2025-08-05,OpenAI,United States of America,Open weights (unrestricted),5.49e+23,Confident,gpt-oss-20b,,gpt-oss-20b,132.17,137.17
+GPT-4.1 mini,134.56,2025-04-14,OpenAI,United States of America,API access,,Unknown,GPT-4.1 mini,,GPT-4.1 mini,132.27,136.63
+Qwen3-30B-A3B-Instruct (Jul 2025),134.52,2025-07-29,Alibaba,China,Open weights (unrestricted),6.48e+23,Likely,Qwen3-30B-A3B-Instruct (Jul 2025),,Qwen3-30B-A3B-Instruct (Jul 2025),131.72,137.25
+Qwen3-30B-A3B,134.06,2025-04-29,Alibaba,China,Open weights (unrestricted),6.48e+23,Likely,Qwen3-30B-A3B,,Qwen3-30B-A3B,131.36,136.56
+Gemini 2.0 Flash (Feb 2025),133.8,2025-02-05,"Google DeepMind,Google",United States of America,API access,,,Gemini 2.0 Flash (Feb 2025),,Gemini 2.0 Flash (Feb 2025),131.43,136.0
+Gemini 2.0 Flash Thinking (Jan 2025),133.46,2025-01-21,"Google DeepMind,Google",United States of America,API access,,,Gemini 2.0 Flash Thinking (Jan 2025),,Gemini 2.0 Flash Thinking (Jan 2025),130.49,136.13
+o1-preview,133.42,2024-09-12,OpenAI,United States of America,API access,,Unknown,o1-preview,,o1-preview,130.94,135.8
+Claude 3.5 Sonnet (October 2024),133.12,2024-10-22,Anthropic,United States of America,API access,,Unknown,Claude 3.5 Sonnet (October 2024),,Claude 3.5 Sonnet (October 2024),130.81,135.33
+Mistral Medium 3,133.09,2025-05-07,Mistral AI,France,API access,,Unknown,Mistral Medium 3,,Mistral Medium 3,130.32,135.63
+Gemini 2.5 Flash-Lite (Jun 2025),133.07,2025-06-17,Google DeepMind,United States of America,API access,,,Gemini 2.5 Flash-Lite (Jun 2025),,Gemini 2.5 Flash-Lite (Jun 2025),129.31,136.65
+Llama 4 Maverick,132.27,2025-04-06,Meta AI,United States of America,Open weights (restricted use),2.244000000001e+24,Likely,Llama 4 Maverick,,Llama 4 Maverick,129.85,134.52
+Qwen3-8B,132.0,2025-04-28,Alibaba,China,Open weights (unrestricted),1.7712e+24,Confident,Qwen3-8B,,Qwen3-8B,128.96,134.71
+DeepSeek-V3,131.74,2024-12-26,DeepSeek,China,Open weights (restricted use),3.3e+24,Confident,DeepSeek-V3,,DeepSeek-V3,129.15,134.19
+Qwen2.5-Max,131.24,2025-01-25,Alibaba,China,API access,,Unknown,Qwen2.5-Max,,Qwen2.5-Max,128.39,133.86
+Gemini 1.5 Pro (Sept 2024),130.47,2024-09-24,Google DeepMind,United States of America,API access,,,Gemini 1.5 Pro (Sept 2024),,Gemini 1.5 Pro (Sept 2024),127.92,132.9
 Claude 3.5 Sonnet,130.0,2024-06-20,Anthropic,United States of America,API access,2.700000000000001e+25,Speculative,Claude 3.5 Sonnet,,Claude 3.5 Sonnet,,
-Grok-2 (Dec 2024),129.89,2024-12-12,xAI,United States of America,API access,2.96e+25,Confident,Grok-2 (Dec 2024),,Grok-2 (Dec 2024),127.02,132.49
-Phi-4,129.71,2024-12-12,Microsoft Research,United States of America,Open weights (unrestricted),9.3202015e+23,Confident,Phi-4,,Phi-4,126.71,132.5
-GPT-4o (May 2024),128.58,2024-05-13,OpenAI,United States of America,API access,,,GPT-4o (May 2024),,GPT-4o (May 2024),125.78,131.15
-GPT-4o (Nov 2024),128.49,2024-11-20,OpenAI,United States of America,API access,,Speculative,GPT-4o (Nov 2024),,GPT-4o (Nov 2024),125.62,131.15
-Llama 3.1-405B,128.26,2024-07-23,Meta AI,United States of America,Open weights (restricted use),3.8e+25,Confident,Llama 3.1-405B,,Llama 3.1-405B,125.44,130.86
-Llama 4 Scout,128.24,2025-04-05,Meta AI,United States of America,Open weights (restricted use),4.08e+24,Likely,Llama 4 Scout,,Llama 4 Scout,125.4,130.88
-Mistral Large 2 (Nov 2024),127.84,2024-11-18,Mistral AI,France,Open weights (non-commercial),,,Mistral Large 2 (Nov 2024),,Mistral Large 2 (Nov 2024),124.64,130.64
-GPT-4o (Aug 2024),127.67,2024-08-06,OpenAI,United States of America,API access,,Speculative,GPT-4o (Aug 2024),,GPT-4o (Aug 2024),124.64,130.55
-Qwen2.5-72B,127.56,2024-09-19,Alibaba,China,Open weights (unrestricted),7.8e+24,Confident,Qwen2.5-72B,,Qwen2.5-72B,124.69,130.12
-Gemma 3 27B,127.41,2025-03-12,Google DeepMind,United States of America,Open weights (restricted use),2.268e+24,Confident,Gemma 3 27B,,Gemma 3 27B,124.32,130.11
-Gemini 1.5 Flash (Sep 2024),127.2,2024-09-24,Google DeepMind,United States of America,API access,,,Gemini 1.5 Flash (Sep 2024),,Gemini 1.5 Flash (Sep 2024),124.0,130.03
-GPT-4.1 nano,127.05,2025-04-14,OpenAI,United States of America,API access,,Unknown,GPT-4.1 nano,,GPT-4.1 nano,123.92,129.86
-Mistral Large 2 (Jul 2024),126.89,2024-07-24,Mistral AI,France,Open weights (non-commercial),,,Mistral Large 2 (Jul 2024),,Mistral Large 2 (Jul 2024),123.66,129.77
-Llama 3.3 70B,126.6,2024-12-06,Meta AI,United States of America,Open weights (restricted use),6.8649768e+24,Confident,Llama 3.3 70B,,Llama 3.3 70B,123.48,129.43
-Mistral Small 3.1,126.36,2025-03-17,Mistral AI,France,Open weights (unrestricted),,Confident,Mistral Small 3.1,,Mistral Small 3.1,123.14,129.46
-GPT-4 Turbo (Apr 2024),126.26,2024-04-09,OpenAI,United States of America,API access,,Unknown,GPT-4 Turbo (Apr 2024),,GPT-4 Turbo (Apr 2024),123.09,129.09
-Gemini 1.5 Pro (May 2024),125.94,2024-05-14,Google DeepMind,United States of America,API access,,,Gemini 1.5 Pro (May 2024),,Gemini 1.5 Pro (May 2024),122.81,128.84
-Claude 3 Opus,125.94,2024-02-29,Anthropic,United States of America,API access,,Speculative,Claude 3 Opus,,Claude 3 Opus,123.0,128.69
-Llama 3.1-70B,125.08,2024-07-23,Meta AI,United States of America,Open weights (restricted use),7.929e+24,Confident,Llama 3.1-70B,,Llama 3.1-70B,121.79,127.93
-GPT-4 Turbo (Nov 2023),124.98,2024-01-25,OpenAI,United States of America,API access,,Unknown,GPT-4 Turbo (Nov 2023),,GPT-4 Turbo (Nov 2023),121.85,127.86
-Claude 3.5 Haiku,124.65,2024-10-22,Anthropic,United States of America,API access,,Unknown,Claude 3.5 Haiku,,Claude 3.5 Haiku,121.16,127.66
-GPT-4o mini,123.44,2024-07-18,OpenAI,United States of America,API access,,Speculative,GPT-4o mini,,GPT-4o mini,120.01,126.49
-Llama 3.2 90B,123.37,2024-09-24,Meta AI,United States of America,Open weights (restricted use),,Confident,Llama 3.2 90B,,Llama 3.2 90B,119.67,126.79
-GPT-4 (Mar 2023),122.76,2023-03-14,OpenAI,United States of America,API access,2.1e+25,Likely,GPT-4 (Mar 2023),,GPT-4 (Mar 2023),118.93,126.17
-Qwen2-72B,122.74,2024-06-07,Alibaba,China,Open weights (unrestricted),3.02e+24,Confident,Qwen2-72B,,Qwen2-72B,119.18,125.96
-Llama 3-70B,121.63,2024-04-18,Meta AI,United States of America,Open weights (restricted use),7.861e+24,Confident,Llama 3-70B,,Llama 3-70B,117.76,125.11
-Gemini 1.5 Flash (May 2024),120.85,2024-05-23,Google DeepMind,United States of America,API access,,,Gemini 1.5 Flash (May 2024),,Gemini 1.5 Flash (May 2024),116.82,124.3
-"DeepSeek-V2 (MoE-236B, May 2024)",120.65,2024-05-07,DeepSeek,China,Open weights (restricted use),1.02e+24,Confident,"DeepSeek-V2 (MoE-236B, May 2024)",,"DeepSeek-V2 (MoE-236B, May 2024)",113.69,127.41
-Gemma 3 12B,120.61,2025-03-12,Google DeepMind,United States of America,Open weights (restricted use),8.64e+23,Confident,Gemma 3 12B,,Gemma 3 12B,116.07,124.65
-Mistral Large,120.43,2024-02-26,Mistral AI,France,API access,,Speculative,Mistral Large,,Mistral Large,116.22,124.09
-Claude 3 Sonnet,120.15,2024-02-29,Anthropic,United States of America,API access,,Unknown,Claude 3 Sonnet,,Claude 3 Sonnet,116.12,123.89
-GPT-4 (Jun 2023),119.89,2023-06-13,OpenAI,United States of America,API access,2.1e+25,Likely,GPT-4 (Jun 2023),,GPT-4 (Jun 2023),115.99,123.35
-Mixtral 8x22B,119.07,2024-04-17,Mistral AI,France,Open weights (unrestricted),2.34e+24,Speculative,Mixtral 8x22B,,Mixtral 8x22B,114.81,122.85
-Gemma 2 27B,119.03,2024-06-24,Google DeepMind,United States of America,Open weights (restricted use),2.106e+24,Confident,Gemma 2 27B,,Gemma 2 27B,114.73,122.81
-Qwen2.5-Coder-32B,118.83,2024-09-18,Alibaba,China,Open weights (unrestricted),1.0725e+24,Confident,Qwen2.5-Coder-32B,,Qwen2.5-Coder-32B,109.7,128.05
-Claude 3 Haiku,118.2,2024-03-07,Anthropic,United States of America,API access,,Unknown,Claude 3 Haiku,,Claude 3 Haiku,113.92,121.9
-Claude 2,117.53,2023-07-11,Anthropic,United States of America,API access,3.866e+24,Speculative,Claude 2,,Claude 2,112.96,121.46
-Claude 2.1,116.55,2023-11-21,Anthropic,United States of America,API access,,Unknown,Claude 2.1,,Claude 2.1,111.56,121.02
-Qwen2.5-7B,116.38,2024-09-19,Alibaba,China,Open weights (unrestricted),8.2188e+23,Confident,Qwen2.5-7B,,Qwen2.5-7B,111.29,120.79
-phi-3-small 7.4B,116.14,2024-04-23,Microsoft,United States of America,Open weights (unrestricted),2.1312e+23,Confident,phi-3-small 7.4B,,phi-3-small 7.4B,110.23,121.57
-Gemini 1.0 Pro,114.59,2023-12-13,Google DeepMind,United States of America,API access,,Speculative,Gemini 1.0 Pro,,Gemini 1.0 Pro,109.32,119.17
-Mistral NeMo,114.35,2024-07-18,Mistral AI,France,Open weights (unrestricted),,Confident,Mistral NeMo,,Mistral NeMo,109.32,118.82
-phi-3-medium 14B,114.22,2024-04-23,Microsoft,United States of America,Open weights (unrestricted),4.032e+23,Likely,phi-3-medium 14B,,phi-3-medium 14B,109.24,118.45
-Claude Instant,114.19,2023-08-09,Anthropic,United States of America,API access,,Unknown,Claude Instant,,Claude Instant,107.27,120.22
-Qwen2.5-Coder-14B,113.69,2024-09-18,,,Unknown,,,Qwen2.5-Coder-14B,,Qwen2.5-Coder-14B,104.47,122.14
-PaLM 2-L,113.6,2023-05-17,,,Unknown,,,PaLM 2-L,,PaLM 2-L,98.42,129.72
-Mixtral 8x7B,113.48,2023-12-11,Mistral AI,France,Open weights (unrestricted),7.74e+23,Speculative,Mixtral 8x7B,,Mixtral 8x7B,108.56,117.95
-GPT-3.5 Turbo (Nov 2023),112.28,2023-11-06,OpenAI,United States of America,API access,,,GPT-3.5 Turbo (Nov 2023),,GPT-3.5 Turbo (Nov 2023),106.61,117.12
-Gemma 2 9B,111.98,2024-06-24,Google DeepMind,United States of America,Open weights (restricted use),4.32e+23,Confident,Gemma 2 9B,,Gemma 2 9B,105.72,117.25
-GPT-3.5 Turbo (Jan 2024),111.47,2024-01-25,OpenAI,United States of America,API access,,,GPT-3.5 Turbo (Jan 2024),,GPT-3.5 Turbo (Jan 2024),105.62,116.4
-Llama 3.1-8B,110.85,2024-07-23,Meta AI,United States of America,Open weights (restricted use),1.224e+24,Likely,Llama 3.1-8B,,Llama 3.1-8B,104.61,116.06
-phi-3-mini 3.8B,110.27,2024-04-23,Microsoft,United States of America,Open weights (unrestricted),7.524e+22,Confident,phi-3-mini 3.8B,,phi-3-mini 3.8B,103.69,115.93
-Yi-34B,110.26,2023-11-02,01.AI,China,Open weights (restricted use),6.1e+23,Confident,Yi-34B,,Yi-34B,104.3,115.52
-Llama 3-8B,109.82,2024-04-18,Meta AI,United States of America,Open weights (restricted use),7.2e+23,Confident,Llama 3-8B,,Llama 3-8B,104.07,114.78
-Stable Beluga 2,108.94,2023-07-20,Stability AI,United Kingdom,Open weights (non-commercial),,Likely,Stable Beluga 2,,Stable Beluga 2,101.2,115.72
-Qwen2.5-Coder (7B),107.16,2024-09-18,Alibaba,China,Open weights (unrestricted),2.5113e+23,Confident,Qwen2.5-Coder (7B),,Qwen2.5-Coder (7B),97.52,115.89
-Falcon-180B,106.35,2023-09-06,Technology Innovation Institute,United Arab Emirates,Open weights (restricted use),3.76e+24,Confident,Falcon-180B,,Falcon-180B,97.25,114.57
-GPT-3.5 Turbo (Jun 2023),105.29,2023-06-13,OpenAI,United States of America,API access,,,GPT-3.5 Turbo (Jun 2023),,GPT-3.5 Turbo (Jun 2023),96.28,113.21
-Llama 2-70B,104.67,2023-07-18,Meta AI,United States of America,Open weights (restricted use),8.1e+23,Confident,Llama 2-70B,,Llama 2-70B,97.62,110.81
-Gemma 7B,102.64,2024-02-21,Google DeepMind,United States of America,Open weights (restricted use),3.07e+23,Confident,Gemma 7B,,Gemma 7B,94.83,109.37
-Mistral 7B v0.1,102.28,2023-09-27,Mistral AI,France,Open weights (unrestricted),,,Mistral 7B v0.1,,Mistral 7B v0.1,94.28,109.18
-Yi-9B,101.84,2024-03-01,,,Unknown,,,Yi-9B,,Yi-9B,90.37,111.66
-Qwen-14B,101.13,2023-09-24,Alibaba,China,Open weights (restricted use),2.5e+23,Confident,Qwen-14B,,Qwen-14B,91.99,108.8
-LLaMA-65B,100.72,2023-02-24,Meta AI,United States of America,Open weights (non-commercial),5.5e+23,Confident,LLaMA-65B,,LLaMA-65B,91.66,108.18
-DeepSeek-Coder-V2-Lite-Base,98.74,2024-06-13,,,Unknown,,,DeepSeek-Coder-V2-Lite-Base,,DeepSeek-Coder-V2-Lite-Base,87.83,108.23
-Falcon 2 11B,98.35,2024-05-09,Technology Innovation Institute,United Arab Emirates,Open weights (restricted use),3.6e+23,Confident,Falcon 2 11B,,Falcon 2 11B,87.08,108.15
-Nemotron-4 15B,98.31,2024-02-26,Nvidia,United States of America,Unreleased,7.5005116e+23,Confident,Nemotron-4 15B,,Nemotron-4 15B,88.74,106.6
-internlm-20b,98.21,2023-09-18,,,Unknown,,,internlm-20b,,internlm-20b,87.88,107.09
-PaLM 2-M,97.07,2023-05-17,,,Unknown,,,PaLM 2-M,,PaLM 2-M,83.56,108.77
-Qwen2.5-Coder-3B,96.12,2024-09-18,,,Unknown,,,Qwen2.5-Coder-3B,,Qwen2.5-Coder-3B,81.47,108.62
-LLaMA-33B,95.65,2023-02-24,Meta AI,United States of America,Open weights (non-commercial),2.7300000000001e+23,Confident,LLaMA-33B,,LLaMA-33B,85.94,104.01
-Phi-2,95.6,2023-12-12,Microsoft,United States of America,Open weights (unrestricted),2.27e+22,Confident,Phi-2,,Phi-2,85.3,104.18
-StarCoder 2 15B,95.59,2024-02-20,"Hugging Face,ServiceNow,Nvidia,BigCode",United States of America,Open weights (restricted use),3.87e+23,Confident,StarCoder 2 15B,,StarCoder 2 15B,83.72,105.36
-Llama 2-13B,94.59,2023-07-18,Meta AI,United States of America,Open weights (restricted use),1.6e+23,Confident,Llama 2-13B,,Llama 2-13B,84.42,103.06
-Yi 6B,93.43,2023-11-22,01.AI,China,Open weights (restricted use),1.26e+23,Confident,Yi 6B,,Yi 6B,82.45,102.67
-Llama 2-34B,93.02,2023-07-18,Meta AI,United States of America,Unreleased,4.08e+23,Confident,Llama 2-34B,,Llama 2-34B,82.36,102.11
-PaLM 2-S,92.88,2023-05-17,,,Unknown,,,PaLM 2-S,,PaLM 2-S,78.61,105.05
-Baichuan2-13B,90.8,2023-09-06,Baichuan,China,Open weights (restricted use),2.03e+23,Confident,Baichuan2-13B,,Baichuan2-13B,79.32,100.76
-Falcon-40B,89.64,2023-05-25,Technology Innovation Institute,United Arab Emirates,Open weights (unrestricted),2.4e+23,Confident,Falcon-40B,,Falcon-40B,78.29,99.1
-Qwen2.5-Coder (1.5B),88.04,2024-09-18,Alibaba,China,Open weights (unrestricted),5.082e+22,Confident,Qwen2.5-Coder (1.5B),,Qwen2.5-Coder (1.5B),74.65,99.21
-Qwen-7B,87.89,2023-09-28,Alibaba,China,Open weights (restricted use),1.01e+23,Confident,Qwen-7B,,Qwen-7B,75.97,97.9
-LLaMA-13B,83.95,2023-02-24,Meta AI,United States of America,Open weights (non-commercial),7.8e+22,Confident,LLaMA-13B,,LLaMA-13B,71.62,94.43
-MPT-30B,83.9,2023-06-22,MosaicML,United States of America,Open weights (unrestricted),1.8900000000001e+23,Confident,MPT-30B,,MPT-30B,71.13,94.64
-internlm-7b,83.52,2023-07-05,,,Unknown,,,internlm-7b,,internlm-7b,70.68,94.03
-Baichuan 2-7B,82.41,2023-09-20,Baichuan,China,Open weights (restricted use),1.092e+23,Confident,Baichuan 2-7B,,Baichuan 2-7B,68.9,93.76
-INTELLECT-1,82.21,2024-11-29,"Prime Intellect,Hugging Face,Arcee AI",United States of America,Unknown,6.000001e+22,Confident,INTELLECT-1,,INTELLECT-1,68.74,93.67
-Llama 2-7B,81.82,2023-07-18,Meta AI,United States of America,Open weights (restricted use),8.4e+22,Confident,Llama 2-7B,,Llama 2-7B,68.79,92.88
-LLaMA-7B,75.74,2023-02-24,Meta AI,United States of America,Open weights (non-commercial),4.00000001e+22,Confident,LLaMA-7B,,LLaMA-7B,60.5,87.93
-vicuna-13b-v1.1,74.6,2023-04-12,,,Unknown,,,vicuna-13b-v1.1,,vicuna-13b-v1.1,57.75,88.27
-DeepSeek Coder 33B,74.42,2023-11-02,"DeepSeek,Peking University",China,Open weights (restricted use),3.96e+23,Likely,DeepSeek Coder 33B,,DeepSeek Coder 33B,57.31,88.18
-Gemma 2B,74.15,2024-02-21,Google DeepMind,United States of America,Open weights (restricted use),4.5115822e+22,Confident,Gemma 2B,,Gemma 2B,58.62,86.98
-CodeQwen1.5-7B,73.29,2024-04-15,,,Unknown,,,CodeQwen1.5-7B,,CodeQwen1.5-7B,56.16,87.48
-chatglm2-6b,72.53,2023-06-24,,,Unknown,,,chatglm2-6b,,chatglm2-6b,55.42,85.84
-MPT-7B,71.53,2023-05-05,MosaicML,United States of America,Open weights (unrestricted),4.2000000000000004e+22,Confident,MPT-7B,,MPT-7B,55.8,84.54
-Falcon-7B,71.34,2023-04-24,Technology Innovation Institute,United Arab Emirates,Open weights (unrestricted),6.3e+22,Confident,Falcon-7B,,Falcon-7B,55.22,84.65
-StarCoder 2 7B,70.81,2024-02-20,"Hugging Face,ServiceNow,Nvidia,BigCode",United States of America,Open weights (restricted use),1.55e+23,Confident,StarCoder 2 7B,,StarCoder 2 7B,53.34,85.6
-Baichuan1-7B,69.89,2023-06-01,Baichuan,China,Open weights (non-commercial),5.04e+22,Confident,Baichuan1-7B,,Baichuan1-7B,52.91,83.65
-XGen-7B,68.27,2023-06-27,Salesforce,United States of America,Open weights (unrestricted),8.02e+22,Confident,XGen-7B,,XGen-7B,50.55,83.47
-Qwen2.5-Coder-0.5B,66.57,2024-09-18,,,Unknown,,,Qwen2.5-Coder-0.5B,,Qwen2.5-Coder-0.5B,45.98,82.86
-Phi-1.5,66.39,2023-09-11,Microsoft,United States of America,Open weights (unrestricted),1.17e+21,Confident,Phi-1.5,,Phi-1.5,46.6,81.76
-DeepSeek Coder 6.7B,65.35,2023-11-02,"DeepSeek,Peking University",China,Open weights (restricted use),8.04e+22,Likely,DeepSeek Coder 6.7B,,DeepSeek Coder 6.7B,45.29,81.54
-StarCoder 2 3B,64.63,2024-02-22,"Hugging Face,ServiceNow,Nvidia,BigCode",United States of America,Open weights (restricted use),5.94e+22,Confident,StarCoder 2 3B,,StarCoder 2 3B,44.83,80.45
-open_llama_7b,61.74,2023-06-07,,,Unknown,,,open_llama_7b,,open_llama_7b,42.85,77.88
-RedPajama-INCITE-7B-Base,58.6,2023-05-04,,,Unknown,4.1e+22,Confident,RedPajama-INCITE-7B-Base,,RedPajama-INCITE-7B-Base,37.87,75.86
-Dolly 2.0-12b,56.81,2023-04-11,Databricks,United States of America,Open weights (unrestricted),,Confident,Dolly 2.0-12b,,Dolly 2.0-12b,36.63,74.29
-Qwen-1_8B,53.65,2023-11-30,,,Unknown,,,Qwen-1_8B,,Qwen-1_8B,32.37,71.77
-Cerebras-GPT-13B,49.17,2023-03-20,Cerebras Systems,United States of America,Open weights (unrestricted),2.3e+22,Confident,Cerebras-GPT-13B,,Cerebras-GPT-13B,25.3,68.41
+Grok-2 (Dec 2024),129.86,2024-12-12,xAI,United States of America,API access,2.96e+25,Confident,Grok-2 (Dec 2024),,Grok-2 (Dec 2024),127.06,132.46
+Phi-4,129.7,2024-12-12,Microsoft Research,United States of America,Open weights (unrestricted),9.3202015e+23,Confident,Phi-4,,Phi-4,126.7,132.49
+GPT-4o (May 2024),128.56,2024-05-13,OpenAI,United States of America,API access,,,GPT-4o (May 2024),,GPT-4o (May 2024),125.79,131.16
+GPT-4o (Nov 2024),128.45,2024-11-20,OpenAI,United States of America,API access,,Speculative,GPT-4o (Nov 2024),,GPT-4o (Nov 2024),125.58,131.04
+Llama 3.1-405B,128.24,2024-07-23,Meta AI,United States of America,Open weights (restricted use),3.8e+25,Confident,Llama 3.1-405B,,Llama 3.1-405B,125.28,130.93
+Llama 4 Scout,128.19,2025-04-05,Meta AI,United States of America,Open weights (restricted use),4.08e+24,Likely,Llama 4 Scout,,Llama 4 Scout,125.14,130.88
+Mistral Large 2 (Nov 2024),127.82,2024-11-18,Mistral AI,France,Open weights (non-commercial),,,Mistral Large 2 (Nov 2024),,Mistral Large 2 (Nov 2024),124.69,130.62
+GPT-4o (Aug 2024),127.6,2024-08-06,OpenAI,United States of America,API access,,Speculative,GPT-4o (Aug 2024),,GPT-4o (Aug 2024),124.66,130.34
+Qwen2.5-72B,127.56,2024-09-19,Alibaba,China,Open weights (unrestricted),7.8e+24,Confident,Qwen2.5-72B,,Qwen2.5-72B,124.84,130.11
+Gemma 3 27B,127.43,2025-03-12,Google DeepMind,United States of America,Open weights (restricted use),2.268e+24,Confident,Gemma 3 27B,,Gemma 3 27B,124.27,130.25
+Gemini 1.5 Flash (Sep 2024),127.16,2024-09-24,Google DeepMind,United States of America,API access,,,Gemini 1.5 Flash (Sep 2024),,Gemini 1.5 Flash (Sep 2024),124.05,130.11
+GPT-4.1 nano,127.02,2025-04-14,OpenAI,United States of America,API access,,Unknown,GPT-4.1 nano,,GPT-4.1 nano,123.8,129.92
+Mistral Large 2 (Jul 2024),126.93,2024-07-24,Mistral AI,France,Open weights (non-commercial),,,Mistral Large 2 (Jul 2024),,Mistral Large 2 (Jul 2024),123.7,129.82
+Llama 3.3 70B,126.55,2024-12-06,Meta AI,United States of America,Open weights (restricted use),6.8649768e+24,Confident,Llama 3.3 70B,,Llama 3.3 70B,123.49,129.34
+Mistral Small 3.1,126.31,2025-03-17,Mistral AI,France,Open weights (unrestricted),,Confident,Mistral Small 3.1,,Mistral Small 3.1,123.02,129.3
+GPT-4 Turbo (Apr 2024),126.25,2024-04-09,OpenAI,United States of America,API access,,Unknown,GPT-4 Turbo (Apr 2024),,GPT-4 Turbo (Apr 2024),123.16,129.09
+Claude 3 Opus,125.91,2024-02-29,Anthropic,United States of America,API access,,Speculative,Claude 3 Opus,,Claude 3 Opus,123.03,128.6
+Gemini 1.5 Pro (May 2024),125.91,2024-05-14,Google DeepMind,United States of America,API access,,,Gemini 1.5 Pro (May 2024),,Gemini 1.5 Pro (May 2024),122.7,128.86
+Llama 3.1-70B,125.07,2024-07-23,Meta AI,United States of America,Open weights (restricted use),7.929e+24,Confident,Llama 3.1-70B,,Llama 3.1-70B,121.92,128.02
+GPT-4 Turbo (Nov 2023),124.97,2024-01-25,OpenAI,United States of America,API access,,Unknown,GPT-4 Turbo (Nov 2023),,GPT-4 Turbo (Nov 2023),121.78,128.0
+Claude 3.5 Haiku,124.62,2024-10-22,Anthropic,United States of America,API access,,Unknown,Claude 3.5 Haiku,,Claude 3.5 Haiku,121.3,127.71
+GPT-4o mini,123.4,2024-07-18,OpenAI,United States of America,API access,,Speculative,GPT-4o mini,,GPT-4o mini,119.91,126.51
+Llama 3.2 90B,123.34,2024-09-24,Meta AI,United States of America,Open weights (restricted use),,Confident,Llama 3.2 90B,,Llama 3.2 90B,119.52,126.83
+GPT-4 (Mar 2023),122.77,2023-03-14,OpenAI,United States of America,API access,2.1e+25,Likely,GPT-4 (Mar 2023),,GPT-4 (Mar 2023),118.86,126.3
+Qwen2-72B,122.73,2024-06-07,Alibaba,China,Open weights (unrestricted),3.02e+24,Confident,Qwen2-72B,,Qwen2-72B,119.13,126.08
+Llama 3-70B,121.59,2024-04-18,Meta AI,United States of America,Open weights (restricted use),7.861e+24,Confident,Llama 3-70B,,Llama 3-70B,117.78,125.01
+Gemini 1.5 Flash (May 2024),120.79,2024-05-23,Google DeepMind,United States of America,API access,,,Gemini 1.5 Flash (May 2024),,Gemini 1.5 Flash (May 2024),116.79,124.27
+"DeepSeek-V2 (MoE-236B, May 2024)",120.66,2024-05-07,DeepSeek,China,Open weights (restricted use),1.02e+24,Confident,"DeepSeek-V2 (MoE-236B, May 2024)",,"DeepSeek-V2 (MoE-236B, May 2024)",113.66,127.73
+Gemma 3 12B,120.61,2025-03-12,Google DeepMind,United States of America,Open weights (restricted use),8.64e+23,Confident,Gemma 3 12B,,Gemma 3 12B,115.89,124.75
+Mistral Large,120.36,2024-02-26,Mistral AI,France,API access,,Speculative,Mistral Large,,Mistral Large,116.19,124.11
+Claude 3 Sonnet,120.13,2024-02-29,Anthropic,United States of America,API access,,Unknown,Claude 3 Sonnet,,Claude 3 Sonnet,116.24,123.83
+GPT-4 (Jun 2023),119.91,2023-06-13,OpenAI,United States of America,API access,2.1e+25,Likely,GPT-4 (Jun 2023),,GPT-4 (Jun 2023),116.01,123.41
+Mixtral 8x22B,119.09,2024-04-17,Mistral AI,France,Open weights (unrestricted),2.34e+24,Speculative,Mixtral 8x22B,,Mixtral 8x22B,114.93,122.84
+Gemma 2 27B,119.05,2024-06-24,Google DeepMind,United States of America,Open weights (restricted use),2.106e+24,Confident,Gemma 2 27B,,Gemma 2 27B,114.74,122.88
+Qwen2.5-Coder-32B,118.88,2024-09-18,Alibaba,China,Open weights (unrestricted),1.0725e+24,Confident,Qwen2.5-Coder-32B,,Qwen2.5-Coder-32B,109.95,127.46
+Claude 3 Haiku,118.14,2024-03-07,Anthropic,United States of America,API access,,Unknown,Claude 3 Haiku,,Claude 3 Haiku,113.89,121.93
+Claude 2,117.43,2023-07-11,Anthropic,United States of America,API access,3.866e+24,Speculative,Claude 2,,Claude 2,112.81,121.53
+Claude 2.1,116.5,2023-11-21,Anthropic,United States of America,API access,,Unknown,Claude 2.1,,Claude 2.1,111.38,121.03
+Qwen2.5-7B,116.37,2024-09-19,Alibaba,China,Open weights (unrestricted),8.2188e+23,Confident,Qwen2.5-7B,,Qwen2.5-7B,111.19,121.0
+phi-3-small 7.4B,116.16,2024-04-23,Microsoft,United States of America,Open weights (unrestricted),2.1312e+23,Confident,phi-3-small 7.4B,,phi-3-small 7.4B,110.45,121.88
+Gemini 1.0 Pro,114.58,2023-12-13,Google DeepMind,United States of America,API access,,Speculative,Gemini 1.0 Pro,,Gemini 1.0 Pro,109.25,119.11
+Mistral NeMo,114.31,2024-07-18,Mistral AI,France,Open weights (unrestricted),,Confident,Mistral NeMo,,Mistral NeMo,109.19,118.75
+Claude Instant,114.31,2023-08-09,Anthropic,United States of America,API access,,Unknown,Claude Instant,,Claude Instant,107.53,120.22
+phi-3-medium 14B,114.2,2024-04-23,Microsoft,United States of America,Open weights (unrestricted),4.032e+23,Likely,phi-3-medium 14B,,phi-3-medium 14B,109.21,118.78
+PaLM 2-L,113.85,2023-05-17,,,Unknown,,,PaLM 2-L,,PaLM 2-L,98.3,130.83
+Qwen2.5-Coder-14B,113.62,2024-09-18,,,Unknown,,,Qwen2.5-Coder-14B,,Qwen2.5-Coder-14B,104.62,121.78
+Mixtral 8x7B,113.41,2023-12-11,Mistral AI,France,Open weights (unrestricted),7.74e+23,Speculative,Mixtral 8x7B,,Mixtral 8x7B,108.44,117.88
+GPT-3.5 Turbo (Nov 2023),112.23,2023-11-06,OpenAI,United States of America,API access,,,GPT-3.5 Turbo (Nov 2023),,GPT-3.5 Turbo (Nov 2023),106.45,117.27
+Gemma 2 9B,112.06,2024-06-24,Google DeepMind,United States of America,Open weights (restricted use),4.32e+23,Confident,Gemma 2 9B,,Gemma 2 9B,105.67,117.54
+GPT-3.5 Turbo (Jan 2024),111.42,2024-01-25,OpenAI,United States of America,API access,,,GPT-3.5 Turbo (Jan 2024),,GPT-3.5 Turbo (Jan 2024),105.61,116.59
+Llama 3.1-8B,110.83,2024-07-23,Meta AI,United States of America,Open weights (restricted use),1.224e+24,Likely,Llama 3.1-8B,,Llama 3.1-8B,104.48,116.41
+phi-3-mini 3.8B,110.23,2024-04-23,Microsoft,United States of America,Open weights (unrestricted),7.524e+22,Confident,phi-3-mini 3.8B,,phi-3-mini 3.8B,103.8,116.01
+Yi-34B,110.19,2023-11-02,01.AI,China,Open weights (restricted use),6.1e+23,Confident,Yi-34B,,Yi-34B,104.29,115.37
+Llama 3-8B,109.8,2024-04-18,Meta AI,United States of America,Open weights (restricted use),7.2e+23,Confident,Llama 3-8B,,Llama 3-8B,103.93,115.09
+Stable Beluga 2,108.95,2023-07-20,Stability AI,United Kingdom,Open weights (non-commercial),,Likely,Stable Beluga 2,,Stable Beluga 2,101.55,115.77
+Qwen2.5-Coder (7B),107.28,2024-09-18,Alibaba,China,Open weights (unrestricted),2.5113e+23,Confident,Qwen2.5-Coder (7B),,Qwen2.5-Coder (7B),97.49,116.22
+Falcon-180B,106.39,2023-09-06,Technology Innovation Institute,United Arab Emirates,Open weights (restricted use),3.76e+24,Confident,Falcon-180B,,Falcon-180B,97.53,114.66
+GPT-3.5 Turbo (Jun 2023),105.36,2023-06-13,OpenAI,United States of America,API access,,,GPT-3.5 Turbo (Jun 2023),,GPT-3.5 Turbo (Jun 2023),96.36,112.98
+Llama 2-70B,104.6,2023-07-18,Meta AI,United States of America,Open weights (restricted use),8.1e+23,Confident,Llama 2-70B,,Llama 2-70B,97.33,111.04
+Gemma 7B,102.62,2024-02-21,Google DeepMind,United States of America,Open weights (restricted use),3.07e+23,Confident,Gemma 7B,,Gemma 7B,94.59,109.62
+Mistral 7B v0.1,102.19,2023-09-27,Mistral AI,France,Open weights (unrestricted),,,Mistral 7B v0.1,,Mistral 7B v0.1,93.83,109.27
+Yi-9B,101.87,2024-03-01,,,Unknown,,,Yi-9B,,Yi-9B,90.47,111.68
+Qwen-14B,101.09,2023-09-24,Alibaba,China,Open weights (restricted use),2.5e+23,Confident,Qwen-14B,,Qwen-14B,92.0,109.0
+LLaMA-65B,100.69,2023-02-24,Meta AI,United States of America,Open weights (non-commercial),5.5e+23,Confident,LLaMA-65B,,LLaMA-65B,91.85,108.37
+DeepSeek-Coder-V2-Lite-Base,98.64,2024-06-13,,,Unknown,,,DeepSeek-Coder-V2-Lite-Base,,DeepSeek-Coder-V2-Lite-Base,87.58,107.84
+Nemotron-4 15B,98.27,2024-02-26,Nvidia,United States of America,Unreleased,7.5005116e+23,Confident,Nemotron-4 15B,,Nemotron-4 15B,88.65,106.48
+Falcon 2 11B,98.24,2024-05-09,Technology Innovation Institute,United Arab Emirates,Open weights (restricted use),3.6e+23,Confident,Falcon 2 11B,,Falcon 2 11B,87.4,107.84
+internlm-20b,98.22,2023-09-18,,,Unknown,,,internlm-20b,,internlm-20b,88.2,106.84
+PaLM 2-M,97.12,2023-05-17,,,Unknown,,,PaLM 2-M,,PaLM 2-M,83.39,109.39
+Qwen2.5-Coder-3B,96.41,2024-09-18,,,Unknown,,,Qwen2.5-Coder-3B,,Qwen2.5-Coder-3B,82.79,108.65
+Phi-2,95.63,2023-12-12,Microsoft,United States of America,Open weights (unrestricted),2.27e+22,Confident,Phi-2,,Phi-2,85.44,104.07
+LLaMA-33B,95.51,2023-02-24,Meta AI,United States of America,Open weights (non-commercial),2.7300000000001e+23,Confident,LLaMA-33B,,LLaMA-33B,85.53,104.03
+StarCoder 2 15B,95.38,2024-02-20,"Hugging Face,ServiceNow,Nvidia,BigCode",United States of America,Open weights (restricted use),3.87e+23,Confident,StarCoder 2 15B,,StarCoder 2 15B,83.03,105.53
+Llama 2-13B,94.53,2023-07-18,Meta AI,United States of America,Open weights (restricted use),1.6e+23,Confident,Llama 2-13B,,Llama 2-13B,84.62,103.24
+Yi 6B,93.52,2023-11-22,01.AI,China,Open weights (restricted use),1.26e+23,Confident,Yi 6B,,Yi 6B,82.92,102.65
+Llama 2-34B,93.12,2023-07-18,Meta AI,United States of America,Unreleased,4.08e+23,Confident,Llama 2-34B,,Llama 2-34B,82.61,101.99
+PaLM 2-S,92.61,2023-05-17,,,Unknown,,,PaLM 2-S,,PaLM 2-S,78.6,104.89
+Baichuan2-13B,90.9,2023-09-06,Baichuan,China,Open weights (restricted use),2.03e+23,Confident,Baichuan2-13B,,Baichuan2-13B,79.4,100.59
+Falcon-40B,89.66,2023-05-25,Technology Innovation Institute,United Arab Emirates,Open weights (unrestricted),2.4e+23,Confident,Falcon-40B,,Falcon-40B,78.57,99.13
+Qwen2.5-Coder (1.5B),88.25,2024-09-18,Alibaba,China,Open weights (unrestricted),5.082e+22,Confident,Qwen2.5-Coder (1.5B),,Qwen2.5-Coder (1.5B),74.96,99.29
+Qwen-7B,87.81,2023-09-28,Alibaba,China,Open weights (restricted use),1.01e+23,Confident,Qwen-7B,,Qwen-7B,75.93,97.85
+LLaMA-13B,84.08,2023-02-24,Meta AI,United States of America,Open weights (non-commercial),7.8e+22,Confident,LLaMA-13B,,LLaMA-13B,72.01,94.43
+MPT-30B,84.06,2023-06-22,MosaicML,United States of America,Open weights (unrestricted),1.8900000000001e+23,Confident,MPT-30B,,MPT-30B,71.81,94.97
+internlm-7b,83.45,2023-07-05,,,Unknown,,,internlm-7b,,internlm-7b,70.94,94.26
+Baichuan 2-7B,82.37,2023-09-20,Baichuan,China,Open weights (restricted use),1.092e+23,Confident,Baichuan 2-7B,,Baichuan 2-7B,68.54,93.59
+INTELLECT-1,82.17,2024-11-29,"Prime Intellect,Hugging Face,Arcee AI",United States of America,Unknown,6.000001e+22,Confident,INTELLECT-1,,INTELLECT-1,69.15,93.58
+Llama 2-7B,81.91,2023-07-18,Meta AI,United States of America,Open weights (restricted use),8.4e+22,Confident,Llama 2-7B,,Llama 2-7B,69.16,92.81
+LLaMA-7B,75.63,2023-02-24,Meta AI,United States of America,Open weights (non-commercial),4.00000001e+22,Confident,LLaMA-7B,,LLaMA-7B,61.41,87.75
+vicuna-13b-v1.1,74.72,2023-04-12,,,Unknown,,,vicuna-13b-v1.1,,vicuna-13b-v1.1,58.95,88.49
+DeepSeek Coder 33B,74.63,2023-11-02,"DeepSeek,Peking University",China,Open weights (restricted use),3.96e+23,Likely,DeepSeek Coder 33B,,DeepSeek Coder 33B,58.14,88.29
+Gemma 2B,74.27,2024-02-21,Google DeepMind,United States of America,Open weights (restricted use),4.5115822e+22,Confident,Gemma 2B,,Gemma 2B,59.32,86.76
+CodeQwen1.5-7B,73.17,2024-04-15,,,Unknown,,,CodeQwen1.5-7B,,CodeQwen1.5-7B,55.85,86.96
+chatglm2-6b,72.5,2023-06-24,,,Unknown,,,chatglm2-6b,,chatglm2-6b,55.65,86.1
+MPT-7B,71.53,2023-05-05,MosaicML,United States of America,Open weights (unrestricted),4.2000000000000004e+22,Confident,MPT-7B,,MPT-7B,56.57,84.34
+Falcon-7B,71.3,2023-04-24,Technology Innovation Institute,United Arab Emirates,Open weights (unrestricted),6.3e+22,Confident,Falcon-7B,,Falcon-7B,55.87,84.28
+StarCoder 2 7B,70.68,2024-02-20,"Hugging Face,ServiceNow,Nvidia,BigCode",United States of America,Open weights (restricted use),1.55e+23,Confident,StarCoder 2 7B,,StarCoder 2 7B,53.07,85.07
+Baichuan1-7B,69.83,2023-06-01,Baichuan,China,Open weights (non-commercial),5.04e+22,Confident,Baichuan1-7B,,Baichuan1-7B,53.12,83.97
+XGen-7B,68.46,2023-06-27,Salesforce,United States of America,Open weights (unrestricted),8.02e+22,Confident,XGen-7B,,XGen-7B,51.11,82.67
+Qwen2.5-Coder-0.5B,66.75,2024-09-18,,,Unknown,,,Qwen2.5-Coder-0.5B,,Qwen2.5-Coder-0.5B,46.69,83.0
+Phi-1.5,66.37,2023-09-11,Microsoft,United States of America,Open weights (unrestricted),1.17e+21,Confident,Phi-1.5,,Phi-1.5,47.58,81.7
+DeepSeek Coder 6.7B,65.53,2023-11-02,"DeepSeek,Peking University",China,Open weights (restricted use),8.04e+22,Likely,DeepSeek Coder 6.7B,,DeepSeek Coder 6.7B,46.62,81.21
+StarCoder 2 3B,64.75,2024-02-22,"Hugging Face,ServiceNow,Nvidia,BigCode",United States of America,Open weights (restricted use),5.94e+22,Confident,StarCoder 2 3B,,StarCoder 2 3B,45.05,80.5
+open_llama_7b,61.83,2023-06-07,,,Unknown,,,open_llama_7b,,open_llama_7b,42.4,77.56
+RedPajama-INCITE-7B-Base,58.67,2023-05-04,,,Unknown,4.1e+22,Confident,RedPajama-INCITE-7B-Base,,RedPajama-INCITE-7B-Base,39.19,75.49
+Dolly 2.0-12b,56.72,2023-04-11,Databricks,United States of America,Open weights (unrestricted),,Confident,Dolly 2.0-12b,,Dolly 2.0-12b,36.32,73.97
+Qwen-1_8B,53.42,2023-11-30,,,Unknown,,,Qwen-1_8B,,Qwen-1_8B,32.3,71.44
+Cerebras-GPT-13B,49.29,2023-03-20,Cerebras Systems,United States of America,Open weights (unrestricted),2.3e+22,Confident,Cerebras-GPT-13B,,Cerebras-GPT-13B,26.33,68.05

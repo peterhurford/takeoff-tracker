@@ -906,16 +906,16 @@ AECI points, METR's fit carried to today, and where the takeoff model's ECI star
 caption says why the indexes differ (shape is the index, colour the models, grey diamonds today's estimates). `TestMetrAeci` holds the digitization to METR's printed slopes and Model 4.
 
 Internal models newer than METR's assessment come from Anthropic's own AECI chart
-(`anthropic_aeci.csv`, Kaplan, Dec 2026; Models 5 and 6, which Kaplan's chart lacks, from the
+(`anthropic_aeci.csv`, Kaplan, Dec 2026; Model 5 and Opus 5.6 ("Model 6" there), which Kaplan's chart lacks, from the
 same 4 December scores in Jones et al.'s working paper, Figure 1, read off its vector markers;
 Model 7 is the paper's name for Kaplan's Nov 2026 model, at the AI R&D Risk Update's 187.7
 rather than Kaplan's 186.3, read off its figure): `_metr_on_eci()` called without rows appends them
-(`_aeci_later_internal`), on Epoch's scale as AECI less that chart's own Fable 5.2 gap, with
+(`_aeci_later_internal`), on Epoch's scale as AECI less that chart's gap for the newest Claude Epoch scores at their date, with
 training finish 14 days before internal release. So they reach the trained frontier, today's
 pace (`_TK_ECI_TODAY`), the start draws, Release Lag and Pacing, but not METR's fits, which
 pass METR's rows explicitly. METR's chart draws them apart from its fit, as orange triangles (that chart's AECI) and squares (projected ECI), training ending `_AECI_FINISH_LEAD` before internal release (`test_metr_chart_carries_the_internal_models_after_metrs`). The two charts put Model 4 within 0.2 ECI of each other this way
-(`TestAnthropicAeci`). Fable 5.2's gap (7.29 on Epoch's Dec 21 scores) is a central pick, not a fixed bias: recent
-Claude gaps of 6.4-9.1 (Opus 5 to Fable 5.2) put Model 7 (Nov 2026) at ECI 178.6-181.3. Model 6 is an early version of Opus 5.6 (its system card): the internal point stays, and Opus 5.6 joins the released frontier at the same ECI, "(est. from AECI)", until Epoch scores it (`_aeci_estimates`, `TestAeciEstimates`). Claude's gap runs ~3
+(`TestAnthropicAeci`). Model 7 takes Opus 5.6's gap (8.89 on Epoch's Dec 23 scores), a central pick, not a fixed bias: recent
+Claude gaps of 6.4-9.1 (Opus 5 to Opus 5.6) put it at ECI 178.6-181.3, Fable 5.2's 7.31 at 180.4. A model that ships leaves the internal points: Opus 5.6 is the papers' Model 6 (its system card), so it carries its public name and Epoch's score, and joins the trained frontier at its first internal use (`_tk_trained_frontier`); one Epoch has not scored yet joins the released frontier "(est. from AECI)" (`_aeci_estimates`, `TestAeciEstimates`). Claude's gap runs ~3
 points above GPT's on Epoch's math, puzzle and game benchmarks, whose share of ECI keeps rising,
 so recheck the gap when Epoch scores the next Claude model.
 
@@ -958,6 +958,7 @@ already had being no lead and an unmatched one counted to today. OpenAI shows on
 internal model, so the with-internal comparison holds like for like only at Nov 2026
 (`TestLabRace`).
 
+Both TasteVal and RSI Bench note that Fable 5.2 is trained to be limited at LLM research (`_CLAUDE_LIMITED_NOTE`, `test_the_limited_claude_note_is_on_both_research_benchmarks`); it stays in both fits.
 `_render_rsi_rsibench()` charts Scale's RSI Bench (`_RSIBENCH_RAW`, `load_rsibench`, joined to
 Epoch's ECI) by release date, models in their lab's own agent only (the open-weight models ran
 in the generic Terminus 2 and are left out). One route to 90: `_rsibench_eci_fit` fits logit

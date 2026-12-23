@@ -217,6 +217,8 @@ Google Arcola,108135.42193026781,77,2.9169140000000002,Google #confident,,"- [Go
 ",https://docs.google.com/spreadsheets/d/1XNyE95_WdfMangRolxlJQugH_aFGxDyZFHzqAOelLD4/edit?usp=sharing,,"TPU v6e,TPU v7","TPU v6e,TPU v7",,,,United States,"42575 Arcola Blvd, Sterling, VA 20166"
 VNET Bayin Ulanqab,107630.11622031328,221,8.371922,ByteDance #speculative,ByteDance #speculative,"_Sources have been withheld to protect their availability. Those sources are available to researchers on request at info@epoch.ai._
 ",https://docs.google.com/spreadsheets/d/1zHNmd-avKvWoJc_ivOj6u54g9OyIDjM2-ybubuxj2yc/edit?usp=drive_link,10 GW Hyperscale 2.0 #confident,Ascend 910C,Ascend 910C,,,,China,"Bayin, Ulanqab, China"
+Huawei Horinger,103644.26478019201,216.4,8.1976648,Huawei #confident,,"_Sources have been withheld to protect their availability. Those sources are available to researchers on request at info@epoch.ai._
+",https://docs.google.com/spreadsheets/d/11S_jSnybxJ1BR8ap9atjig9ugc3P1TkQaB8Qn5t_PsY/edit?usp=sharing,,"Ascend 910C,Ascend 910B","Ascend 910C,Ascend 910B,Ascend 950DT",,,,China,"Huawei, Horinger, China"
 Google Papillion,100555.83628094998,237,8.978034,Google #confident,Google DeepMind #speculative,"- [Draft basis of air permit with details of cooling towers](https://drive.google.com/file/d/1nONzuLnpMPST0bOINDKXmSZ0ANlynYY0/view?usp=sharing)
 - Google’s [2025 Environmental Report](https://sustainability.google/reports/google-2025-environmental-report/) Page 109.
 
@@ -248,8 +250,6 @@ AWS Berwick,81354.21930267812,108,4.091256,Amazon #confident,Anthropic #speculat
 - [Pennsylvania PUC filing describing the planned 16-building AWS data center development](https://www.puc.pa.gov/pcdocs/1861638.pdf)
 - [SRBC filing covering AWS campus expansion and water-use plans](https://www.srbc.gov/about/news/docs/2025-159-final-public-comment-responses-20260128.pdf) 
 ",https://docs.google.com/spreadsheets/d/1InmGZk_dfT4oFdHmD5jVt2Q--H1wgeT8lMmx-qqmwFI/edit?usp=sharing,Project Rainier #speculative,Trainium2,"Trainium2,Trainium3",,,,United States,"1125 Electron Ave, Berwick, PA 18603"
-Huawei Horinger,81043.96159676605,169.9,6.4361518,Huawei #confident,,"_Sources have been withheld to protect their availability. Those sources are available to researchers on request at info@epoch.ai._
-",https://docs.google.com/spreadsheets/d/11S_jSnybxJ1BR8ap9atjig9ugc3P1TkQaB8Qn5t_PsY/edit?usp=sharing,,"Ascend 910C,Ascend 910B","Ascend 910C,Ascend 910B,Ascend 950DT",,,,China,"Huawei, Horinger, China"
 CoreWeave Marble NC,78827.6907529055,65,2.46233,CoreWeave #confident,OpenAI #speculative,"- [Core Scientific - Q1 2026 Fiscal Earnings Call](https://investors.corescientific.com/sec-filings/all-sec-filings/content/0001628280-26-031246/q1fy26earningsdeck.htm)
 - [Core Scientific - Official Marble, NC Datacenter page](https://corescientific.com/high-density-data-centers/marble-nc/)
 - [Core Scientific - Q1 2025 Earnings Presentation](https://investors.corescientific.com/sec-filings/all-sec-filings/content/0001628280-25-023161/exhibit992-q12025earning.htm)

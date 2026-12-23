@@ -39,7 +39,7 @@ _METR_ECI_UNSCORED = ("gpt_5_1_codex_max_inspect",)
 # {level: (a, b, residual sd in doublings, models)}. Written by
 # `python refit_eci_metr.py --write` from `_eci_metr_fit()`; a METR or ECI refresh
 # that moves the fit fails `test_eci_metr_fit_matches_the_data` until rerun.
-_ECI_METR_FIT = {'p50': (-22.377, 0.1986, 0.372, 29), 'p80': (-23.774, 0.1922, 0.551, 29)}
+_ECI_METR_FIT = {'p50': (-22.38, 0.1986, 0.371, 29), 'p80': (-23.778, 0.1922, 0.549, 29)}
 
 
 def _eci_metr_pairs(metr_rows=None, eci_path=None):

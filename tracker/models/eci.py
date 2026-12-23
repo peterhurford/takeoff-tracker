@@ -366,7 +366,7 @@ def _rl_held_rows():
     out = [dict(r, known=r['available'], evidence=f"internal use, as {r['model']}")
            for r in _rl_snapshot_rows() if r['internal_first']]
     out += [{'epoch_model': r['released_as'], 'known': r['date'], 'released': r['released'],
-             'evidence': f"internal use, as {r['model']}"}
+             'evidence': "internal use"}
             for r in load_anthropic_aeci() if r['released_as']]
     rel = {m['version']: m['date'] for m in _eci_rows_by_version()}
     out += [{'epoch_model': k, 'known': d, 'released': rel[k],
@@ -530,18 +530,20 @@ _AECI_FINISH_LEAD = timedelta(days=14)
 def _aeci_later_internal(sd):
     """Anthropic's internal models from its own AECI chart (`anthropic_aeci.csv`)
     dated after every Anthropic row of METR's, in `_metr_on_eci`'s shape: AECI
-    less the gap of the newest model that chart and Epoch both score, as
-    `_metr_on_eci` treats METR's newest, with residual sd `sd`."""
+    less the gap of the newest model, at its date, that chart and Epoch both
+    score, as `_metr_on_eci` treats METR's newest, with residual sd `sd`."""
     rows = [r for r in load_anthropic_aeci() if r['lab'] == 'Anthropic']
     eci = {m['version']: m['eci'] for m in _eci_rows_by_version()}
     scored = [r for r in rows if r['epoch_model'] in eci]
     if not scored:
         return []
-    anchor = max(scored, key=lambda r: (r['date'], r['aeci']))
-    gap = anchor['aeci'] - eci[anchor['epoch_model']]
+
+    def gap(date):
+        anchor = max((r for r in scored if r['date'] <= date), key=lambda r: (r['date'], r['aeci']))
+        return anchor['aeci'] - eci[anchor['epoch_model']]
     newest = max(r['date'] for r in load_metr_aeci() if r['chart'] == 'anthropic')
     return [{'model': r['model'], 'date': r['date'], 'kind': 'internal',
-             'eci': r['aeci'] - gap, 'projected': True, 'sd': sd}
+             'eci': r['aeci'] - gap(r['date']), 'projected': True, 'sd': sd}
             for r in rows if r['kind'] == 'internal' and r['date'] > newest]
 
 
@@ -579,11 +581,14 @@ def _metr_on_eci(rows=None):
 
 def _tk_trained_frontier(since=datetime(2023, 6, 1)):
     """The US frontier as trained, on Epoch's scale: the running best of every
-    US lab's public models (at release) and METR's Anthropic rows, internal
-    ones projected (`_metr_on_eci`, at first internal use), inference tiers
-    left out (`_eci_pace_models`). [{'date', 'eci_score', 'name'}]; any lab can
-    set the record."""
-    pub = [(m['date'], m['eci_score'], m.get('name') or m.get('display_name', ''))
+    US lab's public models (at release, or at first internal use where
+    Anthropic's chart dates it, `released_as`) and METR's Anthropic rows,
+    internal ones projected (`_metr_on_eci`, at first internal use), inference
+    tiers left out (`_eci_pace_models`). [{'date', 'eci_score', 'name'}]; any
+    lab can set the record."""
+    used = {r['released_as']: r['date'] for r in load_anthropic_aeci() if r['released_as']}
+    pub = [(used.get(m['version'], m['date']), m['eci_score'],
+            m.get('name') or m.get('display_name', ''))
            for m in _eci_pace_models("US best")]
     anth = [(r['date'], r['eci'], r['model']) for r in _metr_on_eci()
             if r['kind'] != 'not_frontier']

@@ -1550,6 +1550,16 @@ def _render_lab_race():
     _fn_caption(text, *notes)
 
 
+# Released Claudes from Fable 5.2 on are trained to know less about LLM research.
+_CLAUDE_LIMITED_LINE = " Claude Fable 5.2 is deliberately limited at this work."
+_CLAUDE_LIMITED_NOTE = (
+    "deliberately limited",
+    "From Fable 5.2 on, Anthropic [trains released Claude models]"
+    "(https://www.anthropic.com/news/expanding-safeguards-ai-research) to gain less at LLM "
+    "research; its internal research models have no such limit. So Fable 5.2's score may "
+    "understate Anthropic's real frontier. It stays in the fit.")
+
+
 def _render_rsi_rsibench():
     """Scale's RSI Bench by release date: each model's gap-closed score, and the
     cross-model ECI fit run from the internal frontier's ECI today at today's
@@ -1561,13 +1571,15 @@ def _render_rsi_rsibench():
     early, mid, late = _rsibench_eta(rows, _TK_ECI_TODAY, start)
     _fn_line(
         "How much of the gap from a working baseline to the best possible result an "
-        "agent closes on 45 short LLM research tasks, scored on a hidden test.",
+        "agent closes on 45 short LLM research tasks, scored on a hidden test."
+        + _CLAUDE_LIMITED_LINE,
         ("45 short LLM research tasks",
          "Pre- and post-training, data, architecture, evals, inference and infra, from "
          "about 60 researchers. Each starts from a working baseline with up to 12 "
          "H100-hours; 0 is the baseline, 100 the task's theoretical best, which is not "
          "always reachable. Mean of 3 attempts per task. Pre-training is the hard "
-         "corner: no model averages above 6.2."))
+         "corner: no model averages above 6.2."),
+        _CLAUDE_LIMITED_NOTE)
 
     def _build():
         fig = go.Figure()
@@ -1958,14 +1970,15 @@ def _render_rsi_tasteval(end_year):
         "Research also means picking which experiment to run. TasteVal has a "
         "model design the experiments on eight AI R&D tasks while a fixed "
         "coder runs them, and asks how much compute it needs to match "
-        "expert researchers.",
+        "expert researchers." + _CLAUDE_LIMITED_LINE,
         ("how much compute it needs to match expert researchers",
          "The compute multiplier: the GPU hours the best of two or more "
          "human experts needed to reach a score, over the hours the model "
          "needed, on one H100 with a 40-hour budget. 2× means the model's "
          "choices got there on half the compute. Serial compute only, and "
          "tasks built to be quick to score, so the paper says the level may "
-         "overstate frontier R&D."))
+         "overstate frontier R&D."),
+        _CLAUDE_LIMITED_NOTE)
 
     rows = load_tasteval()
     _render_tasteval_multiplier(rows, end_year)

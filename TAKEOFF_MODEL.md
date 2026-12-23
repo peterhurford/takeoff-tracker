@@ -4,7 +4,7 @@ Version: `<!--=version-->takeoff-v32-followers<!--/-->`. Checkpoint `6e22ad2` pr
 explicit proxy calibration, not statistically identified probabilities.
 
 Every number the model, its defaults or its data produce sits between HTML comment marks naming it,
-computed by `tracker/models/takeoff_numbers.py` as of <!--=as_of-->2026-12-22<!--/-->: `python check_takeoff_numbers.py`
+computed by `tracker/models/takeoff_numbers.py` as of <!--=as_of-->2026-12-23<!--/-->: `python check_takeoff_numbers.py`
 checks them and `--write` refreshes them (`test_takeoff_numbers.py`). Simulated ones are the app's
 default run (seed <!--=seed-->42<!--/-->, <!--=scenarios-->1,000<!--/--> scenarios); medians are given as months.
 
@@ -57,13 +57,13 @@ experiments, and training have disjoint shares of one growing compute budget.
 Better algorithms also run more AI researchers on the same compute: AI's speed on the
 work it has taken over is multiplied by the deployed model's algorithmic efficiency (vs
 today's) to the power `ai_copies` (default <!--=d.ai_copies-->1<!--/-->). Since only AI's share speeds up, this and
-the speed and compute channels below add <!--=copies_labor_pct-->3.4<!--/-->% a year to research labor today (people at <!--=human_share-->47<!--/-->%
+the speed and compute channels below add <!--=copies_labor_pct-->3.5<!--/-->% a year to research labor today (people at <!--=human_share-->47<!--/-->%
 of the work, AI <!--=d.ai_speed-->30<!--/-->x faster, a year of algorithms and compute making AI <!--=ai_speedup_yearly-->11.3<!--/-->x as fast), <!--=copies_over_coding_pct-->1.8<!--/-->%
 on top of coding at the default uplift and coding fit,
 whose K^(1 - theta) already speeds AI's share; it counts in full once autopilot takes over
 at RSI. The staff survey's coding fit is netted of it, and the experiment calibration
 credits copies before research judgment. Without it, the
-ultraintelligence median is <!--=ab.no_copies.ultra-->Aug 2028<!--/--> (against <!--=ultra-->Jul 2028<!--/-->) and <!--=ab.no_copies.s3-->82<!--/-->% of scenarios
+ultraintelligence median is <!--=ab.no_copies.ultra-->Aug 2028<!--/--> (against <!--=ultra-->Aug 2028<!--/-->) and <!--=ab.no_copies.s3-->82<!--/-->% of scenarios
 make 3 years of progress in RSI's first year (against <!--=s3-->84<!--/-->%).
 
 Labor speeds up as the human share h of research hours falls, by Amdahl's law:
@@ -72,14 +72,14 @@ share, through the same transfer discount as coding and judgment. RSI is where h
 lowest, so it is where this term is largest.
 AI coding's gain K is split by `human_uplift` theta (default <!--=d.human_uplift-->0.75<!--/-->, drawn per scenario,
 logit-normal, 90% within <!--=uplift_lo-->0.35<!--/-->-<!--=uplift_hi-->0.94<!--/-->; a judgment, Peter, Nov 18 2026: the staff survey needs a
-steep coding slope at lower uplift, <!--=coding_fit_half-->1.45<!--/--> at 0.5): K^theta multiplies labor directly, speeding the hours
+steep coding slope at lower uplift, <!--=coding_fit_half-->1.51<!--/--> at 0.5): K^theta multiplies labor directly, speeding the hours
 people still do, and K^(1 - theta) multiplies s inside the Amdahl term. At 1 every hour
 speeds up alike (the earlier model); at 0 the gain stays under Amdahl's bound
 (`test_human_uplift_one_is_the_old_labor_equation_and_zero_slows_milestones`). The
 calibration reads coding through the same split: the coding elasticity is the one slope at
 which the evidence window's coding labor multiple, K^theta (1 - T + T A) over the same
 without coding, averaged over quantiles of the theta draws, matches what the uplift-1 fit
-gives (<!--=coding_fit_one-->0.88<!--/-->; <!--=d.coding_slope-->1.14<!--/--> at the default <!--=d.human_uplift-->0.75<!--/-->, `test_coding_fit_follows_uplift`), and the experiment
+gives (<!--=coding_fit_one-->0.92<!--/-->; <!--=d.coding_slope-->1.19<!--/--> at the default <!--=d.human_uplift-->0.75<!--/-->, `test_coding_fit_follows_uplift`), and the experiment
 calibration's labor term is that average
 (`test_calibration_reads_coding_through_the_uplift_draws`). Human review
 held back deliberately for safety is a separate policy scenario (Pacing's ban), not this.
@@ -95,7 +95,7 @@ date, `rsi_compute_boost` (default <!--=d.rsi_compute_boost-->2<!--/-->) multipl
 speeding chip design, fabs and spending: Forethought's chip-technology and chip-production
 feedback loops. It waits <!--=d.rsi_compute_delay-->18<!--/--> months (a chip generation, a fab's build) and ramps in over
 <!--=d.rsi_compute_ramp-->12<!--/--> months; the frozen-AI reference never gets it. The size is an assumption. With the delay the
-ultraintelligence median is <!--=ultra-->Jul 2028<!--/-->, and <!--=ab.boost_1x.ultra-->Jul 2028<!--/--> with no boost; with no delay it is
+ultraintelligence median is <!--=ultra-->Aug 2028<!--/-->, and <!--=ab.boost_1x.ultra-->Aug 2028<!--/--> with no boost; with no delay it is
 <!--=ab.boost_now.ultra-->Jul 2028<!--/-->, since scale-dependent gains
 then wait less. The
 other research inputs keep their own growth, so research inputs slow by compute's share.
@@ -117,9 +117,9 @@ speed forecasts October from July in two readings: the split's tasks, and whole 
 crispest to fuzziest (`anthropic_automation_by_fuzziness.csv`). A reading's evidence is its mean miss in
 log-odds, normal, with its groups' scatter plus a shock they share (drawn apart for each reading; one
 half-normal scale, 0.5, a judgment) integrated out. Tasks favor their own rates, workstreams the index's.
-The default's median RSI is <!--=rsi-->Feb 2028<!--/--> and ultraintelligence <!--=ultra-->Jul 2028<!--/-->. One trend for all work gives
+The default's median RSI is <!--=rsi-->Mar 2028<!--/--> and ultraintelligence <!--=ultra-->Aug 2028<!--/-->. One trend for all work gives
 <!--=ab.one_trend.rsi-->Jan 2028<!--/--> and <!--=ab.one_trend.ultra-->Jul 2028<!--/-->; the index's speed alone <!--=ab.split_scaled.rsi-->Jan 2028<!--/--> and
-<!--=ab.split_scaled.ultra-->Jul 2028<!--/-->; own rates alone <!--=ab.split_own.rsi-->Apr 2028<!--/--> and <!--=ab.split_own.ultra-->Jul 2028<!--/-->.
+<!--=ab.split_scaled.ultra-->Jul 2028<!--/-->; own rates alone <!--=ab.split_own.rsi-->Apr 2028<!--/--> and <!--=ab.split_own.ultra-->Aug 2028<!--/-->.
 
 Two settings tie that handoff to judgment. `judgment_today` (default <!--=d.judgment_today-->1<!--/-->) is AI judgment against
 people's today, L, so quality = (h_dir + (1 - h_dir) L J) / (h_dir0 + (1 - h_dir0) L), with J
@@ -130,10 +130,10 @@ are not taken as a level. `direction_adoption` (k, default <!--=d.direction_adop
 along its human-hours curve J^k times as fast, so labs delegate sooner as AI judgment grows:
 at k = 0.5 and 4x today's judgment the stage halves twice as fast. J is a function of capability, so
 RSI is still a capability threshold, only a lower one. Nothing measures k. At 0 the median
-RSI is <!--=ab.no_adoption.rsi-->Aug 2028<!--/--> (against <!--=rsi-->Feb 2028<!--/-->) and ultraintelligence <!--=ab.no_adoption.ultra-->Sep 2028<!--/--> (against <!--=ultra-->Jul 2028<!--/-->): handing direction over
+RSI is <!--=ab.no_adoption.rsi-->Aug 2028<!--/--> (against <!--=rsi-->Mar 2028<!--/-->) and ultraintelligence <!--=ab.no_adoption.ultra-->Sep 2028<!--/--> (against <!--=ultra-->Aug 2028<!--/-->): handing direction over
 buys research only as fast as AI judgment grows, so the RSI date is mostly a marker of the
 takeoff, not what paces it. L of 0.75 or 1.5 puts the ultraintelligence median at <!--=ab.judgment_low.ultra-->Aug 2028<!--/--> or
-<!--=ab.judgment_high.ultra-->Jun 2028<!--/-->.
+<!--=ab.judgment_high.ultra-->Jul 2028<!--/-->.
 
 Difficulty is set from the returns to research r (the tab's control, default <!--=d.returns-->1<!--/-->): difficulty = <!--=d.parallelization-->0.5<!--/--> / r, the semi-endogenous relation
 in which each doubling of cumulative effort buys r doublings of efficiency at the default
@@ -176,9 +176,9 @@ Cycles speed up with AI (default on): a model's validation shrinks with the shar
 verification AI does (to about a day on autopilot), and each new training run shortens when
 capability grows faster than today, by today's growth rate over the current one, since a
 run should not outlast the time better methods take to beat it. Shorter runs train on less
-compute, which the adoption rule weighs. Off, the ultraintelligence median is <!--=ab.no_serial.ultra-->Jul 2028<!--/--> (against
-<!--=ultra-->Jul 2028<!--/-->) and the share making 10 years of progress in RSI's first
-year <!--=ab.no_serial.s10-->43<!--/-->% (against <!--=s10-->46<!--/-->%).
+compute, which the adoption rule weighs. Off, the ultraintelligence median is <!--=ab.no_serial.ultra-->Aug 2028<!--/--> (against
+<!--=ultra-->Aug 2028<!--/-->) and the share making 10 years of progress in RSI's first
+year <!--=ab.no_serial.s10-->43<!--/-->% (against <!--=s10-->45<!--/-->%).
 Labs re-split the compute not used for training between running AI researchers and
 experiments as AI changes what each is worth, following the labor-compute mean's
 first-order condition from today's split (on by default). Today's agent share is <!--=agent_share-->6.3<!--/-->% at the
@@ -186,12 +186,12 @@ median, the geometric mean of OpenAI's measured 2% of research compute (Nov 2026
 20% assumed before, drawn per scenario (logit-normal in the non-training pool, 80% about
 <!--=agent_lo-->1.7<!--/-->–<!--=agent_hi-->19<!--/-->%). Each scenario's labor and experiment inputs are normalized at its own split, so
 today's pace is the calibrated one at any split and the share acts only through re-splitting:
-at 2% and 20% the ultraintelligence median is <!--=ab.agents_2.ultra-->Jul 2028<!--/--> and <!--=ab.agents_20.ultra-->Jul 2028<!--/-->. With AI labor abundant and the two
+at 2% and 20% the ultraintelligence median is <!--=ab.agents_2.ultra-->Aug 2028<!--/--> and <!--=ab.agents_20.ultra-->Aug 2028<!--/-->. With AI labor abundant and the two
 complements, the agents' share falls to about <!--=agent_share_2030-->0.4<!--/-->% by 2030 at the median. Re-splitting moves
-little (the share making 10 years of progress in RSI's first year is <!--=ab.no_resplit.s10-->45<!--/-->% without it, <!--=s10-->46<!--/-->% with),
+little (the share making 10 years of progress in RSI's first year is <!--=ab.no_resplit.s10-->44<!--/-->% without it, <!--=s10-->45<!--/-->% with),
 because experiments already hold most of the pool while training keeps its own. A scenario's software ceiling is also tied to its returns to research (correlation
-<!--=d.ceiling_returns_corr-->0.5<!--/-->): a nearer ceiling comes with lower r. The ultraintelligence median is <!--=ultra-->Jul 2028<!--/--> linked and
-<!--=ab.ceiling_unlinked.ultra-->Jul 2028<!--/--> unlinked; among r > 2 scenarios where labor substitutes for compute, <!--=foom_r2s2-->88<!--/-->%
+<!--=d.ceiling_returns_corr-->0.5<!--/-->): a nearer ceiling comes with lower r. The ultraintelligence median is <!--=ultra-->Aug 2028<!--/--> linked and
+<!--=ab.ceiling_unlinked.ultra-->Aug 2028<!--/--> unlinked; among r > 2 scenarios where labor substitutes for compute, <!--=foom_r2s2-->88<!--/-->%
 make 10+ years of progress in RSI's first year, against <!--=ab.ceiling_unlinked.foom_r2s2-->88<!--/-->% unlinked.
 The fast path validates its start-of-cycle discoveries over an assumed <!--=d.fast_months-->1<!--/--> month. The
 slow path freezes discoveries at training start, accumulates physical training compute,
@@ -230,7 +230,7 @@ No minimum of 1× is imposed.
 
 The reporting anchor is today's research pace, by the model's one definition: ECI
 growth less compute's share over the public 2024–25 line's algorithmic growth, set through
-`tk_eci_today` (default <!--=d.eci_today-->26<!--/--> ECI a year, read live, a pace of <!--=pace_today-->1.78<!--/-->×). Each draw keeps its RSI activity
+`tk_eci_today` (default <!--=d.eci_today-->24.5<!--/--> ECI a year, read live, a pace of <!--=pace_today-->1.66<!--/-->×). Each draw keeps its RSI activity
 multiple's spread around that median. The chart rescales each draw to it before taking
 percentiles and never multiplies existing assistance in a second time; the dates move only
 through the software pace the same setting gives the dynamics.
@@ -253,8 +253,8 @@ research before it can code, so until a draw's coding date its direction hours h
 bar (`test_research_direction_waits_for_coding`). Human hours
 feed back into research through the Amdahl labor term and through who directs research.
 From RSI on, autopilot (the default) drops every stage's remaining human hours: at RSI
-experiment design still needs about <!--=rsi_hours_experiments-->11<!--/-->% of its hours and verification about <!--=rsi_hours_verification-->17<!--/-->%, and from
-then on none do. The ultraintelligence median is <!--=ultra-->Jul 2028<!--/--> with autopilot and <!--=ab.no_autopilot.ultra-->Aug 2028<!--/--> without. Every draw
+experiment design still needs about <!--=rsi_hours_experiments-->11<!--/-->% of its hours and verification about <!--=rsi_hours_verification-->16<!--/-->%, and from
+then on none do. The ultraintelligence median is <!--=ultra-->Aug 2028<!--/--> with autopilot and <!--=ab.no_autopilot.ultra-->Sep 2028<!--/--> without. Every draw
 runs to the horizon, so its capability path continues past RSI. A review rule
 (`simulate(review=(start, months[, end]))`, Pacing's RSI ban) turns autopilot off from `start`
 until `end` (for good without one) and holds each successor's validation and each fast cycle
@@ -293,9 +293,9 @@ persistent human-work floor (default <!--=d.human_floor-->0<!--/-->) and the sta
 relative to today's model: today's US frontier score, plus <!--=eci_per_10x_compute-->7.1<!--/--> points per 10x of training
 compute (the Compute/capabilities tab's frontier-grade exchange rate, refitted each run), plus <!--=eci_per_10x_algo-->19.4<!--/--> points per
 10x of algorithmic efficiency, the rate that makes today's modeled growth, breakthroughs' expected progress included, equal the ECI
-frontier's <!--=d.eci_today-->26<!--/--> points a year today. Both rates fit that climb; algorithms earn more
-because compute explains only about <!--=eci_compute_ppy-->3.2<!--/--> of the <!--=d.eci_today-->26<!--/--> points (the tab's own fixed-compute fits put
-algorithms at <!--=eci_algo_fg-->10.9<!--/--> points a year on frontier-grade models and <!--=eci_algo_pooled-->16.1<!--/--> on all, against the <!--=eci_algo_left-->22.8<!--/--> left over). Coding counts as automated once a model reaches the ultraintelligence threshold under the same reading.
+frontier's <!--=d.eci_today-->24.5<!--/--> points a year today. Both rates fit that climb; algorithms earn more
+because compute explains only about <!--=eci_compute_ppy-->3.2<!--/--> of the <!--=d.eci_today-->24.5<!--/--> points (the tab's own fixed-compute fits put
+algorithms at <!--=eci_algo_fg-->10.9<!--/--> points a year on frontier-grade models and <!--=eci_algo_pooled-->16.1<!--/--> on all, against the <!--=eci_algo_left-->21.3<!--/--> left over). Coding counts as automated once a model reaches the ultraintelligence threshold under the same reading.
 Ultraintelligence is defined as an ECI level on this chart: <!--=d.ultra_eci-->250<!--/--> by default, adjustable in the sidebar.
 
 ## Parameter uncertainty
@@ -309,7 +309,7 @@ to the literature:
 | Setting | 1σ | Range it gives | Source |
 |---|---|---|---|
 | Returns to research r | <!--=returns_sigma-->0.65<!--/--> in ln r | ~90%: <!--=returns_lo-->0.34<!--/-->–<!--=returns_hi-->2.9<!--/-->× the setting | Davidson & Houlden 0.4–3.6 around 1.2; Eth & Davidson 0.5–2 with hardware fixed |
-| Judgment elasticity | <!--=judgment_sigma-->0.7<!--/--> in its log | 80%: <!--=judgment_lo-->0.4<!--/-->–<!--=judgment_hi-->2.5<!--/-->× | Its three readings (next-step ~<!--=judgment_nextstep-->0.22<!--/-->, TasteVal before and after its break ~<!--=judgment_tasteval_pre-->0.30<!--/--> and ~<!--=judgment_tasteval_post-->0.86<!--/-->) disagree by ~<!--=judgment_disagree-->3.9<!--/-->×; the band holds all of them |
+| Judgment elasticity | <!--=judgment_sigma-->0.7<!--/--> in its log | 80%: <!--=judgment_lo-->0.4<!--/-->–<!--=judgment_hi-->2.5<!--/-->× | Its three readings (next-step ~<!--=judgment_nextstep-->0.22<!--/-->, TasteVal before and after its break ~<!--=judgment_tasteval_pre-->0.29<!--/--> and ~<!--=judgment_tasteval_post-->0.85<!--/-->) disagree by ~<!--=judgment_disagree-->3.9<!--/-->×; the band holds all of them |
 | Judgment-rate change | <!--=d.drift_spread-->15<!--/--> points per 10× | 80%: ±<!--=drift_range-->19<!--/--> points | No measurement; sized so it adds to, rather than sets, the runaway share |
 | Labor–compute elasticity 1/(1−ρ) | <!--=elasticity_sigma-->0.8<!--/--> in its log | ~90%: <!--=elasticity_lo-->0.22<!--/-->–<!--=elasticity_hi-->3.1<!--/--> around <!--=elasticity-->0.83<!--/--> | Erdil et al. 0.83 (chess), Davidson's −0.2; Whitfill & Wu ~0 (frontier experiments) to 2.6 (compute) |
 | Software ceiling | uniform | <!--=d.ceiling_low_oom-->6<!--/-->–<!--=d.ceiling_high_oom-->16<!--/--> orders of magnitude above today's efficiency | Forethought: 6–16 above full automation, returns falling linearly to 0 there |
@@ -329,16 +329,16 @@ have found waits, since history already balanced it with compute; gains AI finds
 wait, then count in full. Before today the stock is taken as that balanced history, so until
 compute has grown one wait past today the wait cancels: the share is held to history's ratio
 of software to compute. The wait's size therefore matters only after that: at 3x, 10x and 100x the ultraintelligence median is
-<!--=ab.lag_3x.ultra-->Jul 2028<!--/-->, <!--=ab.lag_10x.ultra-->Aug 2028<!--/--> and <!--=ab.lag_100x.ultra-->Aug 2028<!--/-->. This
+<!--=ab.lag_3x.ultra-->Aug 2028<!--/-->, <!--=ab.lag_10x.ultra-->Aug 2028<!--/--> and <!--=ab.lag_100x.ultra-->Aug 2028<!--/-->. This
 is separate from ρ, which sets how fast gains are discovered. At the <!--=d.scale_dependent-->50<!--/-->% median the share moves
-ultraintelligence from <!--=ab.no_scale.ultra-->Apr 2028<!--/--> to <!--=ultra-->Jul 2028<!--/--> and the share making 3 years of progress in RSI's
-first year from <!--=ab.no_scale.s3-->93<!--/-->% to <!--=s3-->84<!--/-->%; the compute boost from RSI with no delay gives
+ultraintelligence from <!--=ab.no_scale.ultra-->Apr 2028<!--/--> to <!--=ultra-->Aug 2028<!--/--> and the share making 3 years of progress in RSI's
+first year from <!--=ab.no_scale.s3-->91<!--/-->% to <!--=s3-->84<!--/-->%; the compute boost from RSI with no delay gives
 <!--=ab.boost_now.ultra-->Jul 2028<!--/-->.
 
 The ceiling raises difficulty so returns to research fall linearly to zero as a scenario's
 algorithmic efficiency nears it; no scenario then runs away without bound. It moves
-the share making 10 years of progress in RSI's first year from <!--=ab.no_ceiling.s10-->67<!--/-->% to <!--=s10-->46<!--/-->% and the
-ultraintelligence median from <!--=ab.no_ceiling.ultra-->Jun 2028<!--/--> to <!--=ultra-->Jul 2028<!--/-->.
+the share making 10 years of progress in RSI's first year from <!--=ab.no_ceiling.s10-->66<!--/-->% to <!--=s10-->45<!--/-->% and the
+ultraintelligence median from <!--=ab.no_ceiling.ultra-->Jul 2028<!--/--> to <!--=ultra-->Aug 2028<!--/-->.
 
 ## Breakthroughs
 
@@ -348,15 +348,15 @@ times instead of smoothly. That share of the step's progress becomes hazard, eac
 threshold; so expected progress is unchanged (the trend is fitted to a history that
 already holds its breakthroughs), and the jump rate follows research effort, AI help and
 difficulty like everything else. The app calibrates today's pace on the latest half year
-of the frontier (`tk_eci_today`), which holds no 10x jump (a 10x jump is <!--=eci_per_10x_algo-->19.4<!--/--> ECI points at the app's rate, <!--=eci_per_10x_algo_smooth-->29.8<!--/--> with breakthroughs off; the
-largest four-month gain since 2024 is <!--=largest_4mo_gain-->11.0<!--/-->, and pre-2025 points get <!--=pre2025_weight_pct-->0.01<!--/-->% of the kernel weight). The app
+of the frontier (`tk_eci_today`), which holds no 10x jump (a 10x jump is <!--=eci_per_10x_algo-->19.4<!--/--> ECI points at the app's rate, <!--=eci_per_10x_algo_smooth-->29.9<!--/--> with breakthroughs off; the
+largest four-month gain since 2024 is <!--=largest_4mo_gain-->10.8<!--/-->, and pre-2025 points get <!--=pre2025_weight_pct-->0.01<!--/-->% of the kernel weight). The app
 adds jumps on top of that software pace, pace / (1 - `jump_share`), and fits the ECI rate per 10x to the total.
 Sizes are Pareto above the smallest with exponent `jump_tail`
 (<!--=d.jump_tail-->1.2<!--/-->), capped at 10^`jump_cap_oom` (<!--=jump_cap_x-->1,000<!--/-->x). 50% would give about <!--=jumps_per_year_at_half-->0.2<!--/--> jumps a year at
 2012-2024's progress of ~0.5 OOM a year, the count of three 10x+ innovations (Transformer,
 instruction tuning, reasoning RL), between Ho et al. 2024 (Transformer ~20% of gains) and
 Gundlach et al. 2025 (two shifts 88%), but on top of today's pace it doubles expected
-progress, and ECI shows no step that size since 2024; the app takes <!--=d.jump_share-->35<!--/-->% (<!--=jump_on_top-->1.54<!--/-->x; a <!--=jump2027-->47<!--/-->% chance of a 2027 jump), with the judgment power at <!--=d.jump_taste-->1<!--/--> after AI helped prove the Riemann hypothesis. The rate is also multiplied by AI research judgment
+progress, and ECI shows no step that size since 2024; the app takes <!--=d.jump_share-->35<!--/-->% (<!--=jump_on_top-->1.54<!--/-->x; a <!--=jump2027-->45<!--/-->% chance of a 2027 jump), with the judgment power at <!--=d.jump_taste-->1<!--/--> after AI helped prove the Riemann hypothesis. The rate is also multiplied by AI research judgment
 over today's to `jump_taste`, which adds expected progress. With chance
 `reset_chance` (app <!--=d.reset_chance-->60<!--/-->%) a jump is a paradigm: `reset_min_oom`-`reset_max_oom` (<!--=d.reset_min_oom-->1<!--/-->-<!--=d.reset_max_oom-->3<!--/-->, uniform)
 OOM of past progress stop counting toward difficulty and the ceiling rises as much. Of the
@@ -368,22 +368,22 @@ At the app's defaults, building up from breakthroughs off (medians, 10th–90th 
 
 | | RSI | Ultraintelligence | 2027 ECI gain (10th/50th/90th) | 2027 spark share |
 |---|---|---|---|---|
-| Off | <!--=ab.no_jumps.rsi-->Apr 2028<!--/--> (<!--=ab.no_jumps.rsi10-->Sep 2027<!--/-->–<!--=ab.no_jumps.rsi90-->Jul 2029<!--/-->) | <!--=ab.no_jumps.ultra-->Oct 2028<!--/--> (<!--=ab.no_jumps.ultra10-->Feb 2028<!--/-->–<!--=ab.no_jumps.ultra90-->May 2030<!--/-->) | <!--=ab.no_jumps.g10-->19<!--/--> / <!--=ab.no_jumps.g50-->26<!--/--> / <!--=ab.no_jumps.g90-->46<!--/--> | <!--=ab.no_jumps.spark-->15<!--/-->% |
-| Jumps | <!--=ab.jumps_only.rsi-->Mar 2028<!--/--> (<!--=ab.jumps_only.rsi10-->Aug 2027<!--/-->–<!--=ab.jumps_only.rsi90-->Jun 2029<!--/-->) | <!--=ab.jumps_only.ultra-->Nov 2028<!--/--> (<!--=ab.jumps_only.ultra10-->Jan 2028<!--/-->–<!--=ab.jumps_only.ultra90-->Jun 2030<!--/-->) | <!--=ab.jumps_only.g10-->17<!--/--> / <!--=ab.jumps_only.g50-->26<!--/--> / <!--=ab.jumps_only.g90-->55<!--/--> | <!--=ab.jumps_only.spark-->25<!--/-->% |
-| + resets | <!--=ab.jumps_resets.rsi-->Mar 2028<!--/--> (<!--=ab.jumps_resets.rsi10-->Jul 2027<!--/-->–<!--=ab.jumps_resets.rsi90-->May 2029<!--/-->) | <!--=ab.jumps_resets.ultra-->Sep 2028<!--/--> (<!--=ab.jumps_resets.ultra10-->Dec 2027<!--/-->–<!--=ab.jumps_resets.ultra90-->Mar 2030<!--/-->) | <!--=ab.jumps_resets.g10-->17<!--/--> / <!--=ab.jumps_resets.g50-->26<!--/--> / <!--=ab.jumps_resets.g90-->69<!--/--> | <!--=ab.jumps_resets.spark-->30<!--/-->% |
-| + judgment (app) | <!--=rsi-->Feb 2028<!--/--> (<!--=rsi10-->Jul 2027<!--/-->–<!--=rsi90-->Mar 2029<!--/-->) | <!--=ultra-->Jul 2028<!--/--> (<!--=ultra10-->Nov 2027<!--/-->–<!--=ultra90-->Oct 2029<!--/-->) | <!--=g10-->17<!--/--> / <!--=g50-->26<!--/--> / <!--=g90-->94<!--/--> | <!--=spark-->34<!--/-->% |
+| Off | <!--=ab.no_jumps.rsi-->Apr 2028<!--/--> (<!--=ab.no_jumps.rsi10-->Sep 2027<!--/-->–<!--=ab.no_jumps.rsi90-->Jul 2029<!--/-->) | <!--=ab.no_jumps.ultra-->Nov 2028<!--/--> (<!--=ab.no_jumps.ultra10-->Mar 2028<!--/-->–<!--=ab.no_jumps.ultra90-->Jul 2030<!--/-->) | <!--=ab.no_jumps.g10-->18<!--/--> / <!--=ab.no_jumps.g50-->25<!--/--> / <!--=ab.no_jumps.g90-->44<!--/--> | <!--=ab.no_jumps.spark-->13<!--/-->% |
+| Jumps | <!--=ab.jumps_only.rsi-->Mar 2028<!--/--> (<!--=ab.jumps_only.rsi10-->Aug 2027<!--/-->–<!--=ab.jumps_only.rsi90-->May 2029<!--/-->) | <!--=ab.jumps_only.ultra-->Dec 2028<!--/--> (<!--=ab.jumps_only.ultra10-->Feb 2028<!--/-->–<!--=ab.jumps_only.ultra90-->Aug 2030<!--/-->) | <!--=ab.jumps_only.g10-->16<!--/--> / <!--=ab.jumps_only.g50-->24<!--/--> / <!--=ab.jumps_only.g90-->52<!--/--> | <!--=ab.jumps_only.spark-->22<!--/-->% |
+| + resets | <!--=ab.jumps_resets.rsi-->Mar 2028<!--/--> (<!--=ab.jumps_resets.rsi10-->Aug 2027<!--/-->–<!--=ab.jumps_resets.rsi90-->May 2029<!--/-->) | <!--=ab.jumps_resets.ultra-->Oct 2028<!--/--> (<!--=ab.jumps_resets.ultra10-->Dec 2027<!--/-->–<!--=ab.jumps_resets.ultra90-->Apr 2030<!--/-->) | <!--=ab.jumps_resets.g10-->16<!--/--> / <!--=ab.jumps_resets.g50-->24<!--/--> / <!--=ab.jumps_resets.g90-->68<!--/--> | <!--=ab.jumps_resets.spark-->28<!--/-->% |
+| + judgment (app) | <!--=rsi-->Mar 2028<!--/--> (<!--=rsi10-->Jul 2027<!--/-->–<!--=rsi90-->Mar 2029<!--/-->) | <!--=ultra-->Aug 2028<!--/--> (<!--=ultra10-->Nov 2027<!--/-->–<!--=ultra90-->Nov 2029<!--/-->) | <!--=g10-->16<!--/--> / <!--=g50-->25<!--/--> / <!--=g90-->92<!--/--> | <!--=spark-->32<!--/-->% |
 
 The reset chance moves the tail more than the medians:
 
 | Reset chance | RSI | Ultraintelligence | 2027 ECI gain, 90th | 2027 spark share |
 |---|---|---|---|---|
-| 0% | <!--=ab.reset_0.rsi-->Mar 2028<!--/--> | <!--=ab.reset_0.ultra-->Sep 2028<!--/--> | <!--=ab.reset_0.g90-->64<!--/--> | <!--=ab.reset_0.spark-->28<!--/-->% |
-| 40% | <!--=ab.reset_40.rsi-->Feb 2028<!--/--> | <!--=ab.reset_40.ultra-->Aug 2028<!--/--> | <!--=ab.reset_40.g90-->87<!--/--> | <!--=ab.reset_40.spark-->33<!--/-->% |
-| <!--=d.reset_chance-->60<!--/-->% (app) | <!--=rsi-->Feb 2028<!--/--> | <!--=ultra-->Jul 2028<!--/--> | <!--=g90-->94<!--/--> | <!--=spark-->34<!--/-->% |
-| 80% | <!--=ab.reset_80.rsi-->Feb 2028<!--/--> | <!--=ab.reset_80.ultra-->Jul 2028<!--/--> | <!--=ab.reset_80.g90-->103<!--/--> | <!--=ab.reset_80.spark-->37<!--/-->% |
+| 0% | <!--=ab.reset_0.rsi-->Mar 2028<!--/--> | <!--=ab.reset_0.ultra-->Oct 2028<!--/--> | <!--=ab.reset_0.g90-->61<!--/--> | <!--=ab.reset_0.spark-->27<!--/-->% |
+| 40% | <!--=ab.reset_40.rsi-->Mar 2028<!--/--> | <!--=ab.reset_40.ultra-->Aug 2028<!--/--> | <!--=ab.reset_40.g90-->82<!--/--> | <!--=ab.reset_40.spark-->31<!--/-->% |
+| <!--=d.reset_chance-->60<!--/-->% (app) | <!--=rsi-->Mar 2028<!--/--> | <!--=ultra-->Aug 2028<!--/--> | <!--=g90-->92<!--/--> | <!--=spark-->32<!--/-->% |
+| 80% | <!--=ab.reset_80.rsi-->Feb 2028<!--/--> | <!--=ab.reset_80.ultra-->Jul 2028<!--/--> | <!--=ab.reset_80.g90-->98<!--/--> | <!--=ab.reset_80.spark-->35<!--/-->% |
 
 The ECI gain is the frontier's over 2027. A spark is a 3-month gain on it of at least <!--=eci_per_10x_algo-->19.4<!--/--> ECI (10x of algorithms at the
-app's rate, in every row) starting in 2027. <!--=jump2027-->47<!--/-->% of scenarios
+app's rate, in every row) starting in 2027. <!--=jump2027-->45<!--/-->% of scenarios
 get a jump in 2027, so the tails widen more than the medians move.
 
 China's takeoff gets its own breakthroughs at its own research's rate, drawn through a
@@ -395,32 +395,32 @@ both through China's own research and a leak; China's jumps replace its smooth r
 rather than adding to it, so that overlap is the smooth model's, and
 `jump_corr` only sets which scenarios are lucky together. Chinese jumps reach the US <!--=d.cn_jump_lag-->6<!--/--> months later at
 `tk_cn_jump_leak` (<!--=d.cn_jump_leak-->100<!--/-->%) of their unshared part, 1 - `jump_corr`, through a second US run.
-China gets a jump before its paired US scenario in <!--=cn_jump_first-->4<!--/-->% of scenarios. Without the leak back the US medians are
-<!--=ab.no_leak_back.rsi-->Feb 2028<!--/--> for RSI and <!--=ab.no_leak_back.ultra-->Jul 2028<!--/--> for ultraintelligence (against <!--=rsi-->Feb 2028<!--/--> and <!--=ultra-->Jul 2028<!--/-->) and their 90th percentiles
-<!--=ab.no_leak_back.rsi90-->Apr 2029<!--/--> and <!--=ab.no_leak_back.ultra90-->Dec 2029<!--/--> (against <!--=rsi90-->Mar 2029<!--/--> and <!--=ultra90-->Oct 2029<!--/-->). The leak back is one pass, adding a US and a China run to each Takeoff
+China gets a jump before its paired US scenario in <!--=cn_jump_first-->5<!--/-->% of scenarios. Without the leak back the US medians are
+<!--=ab.no_leak_back.rsi-->Mar 2028<!--/--> for RSI and <!--=ab.no_leak_back.ultra-->Aug 2028<!--/--> for ultraintelligence (against <!--=rsi-->Mar 2028<!--/--> and <!--=ultra-->Aug 2028<!--/-->) and their 90th percentiles
+<!--=ab.no_leak_back.rsi90-->Apr 2029<!--/--> and <!--=ab.no_leak_back.ultra90-->Feb 2030<!--/--> (against <!--=rsi90-->Mar 2029<!--/--> and <!--=ultra90-->Nov 2029<!--/-->). The leak back is one pass, adding a US and a China run to each Takeoff
 rerun. Resets raise a scenario's ceiling by at most `reset_cap_oom` (<!--=d.reset_cap_oom-->3<!--/-->) in all: uncapped, a runaway
 taking many jumps raised it without limit. With copied ideas counting toward China's
 difficulty and the cap, China catches the US by 2031 (its ECI at or above its paired US scenario's in some month
-before 2031, no pacing policy) in <!--=cn_catch_2031-->13<!--/-->% of scenarios
-(<!--=ab.no_jumps.cn_catch_2031-->3<!--/-->% without breakthroughs, <!--=ab.copied_free.cn_catch_2031-->48<!--/-->% with copying a stock of its own), and China's
-ultraintelligence is <!--=cn_ultra-->Apr 2029<!--/--> (<!--=ab.no_jumps.cn_ultra-->Nov 2029<!--/--> without breakthroughs). With fast gains not held to scale (`fast_at_scale` off) that share is <!--=ab.no_fast_at_scale.cn_catch_2031-->18<!--/-->%
-and the US medians <!--=ab.no_fast_at_scale.rsi-->Jan 2028<!--/--> for RSI and <!--=ab.no_fast_at_scale.ultra-->May 2028<!--/--> for ultraintelligence.
+before 2031, no pacing policy) in <!--=cn_catch_2031-->15<!--/-->% of scenarios
+(<!--=ab.no_jumps.cn_catch_2031-->3<!--/-->% without breakthroughs, <!--=ab.copied_free.cn_catch_2031-->49<!--/-->% with copying a stock of its own), and China's
+ultraintelligence is <!--=cn_ultra-->Apr 2029<!--/--> (<!--=ab.no_jumps.cn_ultra-->Nov 2029<!--/--> without breakthroughs). With fast gains not held to scale (`fast_at_scale` off) that share is <!--=ab.no_fast_at_scale.cn_catch_2031-->20<!--/-->%
+and the US medians <!--=ab.no_fast_at_scale.rsi-->Feb 2028<!--/--> for RSI and <!--=ab.no_fast_at_scale.ultra-->May 2028<!--/--> for ultraintelligence.
 
 The judgment elasticity is still calibrated once at the ρ setting, not per draw.
 
 FOOM here means much progress fast after RSI, measured as the first-year progress card
 does (years of 2025-level ECI progress in the year after RSI). Pace doubling after RSI is
 the wrong measure: a scenario that runs to its software ceiling within months reads as
-slowing a year later. At today's defaults <!--=s3-->84<!--/-->% of scenarios make 3+ years and <!--=s10-->46<!--/-->%
+slowing a year later. At today's defaults <!--=s3-->84<!--/-->% of scenarios make 3+ years and <!--=s10-->45<!--/-->%
 make 10+. Split by each scenario's returns to research r and labor-compute elasticity
 sigma = 1/(1 - rho), the share making 10+ years is:
 
 | | sigma < 0.5 | 0.5-1 | >= 1 | all |
 |---|---|---|---|---|
-| r < 1 | <!--=foom_r0s0-->9<!--/-->% | <!--=foom_r0s1-->19<!--/-->% | <!--=foom_r0s2-->53<!--/-->% | <!--=foom_r0s3-->31<!--/-->% |
-| r 1-2 | <!--=foom_r1s0-->29<!--/-->% | <!--=foom_r1s1-->47<!--/-->% | <!--=foom_r1s2-->83<!--/-->% | <!--=foom_r1s3-->59<!--/-->% |
+| r < 1 | <!--=foom_r0s0-->7<!--/-->% | <!--=foom_r0s1-->17<!--/-->% | <!--=foom_r0s2-->55<!--/-->% | <!--=foom_r0s3-->30<!--/-->% |
+| r 1-2 | <!--=foom_r1s0-->30<!--/-->% | <!--=foom_r1s1-->47<!--/-->% | <!--=foom_r1s2-->82<!--/-->% | <!--=foom_r1s3-->58<!--/-->% |
 | r > 2 | <!--=foom_r2s0-->37<!--/-->% | <!--=foom_r2s1-->67<!--/-->% | <!--=foom_r2s2-->88<!--/-->% | <!--=foom_r2s3-->65<!--/-->% |
-| all | <!--=foom_r3s0-->20<!--/-->% | <!--=foom_r3s1-->37<!--/-->% | <!--=foom_r3s2-->69<!--/-->% | <!--=foom_r3s3-->46<!--/-->% |
+| all | <!--=foom_r3s0-->19<!--/-->% | <!--=foom_r3s1-->36<!--/-->% | <!--=foom_r3s2-->69<!--/-->% | <!--=foom_r3s3-->45<!--/-->% |
 
 Substitution is the main gate: below sigma 1 a minority FOOMs whatever r is, because labor
 alone can multiply research only so far against fixed experiment compute; at sigma >= 1
@@ -428,15 +428,15 @@ alone can multiply research only so far against fixed experiment compute; at sig
 scales it. The model's FOOM odds therefore rest mostly on the weight sigma >= 1 gets.
 
 Forethought's own measure, years of progress made in the year after RSI, is counted in
-2025-level ECI progress: the <!--=fy_unit-->13.3<!--/--> points the US frontier gained over <!--=first_year_base-->2025<!--/-->, about <!--=fy_x_per_year-->6.8<!--/-->x a year
+2025-level ECI progress: the <!--=fy_unit-->13.3<!--/--> points the US frontier gained over <!--=first_year_base-->2025<!--/-->, about <!--=fy_x_per_year-->7.0<!--/-->x a year
 of effective compute here. Read through the two ECI rates, under the software ceiling and
-the scale-dependent share, its median is <!--=fy_median-->8.9<!--/-->; <!--=s3-->84<!--/-->% of scenarios make 3 years or more and
-<!--=s10-->46<!--/-->% make 10, against Forethought's 57% and 18%, whose model has the ceiling but not the scale-dependent share. The yardsticks differ: Forethought counts about 10x a
+the scale-dependent share, its median is <!--=fy_median-->8.7<!--/-->; <!--=s3-->84<!--/-->% of scenarios make 3 years or more and
+<!--=s10-->45<!--/-->% make 10, against Forethought's 57% and 18%, whose model has the ceiling but not the scale-dependent share. The yardsticks differ: Forethought counts about 10x a
 year of effective compute as a year, holds compute fixed and starts at full automation of AI
-R&D. Two features move the shares. From the defaults (<!--=s3-->84<!--/-->% and <!--=s10-->46<!--/-->%), letting every
-gain skip the training-run wait on a one-week cycle (still held to scale) gives <!--=ab.fast_all.s3-->86<!--/-->% and <!--=ab.fast_all.s10-->48<!--/-->%; labor and compute as
-substitutes (rho 0.5, no spread) gives <!--=ab.rho_half.s3-->94<!--/-->% and <!--=ab.rho_half.s10-->59<!--/-->%; both give <!--=ab.fast_rho.s3-->93<!--/-->% and <!--=ab.fast_rho.s10-->58<!--/-->%, and r at 1.2 on
-top <!--=ab.fast_rho_r.s3-->95<!--/-->% and <!--=ab.fast_rho_r.s10-->59<!--/-->%. The model also has more AI
+R&D. Two features move the shares. From the defaults (<!--=s3-->84<!--/-->% and <!--=s10-->45<!--/-->%), letting every
+gain skip the training-run wait on a one-week cycle (still held to scale) gives <!--=ab.fast_all.s3-->85<!--/-->% and <!--=ab.fast_all.s10-->48<!--/-->%; labor and compute as
+substitutes (rho 0.5, no spread) gives <!--=ab.rho_half.s3-->93<!--/-->% and <!--=ab.rho_half.s10-->58<!--/-->%; both give <!--=ab.fast_rho.s3-->93<!--/-->% and <!--=ab.fast_rho.s10-->58<!--/-->%, and r at 1.2 on
+top <!--=ab.fast_rho_r.s3-->94<!--/-->% and <!--=ab.fast_rho_r.s10-->60<!--/-->%. The model also has more AI
 copies and autopilot, which Forethought's labor already stands for.
 
 ## Evidence calibration
@@ -453,7 +453,7 @@ The stages sum the activities: direction (high-level direction and coordination)
 experiments (planning, code, debugging, directing AI, runs, analysis) <!--=weight_experiments-->70<!--/-->%, verification
 <!--=weight_verification-->10<!--/-->%, which are the stage weights. Each stage's prior per level (AL0–AL5) is its activities'
 sum over that weight, direction <!--=direction_prior-->100/100/100/97.5/85/0<!--/-->%, used as it stands: on today's
-mix, split by type of work, that gives direction <!--=d.human_direction-->87<!--/-->%, experiments <!--=d.human_experiments-->31.8<!--/-->%, verification <!--=d.human_verification-->62.2<!--/-->%, people at <!--=human_speed-->2.18<!--/-->x
+mix, split by type of work, that gives direction <!--=d.human_direction-->86.9<!--/-->%, experiments <!--=d.human_experiments-->31.7<!--/-->%, verification <!--=d.human_verification-->62<!--/-->%, people at <!--=human_speed-->2.18<!--/-->x
 their unassisted speed. No speed-up setting rescales it. The order follows Anthropic's
 level definitions and Epoch's and Anthropic's staff studies; no source gives the numbers,
 so the priors are a judgment. On the index's projection people still do ~<!--=ladder_mid2027_pct-->35<!--/-->% of unassisted
@@ -479,8 +479,8 @@ by August (<!--=experiments_august-->1.63<!--/-->×). Values are four-week avera
 use 2025 as the normalization baseline. The calibration uses that endpoint ratio; it is
 not a causal regression, and overlapping observations do not become independent evidence.
 
-The sidebar exposes assumed compute growth over the same period (<!--=d.cal_compute-->2.22<!--/-->×, the Data Centers
-trend), effective capability growth (<!--=d.cal_capability-->8.55<!--/-->×, that compute times algorithms at today's pace),
+The sidebar exposes assumed compute growth over the same period (<!--=d.cal_compute-->2.23<!--/-->×, the Data Centers
+trend), effective capability growth (<!--=d.cal_capability-->7.85<!--/-->×, that compute times algorithms at today's pace),
 and useful yield per experiment (unchanged). It removes compute's modeled
 contribution, then coding's modeled contribution, before solving for the remaining quality
 elasticity. The default gives that estimate <!--=d.cal_weight-->0<!--/-->% of the weight and the chosen elasticity prior the rest:
@@ -560,7 +560,7 @@ run; everything else is the same equation.
   (its training scale did not make them). `copied_difficulty` (app <!--=d.copied_difficulty-->1<!--/-->) of it counts toward
   the follower's own difficulty and ceiling, since copied ideas come from the pool its own
   research draws on: at 0, China nearing its ceiling held its own research's full run plus
-  everything copied, and passed the US late in a runaway (<!--=ab.copied_free_no_jumps.cn_catch_2031-->29<!--/-->% of scenarios by 2031 without
+  everything copied, and passed the US late in a runaway (<!--=ab.copied_free_no_jumps.cn_catch_2031-->30<!--/-->% of scenarios by 2031 without
   breakthroughs; <!--=ab.no_jumps.cn_catch_2031-->3<!--/-->% at 1). Each channel's cumulative ECI is `follow_eci`.
 
 `compute_path` / `experiment_path` replace constant compute growth with log paths, for
@@ -585,8 +585,8 @@ single-path cut exactly (`test_a_compute_cut_by_use_moves_only_that_use`).
 
 Because distillation is proportional to the gap, the lag is held near the gap's time
 constant: a racing leader pulls the follower along, a paused one dries it up. At the app's
-defaults China's three milestones trail the US's by <!--=cn_trail_lo-->0.8<!--/-->–<!--=cn_trail_hi-->1.2<!--/--> years at the median; without distillation by
-<!--=ab.no_distill.cn_trail_lo-->1.2<!--/-->–<!--=ab.no_distill.cn_trail_hi-->1.6<!--/--> years, and without distillation or the leak by <!--=ab.no_distill_leak.cn_trail_lo-->3.8<!--/-->–<!--=ab.no_distill_leak.cn_trail_hi-->4.4<!--/-->, its own takeoff being bound by its
+defaults China's three milestones trail the US's by <!--=cn_trail_lo-->0.7<!--/-->–<!--=cn_trail_hi-->1.2<!--/--> years at the median; without distillation by
+<!--=ab.no_distill.cn_trail_lo-->1.1<!--/-->–<!--=ab.no_distill.cn_trail_hi-->1.5<!--/--> years, and without distillation or the leak by <!--=ab.no_distill_leak.cn_trail_lo-->3.6<!--/-->–<!--=ab.no_distill_leak.cn_trail_hi-->4.3<!--/-->, its own takeoff being bound by its
 small measured innovation rate. Its level today barely matters, since distillation closes
 the difference.
 

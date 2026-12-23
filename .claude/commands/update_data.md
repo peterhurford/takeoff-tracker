@@ -46,7 +46,7 @@ Today's date sets what "new" means: find each source's newest entry first. `docs
 | Takeoff evidence, OpenAI | `openai_experiment_velocity.csv`, `openai_task_success.csv`, `openai_code_per_contributor.csv`, `openai_perplexity.csv` | The research-acceleration and perplexity posts, and any successor |
 | Takeoff evidence, others | `metr_aeci.csv`, `_RSIBENCH_RAW`, `_TASTEVAL_*` | METR's acceleration assessment; `labs.scale.com/leaderboard/rsi-bench`; `pzeroresearch.com/work/tasteval/leaderboard/` (exact values in the page's data), its prediction figure and arXiv 2610.06824 |
 | China, Pacing | `china_compute_sources.csv`, `company_compute.csv`, `cts_duv_production.csv` | Epoch chip owners, chip users and smuggling pages; `techstatecraft.org/compute/` and `/duv/` |
-| World compute | the anchors in `tracker/models/world_compute.py` (`_WC_*`) | Epoch chip sales (`epoch.ai/data/ai_chip_sales.zip`) and chip imports (`ai_chip_trade_by_country.csv`), each with its changelog page |
+| World compute | the anchors in `tracker/models/world_compute.py` (`_WC_*`) | Epoch chip sales (`epoch.ai/data/ai_chip_sales.zip`) and chip imports (`epoch.ai/data/ai_chip_trade/ai_chip_trade_by_country.csv`), each with its changelog page |
 | Frontier Thresholds | `frontier_thresholds.json`, `frontier_thresholds.py` | OpenAI, Anthropic and Google DeepMind system cards, risk reports and framework revisions |
 
 Employment, the ECI company gap, Lab Acceleration and Release Lag have no feed of their own; they follow the ones above.
@@ -73,7 +73,7 @@ A lab reports in its own papers scores that no leaderboard carries yet, so a lea
 
 **OECI:** a model Epoch has not scored joins the ECI frontier at OECI plus the ECI-OECI gap of the newest model with both. The gap recomputes on load, so there is nothing to refit. Fill `epoch_model` once Epoch scores the model.
 
-**AECI:** Anthropic's values and METR's are different fits and stay in separate files. When Epoch scores a new Claude, recheck the AECI-ECI gap. An internal model that ships gets `released_as` and `released`, and joins the ECI frontier as an estimate until Epoch scores it; then fill `epoch_model`.
+**AECI:** Anthropic's values and METR's are different fits and stay in separate files. When Epoch scores a new Claude, recheck the AECI-ECI gap. An internal model that ships takes its public name, `kind` frontier, `released_as` and `released`, so it is no longer an internal point; it joins the ECI frontier as an estimate until Epoch scores it, then fill `epoch_model`.
 
 **RLI:** a score needs Scale's or CAIS's own run, from either board or a system card that says so. Secondary reports stay out, and so do the rows below the table's floor (Manus 1.0, ChatGPT agent, GPT-5.2 at default).
 

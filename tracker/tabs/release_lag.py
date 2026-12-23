@@ -99,7 +99,7 @@ def render_release_lag():
     _fn_caption("Recent frontier models known to exist well before they shipped.",
                 ("known to exist", "The first internal use or dated test is on record; "
                  "training finish is assumed 14 days before it. Opus 5.6 is dated at an "
-                 "early version, Model 6, so its released version finished later and "
+                 "early version, so its released version finished later and "
                  "waited less."))
     st.table([{"Release": r['epoch_model'], "First known": f"{r['known']:%b %d, %Y}",
                "Evidence": r['evidence'], "Released": f"{r['released']:%b %d, %Y}",
@@ -112,8 +112,7 @@ def render_release_lag():
     _fn_caption("Training done to release for Anthropic's top-tier line, with the "
                 "internal name where one is published.",
                 ("internal name", "Model 3 Early is Fable 5.2 (its system card, "
-                 "2026-11-09). Model 6 became Opus 5.6, not a Fable; the other internal models "
-                 "have no published release."))
+                 "2026-11-09). The other internal models have no published release."))
     st.table([{"Release": r['epoch_model'],
                "Internal name": r['model'] if r['internal_first'] else "—",
                "Training finished (est.)": f"{r['produced']:%b %d, %Y}",

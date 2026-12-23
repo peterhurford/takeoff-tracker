@@ -10,7 +10,7 @@
 # model: the chart labels the internal models "Internal model <Mon YYYY>"; here "<Mon YYYY> model",
 #   except Nov 2026, which is Model 7: Jones et al., "Recursive Self-Improvement and the Pace of
 #   AI Progress" (Anthropic Institute Working Paper 2026-04, 2026-12-10), Figure 4, labels it.
-# Mythos Preview Early, Model 2 Early, Model 5 and Model 6 are not in Kaplan's chart: they come from the same paper's Figure 1, which
+# Mythos Preview Early, Model 2 Early, Model 5 and Claude Opus 5.6 ("Model 6") are not in Kaplan's chart: they come from the same paper's Figure 1, which
 #   plots the same 4 December scores ("the data behind Kaplan (2026)") with every internal model.
 #   Values are its vector marker positions read against the axis ticks in the PDF; the 13 points
 #   Kaplan's chart also has match it to within 0.05, so they are exact to the rounding. Dates are
@@ -23,8 +23,8 @@
 #   against the gridlines, puts every other model 0.61 below this file (sd 0.08, a calibration
 #   offset) and Model 7 0.80 above Kaplan's, so 187.7 +/-0.2; its fitted slope (32.6 a year
 #   against the paper's 32.3) fits the later snapshot.
-# Model 6 is an early version of Claude Opus 5.6 (released 2026-12-21; its system card, 2.1 note 1).
-#   Its 183.6 is Opus 5.6's *first* snapshot, dated at a later one (the card's Figure 8.2.A caption).
+# Claude Opus 5.6 (released 2026-12-21) is the papers' Model 6, an early version of it (its system
+#   card, 2.1 note 1), so the row carries the public name, at first internal use. Its 183.6 is Opus 5.6's *first* snapshot, dated at a later one (the card's Figure 8.2.A caption).
 #   The card prints no AECI for the released version; METR's snapshot was stronger than it at AI R&D (2.4).
 #   The figure's Sonnet 5.5 and 5.6 (off the frontier, raster only) are not carried.
 # Model 8 (training finished 2026-12-03, unreleased) has no row: Anthropic gives no AECI, only "no more
@@ -34,12 +34,13 @@
 # kind: frontier (each lab's top released line), other (released, off it), internal.
 # epoch_model: the matching `Model version` in epoch_capabilities_index.csv, blank if none
 #   (Opus 4.1 is plotted without thinking, so left unmatched).
-# released_as / released: the public name (Epoch's `Model version`) and release date of an internal
-#   model since shipped. Until Epoch scores that name it joins the released frontier as an estimate
+# released_as / released: the public name (Epoch's `Model version`) and release date of a model
+#   first used internally after METR's chart ends, whose `date` is then its evidence of when it was
+#   trained. Until Epoch scores that name it joins the released frontier as an estimate
 #   (`_aeci_estimates`), at this row's AECI less the newest scored Claude's gap.
 # metr_model: the same model in `metr_aeci.csv`, matched by date (Aug: Model 2 on 2026-08-06;
 #   Sep: Model 4 on 2026-09-25; Fable 5.2: Model 3 on 2026-09-21; the Risk Update labels this
-#   point Claude Mythos 5.2 and says a later snapshot of METR's Model 3 was released under that name). Models 5, 6 and 7 (Oct-Nov 2026) are newer than
+#   point Claude Mythos 5.2 and says a later snapshot of METR's Model 3 was released under that name). Models 5 and 7 (Oct-Nov 2026) are newer than
 #   anything in METR's assessment; `_metr_on_eci` adds them to the internal models.
 lab,model,date,aeci,kind,epoch_model,metr_model,released_as,released
 Anthropic,Claude 2,2023-07-11,117.0,frontier,Claude 2,,,
@@ -58,6 +59,7 @@ Anthropic,Claude Opus 5,2026-07-17,170.7,frontier,Claude Opus 5,Claude Opus 5,,
 Anthropic,Claude Fable 5.1,2026-08-07,174.6,frontier,Claude Fable 5.1,Mythos 5.1,,
 Anthropic,Claude Opus 5.5,2026-09-09,177.4,frontier,Claude Opus 5.5,Claude Opus 5.5,,
 Anthropic,Claude Fable 5.2,2026-09-22,179.4,frontier,Claude Fable 5.2,Model 3,,
+Anthropic,Claude Opus 5.6,2026-11-06,183.59,frontier,Claude Opus 5.6,,Claude Opus 5.6,2026-12-21
 OpenAI,GPT-4,2023-06-13,120.2,frontier,GPT-4 (Jun 2023),,,
 OpenAI,GPT-4 Turbo,2023-11-06,123.3,frontier,GPT-4 Turbo (Nov 2023),,,
 OpenAI,GPT-4o,2024-05-13,127.3,frontier,GPT-4o (May 2024),,,
@@ -78,5 +80,4 @@ Anthropic,Sep 2026 model,2026-09-25,181.8,internal,,Model 4,,
 Anthropic,Mythos Preview Early,2026-02-24,163.97,internal,,Mythos Preview Early,,
 Anthropic,Model 2 Early,2026-07-10,172.05,internal,,Model 2 Early,,
 Anthropic,Model 5,2026-10-21,179.99,internal,,,,
-Anthropic,Model 6,2026-11-06,183.59,internal,,,Claude Opus 5.6,2026-12-21
 Anthropic,Model 7,2026-11-10,187.7,internal,,,,

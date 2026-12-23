@@ -864,7 +864,11 @@ class TestDefaultValues:
         at.toggle(key="eci_internal").set_value(True).run()
         # A single lab takes its own best split, not the US-wide name.
         at.selectbox(key="eci_entity_a").set_value("Anthropic").run()
-        assert at.selectbox(key="eci_bp1_select").value == "Claude Sonnet 4.5"
+        fr = [m for m in m_eci._eci_entity_models("Anthropic", internal=True, trained=True)
+              if m['is_frontier']]
+        best = fr[m_eci._eci_default_break_idx(fr, named=None)]['display_name']
+        assert at.selectbox(key="eci_bp1_select").value == best
+        assert best not in m_eci._ECI_DEFAULT_BREAK
         lo = at.number_input(key="eci_custom_ppy_lo").value
         hi = at.number_input(key="eci_custom_ppy_hi").value
         assert hi == pytest.approx(4 * lo, rel=0.05)
@@ -2148,6 +2152,16 @@ class TestRsiTab:
                 if s.get("y0") == s.get("y1") == d_rsi._RSI_AL5_TARGET]
         assert len(bars) == 1
 
+    def test_the_limited_claude_note_is_on_both_research_benchmarks(self):
+        """Fable 5.2 is trained to be limited at LLM research: TasteVal's and
+        RSI Bench's opening lines both say so, with the footnote."""
+        lines = [str(m.value) for m in self._rsi_app().markdown
+                 if "Claude Fable 5.2 is" in str(m.value)]
+        assert len(lines) == 2
+        assert any("eight AI R&D tasks" in l for l in lines)
+        assert any("45 short LLM research tasks" in l for l in lines)
+        assert all("internal research models have no such limit" in l for l in lines)
+
     def test_tasteval_section_charts_without_dating(self):
         """TasteVal: the multiplier against the 1× expert line, run on as a fan
         from the post-break fit with today's diamond, then the paper's
@@ -2311,7 +2325,7 @@ class TestTakeoffTab:
         assert set(later) == {"Later internal (Anthropic's chart): ECI, projected",
                               "Later internal: Anthropic's own AECI"}
         for d in later.values():
-            assert [t.split(" (internal)")[0] for t in d["hovertext"]] == ["Model 5", "Model 6", "Model 7"]
+            assert [t.split(" (internal)")[0] for t in d["hovertext"]] == ["Model 5", "Model 7"]
 
 
     def test_jump_bar_targets_every_heading(self):
