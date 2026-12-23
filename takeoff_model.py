@@ -1222,13 +1222,12 @@ def _k_draw(i, d, s, a, o):
         compute_log = base + boost_log + boost_step / 2
         uncut_base = base + cut_at(mid)
         if s.own_experiments:
-            if s.has_epath:
-                level = _k_paths_at(a.epath_logs[i], a.epath_years, mid)
-            else:
-                level = (d.exp_rate[i] * _k_min(mid, s.slow_at)
-                         + d.exp_late[i] * _k_max(mid - s.slow_at, 0.0))
+            level = (d.exp_rate[i] * _k_min(mid, s.slow_at)
+                     + d.exp_late[i] * _k_max(mid - s.slow_at, 0.0))
             exp_log = (d.exp_share[i] * level - uncut_base if d.has_history[i]
                        else d.exp_growth[i] * mid)
+            if s.has_epath:              # policy's departure counts whole
+                exp_log += _k_paths_at(a.epath_logs[i], a.epath_years, mid) - level
         else:
             exp_log = ((d.exp_share[i] - 1) * uncut_base if d.has_history[i]
                        else d.exp_growth[i] * mid)
@@ -1940,9 +1939,11 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
     frontier's, which leaves the model as it was. `compute_path` and
     `experiment_path`, each (years, logs per draw x years), replace those
     constant rates with paths (log compute against today's), as when policy
-    bends a country's compute; `compute_rates` / `experiment_rates` then only
-    set the history-free parts (the serial speed-up's clock, the reported
-    rates). Neither slows from `compute_slow_years`: a path carries its own.
+    bends a country's compute; `compute_rates` then only sets the
+    history-free parts (the serial speed-up's clock, the reported rates). An
+    experiment path's departure from `experiment_rates` counts whole: the
+    fitted share, often 0 for a slow follower, applies to those rates alone.
+    Neither slows from `compute_slow_years`: a path carries its own.
     The post-RSI `rsi_compute_boost` multiplies a compute path's own rise,
     so a flat or falling path gets no boost.
 
@@ -2725,10 +2726,12 @@ def simulate(params=None, n=1000, step=1 / 52, onset_years=None, experiment_slop
         # take a `compute_cut` whole.
         uncut_base = base_compute_log + cut_log(t + dt / 2)
         if own_experiments:
-            exp_level = (log_level(t + dt / 2, exp_rate, exp_late, slow_at) if epath is None
-                         else _paths_at(epath[1], epath[0], t + dt / 2, all_rows))
+            exp_level = log_level(t + dt / 2, exp_rate, exp_late, slow_at)
             exp_log = np.where(has_history, exp_share * exp_level - uncut_base,
                 exp_growth * (t + dt / 2))
+            if epath is not None:        # policy's departure counts whole
+                exp_log = exp_log + (_paths_at(epath[1], epath[0], t + dt / 2, all_rows)
+                                     - exp_level)
         else:
             exp_log = np.where(has_history, (exp_share - 1) * uncut_base,
                                exp_growth * (t + dt / 2))

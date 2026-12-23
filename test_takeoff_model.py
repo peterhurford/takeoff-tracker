@@ -1055,6 +1055,28 @@ def test_distill_and_leak_may_differ_by_draw():
         assert np.median(each[ch][20:, 12]) > np.median(flat[ch][20:, 12])
 
 
+def test_a_cut_to_experiment_compute_slows_a_follower_whose_share_is_zero():
+    """An experiment path equal to the constant rates changes nothing; one cut
+    below them slows every scenario, a slow follower's zero fitted share included."""
+    params, lead, eci, fol = _leader_and_follower(distill=0.0, leak=0.0)
+    params, n = dict(params, compute_slowdown=100), len(eci)   # no slowdown in the path
+    rates, grid = np.full(n, 0.8), np.linspace(0, params["years"], 73)
+    level = rates[:, None] * grid[None, :]
+
+    def gained(cut=None):
+        path = None if cut is None else (grid, level + cut * np.minimum(grid, 2.0) / 2)
+        r = tk.simulate(params, n=n, onset_years=np.full(n, np.inf),
+                        software_scale=np.full(n, 0.05), coding_capability=np.full(n, 230.0),
+                        coding_weights=fol["weights"], follower=fol, experiment_rates=rates,
+                        historical_experiment_rate=1.2, experiment_path=path)
+        return r["workflow_progress"]["software_realized_log"][:, -1]
+    free = gained()
+    assert np.allclose(gained(0.0), free, rtol=1e-6)
+    cut, climbing = gained(-1.5), free < 20           # the rest end at the ceiling
+    assert np.all(cut <= free + 1e-3) and climbing.mean() > 0.5
+    assert np.all(cut[climbing] < free[climbing] - 1e-6)
+
+
 def test_a_follower_needs_its_inputs():
     params, lead, eci, fol = _leader_and_follower()
     with pytest.raises(ValueError, match="needs"):

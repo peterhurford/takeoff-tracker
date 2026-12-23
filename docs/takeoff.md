@@ -567,7 +567,10 @@ US* lines are paired per-draw gaps (`_tk_gap`, censored like the takeoff gaps). 
    (`tk_cn_compute`, the export-control band by default) against ×2.12 history;
    experiments on China's total installed compute from `china_compute_sources.csv`
    (`_CN_TK_EXP_HIST_YEARS` history, `_CN_TK_EXP_FWD_YEARS` projection, lognormal
-   `_CN_TK_EXP_SPREAD`).
+   `_CN_TK_EXP_SPREAD`). The fitted share of that growth is 0 in most of China's scenarios
+   (its measured research pace is slow), so a policy cut to installed compute is taken
+   whole instead of at that share, or no chip control would reach China's research
+   (`test_a_cut_to_experiment_compute_slows_a_follower_whose_share_is_zero`).
 4. **The ECI path is floored like the US's** (China's own slope for
    `_TK_ECI_FLOOR_YEARS`, fading), and the source table (`_cn_tk_source_rows`) quotes
    each source's median gain, which need not add to the median total.
