@@ -178,8 +178,9 @@ difficulty = 0.5 / r (`_TK_R_REF_PARALLEL`, the default exponent), so the parall
 setting moves returns to inputs only, not difficulty
 (`test_parallelization_does_not_move_difficulty`). It still moves dates through the
 experiment calibration: a higher exponent lets compute and coding explain more of the
-observed experiment growth, leaving a lower fitted judgment elasticity (at `cal_weight` 0
-it moves nothing). The pace-factor chart (`_tk_factors_fig`) is capped at
+observed experiment growth, leaving a lower fitted judgment elasticity (only with `cal_weight` above
+its default of 0, which leaves the fit out because an experiment count cannot see better-chosen
+experiments). The pace-factor chart (`_tk_factors_fig`) is capped at
 `_TK_FACTOR_VIEW`; `_tk_multiply_fig` restates it at the median RSI date (else the view's
 end) as log-scale steps from today's pace, ending on the net pace's own median, not the
 steps' product, since medians don't multiply. `_tk_flow_dot` (graphviz) draws evidence → measured rate → conversion →

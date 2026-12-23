@@ -425,7 +425,8 @@ def _tk_multiply_fig(result, pace_today, at_years, at_label):
     product = 10 ** level
     names.append(f"Net pace ({at_label})")
     bases.append(0.0)
-    heights.append(np.log10(net))
+    # A runaway median pace can overflow to inf: hold the bar at the factors' own bound.
+    heights.append(lg(np.log(net)) if net > 0 else 0.0)
     colors.append("#333")
     texts.append(f"{net:.3g}×")
     hovers.append(f"Median net pace: {net:.3g}× 2025<br>The product of the medians "
@@ -441,7 +442,7 @@ def _tk_multiply_fig(result, pace_today, at_years, at_label):
                       line=dict(color="#999", width=1, dash="dot"))
     tops = [b + h for b, h in zip(bases, heights)] + bases
     lo, hi = np.floor(min(tops)) - 0.3, np.ceil(max(tops)) + 0.5
-    ticks = np.arange(np.floor(lo), np.ceil(hi) + 1)
+    ticks = np.arange(np.floor(lo), np.ceil(hi) + 1, max(1, np.ceil((hi - lo) / 12)))
     fig.update_layout(
         height=340, margin=dict(l=55, r=20, t=20, b=40), showlegend=False,
         yaxis=dict(title="× 2025 (log)", range=[lo, hi], tickvals=ticks,
@@ -1563,7 +1564,9 @@ def _tk_adv_calibration(number):
            "validated discoveries. Existing activity is normalized at today.")
     number("Weight on empirical feedback estimate (%)", "cal_weight", 0.0, 100.0, 5.0,
            "Blends the experiment-based estimate with the research-quality elasticity "
-           "prior. Aggregate observations are confounded, not a causal estimate.")
+           "prior. Off by default: it counts experiments and assumes each is as useful as "
+           "before, so it cannot see AI choosing better ones. Aggregate observations "
+           "are confounded, not a causal estimate.")
     number("Compute growth over evidence window (×)", "cal_compute", 1.0, 20.0, 0.1,
            "Assumption: OpenAI reports compute growth but does not quantify it here.")
     number("Effective compute growth over evidence window (×)", "cal_capability", 1.01, 20.0, 0.1,

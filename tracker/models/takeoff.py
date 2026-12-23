@@ -224,7 +224,7 @@ _TK_ECI_TODAY = round(2 * _metr_local_slope(
 _TK_DEFAULTS = {"tk_" + k: v for k, v in takeoff.DEFAULTS.items()
                 if k not in _TK_NOT_WIDGETS}
 _TK_DEFAULTS.update({
-    "tk_end_year": 2030, "tk_cal_weight": 50.0, "tk_cal_compute": 2.0,
+    "tk_end_year": 2030, "tk_cal_weight": 0.0, "tk_cal_compute": 2.0,
     "tk_cal_capability": 2.0, "tk_cal_yield": 1.0, "tk_cal_validated": 0.0,
     "tk_measure_baseline": 0.0, "tk_measure_before": 0.0, "tk_measure_now": 0.0,
     "tk_eci_today": _TK_ECI_TODAY,
@@ -1573,8 +1573,11 @@ def _tk_math_experiments(c):
         "*Judgment* is the rest, read through T against the window's effective compute "
         "growth (0 if the rest is below 1):",
         rf"$$q = \frac{{{c['residual']:.2f}}}{{{c['labor_part']:.2f}}} = {c['quality']:.2f}\times, \qquad e = \frac{{\ln(({c['quality']:.2f} - 1 + {T:g})/{T:g})}}{{\ln {c['cap']:.2f}}} = {c['fitted']:.2f}$$",
-        f"Blended with step 4's reading at {w:g}% on this fit (sidebar *Weight on "
-        "empirical feedback estimate*):",
+        ("Not used by default: the check counts experiments and holds the use of each "
+         "unchanged, so it cannot see better-chosen ones. Step 4's reading stands (sidebar "
+         "*Weight on empirical feedback estimate*):" if w == 0 else
+         f"Blended with step 4's reading at {w:g}% on this fit (sidebar *Weight on "
+         "empirical feedback estimate*):"),
         rf"$${1 - w / 100:g} \times {c['judgment_set']:.2f} + {w / 100:g} \times {c['fitted']:.2f} = \mathbf{{{c['judgment_used']:.2f}}}$$",
     ]
 

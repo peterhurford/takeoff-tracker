@@ -2583,9 +2583,11 @@ class TestTakeoffTab:
         at = self._app()
         at.number_input(key="tk_seed").set_value(81219).run()
         r = captured[-1]
-        assert r["params"]["taste_slope"] != at.number_input(key="tk_taste_slope").value
-        at.number_input(key="tk_cal_weight").set_value(0.0).run()
-        assert captured[-1]["params"]["taste_slope"] == at.number_input(key="tk_taste_slope").value
+        # Default 0: a count of experiments cannot see better-chosen ones.
+        assert at.number_input(key="tk_cal_weight").value == 0
+        assert r["params"]["taste_slope"] == at.number_input(key="tk_taste_slope").value
+        at.number_input(key="tk_cal_weight").set_value(50.0).run()
+        assert captured[-1]["params"]["taste_slope"] != at.number_input(key="tk_taste_slope").value
         at.number_input(key="tk_cal_weight").set_value(100.0)
         at.number_input(key="tk_cal_validated").set_value(1.0).run()
         assert captured[-1]["params"]["taste_slope"] == 0

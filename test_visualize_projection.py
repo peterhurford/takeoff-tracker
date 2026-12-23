@@ -5789,6 +5789,18 @@ class TestDcCtyPlanSlip:
         assert q is not None and 0.1 < q < 0.9
 
 
+def test_multiply_fig_survives_a_runaway_pace():
+    """An overflowed median pace draws a bounded bar and a short axis, not a crash."""
+    keys = ("compute", "labor", "ai", "judgment", "difficulty")
+    result = {"workflow_progress": {
+        "years": np.array([0.0, 1.0]), "pace_2025_quantiles": np.full((2, 3), np.inf),
+        "factor_medians": {k: np.array([0.0, 900.0]) for k in keys}}}
+    fig, _, net = t_takeoff._tk_multiply_fig(result, 1.8, 1.0, "Jan 2028")
+    assert np.isinf(net)
+    assert np.isfinite(fig.data[0].y).all()
+    assert len(fig.layout.yaxis.tickvals) < 20
+
+
 class TestPacing:
     """The Pacing tab: threshold menu, crossing math, and the entity roster."""
 
