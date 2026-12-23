@@ -305,6 +305,17 @@ Rates are power growth times compute per watt (×1.3–1.6/yr, as in 2). They sp
 - **Guards:** `TestExportLaw`.
 - **Revisit when:** the bill is signed, vetoed or lapses into law; BIS sets the remote-access threshold or licenses the Johor sites; the Netherlands and Japan match the tool controls or not; CTS re-runs its paper with the act.
 
+### 17. Distillation after the labs' 2026 defenses (`tk_cn_distill`)
+
+- **Value:** 75% of the rate measured since 2024. Peter's call, Dec 23, 2026; 100% before.
+- **Evidence:** Anthropic's classifiers cut the reasoning tokens distillers extract from its platform 10-100x ([Oct 2026](https://www.anthropic.com/news/distillation-defenses)). OpenAI's red-team extraction of protected reasoning fell from 54.0% to 0.2% (earlier request) and 22.9% to 0.9% (current one) between GPT-6 Astra and GPT-6.2 Astra ([Nov 2026](https://openai.com/index/combatting-adversarial-distillation/)). Google is rolling out similar changes.
+- **Derivation:** IFP's ~25% of the channel per 10x less data, at the low end of Anthropic's range: a 90% cut keeps 75%; 99% would keep half.
+- **Why the low end:** both results are self-reported, OpenAI's is a test and not observed theft, Anthropic has not faced a sophisticated persistent attempt and does not claim it lasts, other labs' models stay open to it, and visible answers still teach. OpenAI found exact reasoning traces did not always beat summaries.
+- **Pacing's distillation cut stacks on it:** its 95% setting keeps 67% of this 75%.
+- **Effect (Dec 23, 2026, export-control law on):** China passes a US stopped Apr 1, 2027 after 36 months, not 34; its median full RSI goes from Dec 2028 to Jan 2029. Section 16's results are at 100%.
+- **Guard:** `test_the_default_distillation_is_the_labs_reported_cut`.
+- **Revisit when:** a lab reports the cut holding or failing, or Chinese models released after the defenses give a new catch-up rate (then drop this and use the measured rate).
+
 ## Checked and deliberately left alone
 
 - **Catalogue coverage.** It holds ~0.94 GW of IT power in China at end-2026, against SemiAnalysis's 24 GW national fleet (~4%; the US is ~25%). That is irrelevant to largest-site views as long as the largest sites are present.

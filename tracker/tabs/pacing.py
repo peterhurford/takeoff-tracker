@@ -44,7 +44,7 @@ from tracker.models.china import (
 )
 from tracker.models.rsi_evidence import _RSI_DEFAULTS
 from tracker.models.takeoff import (
-    _tk_seed, _tk_ultra_eci,
+    _TK_DEFAULTS, _tk_seed, _tk_ultra_eci,
 )
 from tracker.models.pacing import (
     _pc_add_phase, _pc_buildup_clock, _pc_clamp_end, _pc_warp_traj, _PC_AI_OPTIONS, _pc_ai_rule, _pc_lag_rule, _PC_LAG_OPTIONS, _pc_apply_preset, _pc_at_years, _PC_BAN_OPTIONS,
@@ -1257,7 +1257,10 @@ def _pc_render_access_levers(lv, no_pace):
     lv.stop_dist = st.checkbox(
         "Cut Chinese distillation as of today", key="pc_stop_dist",
         help="API-level controls and labs coordinating against "
-             "harvesting US model outputs: the distillation channel is cut "
+             "harvesting US model outputs, beyond the defenses Takeoff "
+             "already assumes (its *Distillation* setting, "
+             f"{float(st.session_state.get('tk_cn_distill', _TK_DEFAULTS['tk_cn_distill'])):.0f}% "
+             "of the measured rate): the distillation channel is cut "
              "from today onward, by the share set below, instead of "
              "decaying only as the gap closes. The cut slows the forward "
              "rate only — measured distillation is mostly a level "

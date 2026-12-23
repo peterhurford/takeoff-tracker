@@ -559,7 +559,7 @@ US* lines are paired per-draw gaps (`_tk_gap`, censored like the takeoff gaps). 
    19%. Before today the US software path runs back at that window rate, so the leak today
    is the measured flow and grows as the US's faster climb arrives. Each leaked idea arrives
    spread evenly over `absorb` years (`takeoff.LEAK_POINTS`), so a cut fades rather than
-   steps. The sliders scale those (`tk_cn_distill`, `tk_cn_leak`, % of the measured),
+   steps. The sliders scale those (`tk_cn_distill`, 75 by default for the labs' 2026 defenses, CHINA_COMPUTE_JUDGMENTS.md, 17; `tk_cn_leak`; % of the measured),
    theft is a share of US algorithmic progress (`tk_cn_theft`, default 0); weight theft is
    not modeled here (Pacing has it). Distillation closes on the released frontier, leaked
    and stolen ideas on the trained one.

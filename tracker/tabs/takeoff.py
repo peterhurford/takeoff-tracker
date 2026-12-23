@@ -1160,9 +1160,14 @@ def _tk_cn_sidebar(number):
                           f"the export-control band ({controls}) or the band with "
                           f"China's rented sites abroad ({abroad}). Experiments "
                           "use China's whole installed compute either way.")
-        number("Distillation (% of today's measured rate)", "cn_distill", *_CN_TK_RANGES["tk_cn_distill"], 10.0,
+        number("Distillation (% of the rate measured since 2024)", "cn_distill", *_CN_TK_RANGES["tk_cn_distill"], 5.0,
                "Scales the share of the gap to the US's released frontier China closes a "
-               "year. 0 stops distillation.")
+               f"year. Default {_TK_DEFAULTS['tk_cn_distill']:.0f}: US labs' new defenses, which the "
+               "measured rate mostly predates. Anthropic reports distillers get "
+               "[90-99% less](https://www.anthropic.com/news/distillation-defenses) of Claude's "
+               "reasoning, and 10× less data costs China about a quarter of the benefit (IFP). "
+               "Our judgment: the results are self-reported and may not last. 100 is no "
+               "defenses, 0 stops distillation.")
         number("US software leaking (% of the measured share)", "cn_leak", *_CN_TK_RANGES["tk_cn_leak"], 10.0,
                "Scales the share of US algorithmic progress that reaches China a year late "
                "through papers, people and vendors: China's measured diffusion over the "

@@ -3566,7 +3566,7 @@ class TestPacingTab:
         assert "Model 4 (internal)" in us_line()
         # Pause late enough that China's ECI lies between the released
         # frontier and Model 7, where only the internal line covers it.
-        _plan(at, start=m_pacing._pc_pause_default_mo() + 6)
+        _plan(at, start=m_pacing._pc_pause_default_mo() + 8)
         on = behind()
         at.toggle(key="pc_internal").set_value(False).run()
         _assert_no_error(at, "Pacing / internal off")
@@ -4519,6 +4519,8 @@ class TestPacingTab:
         pushes China's crossing later, and cutting remote compute (on top)
         renders and never pulls it earlier."""
         at = self._app()
+        # To 2035, so enough samples cross for the settings hover to draw.
+        at.selectbox(key="pc_end_year").set_value(2035).run()
 
         def _surpass_mo(at):
             m = next(m for m in at.metric

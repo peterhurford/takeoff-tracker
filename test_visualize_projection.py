@@ -4939,6 +4939,11 @@ class TestExportLaw:
         assert f["2033"]["domestic"][0] / f["2032"]["domestic"][0] == pytest.approx(
             cap[2033] / cap[2032])
 
+    def test_the_default_distillation_is_the_labs_reported_cut(self):
+        """The low end of Anthropic's 90-99%, at IFP's loss per 10x less data."""
+        assert m_takeoff._TK_DEFAULTS["tk_cn_distill"] == pytest.approx(
+            100 * m_pacing._pc_dist_keep(90))
+
     def test_the_law_reaches_experiments_as_a_policy_path(self):
         """The calibration's forward rate is the pre-law one: folded into it,
         the cut would count only at the fitted share, 0 for most scenarios."""
@@ -8778,7 +8783,8 @@ class TestChinaTakeoff:
         assert len(keys) == 6
         cfg = m_takeoff_china._cn_tk_settings()
         assert cfg["compute"] in m_takeoff_china._CN_TK_COMPUTE_OPTIONS
-        assert cfg["distill"] == cfg["leak"] == cfg["jump_leak"] == 1.0 and cfg["theft"] == 0.0
+        assert cfg["leak"] == cfg["jump_leak"] == 1.0 and cfg["theft"] == 0.0
+        assert cfg["distill"] == 0.75
         assert cfg["jump_lag"] == 0.5
 
 

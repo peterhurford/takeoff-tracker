@@ -241,7 +241,9 @@ _TK_DEFAULTS.update({
     # China's takeoff (section 5): its compute band, and the inflow channels as
     # shares of today's measured rates (theft as a share of US algorithmic progress).
     "tk_cn_compute": "Export-control band",
-    "tk_cn_distill": 100.0, "tk_cn_leak": 100.0, "tk_cn_theft": 0.0,
+    # Distillation: US labs' late-2026 defenses, which the rate measured since 2024
+    # mostly predates (CHINA_COMPUTE_JUDGMENTS.md, 17).
+    "tk_cn_distill": 75.0, "tk_cn_leak": 100.0, "tk_cn_theft": 0.0,
     # Share of a Chinese breakthrough's novel part (1 - `jump_corr`) the US
     # gains, `tk_cn_jump_lag` months after China finds it (`_tk_inbound`):
     # publication and replication, as DeepSeek-R1 (Jan 2025) spread, a judgment.
