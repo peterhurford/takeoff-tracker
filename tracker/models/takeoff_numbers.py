@@ -37,7 +37,7 @@ from tracker.models.takeoff import (
     _tk_year_gain,
 )
 from tracker.models.takeoff_china import _cn_tk_automated_scale
-from tracker.models.takeoff_runs import _cn_tk_run, _tk_run_seeded
+from tracker.models.takeoff_runs import _cn_tk_run, _tk_run_cut_seeded, _tk_run_seeded
 
 TABLE = "takeoff_numbers.json"
 _Z80, _Z90 = NormalDist().inv_cdf(.9), NormalDist().inv_cdf(.95)
@@ -424,6 +424,19 @@ def _china(run, cn, day):
     return out
 
 
+def _ai_accel_share(day):
+    """AI's share (%) of the ECI speed-up since 2024-25: today's pace less the pace a
+    month after AI is barred from research, over today's less 2024-25's. Compute's
+    points are in both, so only algorithms' part falls."""
+    barred = _tk_run_cut_seeded(day, None, years=2, limit=(0.0, None, None))
+    # Each scenario's pace over its own today's, then the median.
+    kept = np.exp(barred["result"]["workflow_progress"]["factor_medians"]["pace"][1])
+    hist, _pace, _months, rates = _default_rates(_defaults())
+    today, then = _defaults()["eci_today"], _tk_eci_rates(takeoff.DEFAULTS, hist)["ppy"]
+    algorithms = today - rates["compute"] * hist
+    return 100 * algorithms * (1 - kept) / (today - then)
+
+
 def baseline(day):
     """The app's defaults: every summary `stats` gives, plus the first-year card's
     unit and the scales read off the run."""
@@ -437,6 +450,7 @@ def baseline(day):
     out["seed"] = _g(run["params"]["seed"])
     out["compute_x"] = _f(np.exp(np.median(res["compute"]["rate"])), 1)
     scale = _cn_tk_automated_scale(day, run["params"]["parallelization"])
+    out["ai_accel_share"] = _f(_ai_accel_share(day))
     out["cn_automated_scale"] = _f(np.median(scale), 2)
     return out
 

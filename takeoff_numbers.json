@@ -102,6 +102,7 @@
   "agent_lo": "1.7",
   "agent_share": "6.3",
   "agent_share_2030": "0.9",
+  "ai_accel_share": "77",
   "ai_speedup_yearly": "6.5",
   "al5_floor_months": "6.0",
   "al5_gap_months": "12.6",

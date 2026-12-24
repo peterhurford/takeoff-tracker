@@ -512,8 +512,8 @@ Its cached result keeps per draw only `capability_log`, `software_realized_log` 
 `compute_log` (the factor chart reads `factor_medians`; `_TK_UNREAD` lists what it drops):
 each (draws x months) array is ~3.4 MB held in memory, and Community Cloud's floor is 690 MB.
 
-**The transfer share is a prior METR's guess anchors.** `transfer` 60 makes AI ~77% of the all-lab ECI acceleration
-(pace less the pace with AI barred, over pace less 2024-25's `ppy`), near METR's ~80% for Anthropic in Oct 2026. The dates barely respond to it
+**The transfer share is a prior METR's guess anchors.** `transfer` 60 makes AI most of the all-lab ECI acceleration
+(`ai_accel_share` in `takeoff_numbers.json`: pace less the pace with AI barred, over pace less 2024-25's `ppy`), near METR's ~80% for Anthropic in Oct 2026. The dates barely respond to it
 because today's pace is an input and `_tk_taste_default` re-reads the judgment evidence at it, so this is not evidence for
 60; holding `taste_slope` fixed shows the difference it would make.
 

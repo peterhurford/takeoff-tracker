@@ -1300,7 +1300,7 @@ def _tk_sidebar_ultra(number):
         number("Extra AI research output that transfers (%)", "transfer", 0, 100, 5,
                "Discounts coding and judgment gains beyond today. Zero removes "
                "AI feedback; baseline research and compute can still improve models. "
-               "Nothing measures it. The default makes AI about 77% of the speed-up "
+               f"Nothing measures it. The default makes AI about {num('ai_accel_share')}% of the speed-up "
                "in ECI since 2024\u201325 across all labs, near METR's rough guess of 80% "
                "for Anthropic in Oct 2026. It barely moves the dates: today's pace is measured, and "
                "the judgment evidence is re-read at this share.")

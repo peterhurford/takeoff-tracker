@@ -123,14 +123,17 @@ _TYPED_OK = (
     "TasteVal's 4.9× compute multiplier", "at ~350× extrapolated",
     "AlphaEvolve's kernel ~1%", "2 of 3, on a sample of three",
     "OpenAI's measured 2% of research compute", "the 20% assumed before it",
+    "distillers get [90-99% less](https://www.anthropic.com/news/distillation-defenses)",
+    "10× less data costs China", "METR's rough guess of 80% for Anthropic in Oct 2026",
     "put it at 44–58%", "Aug 1–Oct 18", "with its 95% interval",
     # what a setting's value means, and fixed thresholds
     "−1 is a harmonic mean", "at −0.5, 4×", "0.5 gives square-root returns",
     "At 0.5, AI judgment 4× today's halves", "at least 0.5 under the largest",
     "3 is 1,000×", "rises past 2 to hold", "100 keeps today's growth",
+    "100 is no defenses",
     "50% would match the historical count", "multiple of 5 past a year",
     "90% of them within", "kept inside 1-25%", "90% between", "anchors 95% automation",
-    "under 5% in", "under 1% in", "at ECI 200",
+    "under 5% in", "under 1% in",
     "make 3+ years", "make 10+", "make 3 years or more and {}% make 10",
     "the share making 3 and 10 years", "first 2× and 3× year",
 )
