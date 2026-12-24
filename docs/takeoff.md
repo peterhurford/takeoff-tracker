@@ -865,7 +865,7 @@ things are load-bearing.
 
 The S-1/A's Q3 2026 code per engineer ("over 45 times" the 2024 average) is not a row: this series covers the quarter on one definition.
 
-OpenAI's lines changed per active contributor (`openai_code_per_contributor.csv`, `load_rsi_openai_code`) runs beside it as an orange line: each lab against its own pre-2025 average, so the slopes compare and the levels do not (OpenAI's leaves tests out). It is never fitted, and `_rsi_openai_code_shown` thins the daily 28-day average to one point a week from the chart's left edge, keeping the latest (`test_openai_line_sits_on_its_own_baseline_outside_the_fit`).
+OpenAI's lines changed per active contributor (`openai_code_per_contributor.csv`, `load_rsi_openai_code`) runs beside it as an orange line: each lab against its own pre-2025 average, so the slopes compare and the levels do not (OpenAI's leaves tests out). It never enters Anthropic's fit; averaged by quarter (`load_rsi_openai_code_quarters`) it has its own, dotted on the chart and behind the `oai_code_30x` card, in the coder blend at equal weight since Anthropic's card has passed the bar (`test_eta_reproduces_the_section_defaults`). `_rsi_openai_code_shown` thins the daily 28-day average to one point a week from the chart's left edge, keeping the latest (`test_openai_line_sits_on_its_own_baseline_outside_the_fit`).
 
 Lines changed is an output proxy a coding model inflates directly, so the caption
 and the milestone card's hover both have to keep saying it measures how much code

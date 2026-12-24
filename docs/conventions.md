@@ -120,7 +120,7 @@ keys, not caveats.
 Three mechanisms, in order of preference:
 
 1. **`st.metric(..., help=…)`** where a metric exists. Native tooltip, no raw
-   HTML. The *Capabilities Milestones* row is the worked example: ten cards,
+   HTML. The *Capabilities Milestones* row is the worked example: a card per milestone,
    each with its own note (`_notes` by slug, plus `_pc_clock_note()` for the
    release-vs-internal split), and a two-line caption under them. Widget `help=` does the same
    for controls, which is why every sidebar control has one.

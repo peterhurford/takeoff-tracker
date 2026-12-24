@@ -3731,8 +3731,9 @@ class TestRsiMilestoneCards:
             return (rows[-1]['date'], m_rsi_evidence._rsi_dir_fit(rows),
                     stats._logit(d_rsi._RSI_DIR_TARGET / 100),
                     m_pacing._pc_nextstep_eta(rows, n=4000, samples=True))
-        if which == 'code':
-            rows = d_rsi.load_rsi_code()
+        if which in ('code', 'oai_code'):
+            rows = (d_rsi.load_rsi_code() if which == 'code'
+                    else d_rsi.load_rsi_openai_code_quarters())
             return (rows[-1]['date'], m_rsi_evidence._rsi_code_fit(rows),
                     np.log(d_rsi._RSI_CODE_TARGET),
                     m_pacing._pc_rsi_code_eta(rows, n=4000, samples=True))
@@ -3741,7 +3742,7 @@ class TestRsiMilestoneCards:
                 d_rsi._rsi_auto_fit(rows), stats._logit(d_rsi._RSI_AUTO_TARGET / 100),
                 m_pacing._pc_rsi_auto_eta(rows, n=4000, samples=True))
 
-    @pytest.mark.parametrize("which", ["nextstep", "code", "rdauto"])
+    @pytest.mark.parametrize("which", ["nextstep", "code", "oai_code", "rdauto"])
     def test_eta_reproduces_the_section_defaults(self, which):
         """Same anchor, and a median around the deterministic crossing of
         the section's fitted line."""
@@ -3760,6 +3761,7 @@ class TestRsiMilestoneCards:
         retargeted bar must still find its weight."""
         slugs = [f"nextstep_{d_rsi._RSI_DIR_TARGET:.0f}",
                  f"code_{d_rsi._RSI_CODE_TARGET:.0f}x",
+                 f"oai_code_{d_rsi._RSI_CODE_TARGET:.0f}x",
                  f"rdauto_{d_rsi._RSI_AUTO_TARGET:.0f}"]
         for slug in slugs:
             assert m_pacing._PC_RSI_WEIGHTS.get(slug, 0) > 0, slug
@@ -6376,7 +6378,7 @@ class TestPacing:
             assert k in keys and defaults[k] == v, k
         for slug, w in m_pacing._PC_RSI_WEIGHTS.items():
             assert defaults[m_pacing._PC_RSI_W_KEY + slug] == w, slug
-        assert sum(m_pacing._PC_RSI_WEIGHTS.values()) == 100      # ten research cards
+        assert sum(m_pacing._PC_RSI_WEIGHTS.values()) == 110      # eleven research cards
         assert 0 <= defaults["pc_win1_start"] < m_pacing._PC_PAUSE_MO_MAX
         assert isinstance(defaults["pc_win1_start"], int)
         assert "rsi_notyet" in keys and defaults["rsi_notyet"] is False
@@ -6950,7 +6952,7 @@ class TestPacing:
             "Training run finished", today, False, 0.0, 200, "test")
         assert set(notes) == set(m_pacing._PC_RSI_WEIGHTS) | set(m_pacing._PC_RSI_CARD_ONLY)
         internal = ("cobench_", "rdauto_", "al5_", "staff_", "code_",
-                    "experiments_", "oai_horizon_")
+                    "experiments_", "oai_horizon_", "oai_code_")
         released = ("metr_", "rli_", "nextstep_", "tasteval_")
         for slug, note in notes.items():
             if slug.startswith(internal):
@@ -7543,11 +7545,11 @@ class TestMilestoneCardLayout:
             # Balanced: no row carries two more cards than another.
             assert max(sizes) - min(sizes) <= 1, (n, sizes)
 
-    def test_the_live_card_count_lays_out_four_four_four(self):
+    def test_the_live_card_count_lays_out_four_three_three_three(self):
         """The shape the RSI tab actually renders today. If a milestone is
         added or dropped, retarget this deliberately."""
-        assert len(m_pacing._PC_RSI_WEIGHTS) + len(m_pacing._PC_RSI_CARD_ONLY) == 12
-        assert m_pacing._pc_card_rows(12) == [4, 4, 4]
+        assert len(m_pacing._PC_RSI_WEIGHTS) + len(m_pacing._PC_RSI_CARD_ONLY) == 13
+        assert m_pacing._pc_card_rows(13) == [4, 3, 3, 3]
 
 
 class TestTakeoffUltraThreshold:
@@ -8600,7 +8602,8 @@ class TestPcPassed:
         first = min(r['date'] for r in d_rsi.load_rsi_survey()
                     if r['uplift'] >= m_rsi_evidence._PC_RSI_SURVEY_TARGET_X)
         assert passed[staff][0] == first
-        # Bars no series has reached stay forecasts.
+        # Bars no series has reached stay forecasts, OpenAI's code among them.
+        assert f"oai_{code}" not in passed
         assert f"rdauto_{d_rsi._RSI_AUTO_TARGET:.0f}" not in passed
 
     def test_passed_cards_are_crossings_the_check_weighs(self):

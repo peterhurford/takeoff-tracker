@@ -2080,7 +2080,7 @@ class TestRsiTab:
                    if ((sp["layout"].get("yaxis") or {}).get("title") or {}).get("text")
                    == "Code per active contributor (× own pre-2025 average)")
         names = [t.get("name") or "" for t in fig["data"]]
-        oai = next(t for t in fig["data"] if t.get("name") == "OpenAI, lines changed (not fitted)")
+        oai = next(t for t in fig["data"] if t.get("name") == "OpenAI, lines changed")
         assert oai["y"][-1] == 7.15
         assert any(n.startswith("Anthropic fitted trend") for n in names)
         assert any("The orange line is OpenAI's" in str(c.value) for c in at.caption)
@@ -2212,7 +2212,7 @@ class TestRsiTab:
         helps = {str(m.label): (m.proto.help or "") for m in at.metric}
         t = next(x.value for x in at.table if "Milestone" in x.value.columns)
         milestones = list(t["Milestone"])
-        assert len(milestones) == 10
+        assert len(milestones) == 11
         for lab in milestones:
             assert lab in helps, lab
             h = helps[lab]

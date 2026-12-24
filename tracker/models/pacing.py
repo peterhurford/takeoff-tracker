@@ -27,7 +27,8 @@ from tracker.data.rsi import (
     _RSI_DIR_N, _RSI_DIR_POS_CI, _RSI_DIR_TARGET, _RSI_EXPERIMENT_TARGET, _rsi_horizon_draws,
     _RSI_HORIZON_TARGET_HRS, _RSI_SUBSTITUTION_BAR, _RSI_SURVEY_POS_FACTOR,
     _TASTEVAL_PREDICT_DATES, _TASTEVAL_PREDICT_PUBLISHED, _TASTEVAL_PREDICT_TARGET,
-    load_rsi_automation, load_rsi_code, load_rsi_experiments, load_rsi_horizon, load_rsi_survey,
+    load_rsi_automation, load_rsi_code, load_rsi_experiments, load_rsi_horizon, load_rsi_openai_code_quarters,
+    load_rsi_survey,
 )
 from tracker.data.revenue import _ANTHROPIC_REVENUE, _OPENAI_REVENUE
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS
@@ -187,7 +188,7 @@ def _pc_ramp_for(timing_label, ramp_days, us_lag=None):
 # average of their medians. Keyed by slug because the card labels are built
 # from the target constants.
 _PC_RSI_WEIGHTS = {
-    # Equal credence across the ten research cards. AL5 is a card only
+    # Equal credence across the eleven research cards. AL5 is a card only
     # (`_PC_RSI_CARD_ONLY`), outside the blend.
     "metr_p50": 10.0,
     "metr_p80": 10.0,
@@ -199,6 +200,7 @@ _PC_RSI_WEIGHTS = {
     "oai_horizon_40h": 10.0,
     "rdauto_90": 10.0,
     "nextstep_90": 10.0,
+    "oai_code_30x": 10.0,
 }
 _PC_RSI_W_KEY = "pc_rsiw_"        # session-state prefix, one float per slug
 
@@ -1101,6 +1103,9 @@ def _pc_passed():
         (f"code_{_RSI_CODE_TARGET:.0f}x",
          [r for r in load_rsi_code() if r['fitted']], 'mult', _RSI_CODE_TARGET,
          lambda r, v: f"{v:g}\u00d7 ({r['q']})"),
+        (f"oai_code_{_RSI_CODE_TARGET:.0f}x",
+         [r for r in load_rsi_openai_code_quarters() if r['fitted']], 'mult',
+         _RSI_CODE_TARGET, lambda r, v: f"{v:.1f}\u00d7 ({r['q']})"),
         (f"experiments_{_RSI_EXPERIMENT_TARGET:.0f}x", load_rsi_experiments(),
          'mult', _RSI_EXPERIMENT_TARGET, lambda r, v: f"{v:g}\u00d7"),
         (f"oai_horizon_{_RSI_HORIZON_TARGET_HRS:.0f}h", load_rsi_horizon(), 'h50_min',
@@ -1193,7 +1198,7 @@ def _pc_milestone_draws(timing_label, today, condition, ramp_days, n, us_lag=Non
                  f"{_PC_RSI_SURVEY_TARGET_X:.0f}× is each person getting ten "
                  "people's pre-AI output, by their own report."))
     _cap.append((f"code_{_RSI_CODE_TARGET:.0f}x",
-                 f"Code per person reaches {_RSI_CODE_TARGET:.0f}×",
+                 f"Anthropic code per person reaches {_RSI_CODE_TARGET:.0f}×",
                  _pc_rsi_code_eta(load_rsi_code(), n=n, samples=True), False,
                  "The code-per-person fan above, at its defaults: OLS on "
                  "log(multiple) over the quarters from 2025 on, doubling "
@@ -1235,6 +1240,15 @@ def _pc_milestone_draws(timing_label, today, condition, ramp_days, n, us_lag=Non
                  "study's own practical ceiling \u2014 what a judge shown the "
                  "finished session scores \u2014 and the sampled turns were "
                  "selected for having room for improvement."))
+    # After the other drawn cards, so they keep their draws.
+    _cap.append((f"oai_code_{_RSI_CODE_TARGET:.0f}x",
+                 f"OpenAI code per person reaches {_RSI_CODE_TARGET:.0f}×",
+                 _pc_rsi_code_eta(load_rsi_openai_code_quarters(), n=n, samples=True), False,
+                 "The Anthropic code card's bar and fit, on OpenAI's own series: OLS on "
+                 "log(multiple) over the quarters from 2025 on, against its pre-2025 "
+                 "average. OpenAI leaves tests out and Anthropic counts them, so the same "
+                 "bar asks more of OpenAI. Lines changed is output volume, not research "
+                 "progress."))
     # Appended last, and drawn off a quantile grid, so the cards above keep
     # their draws.
     def _d(i):
@@ -1278,7 +1292,8 @@ def _pc_milestone_draws(timing_label, today, condition, ramp_days, n, us_lag=Non
 
 def _pc_rsi_components(today, timing_label, condition, ramp_days):
     data_key = repr((datasets.frontier_all(), datasets.rli_frontier_all(), datasets.rsi_frontier_all(), load_rsi_survey(),
-                     load_rsi_code(), load_rsi_experiments(), load_rsi_horizon(),
+                     load_rsi_code(), load_rsi_openai_code_quarters(),
+                     load_rsi_experiments(), load_rsi_horizon(),
                      datasets.rsi_dir_frontier_all(),
                      _OPENAI_REVENUE, _ANTHROPIC_REVENUE, _pc_al5_lag_days()))
     return _pc_milestone_components(timing_label, today, condition, ramp_days,

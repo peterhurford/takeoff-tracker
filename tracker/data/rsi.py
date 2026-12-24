@@ -414,13 +414,19 @@ def load_rsi_code():
     """One row per quarter: the mean of its weeks, dated at the middle of the
     days it covers, so a quarter still running (`partial`: its last week ends
     over a week before the quarter does) is dated earlier than its midpoint."""
-    weeks = {}
     with data_path('anthropic_code_per_contributor.csv').open() as f:
-        for r in csv.DictReader(line for line in f if not line.startswith('#')):
-            d = datetime.strptime(r['date'], '%Y-%m-%d')
-            weeks.setdefault(f"{d.year}Q{(d.month + 2) // 3}", []).append((d, float(r['mult'])))
+        return _rsi_code_quarters(
+            [(datetime.strptime(r['date'], '%Y-%m-%d'), float(r['mult']))
+             for r in csv.DictReader(line for line in f if not line.startswith('#'))])
+
+
+def _rsi_code_quarters(points):
+    """`load_rsi_code`'s quarterly rows from (date, multiple) points."""
+    by_q = {}
+    for d, mult in points:
+        by_q.setdefault(f"{d.year}Q{(d.month + 2) // 3}", []).append((d, mult))
     rows = []
-    for q, pts in sorted(weeks.items()):
+    for q, pts in sorted(by_q.items()):
         start, end = _rsi_code_span(q)
         last = max(d for d, _m in pts)
         partial = (end - last).days > 7
@@ -432,8 +438,9 @@ def load_rsi_code():
 
 
 # OpenAI's lines changed per active contributor (Nov 2026 post, updated Dec), daily, on its own
-# pre-2025 = 1x baseline: drawn beside Anthropic's series as a cross-lab check, never
-# fitted: it is another lab's, and leaves tests out where Anthropic's counts them.
+# pre-2025 = 1x baseline: drawn beside Anthropic's series, with its own fit and milestone card
+# (`load_rsi_openai_code_quarters`), never pooled: it leaves tests out where Anthropic's
+# counts them.
 _RSI_OPENAI_CODE_SOURCE_URL = (
     "https://openai.com/index/research-acceleration-jagged-frontier/")
 
@@ -445,6 +452,13 @@ def load_rsi_openai_code():
         return [{'date': datetime.strptime(r['date'], '%Y-%m-%d'),
                  'mult': float(r['mult'])}
                 for r in csv.DictReader(line for line in f if not line.startswith('#'))]
+
+
+@st.cache_data
+def load_rsi_openai_code_quarters():
+    """OpenAI's daily series averaged by quarter, in `load_rsi_code`'s shape, so its
+    card is fitted by the same rule."""
+    return _rsi_code_quarters([(r['date'], r['mult']) for r in load_rsi_openai_code()])
 
 
 def _rsi_openai_code_shown():

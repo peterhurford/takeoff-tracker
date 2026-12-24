@@ -273,8 +273,8 @@ weight rather than the exclusion it got at the old 40h bar), `_pc_rli_eta()` for
 reaching `_RSI_SUBSTITUTION_BAR` (Anthropic's own full-substitution bar, which the
 RSI tab dates too), `_pc_rsi_survey_eta()` for self-reported staff speedup reaching
 `_PC_RSI_SURVEY_TARGET_X` (about a doubling and a half past the most recent round),
-`_pc_rsi_code_eta()` for merged code per Anthropic contributor reaching
-`_RSI_CODE_TARGET`, `_pc_rsi_auto_eta()` for the AL4 share of Anthropic's model
+`_pc_rsi_code_eta()` for code per Anthropic contributor, and on its own card per OpenAI
+contributor, reaching `_RSI_CODE_TARGET`, `_pc_rsi_auto_eta()` for the AL4 share of Anthropic's model
 R&D work reaching `_RSI_AUTO_TARGET` (the app's bar, not the post's — see the
 RSI tab section in `docs/takeoff.md`), `_pc_rsi_al5_eta()` for the AL5 share — model R&D with no
 human in the loop — reaching `_RSI_AL5_TARGET`, the same 90% bar, which is
@@ -356,12 +356,12 @@ blend would shrink to the last unpassed one (`TestPcPassed`).
 
 Under the cards sits *Automated coder projection* (`_pc_render_rsi_blend()`):
 no single benchmark defines the threshold, so each milestone is treated as one
-candidate definition and `_PC_RSI_WEIGHTS` as the credence each gets: 10 for each of the ten
+candidate definition and `_PC_RSI_WEIGHTS` as the credence each gets: 10 for each of the eleven
 research cards; AL5 is not in the projection at all. The result
 is `_pc_rsi_blend()`, the **mixture of their date distributions, not an average
 of their medians**, drawn as a CDF (`_pc_rsi_dist_fig()`) between the
 cards and the weights table — cumulative rather than a density because a mixture
-of ten components is lumpy where they sit and the bin width becomes a
+of eleven components is lumpy where they sit and the bin width becomes a
 presentation choice, while "X% by date D" is the question the section answers.
 Sampled daily with an x-spike so the hover tracks continuously; the axis runs
 to the tab's *Project through* year end (`rsi_end_year`, threaded through as

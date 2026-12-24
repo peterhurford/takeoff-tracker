@@ -37,7 +37,7 @@ from tracker.data.rsi import (
     _tasteval_predict_fan, _TASTEVAL_PREDICT_FLOOR, _TASTEVAL_PREDICT_HELDOUT,
     _tasteval_predict_mase, _TASTEVAL_PREDICT_MID, _TASTEVAL_PREDICT_RATE,
     _TASTEVAL_PREDICT_TARGET, _TASTEVAL_BOARD_URL, _TASTEVAL_SOURCE_URL, load_rsi_automation,
-    load_rsi_code, load_rsi_completion, load_rsi_experiments, load_rsi_horizon, load_rsi_survey,
+    load_rsi_code, load_rsi_completion, load_rsi_experiments, load_rsi_horizon, load_rsi_openai_code_quarters, load_rsi_survey,
     load_rsi_task_success, load_tasteval,
 )
 from tracker.data.aeci import load_anthropic_aeci, load_metr_aeci
@@ -812,7 +812,7 @@ def _render_rsi_code(end_year):
     rows = load_rsi_code()
     base, icpt, slope = _rsi_code_fit(rows)
     cur = rows[-1]
-    oai = _rsi_openai_code_shown()
+    oai, oai_q = _rsi_openai_code_shown(), load_rsi_openai_code_quarters()
 
     def _build():
         fig = go.Figure()
@@ -849,11 +849,24 @@ def _render_rsi_code(end_year):
         else:
             x_end, y_top = cur['date'], _RSI_CODE_TARGET * 1.3
 
-        # OpenAI's series for comparison: its own pre-2025 = 1x baseline, outside the fit.
+        # OpenAI's series on its own pre-2025 = 1x baseline, outside Anthropic's fit; its
+        # own trend, the one its card dates, runs dotted to the axis's end.
+        o_base, o_icpt, o_slope = _rsi_code_fit(oai_q)
+        if o_slope > 0:
+            o_days = np.linspace(0, (x_end - o_base).days, 60)
+            o_y = np.exp(o_icpt + o_slope * o_days)
+            o_dates = [o_base + timedelta(days=float(d)) for d in o_days]
+            fig.add_trace(go.Scatter(
+                x=o_dates, y=o_y, mode='lines',
+                line=dict(color='#e67e22', width=1.5, dash='dot'),
+                name=f"OpenAI fitted trend (2×:{np.log(2) / o_slope:.0f}d)",
+                hovertext=[f"{d:%b %d, %Y}<br>OpenAI trend: {y:.1f}×"
+                           for d, y in zip(o_dates, o_y)],
+                hoverinfo='text'))
         fig.add_trace(go.Scatter(
             x=[r['date'] for r in oai], y=[r['mult'] for r in oai],
             mode='lines', line=dict(color='#e67e22', width=2),
-            name="OpenAI, lines changed (not fitted)",
+            name="OpenAI, lines changed",
             hovertext=[f"{r['date']:%b %d, %Y}<br>OpenAI: {r['mult']:.2f}× its pre-2025 "
                        "average<br>lines changed per active contributor, 28-day "
                        "average, tests excluded" for r in oai],
@@ -922,7 +935,7 @@ def _render_rsi_code(end_year):
     _fn_caption(
         "Output volume, not research progress; the last quarter is partial "
         "and the fit uses the quarters from 2025 on. The orange line is OpenAI's, "
-        "for comparison only. Sources: "
+        "fitted on its own. Sources: "
         f"[Anthropic, *How AI is changing AI research*]({_RSI_CODE_SOURCE_URL}), "
         f"digitized from the figure and averaged by quarter; [OpenAI, *The jagged frontier*]"
         f"({_RSI_OPENAI_CODE_SOURCE_URL}), the chart's own data.",
@@ -931,7 +944,8 @@ def _render_rsi_code(end_year):
                                         "lab against its own pre-2025 average. "
                                         "Anthropic's count includes tests, so the "
                                         "two levels are not like for like; the "
-                                        "slopes are the comparison. Not fitted."),
+                                        "slopes are the comparison. Its card dates "
+                                        "its own trend, by the same rule."),
         ("Output volume", "Lines changed per contributor. A coding model "
                           "writes more lines for the same task, so some of "
                           "the multiple is verbosity rather than work done "
