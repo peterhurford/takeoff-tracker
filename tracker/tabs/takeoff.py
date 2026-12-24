@@ -2442,8 +2442,8 @@ def _tk_render_human_shares():
                 f"{first_under(total, 0.01)}, as AL5 arrives. The OpenAI column is a cross-check.",
                 ("The OpenAI column",
                  "Share of OpenAI coding-agent sessions finished with no human intervention, "
-                 "by O*NET work category, Aug 1\u2013Oct 18 2026, with its 95% interval "
-                 "(OpenAI, Research acceleration, Nov 2026). It is success on the tasks "
+                 "by O*NET work category, Aug 1\u2013Nov 24 2026, with its 95% interval "
+                 "(OpenAI, Research acceleration, updated Dec 2026). It is success on the tasks "
                  "people chose to delegate, not a share of hours, so it cannot set these "
                  "priors; but it runs the other way: OpenAI's agents do worst on building "
                  "and best on deciding and communicating, where the priors keep people "

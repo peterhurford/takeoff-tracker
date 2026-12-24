@@ -431,7 +431,7 @@ def load_rsi_code():
     return rows
 
 
-# OpenAI's lines changed per active contributor (Nov 2026 post), daily, on its own
+# OpenAI's lines changed per active contributor (Nov 2026 post, updated Dec), daily, on its own
 # pre-2025 = 1x baseline: drawn beside Anthropic's series as a cross-lab check, never
 # fitted: it is another lab's, and leaves tests out where Anthropic's counts them.
 _RSI_OPENAI_CODE_SOURCE_URL = (

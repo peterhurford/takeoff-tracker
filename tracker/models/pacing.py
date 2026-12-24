@@ -1222,8 +1222,8 @@ def _pc_milestone_draws(timing_label, today, condition, ramp_days, n, us_lag=Non
                  "latest month. The horizon is the human task length at which "
                  "OpenAI's coding agents finish half their internal research "
                  "sessions with no intervention; "
-                 f"{_RSI_HORIZON_TARGET_HRS:.0f}h is one work-week. One lab, eight "
-                 "months, and a delegated task mix that is lengthening."))
+                 f"{_RSI_HORIZON_TARGET_HRS:.0f}h is one work-week. One lab, "
+                 f"{len(load_rsi_horizon())} months, and a delegated task mix that is lengthening."))
     _cap.append((f"nextstep_{_RSI_DIR_TARGET:.0f}",
                  f"Next-step judgment reaches {_RSI_DIR_TARGET:.0f}%",
                  _pc_nextstep_eta(datasets.rsi_dir_frontier_all(), n=n, samples=True), True,

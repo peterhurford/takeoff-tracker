@@ -1022,14 +1022,14 @@ def _render_rsi_experiments(end_year):
     st.plotly_chart(_fig_memo(_build), width='stretch', theme=None)
     _fn_caption(
         f"Source: [OpenAI, *Research acceleration*]({_RSI_EXPERIMENT_SOURCE_URL}), "
-        "‘Research experiments per active experimenter’ (Nov 2026); values read from "
-        "all 41 of the chart's point labels. "
+        "‘Research experiments per active experimenter’ (updated Dec 2026); all "
+        f"{len(rows)} weekly values, from the chart's data. "
         "Experiment volume is a proxy for research progress. Projection bands are illustrative.",
         ("Experiment volume is a proxy for research progress",
          "The source does not control for compute growth or changes in who runs "
          "experiments. More experiments do not necessarily imply more useful results."),
         ("Projection bands are illustrative",
-         "OLS on log(multiple), January–October 2026. An 80% doubling-time range "
+         f"OLS on log(multiple), {rows[0]['date']:%B}–{cur:%B %Y}. An 80% doubling-time range "
          "of half to twice the fitted value and an 80% position range of fitted "
          "value divided/multiplied by 1.3. These are modeling assumptions, not "
          "source error bars; overlapping four-week averages are correlated."))
@@ -1126,8 +1126,8 @@ def _render_rsi_horizon(end_year):
     first, last = rows[0], rows[-1]
     _fn_caption(
         f"Source: [OpenAI, *Research acceleration*]({_RSI_EXPERIMENT_SOURCE_URL}), "
-        "‘Zero-intervention success by estimated human task duration’ (Nov 2026), "
-        f"{first['start']:%B}–{last['end']:%B %-d, %Y}, from the chart's point labels. "
+        "‘Zero-intervention success by estimated human task duration’ (updated Dec 2026), "
+        f"{first['start']:%B}–{last['end']:%B %-d, %Y}, from the chart's data. "
         "About a tenth of METR's horizon for the same models. The 80% horizon is "
         "extrapolated. Projection bands are illustrative.",
         ("The 80% horizon is extrapolated",
@@ -1210,7 +1210,7 @@ def _render_rsi_completion():
     _fn_caption(
         f"Sources: [Anthropic, *How AI is changing AI research*]({_RSI_AUTO_SOURCE_URL}), Figure "
         f"A1 (Dec 2026), read off the chart; [OpenAI, *Research acceleration*]"
-        f"({_RSI_EXPERIMENT_SOURCE_URL}) (Nov 2026). Drawn at each bin's midpoint. "
+        f"({_RSI_EXPERIMENT_SOURCE_URL}) (updated Dec 2026). Drawn at each bin's midpoint. "
         "Not a forecast input.",
         ("Drawn at each bin's midpoint",
          "The geometric midpoint; the open-ended bins at each end are placed by assumption "

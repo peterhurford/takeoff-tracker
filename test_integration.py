@@ -2081,7 +2081,7 @@ class TestRsiTab:
                    == "Code per active contributor (× own pre-2025 average)")
         names = [t.get("name") or "" for t in fig["data"]]
         oai = next(t for t in fig["data"] if t.get("name") == "OpenAI, lines changed (not fitted)")
-        assert oai["y"][-1] == 6.69
+        assert oai["y"][-1] == 7.15
         assert any(n.startswith("Anthropic fitted trend") for n in names)
         assert any("The orange line is OpenAI's" in str(c.value) for c in at.caption)
 

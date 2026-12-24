@@ -3169,11 +3169,11 @@ class TestRsiCompletion:
         rows = d_rsi.load_rsi_completion()
         assert len(rows) == 28
         assert all(r['lo90'] <= r['success'] <= r['hi90'] for r in rows)
-        # "about 20% to about 50%" at two to four hours; OpenAI's 23% to 46%.
+        # "about 20% to about 50%" at two to four hours; OpenAI's 23% to 45%.
         ours = [r['success'] for r in rows if r['bin'] == '2-4h']
         theirs = [r['success'] for r in d_rsi.load_rsi_task_success() if r['bin'] == '2-4h']
         assert (ours[0], ours[-1]) == (21, 51)
-        assert (round(theirs[0]), round(theirs[-1])) == (23, 46)
+        assert (round(theirs[0]), round(theirs[-1])) == (23, 45)
 
 
 class TestTakeoffStageTrend:
@@ -3275,11 +3275,11 @@ class TestRsiHorizon:
 
     def test_each_month_fits_a_horizon_inside_its_envelope(self):
         rows = d_rsi.load_rsi_horizon()
-        assert len(rows) == 8
-        assert [round(r['h50_min']) for r in rows] == [36, 41, 45, 67, 87, 89, 97, 133]
+        assert len(rows) == 9
+        assert [round(r['h50_min']) for r in rows] == [36, 41, 45, 67, 87, 89, 97, 98, 117]
         assert all(r['lo_min'] < r['h50_min'] < r['hi_min'] for r in rows)
-        # October covers the 1st to the 18th, dated at that window's middle.
-        assert rows[-1]['date'] == datetime(2026, 10, 9, 12)
+        # November covers the 1st to the 24th, dated at that window's middle.
+        assert rows[-1]['date'] == datetime(2026, 11, 12, 12)
 
     def test_the_horizon_is_where_the_fitted_curve_crosses_half(self):
         mid = np.array([10.0, 20.0, 40.0, 80.0])
@@ -3387,8 +3387,8 @@ class TestRsiCode:
         assert abs(np.mean(pre) - 1.0) < 0.02
         q2 = [r['mult'] for r in rows
               if datetime(2026, 4, 1) <= r['date'] < datetime(2026, 7, 1)]
-        assert np.mean(q2) == pytest.approx(4.16, abs=0.01)
-        assert rows[-1] == {'date': datetime(2026, 10, 18), 'mult': 6.69}
+        assert np.mean(q2) == pytest.approx(4.28, abs=0.01)
+        assert rows[-1] == {'date': datetime(2026, 11, 24), 'mult': 7.15}
         shown = d_rsi._rsi_openai_code_shown()
         assert shown[-1] == rows[-1]
         assert shown[0]['date'] >= d_rsi._RSI_CODE_CHART_FROM
@@ -8754,7 +8754,7 @@ class TestEvidenceMathCoding:
         names = [a[0] for a in m_takeoff._TK_ACTIVITIES]
         assert set(m_takeoff._OPENAI_ONET_FOR_ACTIVITY) <= set(names)
         assert set(m_takeoff._OPENAI_ONET_FOR_ACTIVITY.values()) == set(m_takeoff._OPENAI_ONET_SUCCESS)
-        assert m_takeoff._openai_onet_cell("Writing code") == "Build: 43% (37\u201349%)"
+        assert m_takeoff._openai_onet_cell("Writing code") == "Build: 44% (40\u201348%)"
         assert m_takeoff._openai_onet_cell("Review, verification and merging") == "\u2014"
 
     def test_the_yardstick_multiplies_out_as_shown(self):

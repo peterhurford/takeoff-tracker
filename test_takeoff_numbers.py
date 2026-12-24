@@ -125,7 +125,7 @@ _TYPED_OK = (
     "OpenAI's measured 2% of research compute", "the 20% assumed before it",
     "distillers get [90-99% less](https://www.anthropic.com/news/distillation-defenses)",
     "10× less data costs China", "METR's rough guess of 80% for Anthropic in Oct 2026",
-    "put it at 44–58%", "Aug 1–Oct 18", "with its 95% interval",
+    "put it at 44–58%", "Aug 1–Nov 24", "with its 95% interval",
     # what a setting's value means, and fixed thresholds
     "−1 is a harmonic mean", "at −0.5, 4×", "0.5 gives square-root returns",
     "At 0.5, AI judgment 4× today's halves", "at least 0.5 under the largest",

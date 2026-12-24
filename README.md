@@ -160,7 +160,7 @@ the full refresh recipe.
 | `data_centers.csv` / `data_center_timelines.csv` | Epoch AI Frontier Data Centers | download |
 | `_RLI_RAW` | Scale Labs Remote Labor Index | hand-edited |
 | `_RSI_RAW` / `_RSI_SURVEY` | Anthropic, Redacted Risk Report §3.4; Fable 5.1 system card (CoBench, rescaled) | hand-edited, read off a figure |
-| `openai_experiment_velocity.csv` | OpenAI, *Research acceleration*, “Experiment velocity has increased” | 32 weekly browser-hover tooltip values; 2025 = 1× |
+| `openai_experiment_velocity.csv` | OpenAI, *Research acceleration*, “Experiment velocity has increased” (updated Dec 23, 2026) | 46 weekly values from the page's embedded chart data; 2025 = 1× |
 | `_OPENAI_REVENUE` / `_ANTHROPIC_REVENUE` / `_CN_REVENUE` | Press reports, company disclosures, a third-party tracker | hand-edited |
 | `anthropic_rd_automation.csv` | Anthropic R&D Automation Index | read off a figure |
 | `metr_aeci.csv` | METR's AI R&D acceleration assessment (AECI) | **chart-digitized** |

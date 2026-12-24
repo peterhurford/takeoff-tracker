@@ -312,13 +312,13 @@ _TK_ACTIVITIES = (
     ("Review, verification and merging", "verification", (0.10, 0.10, 0.10, 0.09, 0.05, 0.0)),
 )
 
-# OpenAI's zero-intervention success by O*NET work category (Nov 18 post, Aug 1-Oct 18
+# OpenAI's zero-intervention success by O*NET work category (Dec 23 update, Aug 1-Nov 24
 # 2026), (midpoint, 95% CI) in percent, and the category the time table sets beside each
 # activity: a cross-check the model never reads (`test_time_table_sets_openai_beside_its_activities`).
 _OPENAI_ONET_SUCCESS = {
-    "Decide": (65.5, 36.9, 89.1), "Communicate": (69.0, 61.4, 76.5),
-    "Design": (52.4, 38.8, 65.9), "Build": (42.9, 37.1, 48.7),
-    "Run": (52.5, 45.6, 59.3), "Analyze": (58.0, 42.2, 73.1),
+    "Decide": (61.0, 43.3, 77.7), "Communicate": (68.4, 62.3, 74.4),
+    "Design": (49.9, 40.6, 59.2), "Build": (43.9, 39.7, 48.3),
+    "Run": (48.9, 43.7, 54.1), "Analyze": (54.3, 43.5, 65.0),
 }
 _OPENAI_ONET_FOR_ACTIVITY = {
     "High-level direction": "Decide", "Coordination and communication": "Communicate",

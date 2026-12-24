@@ -1,9 +1,9 @@
 # Source: https://openai.com/index/research-acceleration-jagged-frontier/
-# Chart: Research experiments per active experimenter; published 2026-11-18,
-# superseding the 2026-09-06 post's series (research-acceleration-view-inside-openai).
-# All 41 values read from the chart's per-point accessibility labels on 2026-11-18.
+# Chart: Research experiments per active experimenter, the post's 2026-12-23 update,
+# superseding its 2026-11-18 edition (three weeks revised by 0.01x) and the 2026-09-06 post's series (research-acceleration-view-inside-openai).
+# All 46 values read from the chart data the page embeds, on 2026-12-24.
 # Four-week trailing average of weekly experiments per active experimenter.
-# Multiples relative to the 2025 baseline (2025 = 1x); label precision: 0.01x.
+# Multiples relative to the 2025 baseline (2025 = 1x); precision: 0.01x.
 # Dates are each window's ending Sunday (the September series used week labels
 # six days earlier); that post's points reappear here, 13 revised by 0.01-0.03x.
 # Neptune experiments exclude evals/automated runs; each owner namespace is
@@ -33,21 +33,26 @@ date,mult
 2026-05-31,1.38
 2026-06-07,1.37
 2026-06-14,1.35
-2026-06-21,1.30
+2026-06-21,1.3
 2026-06-28,1.33
 2026-07-05,1.31
-2026-07-12,1.28
+2026-07-12,1.27
 2026-07-19,1.33
-2026-07-26,1.40
+2026-07-26,1.4
 2026-08-02,1.52
 2026-08-09,1.63
 2026-08-16,1.62
-2026-08-23,1.59
+2026-08-23,1.58
 2026-08-30,1.52
 2026-09-06,1.51
 2026-09-13,1.53
 2026-09-20,1.57
-2026-09-27,1.62
+2026-09-27,1.61
 2026-10-04,1.63
 2026-10-11,1.68
 2026-10-18,1.68
+2026-10-25,1.88
+2026-11-01,2.13
+2026-11-08,2.47
+2026-11-15,2.68
+2026-11-22,2.83
