@@ -831,12 +831,12 @@ def _tk_yearly_fig(rows, today):
     return fig
 
 
-def _tk_workforce_fig(result, today, eci, markers=()):
+def _tk_workforce_fig(result, today, markers=()):
     """Left: the research workforce in heads, humans and AI researchers.
     Right: in human full-time equivalents. Medians with middle-80% bands."""
     from plotly.subplots import make_subplots
-    humans, hiring, decline, copies0, power = _tk_workforce_settings()
-    people, ais, fte = _tk_workforce(result, eci, humans, copies0, hiring, decline, power)
+    humans, hiring, decline, copies0 = _tk_workforce_settings()
+    people, ais, fte = _tk_workforce(result, humans, copies0, hiring, decline)
     x = _tk_dates(result, today)
     fig = make_subplots(rows=1, cols=2, horizontal_spacing=0.09,
                         subplot_titles=["Researchers (heads)", "Human full-time equivalents"])
@@ -1366,10 +1366,9 @@ def _tk_sidebar_ultra(number):
                "researcher: AI's share of research labor scales with the deployed "
                "model's algorithmic efficiency to this power, before the square-root "
                "returns and the compute bottleneck. 1 is one more copy per doubling of "
-               "efficiency, the loop behind software-intelligence-explosion arguments; "
-               "0 keeps the number of copies fixed. While people still do much of the "
-               f"work it adds little (about {num('copies_labor_pct')}% a year today); "
-               "after RSI it counts in full.")
+               "efficiency, the loop behind software-intelligence-explosion arguments. "
+               "The default, 0, leaves that gain to *AI work rises with capability* "
+               "(Advanced), whose estimate already includes it; above 0 adds to it.")
         number("Spread on the gains that skip the wait (%)", "fast_share_spread",
                0, 400, 10,
                "1\u03c3 of that share in log-odds, \u00d7100, around the setting below. "
@@ -1522,9 +1521,6 @@ def _tk_adv_compute_workforce(number):
            f"Copies running today. Default {num('d.wf_copies')}: a reported figure for Anthropic we "
            "could not confirm. Their total worth is set by the automation index's "
            "share of today's work, so this only splits it into heads.")
-    number("How fast each copy's worth grows with capability (power of ECI)",
-           "wf_power", 0.0, 30.0, 1.0,
-           "Each copy is worth (ECI / today's) to this power times today's worth.")
     number("Delay before AI speeds compute growth (months after RSI)",
            "rsi_compute_delay", 0.0, 60.0, 3.0,
            "How long after a scenario's RSI the compute-growth multiplier "
@@ -1675,12 +1671,14 @@ def _tk_adv_human_feedback(number, coding_fit):
            "capability (effective compute over today's) to this power. Each "
            "scenario draws its own, lognormal. 0: work speeds up only as it is "
            "handed to AI and through coding help.")
-    number("AI speed rises with capability (power)", "speed_slope", 0.0, 3.0, 0.05,
-           "AI's speed on automated work grows as capability (effective compute "
-           "over today's) to this power, from the speed above: fewer, faster steps "
-           "per task. Each scenario draws its own, lognormal, 1σ "
-           f"×{num('speed_slope_factor')}. METR's 50% time horizon is task length, "
-           "not speed, so its growth against effective compute is a ceiling. "
+    number("AI work rises with capability (power)", "speed_slope", 0.0, 3.0, 0.05,
+           "The work AI does per unit of inference compute grows as capability "
+           "(effective training compute over today's) to this power, from the speed "
+           "above: fewer tokens per task, or cheaper ones. Default "
+           f"{num('d.speed_slope')}, Trammell & Carey's estimate (Epoch, Dec 2026) from "
+           "how far open models are trained past the loss-minimizing size; their "
+           "methods give roughly 0.25\u20131, on pretraining alone. Each scenario draws "
+           f"its own, lognormal, 1σ ×{num('speed_slope_factor')}. "
            "0 holds the speed fixed.")
     number("AI researchers from inference compute (power)", "copies_compute",
            0.0, 2.0, 0.1,
@@ -2479,10 +2477,10 @@ def _tk_render_human_shares():
             }), hide_index=True, width="stretch")
 
 
-def _tk_render_workforce(result, today, eci, markers, view_end):
+def _tk_render_workforce(result, today, markers, view_end):
     """The *Anthropic's research workforce* expander: heads and full-time equivalents."""
     with st.expander("Anthropic's research workforce", key="tk_ex_workforce"):
-        wf_humans, wf_hiring, wf_decline, wf_copies, wf_power = _tk_workforce_settings()
+        wf_humans, wf_hiring, wf_decline, wf_copies = _tk_workforce_settings()
         _fn_caption(
             "How many researchers Anthropic has, human and AI, and what they add up to in "
             "human full-time equivalents. Anchored on its S-1.",
@@ -2499,18 +2497,18 @@ def _tk_render_workforce(result, today, eci, markers, view_end):
              "RSI, once autopilot makes them unneeded; both rates are assumptions. AI research "
              f"agents start at {wf_copies:,.0f} copies running today (an estimate) and grow "
              "with the compute for running agents (total compute times the share labs give "
-             "them, which falls as they re-split toward experiments) and with more copies as "
-             "algorithms improve."),
+             "them, which falls as they re-split toward experiments)"
+             + (" and with more copies as algorithms improve."
+                if result["params"]["ai_copies"] else
+                "; better algorithms raise what each copy is worth, not how many run.")),
             ("human full-time equivalents",
              "Today the copies together do the automation index's share of research work, so "
              f"each is worth about {_tk_copy_worth_today(result, wf_humans, wf_copies):.2f} of a "
-             f"person. Each grows in worth as (ECI / today's)^{wf_power:g}: about "
-             f"{(200 / eci['now']) ** wf_power:.0f}\u00d7 at ECI 200, about "
-             f"{(eci['ultra_level'] / eci['now']) ** wf_power:.0f}\u00d7 at "
-             f"{eci['ultra_level']:g}. All set under Advanced. That "
-             "power is a stated judgment, not a fit; the model's research speed comes from its "
-             "own labor equations, not from this chart."))
-        st.plotly_chart(_tf(_tk_to(_tk_workforce_fig(result, today, eci, markers), view_end)),
+             "person. Each grows in worth as effective training compute to the power "
+             f"{result['params']['speed_slope']:g} (Advanced, *AI work rises with "
+             "capability*), drawn per scenario: the power the model's own research "
+             "speed uses. The chart is a readout and moves no date."))
+        st.plotly_chart(_tf(_tk_to(_tk_workforce_fig(result, today, markers), view_end)),
                         width="stretch")
 
 
@@ -2698,7 +2696,7 @@ def _render_takeoff(loading):
     _tk_render_research_speeds(result, today, markers, view_end, h["experiment_starts"],
                                h["pace_yield"])
     _tk_render_people(result, today, markers, view_end)
-    _tk_render_workforce(result, today, eci, markers, view_end)
+    _tk_render_workforce(result, today, markers, view_end)
     _tk_render_eci(result, today, eci, markers, view_end)
     _tk_render_arrivals(rsi, eci, horizon, today, view_end, end_date)
     _tk_render_china(run, today, view_end, end_date, horizon)

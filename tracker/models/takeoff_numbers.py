@@ -446,7 +446,9 @@ _FAST_ALL = {"tk_fast_share": 99.0, "tk_fast_share_spread": 0.0, "tk_fast_months
 _RHO_HALF = {"tk_substitution": 0.5, "tk_substitution_spread": 0.0}
 # Each ablation the doc quotes: its settings over the defaults, and the `stats` it quotes.
 ABLATIONS = {
-    "no_copies": ({"tk_ai_copies": 0.0}, ("ultra", "s3")),
+    "work_fixed": ({"tk_speed_slope": 0.0}, ("ultra", "s3")),
+    "work_low": ({"tk_speed_slope": 0.25}, ("ultra", "s10")),
+    "work_high": ({"tk_speed_slope": 1.0}, ("ultra", "s10")),
     "boost_1x": ({"tk_rsi_compute_boost": 1.0}, ("ultra",)),
     "boost_now": ({"tk_rsi_compute_delay": 0.0}, ("ultra",)),
     "no_adoption": ({"tk_direction_adoption": 0.0}, ("rsi", "ultra")),

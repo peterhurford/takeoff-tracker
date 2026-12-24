@@ -240,7 +240,7 @@ _TK_DEFAULTS.update({
     # 2026 (S-1), all functions; 100% is a research-staff reading of it.
     "tk_hiring_growth": 100.0,
     "tk_wf_humans": 3_000,
-    "tk_wf_copies": 45_000, "tk_wf_power": 10.0, "tk_ultra_eci": _TK_ULTRA_ECI,
+    "tk_wf_copies": 45_000, "tk_ultra_eci": _TK_ULTRA_ECI,
     # China's takeoff (section 5): its compute band, and the inflow channels as
     # shares of today's measured rates (theft as a share of US algorithmic progress).
     "tk_cn_compute": "Export-control band",
@@ -259,9 +259,12 @@ _TK_DEFAULTS["tk_reallocate_compute"] = bool(takeoff.DEFAULTS["reallocate_comput
 _TK_DEFAULTS["tk_frozen_from_history"] = True
 
 # The model file keeps these at 0 (today's model); the app turns them on:
-# METR's horizon elasticity halved (horizon is task length, not speed), copies
-# proportional to inference compute, half of algorithms cheapening experiments.
-_TK_DEFAULTS.update({"tk_speed_slope": 0.44, "tk_copies_compute": 1.0, "tk_exp_software": 0.5})
+# copies proportional to inference compute, half of algorithms cheapening experiments.
+# `speed_slope` is the elasticity of useful work per unit of inference compute to
+# effective training compute, 0.7 (Trammell & Carey, Epoch, Dec 2026). It already holds
+# what better algorithms give through more copies, so the app turns `ai_copies` off.
+_TK_DEFAULTS.update({"tk_speed_slope": 0.7, "tk_ai_copies": 0.0, "tk_copies_compute": 1.0,
+                     "tk_exp_software": 0.5})
 
 # Labs ship RL post-training about monthly beside pretraining every ~3 months
 # (the fast channel's share), and use a finished run internally at once.
@@ -1564,7 +1567,7 @@ def _tk_math_experiments(c):
         f"algorithms improve*) and from inference compute ({c['compute']:.2f} to "
         f"{c['copies_compute']:g}, a prior: sidebar *AI researchers from inference "
         f"compute*), and faster AI (capability, {c['cap']:.2f}, to {c['speed_slope']:g}, "
-        "a prior: sidebar *AI speed rises with capability*). By Amdahl's law:",
+        "a prior: sidebar *AI work rises with capability*). By Amdahl's law:",
         rf"$$\text{{automation}} = \frac{{{c['h0']:.3f} + {1 - c['h0']:.3f}/{c['ai_speed']:g}}}{{{c['h1']:.3f} + {1 - c['h1']:.3f}/({c['ai_speed']:g} \times {c['copies_growth']:.2f})}} = {c['automation']:.2f}\times$$",
         f"Coding's gain, K = 1 − T + T × {c['cap']:.2f}^{c['coding']:.2f}, reaches "
         f"people's hours at its share θ (sidebar *Human uplift from AI coding*, "
@@ -2255,34 +2258,30 @@ _TK_HUMAN_RESEARCHERS = 3_000
 _TK_HIRING_GROWTH = 2.0
 _TK_POST_RSI_DECLINE = 0.7
 
-# AI research-agent copies running today (an estimate); and how each copy's
-# worth grows with capability: as (ECI / today's)^this power, a judgment.
+# AI research-agent copies running today (an estimate).
 _TK_AI_COPIES_TODAY = 45_000   # a reported figure for Anthropic, unconfirmed
-_TK_AI_COMPETENCE_POWER = 10
 
 
 def _tk_workforce_settings():
     """The workforce chart's assumptions from the sidebar (*Advanced*):
     (humans today, yearly growth to RSI, yearly change after, AI copies
-    today, competence power)."""
+    today)."""
     g = st.session_state.get
     return (float(g("tk_wf_humans", _TK_HUMAN_RESEARCHERS)),
             1 + float(g("tk_hiring_growth", takeoff.DEFAULTS["hiring_growth"])) / 100,
             1 + float(g("tk_staff_after_rsi", takeoff.DEFAULTS["staff_after_rsi"])) / 100,
-            float(g("tk_wf_copies", _TK_AI_COPIES_TODAY)),
-            float(g("tk_wf_power", _TK_AI_COMPETENCE_POWER)))
+            float(g("tk_wf_copies", _TK_AI_COPIES_TODAY)))
 
 
-def _tk_workforce(result, eci, humans=_TK_HUMAN_RESEARCHERS, copies0=_TK_AI_COPIES_TODAY,
-                  hiring=_TK_HIRING_GROWTH, decline=_TK_POST_RSI_DECLINE,
-                  power=_TK_AI_COMPETENCE_POWER):
+def _tk_workforce(result, humans=_TK_HUMAN_RESEARCHERS, copies0=_TK_AI_COPIES_TODAY,
+                  hiring=_TK_HIRING_GROWTH, decline=_TK_POST_RSI_DECLINE):
     """(humans, AIs, FTE) per draw and month. Humans start at `humans`, grow
     `_TK_HIRING_GROWTH` a year until the draw's RSI and shrink by
     `_TK_POST_RSI_DECLINE` a year after it. AI copies start at `copies0` and
-    grow with agent compute and with more copies as algorithms improve. Each
+    grow with agent compute and with algorithms to the power `ai_copies`. Each
     copy is worth, today, the automation index's share of today's research
-    work spread over those copies, and more as capability rises, as
-    (ECI / today's)^`_TK_AI_COMPETENCE_POWER`. FTE = humans + copies x worth."""
+    work spread over those copies, and more as effective training compute rises,
+    to the draw's own `speed_slope`, as in the research equations. FTE = humans + copies x worth."""
     wp = result["workflow_progress"]
     years = wp["years"][None, :]
     rsi = np.minimum(result["events"]["RSI"], 1e3)[:, None]
@@ -2295,7 +2294,8 @@ def _tk_workforce(result, eci, humans=_TK_HUMAN_RESEARCHERS, copies0=_TK_AI_COPI
     # from as AI labor gets abundant (today's share is 1).
     split = (wp["agent_share"] / wp["agent_share"][:, :1]) if "agent_share" in wp else 1.0
     ais = copies0 * np.exp(wp["compute_log"] + copies) * split
-    worth = worth0[:, None] * (eci["paths"] / eci["now"]) ** power
+    slope = np.asarray(result["draws"]["speed_slope"])[:, None]
+    worth = worth0[:, None] * np.exp(slope * np.maximum(wp["capability_log"], 0))
     return people, ais, people + ais * worth
 
 

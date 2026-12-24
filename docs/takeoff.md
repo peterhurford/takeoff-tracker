@@ -118,12 +118,12 @@ only by AI's change against the frozen-AI reference
 (`_tk_split_fig`, from `agent_share_quantiles`) draws it, and the workforce chart scales its AI copies by each draw's `agent_share` (kept per draw, float32). It moves FOOM about a point, since
 only 60% of compute is re-splittable. `ceiling_returns_corr` (default 0.5) ties each draw's
 ceiling rank to its r (`test_a_nearer_ceiling_comes_with_lower_returns`). Today's first run is unchanged and fixed-cycle
-tests set it to 0 (`test_serial_speedup_shortens_cycles_after_rsi_and_converges`). `ai_copies` (default 1) multiplies AI's speed in that
+tests set it to 0 (`test_serial_speedup_shortens_cycles_after_rsi_and_converges`). `ai_copies` (1 in the model file; 0 in the app, whose `speed_slope` of 0.7, Trammell & Carey's work per unit of inference compute, already includes it: both on count algorithms twice) multiplies AI's speed in that
 Amdahl term by the deployed model's paid-off algorithmic efficiency to that power, as more
 copies on the same compute (log space, so a runaway cannot overflow;
-`test_more_copies_speed_only_the_work_ai_does`). `_tk_copies_yearly` nets its 1.6%/yr of
-today's labor growth (Amdahl at the ladder's share today; 0.8%/yr on top of coding at the
-default uplift and fit, passing the draws and a year's K) out of the staff-survey coding
+`test_more_copies_speed_only_the_work_ai_does`). `_tk_copies_yearly` nets faster and more AI's part of
+today's labor growth (Amdahl at the ladder's share today; less on top of coding, passing the
+draws and a year's K; both quoted in `TAKEOFF_MODEL.md`) out of the staff-survey coding
 fit, and `_tk_automation_growth` credits
 it over the evidence window before research judgment is fitted. Each draw's theta is
 the share of the coding gain's log that multiplies labor directly, speeding people's hours
@@ -413,10 +413,10 @@ with the milestone medians marked), then *Where the compute goes* (`_tk_compute_
 (`_tk_humans_fig`; each stage's past is faint, the index's monthly readings through `_TK_AL_HUMAN_HOURS`, solid where a reading exists, then dotted along the index's trend from the last one to the run's start today, both with the run's own `uncertainty` spread on starting hours as 80% bands; `_tk_add_eras` heads the chart Past measured / Past no data / Future projected and marks today, off in today-forward mode.), **Anthropic's research workforce** (`_tk_workforce_fig`: heads, humans from
 `_TK_HUMAN_RESEARCHERS` (3,000: the S-1/A's "majority" of ~5,300 employees in research, engineering and product) growing `_TK_HIRING_GROWTH` a year to each draw's RSI and shrinking
 by `_TK_POST_RSI_DECLINE` after, and AI copies from `_TK_AI_COPIES_TODAY` (45k, a reported
-figure for Anthropic, unconfirmed; all five workforce assumptions are *Advanced* inputs, `tk_wf_*`, read by
-`_tk_workforce_settings`), growing with agent compute and more copies; and human FTEs, each copy worth today
+figure for Anthropic, unconfirmed; all four workforce assumptions are *Advanced* inputs, `tk_wf_*`, read by
+`_tk_workforce_settings`), growing with agent compute and, where `ai_copies` is above 0, algorithms; and human FTEs, each copy worth today
 the automation index's share of today's work spread over those copies (~0.13 people), rising
-as (ECI / today's)^`_TK_AI_COMPETENCE_POWER`. Counts
+as effective training compute to the draw's own `speed_slope`, the research equations' rule (`test_workforce_worth_follows_the_models_own_slope`). Counts
 read k/M/B/T (`_tk_count`, axis `exponentformat="B"`), carried in `text` so today-forward
 can still relabel the dates. A readout, never an input), **3. What it does to capability (ECI)** (no ultraintelligence line: the milestone markers date it; the two trend lines carry light labels at their right ends; a dotted line continues the US frontier's 2024–25 average pace from the best model trained by the end of 2025, `_tk_eci_base_line`, `test_the_2024_25_pace_line_leaves_the_end_2025_frontier`; plus *How fast ECI climbs*, `_tk_eci_rate_fig`: each scenario's ECI change over a centred six-month window (`_TK_ECI_RATE_WINDOW`) per year, median and middle 80%, against today's setting and the 2024–25 average; and *2025-level ECI progress in each year* reads measured years, and this year up to today, off that trained frontier (`eci['trained']`), so the trained frontier's lead over public releases is counted; and *2025-level ECI progress in
 each year*, `_tk_yearly_fig`: ECI gained per calendar year over what the frontier gained

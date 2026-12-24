@@ -111,7 +111,7 @@ _SHAPES = re.compile("|".join([
 _TYPED_OK = (
     # outside sources
     "Anthropic's AECI (15.0 points a year over 32.6)",
-    "METR's own ~2×", "METR's 50% time horizon",
+    "METR's own ~2×", "methods give roughly 0.25–1, on pretraining",
     "Eth & Davidson 1–4, or 0.5–2 with hardware fixed", "Davidson & Houlden 1.2",
     "Davidson & Houlden's 0.4–3.6 around 1.2",
     "at about 4× the best human researcher", "their baseline near 2.6", "near 0 and 2.6",

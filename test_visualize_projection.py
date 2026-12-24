@@ -7597,6 +7597,23 @@ class TestTakeoffComputeSplit:
         assert {t.stackgroup for t in fig.data} == {"parts"}
 
 
+class TestTakeoffWorkforce:
+    def test_workforce_worth_follows_the_models_own_slope(self):
+        """A copy's worth grows as effective training compute to the draw's own
+        `speed_slope`; algorithms add copies only through `ai_copies`."""
+        zero, cap = np.zeros((2, 2)), np.log([[1.0, 100.0], [1.0, 100.0]])
+        result = {"params": {"ai_copies": 0.0}, "draws": {"speed_slope": np.array([0.5, 1.0])},
+                  "events": {"RSI": np.array([np.inf, np.inf])},
+                  "outcomes": {"Today": {"human_mean": np.array([0.5, 0.5])}},
+                  "workflow_progress": {"years": np.array([0.0, 1.0]), "compute_log": zero,
+                                        "capability_log": cap, "software_realized_log": cap}}
+        people, ais, fte = m_takeoff._tk_workforce(result, humans=1000, copies0=1000)
+        np.testing.assert_allclose(ais, 1000)
+        np.testing.assert_allclose(fte - people, [[1000, 10_000], [1000, 100_000]])
+        result["params"]["ai_copies"] = 1.0
+        np.testing.assert_allclose(m_takeoff._tk_workforce(result, copies0=1000)[1][:, 1], 100_000)
+
+
 class TestTakeoffYearlyProgress:
     """Years of 2025-level ECI progress per calendar year: ECI gained over the
     points the frontier gained in 2025, +inf once a draw has run away; last
