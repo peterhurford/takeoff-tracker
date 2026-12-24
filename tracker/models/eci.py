@@ -11,7 +11,9 @@ from tracker import datasets
 from tracker.stats import fit_line
 from tracker.widgets import _default_end_year
 from tracker.data.eci import _eci_mtime, _eci_rows_by_version, _mark_eci_frontier, load_eci_frontier
-from tracker.data.aeci import load_anthropic_aeci, load_metr_aeci
+from tracker.data.aeci import (
+    load_anthropic_aeci, load_metr_aeci, load_openai_oeci, load_openai_oeci_internal,
+)
 from tracker.ship_lag import _ship_lag
 
 
@@ -579,21 +581,38 @@ def _metr_on_eci(rows=None):
     return out + (_aeci_later_internal(sd) if later else [])
 
 
+def _oeci_internal_on_eci():
+    """OpenAI's internal models on Epoch's scale, in `_metr_on_eci`'s shape: OECI
+    less the gap of the newest model, at its date, that OECI and Epoch both
+    score, with the sd of those gaps since 2026 (`TestOpenAIOeciInternal`)."""
+    eci = {m['version']: m['eci'] for m in _eci_rows_by_version()}
+    gaps = sorted((r['date'], r['oeci'], r['oeci'] - eci[r['epoch_model']])
+                  for r in load_openai_oeci() if r['epoch_model'] in eci)
+    recent = [g for d, _, g in gaps if d >= datetime(2026, 1, 1)]
+    if len(recent) < 2:
+        return []
+    sd = float(np.std(recent, ddof=1))
+    return [{'model': r['model'], 'date': r['date'], 'kind': 'internal',
+             'eci': r['oeci'] - [g for d, _, g in gaps if d <= r['date']][-1],
+             'projected': True, 'sd': sd} for r in load_openai_oeci_internal()]
+
+
 def _tk_trained_frontier(since=datetime(2023, 6, 1)):
     """The US frontier as trained, on Epoch's scale: the running best of every
     US lab's public models (at release, or at first internal use where
-    Anthropic's chart dates it, `released_as`) and METR's Anthropic rows,
-    internal ones projected (`_metr_on_eci`, at first internal use), inference
+    Anthropic's chart dates it, `released_as`), METR's Anthropic rows and
+    OpenAI's internal models, internal ones projected (`_metr_on_eci`,
+    `_oeci_internal_on_eci`, at first internal use), inference
     tiers left out (`_eci_pace_models`). [{'date', 'eci_score', 'name'}]; any
     lab can set the record."""
     used = {r['released_as']: r['date'] for r in load_anthropic_aeci() if r['released_as']}
     pub = [(used.get(m['version'], m['date']), m['eci_score'],
             m.get('name') or m.get('display_name', ''))
            for m in _eci_pace_models("US best")]
-    anth = [(r['date'], r['eci'], r['model']) for r in _metr_on_eci()
-            if r['kind'] != 'not_frontier']
+    trained = [(r['date'], r['eci'], r['model']) for r in _metr_on_eci() + _oeci_internal_on_eci()
+               if r['kind'] != 'not_frontier']
     out, best = [], -np.inf
-    for d, v, n in sorted(pub + anth, key=lambda x: (x[0], x[1])):
+    for d, v, n in sorted(pub + trained, key=lambda x: (x[0], x[1])):
         if v > best and d >= since:
             out.append({'date': d, 'eci_score': v, 'name': n})
             best = v

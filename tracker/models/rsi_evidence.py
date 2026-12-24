@@ -252,7 +252,7 @@ def _rsi_evidence_summary(key):
         lead = _race_leads(a, b, _RACE_FROM)[-1]
         return (f"Latest **{lab}** ahead: {na} {ea:.1f} vs {no} {eo:.1f}, "
                 f"unmatched for {lead[3]:.1f} months · internal, estimated: Anthropic "
-                f"~{f['anthropic_internal'][-1][1]:.0f}, OpenAI ~{f['openai_internal'][1]:.0f}")
+                f"~{f['anthropic_internal'][-1][1]:.0f}, OpenAI ~{f['openai_internal'][-1][1]:.0f}")
     if key == "perplexity":
         r = min(load_openai_perplexity(), key=lambda r: r['ppl'])
         lo, hi = _PPL_WINDOW
@@ -428,10 +428,13 @@ def _race_frontiers():
     Pro variants left out (a separate, higher-inference product with no
     Anthropic equivalent) and listed under '<lab>_pro'; 'anthropic_internal',
     Anthropic's internal models from `_metr_on_eci` as (date, eci, name, lo,
-    hi) (`_race_internal_bar`); and 'openai_internal', OpenAI's
-    newest internal model mapped from loss on OpenAI's 2026 fit, which also
-    leaves Pro out: (date, eci, 80% half-width, name)."""
-    from tracker.models.eci import _eci_entity_models, _eci_is_inference_tier, _metr_on_eci
+    hi) (`_race_internal_bar`); 'openai_internal', OpenAI's the same way from
+    `_oeci_internal_on_eci`; and 'openai_loss', the cross-check: its internal
+    model mapped from loss on OpenAI's 2026 fit, which also leaves Pro out:
+    (date, eci, 80% half-width)."""
+    from tracker.models.eci import (
+        _eci_entity_models, _eci_is_inference_tier, _metr_on_eci, _oeci_internal_on_eci,
+    )
     out = {}
     for lab, key in (("Anthropic", 'anthropic'), ("OpenAI", 'openai')):
         models = sorted(((m['date'], m['eci_score'], m['display_name'], _eci_is_inference_tier(m))
@@ -439,13 +442,14 @@ def _race_frontiers():
                          if m['date'] >= _RACE_FROM), key=lambda p: p[0])
         out[key] = _race_merge([p[:3] for p in models if not p[3]], [])
         out[key + '_pro'] = [p[:3] for p in models if p[3]]
-    out['anthropic_internal'] = [(r['date'], r['eci'], r['model'], *_race_internal_bar(r))
-                                 for r in _metr_on_eci()
-                                 if r['kind'] == 'internal' and r['date'] >= _RACE_FROM]
+    for key, on in (('anthropic', _metr_on_eci()), ('openai', _oeci_internal_on_eci())):
+        out[key + '_internal'] = [(r['date'], r['eci'], r['model'], *_race_internal_bar(r))
+                                  for r in on
+                                  if r['kind'] == 'internal' and r['date'] >= _RACE_FROM]
     rows = load_openai_perplexity()
     r = max((r for r in rows if r['kind'] == 'internal'), key=lambda r: r['date'])
     eci, half = _loss_eci_predict(_loss_eci_fit(rows, 'ppl', _PPL_TREND_FROM), r['ppl'])
-    out['openai_internal'] = (r['date'], float(eci), float(half), 'OpenAI internal model')
+    out['openai_loss'] = (r['date'], float(eci), float(half))
     return out
 
 
@@ -456,19 +460,23 @@ _RACE_GAP_WINDOW = timedelta(days=120)
 
 
 def _race_internal_bar(row):
-    """(lo, hi) around a `_metr_on_eci` row: the range its AECI gives on
-    Epoch's scale less each AECI-to-Epoch gap of the models both score in
-    the `_RACE_GAP_WINDOW` before it, on the same AECI chart (METR's, or
-    Anthropic's own for models newer than METR's), joined with 80% of the
+    """(lo, hi) around a `_metr_on_eci` or `_oeci_internal_on_eci` row: the
+    range its own index gives on Epoch's scale less each gap to Epoch of the
+    models both score in the `_RACE_GAP_WINDOW` before it, on the same chart
+    (METR's AECI, Anthropic's own for newer models, or OpenAI's OECI), joined with 80% of the
     mapping's residual sd. A model Epoch scores gets (eci, eci)."""
-    from tracker.data.aeci import load_anthropic_aeci, load_metr_aeci
+    from tracker.data.aeci import (
+        load_anthropic_aeci, load_metr_aeci, load_openai_oeci, load_openai_oeci_internal,
+    )
     e = row['eci']
     if not row['projected']:
         return e, e
     eci = {m['version']: m['eci'] for m in _eci_rows_by_version()}
     metr = [r for r in load_metr_aeci() if r['chart'] == 'anthropic']
     own = [r for r in load_anthropic_aeci() if r['lab'] == 'Anthropic']
-    src = next((rows for rows in (metr, own) if any(r['model'] == row['model'] for r in rows)), [])
+    oai = [dict(r, aeci=r['oeci'], epoch_model=r.get('epoch_model'))
+           for r in load_openai_oeci() + load_openai_oeci_internal()]
+    src = next((rows for rows in (metr, own, oai) if any(r['model'] == row['model'] for r in rows)), [])
     aeci = next((r['aeci'] for r in src if r['model'] == row['model']), None)
     gaps = [r['aeci'] - eci[r['epoch_model']] for r in src if r['epoch_model'] in eci
             and row['date'] - _RACE_GAP_WINDOW <= r['date'] <= row['date']]

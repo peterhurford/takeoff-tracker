@@ -29,7 +29,9 @@ from tracker.data.rsi import (
 from tracker.data.aeci import load_metr_aeci
 from tracker.export_law import _EXPORT_LAW_DEFAULTS
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS
-from tracker.models.eci import _eci_pace_frontier, _metr_on_eci, _tk_trained_frontier
+from tracker.models.eci import (
+    _eci_pace_frontier, _metr_on_eci, _oeci_internal_on_eci, _tk_trained_frontier,
+)
 from tracker.models.datacenters import (
     _dc_country_groups, _dc_country_steps, _dc_cty_fit, _DC_CTY_PLAN_HORIZON_DAYS, _DC_CTY_US,
     _DC_DEFAULTS, _dc_series_for_metric, _dc_site_country, _pc_projection,
@@ -92,7 +94,8 @@ def _tk_start_draws(eci_today, n, seed, today=None):
     today = today or _today()
     rng = np.random.default_rng(int(seed) + 11)
     last = _tk_trained_frontier()[-1]
-    sd = next((p['sd'] for p in _metr_on_eci() if p['model'] == last['name']), 0.0)
+    sd = next((p['sd'] for p in _metr_on_eci() + _oeci_internal_on_eci()
+               if p['model'] == last['name']), 0.0)
     carried = (last['eci_score'] + rng.normal(0.0, sd, n) if sd > 0 else
                np.full(n, last['eci_score'])) + eci_today * max(
                    (today - last['date']).days, 0) / 365.25
@@ -215,8 +218,8 @@ _TK_ULTRA_ECI = 250.0
 _TK_ULTRA_RANGE = (180.0, 500.0)
 
 # Today's frontier ECI growth, points a year (`tk_eci_today`): the smoothed
-# climb of the trained US frontier (any lab; Anthropic's internal models
-# projected onto Epoch's scale) at its latest model (`_metr_local_slope`), to
+# climb of the trained US frontier (any lab; Anthropic's and OpenAI's internal
+# models projected onto Epoch's scale) at its latest model (`_metr_local_slope`), to
 # the nearest half point. It sets
 # today's research pace, `_tk_eci_today_pace`, the definition every pace on
 # the tab uses.
@@ -1430,7 +1433,8 @@ def _tk_math_pace(c):
         "2024–25's.",
         f"*Today's ECI growth, E = {c['E']:g} points a year.* The trained US frontier is "
         "the running best of every US lab's public models at release, plus METR's Anthropic "
-        "rows on Epoch's scale (internal models at first internal use). Its climb is "
+        "rows and OpenAI's internal models on Epoch's scale (internal models at first "
+        "internal use). Its climb is "
         f"smoothed by a local-linear fit with a {c['E_bw_months']:g}-month Gaussian kernel, "
         f"read at the latest model ({c['E_last']['name']}, {_tk_math_day(c['E_last']['date'])}): "
         f"{c['E_raw']:.2f} points a year, rounded to the nearest 0.5: {c['E_default']:g}."

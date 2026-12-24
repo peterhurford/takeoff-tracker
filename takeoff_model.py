@@ -47,6 +47,8 @@ DEFAULTS = {
     # 80% range of about 1.7-19% of all compute). Training's share is fixed.
     "training_share": 40, "experiment_share": 53.7, "agent_share_spread": 110.0,
     "taste_slope": 0.8, "coding_slope": 0.8,
+    # Share of AI's extra output that counts as research progress. Nothing measures
+    # it; 60 makes AI ~77% of the all-lab ECI acceleration, near METR's ~80%.
     "transfer": 60, "difficulty": 0.5, "parallelization": 0.5,
     "uncertainty": 40,
     "human_direction": 40.0, "human_experiments": 30.0, "human_verification": 50.0,

@@ -41,3 +41,11 @@ def load_openai_oeci():
                  'oeci': float(r['oeci']), 'source': r['source'],
                  'epoch_model': r['epoch_model'] or None}
                 for r in csv.DictReader(line for line in f if not line.startswith('#'))]
+
+
+def load_openai_oeci_internal():
+    """OpenAI's seven internal models on OECI (`openai_oeci_internal.csv`; source in its header)."""
+    with data_path('openai_oeci_internal.csv').open() as f:
+        return [{'model': r['model'], 'date': datetime.strptime(r['date'], '%Y-%m-%d'),
+                 'oeci': float(r['oeci'])}
+                for r in csv.DictReader(line for line in f if not line.startswith('#'))]

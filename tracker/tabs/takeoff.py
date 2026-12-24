@@ -22,7 +22,7 @@ from tracker.data.rsi import (
 )
 from tracker.data.aeci import load_anthropic_aeci, load_metr_aeci
 from tracker.ship_lag import _ship_lag, _SHIP_LAG_DEFAULTS, _SHIP_LAG_MAX
-from tracker.models.eci import _eci_pace_frontier, _metr_on_eci
+from tracker.models.eci import _eci_pace_frontier, _metr_on_eci, _oeci_internal_on_eci
 from tracker.models.china import _CC_CALIB_SINCE, _CC_CN_HIST_COMPUTE, _CC_DIFF_ABSORB_YRS
 from tracker.models.rsi_evidence import (
     _METR_ACCEL_SOURCE_URL, _metr_local_slope, _METR_PACE_BW_YEARS, _metr_pace_series,
@@ -165,7 +165,7 @@ def _tk_render_pace_so_far(today):
         (smoothed,
          "Gaussian-kernel local-linear slope, no break imposed; the band is its 80% "
          "interval. The thick line is the US frontier as trained: the best model from "
-         "any lab, public ones at release and Anthropic's internal ones projected onto "
+         "any lab, public ones at release and Anthropic's and OpenAI's internal ones projected onto "
          "Epoch's scale at first internal use. Anthropic alone climbs faster partly "
          "because it was catching up; the public line dates models at release and lags. *Today's ECI growth* in the sidebar sets "
          "the model's start; its default is the thick line at the latest model."))
@@ -641,11 +641,12 @@ def _tk_eci_fig(result, today, eci, markers=(), futures=False):
         line=dict(color=_TK_US["light"], width=1.5, shape="hv"), marker=dict(color=_TK_US["light"], size=6),
         text=[m['name'] for m in past],
         hovertemplate="%{text}<br>%{x|%b %Y}: %{y:.1f}<extra></extra>"))
-    # The trained frontier: public models plus Anthropic's internal ones
+    # The trained frontier: public models plus the labs' internal ones
     # projected onto Epoch's scale, joined (dotted) to where projections start.
     trained = [m for m in eci.get("trained", []) if m['date'] >= datetime(2024, 1, 1)]
     if trained:
-        internal = {r['model'] for r in _metr_on_eci() if r['kind'] == 'internal'}
+        internal = {r['model'] for r in _metr_on_eci() + _oeci_internal_on_eci()
+                    if r['kind'] == 'internal'}
         inner = [m for m in trained if m['name'] in internal]
         fig.add_trace(go.Scatter(
             x=[m['date'] for m in trained] + [today],
@@ -654,7 +655,7 @@ def _tk_eci_fig(result, today, eci, markers=(), futures=False):
             line=dict(color=_TK_US["dark"], width=1.5, shape="hv"), hoverinfo="skip"))
         fig.add_trace(go.Scatter(
             x=[m['date'] for m in inner], y=[m['eci_score'] for m in inner],
-            mode="markers", name="Anthropic internal (ECI projected)",
+            mode="markers", name="Internal models (ECI projected)",
             marker=dict(color=_TK_US["dark"], symbol="square-open", size=8, line=dict(width=2)),
             text=[m['name'] for m in inner],
             hovertemplate="%{text} (internal)<br>%{x|%b %d, %Y}: ECI %{y:.1f} "
@@ -1090,8 +1091,8 @@ def _tk_render_china(run, today, view_end, end_date, horizon):
         "Every date on this tab compares trained models, not releases.",
         ("trained models",
          "A lab's best model exists before it ships. The US's trained frontier includes "
-         "Anthropic's internal models, whose ECI is projected from METR's AECI chart "
-         "(Takeoff's METR section); China's adds its internal lead before release (China's "
+         "Anthropic's and OpenAI's internal models, whose ECI is projected from each lab's own "
+         "index (Takeoff's METR and lab-race sections); China's adds its internal lead before release (China's "
          "settings below) "
          "to its releases. Distillation "
          "learns from what the US has released, a lag behind its trained frontier."))
@@ -1122,7 +1123,7 @@ def _tk_render_china(run, today, view_end, end_date, horizon):
                 ("ECI each side gained", "The frontier's level at the quarter end less "
                  "its level a year before, so a quiet stretch between releases reads "
                  "slow. The US's measured line is its trained frontier (Anthropic's "
-                 "internal models in), the one the projection starts from; its releases "
+                 "and OpenAI's internal models in), the one the projection starts from; its releases "
                  "are the lighter line. China's trained frontier is its releases less a "
                  "fixed lag, so they share a line."),
                 ("projected", "Each scenario's projected level less its level a year "
@@ -1150,8 +1151,8 @@ def _tk_cn_sidebar(number):
                  "puts China's trained frontier this far ahead of its releases. Default "
                  f"{_SHIP_LAG_DEFAULTS['cn_ship_lag']} days: China's labs mostly ship open "
                  "weights soon after a run ends. The "
-                 "US's equivalent is the US lag above, plus Anthropic's internal models, "
-                 "which METR's chart shows. The Pacing tab uses the same setting.")
+                 "US's equivalent is the US lag above, plus the internal models "
+                 "Anthropic and OpenAI have shown. The Pacing tab uses the same setting.")
         controls, abroad = (f"×{10 ** lo:.1f}–{10 ** hi:.1f}/yr"
                             for lo, hi in (f() for f in _CN_TK_COMPUTE_OPTIONS.values()))
         st.selectbox("China's training-compute growth", list(_CN_TK_COMPUTE_OPTIONS),
@@ -1273,7 +1274,7 @@ def _tk_sidebar_moves_most(number):
                f"{_base['algo']:.2f} algorithmic points a year of the US frontier's "
                "2024–25 average. The software doubling time under Advanced "
                "is sped up by that pace. Default: the running best of every US lab's "
-               "models on Epoch's scale, Anthropic's internal ones included, "
+               "models on Epoch's scale, Anthropic's and OpenAI's internal ones included, "
                "smoothed, at the latest model "
                f"(*Research pace so far*, section 1). The 2024–25 average, "
                f"{_base['ppy']:.2f}, is 1×. "
@@ -1298,7 +1299,11 @@ def _tk_sidebar_ultra(number):
         rho = num("d.substitution").replace("-", "\u2212")
         number("Extra AI research output that transfers (%)", "transfer", 0, 100, 5,
                "Discounts coding and judgment gains beyond today. Zero removes "
-               "AI feedback; baseline research and compute can still improve models.")
+               "AI feedback; baseline research and compute can still improve models. "
+               "Nothing measures it. The default makes AI about 77% of the speed-up "
+               "in ECI since 2024\u201325 across all labs, near METR's rough guess of 80% "
+               "for Anthropic in Oct 2026. It barely moves the dates: today's pace is measured, and "
+               "the judgment evidence is re-read at this share.")
         number("Parallelization exponent", "parallelization", 0.1, 1.0, 0.1,
                "0.5 gives square-root returns to more coding labor or experiment compute.")
         number("How fast AI research judgment improves", "taste_slope", 0.0, 2.0, 0.1,

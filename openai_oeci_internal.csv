@@ -1,0 +1,16 @@
+# OpenAI, "Research acceleration: The jagged frontier", update of 2026-12-23,
+# https://openai.com/index/research-acceleration-jagged-frontier/, OpenAI ECI chart ("Dec 2026
+# update"): the seven internal models. Exact: the page embeds the chart's data (date, oeci, 90%
+# bootstrap low/high, basis). Same scale as openai_oeci.csv (v1.3): the 14 public models both hold
+# agree within 0.1.
+# date: internal deployment, or the first recorded evaluation where OpenAI gives no deployment.
+# Epoch scores none of them. `_oeci_internal_on_eci` puts each on Epoch's ECI at the gap of the newest
+# model both score, as `_aeci_later_internal` does for Anthropic's.
+model,date,oeci,oeci_lo,oeci_hi,basis
+Altair,2026-01-19,155.7,153.7,157.2,evaluation
+Bellatrix,2026-04-14,160.6,158.8,161.9,evaluation
+Capella,2026-06-15,167.6,161.8,169.4,evaluation
+Deneb,2026-07-22,167.6,164.1,172.8,deployment
+Electra,2026-08-02,169.9,163.8,174.2,deployment
+Fomalhaut,2026-10-08,172.4,167.8,174.3,evaluation
+Gacrux,2026-11-09,176.3,170.8,179.2,evaluation

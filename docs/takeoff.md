@@ -511,6 +511,12 @@ fading weight, not multiplied. Current activity normalization only affects the d
 Its cached result keeps per draw only `capability_log`, `software_realized_log` and
 `compute_log` (the factor chart reads `factor_medians`; `_TK_UNREAD` lists what it drops):
 each (draws x months) array is ~3.4 MB held in memory, and Community Cloud's floor is 690 MB.
+
+**The transfer share is a prior METR's guess anchors.** `transfer` 60 makes AI ~77% of the all-lab ECI acceleration
+(pace less the pace with AI barred, over pace less 2024-25's `ppy`), near METR's ~80% for Anthropic in Oct 2026. The dates barely respond to it
+because today's pace is an input and `_tk_taste_default` re-reads the judgment evidence at it, so this is not evidence for
+60; holding `taste_slope` fixed shows the difference it would make.
+
 **Research pace has one definition** (`_tk_eci_today_pace`): the frontier's ECI growth
 less compute's share, over the US frontier's 2024–25 average algorithmic growth
 (`_TK_PACE_BASE`, ~16.3 points a year less ~3.4 for compute), so that average is 1×.
@@ -955,13 +961,11 @@ on Epoch's ECI from 2024 (`_race_frontiers`). A release Epoch has not scored can
 labelled "(est. from OECI)" until Epoch scores it (`TestOpenAIOeci`). OpenAI's Pro variants (`_eci_is_inference_tier`, the rule Takeoff's pace
 uses) sit off the line as hollow markers: a separate higher-inference product with no Anthropic equivalent, none scored
 after GPT-5.5, and left out of the loss fit too. Anthropic's internal models come from
-`_metr_on_eci`, each bar (`_race_internal_bar`) spanning its AECI less every AECI-to-Epoch gap of the models both score in the 120 days before, on the same AECI chart, joined with 80% of the residual sd, OpenAI's one internal model from
-`_loss_eci_predict` on its 2026 loss fit (80% prediction interval). Every internal point is
-an estimate by a different method per lab; the caption gives the both-from-loss gap beside
-the chart's. A lead is measured, not points over a pace:
+`_metr_on_eci`, each bar (`_race_internal_bar`) spanning its AECI less every AECI-to-Epoch gap of the models both score in the 120 days before, on the same AECI chart, joined with 80% of the residual sd, OpenAI's seven
+from `_oeci_internal_on_eci` (OECI less the gap of the newest model Epoch also scores) with the same bars. Every internal
+point is an estimate; the caption cross-checks both labs' newest from loss (`openai_loss`, `_loss_eci_predict`). A lead is measured, not points over a pace:
 `_race_leads` gives the months until the other lab's frontier reached each record, a score it
-already had being no lead and an unmatched one counted to today. OpenAI shows only one
-internal model, so the with-internal comparison holds like for like only at Nov 2026
+already had being no lead and an unmatched one counted to today. Guarded by
 (`TestLabRace`).
 
 Both TasteVal and RSI Bench note that Fable 5.2 is trained to be limited at LLM research (`_CLAUDE_LIMITED_NOTE`, `test_the_limited_claude_note_is_on_both_research_benchmarks`); it stays in both fits.

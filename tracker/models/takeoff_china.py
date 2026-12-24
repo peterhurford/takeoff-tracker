@@ -9,7 +9,9 @@ import takeoff_model as takeoff
 
 from tracker.data.eci import _eci_mtime, load_eci_compute, load_eci_frontier
 from tracker.ship_lag import _ship_lag
-from tracker.models.eci import _metr_on_eci, _rl_leads_claude, _rl_median, _rl_model_days
+from tracker.models.eci import (
+    _metr_on_eci, _oeci_internal_on_eci, _rl_leads_claude, _rl_median, _rl_model_days,
+)
 from tracker.models.datacenters import _cc_cn_band, _dc_cty_cn_access_pace
 from tracker.models.china_sources import _cn_src_projection, load_china_compute_sources
 from tracker.models.china import (
@@ -298,7 +300,8 @@ def _cn_tk_start_rows(cn, eci, today):
     us_rel = eci["frontier"][-1]
     trained = eci.get("trained") or []
     last_tr = trained[-1] if trained else None
-    internal = {r['model'] for r in _metr_on_eci() if r['kind'] == 'internal'}
+    internal = {r['model'] for r in _metr_on_eci() + _oeci_internal_on_eci()
+                if r['kind'] == 'internal'}
     # Both of `_tk_start_draws`' candidates, and how often the internal one wins.
     _share = float(np.mean(_tk_start_draws(eci['ppy'], 20_000, 0, today)[1]))
     us_anchor = _cc_frontier_anchor(_cc_country_frontier(
@@ -308,8 +311,8 @@ def _cn_tk_start_rows(cn, eci, today):
                    "US's trained-to-release lag (the Release Lag tab's measured frontier "
                    "lead)")
     _us_internal = bool(last_tr and last_tr['name'] in internal)
-    us_how = (f"Per scenario, the higher of Anthropic's internal {last_tr['name']} "
-              f"({last_tr['date']:%b %d}), projected onto Epoch's scale from METR's AECI "
+    us_how = (f"Per scenario, the higher of the internal model {last_tr['name']} "
+              f"({last_tr['date']:%b %d}), projected onto Epoch's scale from its lab's own index "
               f"({last_tr['eci_score']:.1f}), carried to today at the pace, and "
               f"{release_how}; the internal model sets it in {100 * _share:.0f}% of scenarios"
               if _us_internal else

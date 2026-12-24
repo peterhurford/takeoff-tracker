@@ -7999,8 +7999,11 @@ class TestLabRace:
         # The Nov model's bar: its AECI 187.7 less the gaps of Opus 5 to Opus 5.6
         # (6.4 to 9.1), joined with the sd band (from 177.34).
         assert f['anthropic_internal'][-1][3:] == pytest.approx((177.34, 181.27), abs=0.1)
-        _, eci, half, _ = f['openai_internal']
+        _, eci, half = f['openai_loss']
         assert eci == pytest.approx(176.0, abs=0.1) and half == pytest.approx(1.48, abs=0.1)
+        # OpenAI's own index puts its newest internal model inside the loss estimate's interval.
+        assert abs(f['openai_internal'][-1][1] - eci) < half
+        assert all(lo <= e <= hi for _, e, _, lo, hi in f['openai_internal'])
 
     def test_leads_are_measured_months_to_match(self):
         """Fable 5 (Jun 9) held until GPT-6 Astra (Sep 3): 2.8 months; a score
@@ -8022,7 +8025,7 @@ class TestLabRace:
         line = m_rsi_evidence._rsi_evidence_summary("labrace")
         assert line.startswith("Latest **OpenAI** ahead") and "GPT-Ada 177.2" in line
         assert "GPT-Ada" in line and "(est. from OECI)" not in line
-        assert "internal, estimated" in line and "OpenAI ~176" in line
+        assert "internal, estimated" in line and "OpenAI ~177" in line
 
 
 class TestRsiBench:
@@ -8158,6 +8161,24 @@ class TestOpenAIOeci:
         assert (oeci['GPT-Ada'], oeci['GPT-6.3 Astra'], oeci['GPT-6.2 Sol']) == (176.9, 174.6, 169.9)
 
 
+class TestOpenAIOeciInternal:
+    """OpenAI's seven internal models (`openai_oeci_internal.csv`) on Epoch's scale."""
+
+    def test_the_file_reproduces_openais_printed_gain(self):
+        """The post prints +22.3 from Jan to Dec 1 2026: GPT-Ada's 176.9 over
+        GPT-5.2's 154.6; no internal model tops GPT-Ada."""
+        rows = d_aeci.load_openai_oeci_internal()
+        assert len(rows) == 7 and max(r['oeci'] for r in rows) == 176.3 < 176.9
+
+    def test_each_takes_the_newest_shared_gap_and_joins_the_trained_frontier(self):
+        on = {r['model']: r for r in m_eci._oeci_internal_on_eci()}
+        eci = {m['version']: m['eci'] for m in d_eci._eci_rows_by_version()}
+        assert on['Gacrux']['eci'] == pytest.approx(176.3 - (167.7 - eci['GPT-6.1 Sol']))
+        assert 0.2 < on['Gacrux']['sd'] < 1
+        names = [r['name'] for r in m_eci._tk_trained_frontier()]
+        assert {'Capella', 'Electra', 'Gacrux'} <= set(names) and 'Fomalhaut' not in names
+
+
 class TestAeciEstimates:
     """A shipped internal model Epoch has not scored joins the released frontier
     at its AECI less the newest scored Claude's gap (`_aeci_estimates`)."""
@@ -8245,7 +8266,8 @@ class TestAnthropicAeci:
         for k, anchor in (('Model 5', 'Claude Fable 5.2'), ('Model 7', 'Claude Opus 5.6')):
             assert aeci[k][1] - on[k]['eci'] == pytest.approx(aeci[anchor][1] - eci[anchor])
         names = [r['name'] for r in m_eci._tk_trained_frontier()]
-        assert names[-2:] == ['Claude Opus 5.6', 'Model 7'] and 'Model 5' not in names
+        # OpenAI's Gacrux (Nov 9) takes the record between them.
+        assert names[-3:] == ['Claude Opus 5.6', 'Gacrux', 'Model 7'] and 'Model 5' not in names
         # The early snapshots METR also has stay METR's: no second point per model.
         assert sum(p['model'] == 'Model 2 Early' for p in m_eci._metr_on_eci()) == 1
 
