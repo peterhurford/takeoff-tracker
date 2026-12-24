@@ -1,0 +1,30 @@
+# OpenAI, "Research acceleration: The jagged frontier", update of 2026-12-23,
+# https://openai.com/index/research-acceleration-jagged-frontier/, OpenAI ECI chart ("Dec 2026
+# update"): the date of each public OpenAI model, exact from the data the page embeds (search the
+# HTML for "oeci"). Every one is marked "Internal deployment"; the unreleased models are in
+# openai_oeci_internal.csv.
+# It is first internal use, not training finish: OpenAI's Jun-Sep 2026 internal-use report says
+#   intermediate checkpoints are also deployed, and does not date the end of any training run.
+# epoch_model: the matching `Model version` in epoch_capabilities_index.csv, which gives the
+#   release date; blank if Epoch has not scored it.
+model,date,epoch_model
+o1,2024-12-16,o1
+o3,2025-04-08,o3
+GPT-5,2025-07-25,GPT-5
+GPT-5 Mini,2025-08-05,GPT-5 mini
+GPT-5.1,2025-11-03,GPT-5.1
+GPT-5.2,2025-11-25,GPT-5.2
+GPT-5.4,2026-02-25,GPT-5.4
+GPT-5.4 Mini,2026-03-10,GPT-5.4 Mini
+GPT-5.5,2026-04-09,GPT-5.5
+GPT-5.5 Instant,2026-04-27,
+GPT-5.6 Sol,2026-06-03,GPT-5.6 Sol
+GPT-5.6 Terra,2026-06-15,GPT-5.6 Terra
+GPT-5.6 Luna,2026-06-18,GPT-5.6 Luna
+GPT-6 Astra,2026-08-20,GPT-6 Astra
+GPT-6 Sol,2026-09-03,GPT-6 Sol
+GPT-6.1 Sol,2026-09-24,GPT-6.1 Sol
+GPT-6.2 Astra,2026-10-23,GPT-6.2 Astra
+GPT-6.2 Sol,2026-11-10,GPT-6.2 Sol
+GPT-Ada,2026-11-22,GPT-Ada
+GPT-6.3 Astra,2026-12-01,GPT-6.3 Astra

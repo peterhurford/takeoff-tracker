@@ -515,6 +515,8 @@ class TestReleaseLagTab:
         row = fable[fable["Release"] == "Claude Fable 5.2"].iloc[0]
         assert row["Internal name"] == "Model 3 Early"
         assert int(row["Days, training to release"]) == 75
+        use = next(t.value for t in at.table if "Lab" in t.value.columns)
+        assert set(use["Lab"]) == {"OpenAI", "Anthropic"}
         assert _qp(at, "tab") == ["releaselag"]
 
     def test_frontiers_chart_carries_its_gap_hover(self):
@@ -1247,7 +1249,7 @@ class TestEciExplains:
 
     def test_training_finish_help_says_what_the_us_lag_rests_on(self):
         """The toggle's help splits the US lag into METR's measured part and
-        the assumed ~14 days, and names GPT-5.5 as the one non-Claude check."""
+        the assumed ~14 days, and names GPT-5.5 as a check on it."""
         at = _fresh_app()
         at.query_params["tab"] = "eci"
         at.run()

@@ -49,3 +49,11 @@ def load_openai_oeci_internal():
         return [{'model': r['model'], 'date': datetime.strptime(r['date'], '%Y-%m-%d'),
                  'oeci': float(r['oeci'])}
                 for r in csv.DictReader(line for line in f if not line.startswith('#'))]
+
+
+def load_openai_internal_dates():
+    """First internal deployment of OpenAI's public models (`openai_internal_dates.csv`)."""
+    with data_path('openai_internal_dates.csv').open() as f:
+        return [{'model': r['model'], 'date': datetime.strptime(r['date'], '%Y-%m-%d'),
+                 'epoch_model': r['epoch_model'] or None}
+                for r in csv.DictReader(line for line in f if not line.startswith('#'))]

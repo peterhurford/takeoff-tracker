@@ -1363,7 +1363,8 @@ class TestEciGap:
         f52 = ms["Claude Fable 5.2"]
         assert f52['date'] == datetime(2026, 8, 26)
         assert f52['released'] == datetime(2026, 11, 9)
-        g = next(m for v, m in ms.items() if v.startswith("GPT-5.5"))
+        assert ms["GPT-5.5"]['date'] == datetime(2026, 4, 9) - m_eci._AECI_FINISH_LEAD
+        g = ms["Gemini 4 Neon"]
         assert (g['released'] - g['date']).days == round(m_eci._eci_snapshot_lag_days())
 
     def test_piecewise_breaks_at_the_named_model_else_at_the_best_fit(self):
@@ -8135,12 +8136,23 @@ class TestMetrAeci:
 class TestInternalRangesAndDates:
     """The internal models' range bars and the system-card training dates."""
 
-    def test_a_dated_test_sets_the_finish(self):
-        """GPT-Ada was red-teamed before release less the usual lag."""
+    def test_openai_internal_deployment_sets_the_finish(self):
+        """Each public OpenAI model Epoch scores finishes a lead before its internal
+        deployment, which is never after its release."""
         fin, rel = m_eci._eci_training_finish(), {m['version']: m['date'] for m in d_eci._eci_rows_by_version()}
-        for v, tested in m_eci._FIRST_TESTED.items():
-            assert fin[v] == tested - m_eci._AECI_FINISH_LEAD
-            assert fin[v] < rel[v] - timedelta(days=m_eci._eci_snapshot_lag_days())
+        rows = d_aeci.load_openai_internal_dates()
+        assert len(rows) == 20
+        assert [r['model'] for r in rows if not r['epoch_model']] == ['GPT-5.5 Instant']
+        for r in rows:
+            if r['epoch_model']:
+                assert fin[r['epoch_model']] == r['date'] - m_eci._AECI_FINISH_LEAD
+                assert r['date'] <= rel[r['epoch_model']]
+
+    def test_use_to_release_reads_published_dates_only(self):
+        days = {lab: {r['epoch_model']: r['days'] for r in m_eci._rl_use_rows(lab)}
+                for lab in ("OpenAI", "Anthropic")}
+        assert (days["OpenAI"]["GPT-5.6 Sol"], days["OpenAI"]["GPT-Ada"]) == (36, 29)
+        assert (days["Anthropic"]["Claude Fable 5.2"], days["Anthropic"]["Claude Opus 5.6"]) == (62, 45)
 
     def test_anthropic_ranges_hold_their_points(self):
         fin = m_eci._eci_training_finish()
@@ -8233,7 +8245,7 @@ class TestAeciEstimates:
     def test_held_releases_count_from_their_own_evidence(self):
         held = {r['epoch_model']: r for r in m_eci._rl_held_rows()}
         assert [(held[k]['days_known'], held[k]['days']) for k in
-                ('Claude Opus 5.6', 'GPT-Ada', 'Claude Fable 5.2')] == [(45, 59), (29, 43), (62, 75)]
+                ('Claude Opus 5.6', 'Claude Fable 5.2')] == [(45, 59), (62, 75)]
 
 
 class TestAnthropicAeci:
@@ -9115,7 +9127,7 @@ class TestLabAccel:
             m_lab_accel._la_series("Anthropic"))['ratio']
 
     def test_at_release_only_labs_with_their_own_dates_move(self):
-        """Anthropic's models and GPT-Ada have their own training-finish dates;
+        """Anthropic's and OpenAI's models have their own training-finish dates;
         every other model's is release less one lag, so its lab's gap is the
         same at release."""
         tr = {r['lab']: r['trend'] for r in m_lab_accel._la_rows()}

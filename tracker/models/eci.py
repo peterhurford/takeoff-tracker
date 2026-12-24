@@ -12,7 +12,8 @@ from tracker.stats import fit_line
 from tracker.widgets import _default_end_year
 from tracker.data.eci import _eci_mtime, _eci_rows_by_version, _mark_eci_frontier, load_eci_frontier
 from tracker.data.aeci import (
-    load_anthropic_aeci, load_metr_aeci, load_openai_oeci, load_openai_oeci_internal,
+    load_anthropic_aeci, load_metr_aeci, load_openai_internal_dates, load_openai_oeci,
+    load_openai_oeci_internal,
 )
 from tracker.ship_lag import _ship_lag
 
@@ -319,23 +320,18 @@ def _eci_redate_trained(models):
     return _mark_eci_frontier(sorted(out, key=lambda m: m['date']), 'eci_score')
 
 
-# Epoch version -> the first day its system card shows the model under test, where
-# that is earlier than the release less the usual lag allows. GPT-Ada: red-teamed
-# from Nov 22 (system card), against an assumed finish of Nov 30.
-_FIRST_TESTED = {'GPT-Ada': datetime(2026, 11, 22)}
-
-
 def _eci_training_finish():
     """{Epoch version or internal display name: METR's estimated finish}; the
     internal models after METR's assessment (`_aeci_later_internal`) finish
     `_AECI_FINISH_LEAD` before their internal release, METR's central lead, and
-    a release that was one of them takes its date (`released_as`), and one in
-    `_FIRST_TESTED` finishes as long before its first dated test."""
+    a release that was one of them takes its date (`released_as`), and OpenAI's
+    public models finish as long before their first internal deployment."""
     out = {f"{r['model']} (internal)": r['date'] - _AECI_FINISH_LEAD
            for r in _aeci_later_internal(0.0)}
     out.update({r['released_as']: r['date'] - _AECI_FINISH_LEAD
                 for r in load_anthropic_aeci() if r['released_as']})
-    out.update({k: d - _AECI_FINISH_LEAD for k, d in _FIRST_TESTED.items()})
+    out.update({r['epoch_model']: r['date'] - _AECI_FINISH_LEAD
+                for r in load_openai_internal_dates() if r['epoch_model']})
     for r in load_metr_aeci():
         if r['chart'] != 'anthropic' or r['produced'] is None:
             continue
@@ -361,25 +357,35 @@ def _rl_snapshot_rows():
 
 
 def _rl_held_rows():
-    """Releases with their own evidence of when they were trained, newest first:
-    Anthropic's shipped internal models and `_FIRST_TESTED`. 'known' is the first
-    day the model is known to exist (internal use, or a dated test); 'produced'
-    is the estimated finish before it."""
+    """Anthropic's shipped internal models, newest first. 'known' is the first
+    internal use; 'produced' is the estimated finish before it."""
     out = [dict(r, known=r['available'], evidence=f"internal use, as {r['model']}")
            for r in _rl_snapshot_rows() if r['internal_first']]
     out += [{'epoch_model': r['released_as'], 'known': r['date'], 'released': r['released'],
              'evidence': "internal use"}
             for r in load_anthropic_aeci() if r['released_as']]
-    rel = {m['version']: m['date'] for m in _eci_rows_by_version()}
-    out += [{'epoch_model': k, 'known': d, 'released': rel[k],
-             'evidence': "red-teaming, in its system card"}
-            for k, d in _FIRST_TESTED.items() if k in rel]
     fin = _eci_training_finish()
     for r in out:
         r['produced'] = fin[r['epoch_model']]
         r['days'] = (r['released'] - r['produced']).days
         r['days_known'] = (r['released'] - r['known']).days
     return sorted(out, key=lambda r: r['released'], reverse=True)
+
+
+def _rl_use_rows(lab):
+    """A lab's releases with a published first internal use ('available'), oldest
+    first: OpenAI's own dates, or Anthropic's (METR's chart and `released_as`).
+    'days' is that use to release, with no assumption about training finish."""
+    rel = {m['version']: m['date'] for m in _eci_rows_by_version()}
+    if lab == "OpenAI":
+        got = [(r['epoch_model'], r['date'], rel[r['epoch_model']])
+               for r in load_openai_internal_dates() if r['epoch_model'] in rel]
+    else:
+        got = [(r['epoch_model'], r['available'], r['released']) for r in _rl_snapshot_rows()]
+        got += [(r['released_as'], r['date'], r['released'])
+                for r in load_anthropic_aeci() if r['released_as']]
+    return [{'epoch_model': k, 'available': a, 'released': d, 'days': (d - a).days}
+            for k, a, d in sorted(got, key=lambda x: (x[2], x[1]))]
 
 
 def _rl_model_days(model):
@@ -526,6 +532,7 @@ def _metr_gap_trend(rows=None):
     return float(icpt), float(slope), sd
 
 
+# Training finish to first internal use: METR's window for Anthropic is 0-28 days.
 _AECI_FINISH_LEAD = timedelta(days=14)
 
 

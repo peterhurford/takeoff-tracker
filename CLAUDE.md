@@ -62,6 +62,7 @@ Test deps: `pip install -r requirements-dev.txt` (adds `pytest-xdist`). Unit tes
 - **`openai_forecast_error.csv`** — OpenAI's ForecastBench error reductions by model (Voyager page, Dec 2026); on file only, read by nothing (`docs/data-sources.md`)
 - **`openai_oeci.csv`** — OpenAI's own ECI (OECI v1.3, GPT-Ada's system card addendum); a release Epoch has not scored yet joins the ECI frontier as an estimate (`docs/data-sources.md`)
 - **`openai_oeci_internal.csv`** — OpenAI's seven internal models on OECI (Dec 23, 2026 update); they join Takeoff's trained frontier
+- **`openai_internal_dates.csv`** — first internal deployment of OpenAI's public models (same page); dates their training finish on ECI and Release Lag
 - **`metr_aeci.csv`** — METR's AECI points for Anthropic and the all-developer frontier, chart-digitized; read by Takeoff's *METR's acceleration assessment* section, beside Epoch's ECI
 
 No build system, no CI/CD, no package manager beyond requirements.txt (`streamlit`, `numpy`, `plotly`, `pyyaml`, `numba`: it compiles the Takeoff step loop, `docs/takeoff.md`).
