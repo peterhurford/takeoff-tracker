@@ -48,7 +48,7 @@ from tracker.models.eci import (
 from tracker.models.datacenters import _DC_TIMING_OPTIONS
 from tracker.models.rsi_evidence import (
     _METR_ACCEL_SOURCE_URL, _metr_hinge, _PC_RSI_SURVEY_TARGET_X, _ppl_eci_rate,
-    _PPL_SOURCE_URL, _ppl_trend, _PPL_TREND_FROM, _PPL_WINDOW, _ppl_window_dates,
+    _PPL_SOURCE_URL, _loss_piecewise, _PPL_TREND_FROM, _PPL_WINDOW, _ppl_window_dates,
     _RSI_AUTO_COLORS, _rsi_code_dt_ci, _rsi_code_fit, _RSI_DEFAULTS, _rsi_dir_dt_ci,
     _rsi_dir_fit, _rsi_dir_label_positions, _rsi_dir_start, _rsi_dt_ci, _rsi_evidence_summary,
     _rsi_experiment_draws, _rsi_experiment_fit, _rsi_fit, _RSI_HORIZON_TICKS, _rsi_log_gain,
@@ -1301,18 +1301,25 @@ def _render_rsi_completion():
 
 
 def _loss_point_labels(fig, rows, value, sides, log=False):
-    """Name the models in `sides` ({model: 'left', 'right' or 'above'}) beside
+    """Name the models in `sides` ({model: 'left', 'right', 'above' or 'below'}) beside
     their points, a fixed pixel gap clear of the marker."""
     for r in rows:
         side = sides.get(r['model'])
         if side:
             y = float(np.log10(r[value])) if log else r[value]
             xanchor, dx, dy = {'left': ('right', -9, 0), 'right': ('left', 9, 0),
-                               'above': ('center', 0, 13)}[side]
+                               'above': ('center', 0, 13), 'below': ('center', 0, -13)}[side]
             fig.add_annotation(x=r['date'], y=y, text=r['model'].removeprefix('Claude '),
                                showarrow=False,
                                xanchor=xanchor, yanchor='middle', xshift=dx, yshift=dy,
                                font=dict(color='#1a1a2e', size=10))
+
+
+def _loss_fit_line(fig, fit, color):
+    """`_loss_piecewise`'s segments, first released model to last."""
+    fig.add_trace(go.Scatter(
+        x=[d for d, _ in fit['knots']], y=[v for _, v in fit['knots']], mode='lines',
+        name='Piecewise linear fit', line=dict(color=color, width=2), hoverinfo='skip'))
 
 
 def _loss_today_vline(fig):
@@ -1322,11 +1329,11 @@ def _loss_today_vline(fig):
 
 
 def _render_rsi_perplexity(end_year):
-    """OpenAI's base-model log-perplexity by model, the capability lines its
-    chart draws, the post's next window and the 2026 trend run into it.
+    """OpenAI's base-model log-perplexity by model, a piecewise fit,
+    and the post's next window with the fit's last segment run into it.
     Display only: nothing here feeds the takeoff model."""
     rows = load_openai_perplexity()
-    fit, when, rate = _ppl_trend(rows), _ppl_window_dates(rows), _ppl_eci_rate(rows)
+    fit, when, rate = _loss_piecewise(rows, 'ppl'), _ppl_window_dates(rows), _ppl_eci_rate(rows)
     _fn_line(
         "How well each lab's base models predict held-out text (lower is better), the "
         "measure OpenAI's chief scientist proposes labs share and set common limits on. "
@@ -1338,71 +1345,58 @@ def _render_rsi_perplexity(end_year):
          "post-training gains do not lower it."))
     _fn_line("**OpenAI** base models, on OpenAI's codebase",
              ("OpenAI's codebase", "The dataset OpenAI has tracked since GPT-3.5."))
-    released = [r for r in rows if r['kind'] == 'public']
-    records = [r for k, r in enumerate(released)
-               if all(r['ppl'] < q['ppl'] for q in released[:k])]
-    # The chart stops half a year past the window: nothing is projected beyond it.
-    end = (when['public'][-1] + timedelta(days=180) if when
+    # The chart stops just past the window: nothing is projected beyond it.
+    end = (when['public'][-1] + timedelta(days=100) if when
            else datetime(min(end_year, _RSI_MAX_END_YEAR), 12, 31))
+    navy = '#2c3e50'
 
     def _build():
         fig = go.Figure()
         lo, hi = _PPL_WINDOW
         fig.add_hrect(y0=lo, y1=hi, fillcolor='rgba(142,68,173,0.15)', line_width=0)
         fig.add_annotation(xref='x domain', x=0.01, y=(lo + hi) / 2, showarrow=False,
-                           xanchor='left', text='Next window (0.68–0.70)',
+                           xanchor='left', text="OpenAI's next window (0.68–0.70)",
                            font=dict(color='#8e44ad', size=11))
-        for r in rows:
-            if r['milestone']:
-                fig.add_hline(y=r['ppl'], line=dict(color='rgba(44,62,80,0.35)', width=1,
-                                                    dash='dot'))
-                # At the left edge, or right of its point where the line starts there.
-                early = r['date'] < datetime(2024, 1, 1)
-                fig.add_annotation(
-                    **(dict(x=r['date'], xshift=8) if early
-                       else dict(xref='x domain', x=0.01)),
-                    y=r['ppl'], showarrow=False, xanchor='left', yanchor='bottom',
-                    text=f"{r['model']}: {r['milestone'][0].lower()}{r['milestone'][1:]}",
-                    font=dict(color='#5c6370', size=10))
-        if fit and when:
-            slope, icpt = fit
-            a, b = _PPL_TREND_FROM, when['public'][-1]
-            fig.add_trace(go.Scatter(
-                x=[a, b], y=[icpt, icpt + slope * (b - a).days / 365.25], mode='lines',
-                name=f'2026 trend ({slope:+.2f} a year)',
-                line=dict(color='#2c3e50', dash='dash'), hoverinfo='skip'))
+        if fit:
+            _loss_fit_line(fig, fit, '#4F8DFD')
+        if when:
+            # Each run ends where it leaves the window, dated under the band.
+            runs = [(fit['knots'][-1], when['public'], 'Fit run on to the window',
+                     '#4F8DFD', 'dash', 'left', -8)]
             if when['internal']:
                 r = max((r for r in rows if r['kind'] == 'internal'), key=lambda r: r['date'])
-                b = when['internal'][-1]
-                fig.add_trace(go.Scatter(
-                    x=[r['date'], b], y=[r['ppl'], r['ppl'] + slope * (b - r['date']).days / 365.25],
-                    mode='lines', name='Same slope from the internal model',
-                    line=dict(color='#E8871E', dash='dot'), hoverinfo='skip'))
-        for pts, name, mode, marker in (
-                (records, 'Released, lowest so far', 'markers+lines',
-                 dict(color='#4F8DFD', size=9)),
-                ([r for r in released if r not in records], 'Other released models', 'markers',
-                 dict(color='white', size=9, line=dict(color='#4F8DFD', width=2))),
-                ([r for r in rows if r['kind'] == 'internal'], 'Internal model (unreleased)',
-                 'markers', dict(color='white', size=10, line=dict(color='#E8871E', width=2)))):
+                runs.append(((r['date'], r['ppl']), when['internal'],
+                             'Same slope from the internal model', navy, 'dot', 'right', 8))
+            for (d, v), reach, name, color, dash, anchor, shift in runs:
+                fig.add_trace(go.Scatter(x=[d, reach[-1]], y=[v, lo], mode='lines', name=name,
+                                         line=dict(color=color, dash=dash), hoverinfo='skip'))
+                fig.add_annotation(x=reach[-1], y=lo, text=f'{reach[-1]:%b %Y}', showarrow=False,
+                                   xanchor=anchor, xshift=shift, yanchor='top',
+                                   font=dict(color='#1a1a2e', size=10))
+        for kind, name, marker in (
+                ('public', 'Released models', dict(color='#4F8DFD', size=9)),
+                ('internal', 'Internal model (unreleased)',
+                 dict(color='white', size=11, symbol='circle-dot',
+                      line=dict(color=navy, width=2)))):
+            pts = [r for r in rows if r['kind'] == kind]
             fig.add_trace(go.Scatter(
-                x=[r['date'] for r in pts], y=[r['ppl'] for r in pts],
-                mode=mode, name=name,
-                line=dict(color='rgba(79,141,253,0.5)', width=1), marker=marker,
-                customdata=[[r['model']] for r in pts],
+                x=[r['date'] for r in pts], y=[r['ppl'] for r in pts], mode='markers', name=name,
+                marker=marker, customdata=[[r['model']] for r in pts],
                 hovertemplate='%{customdata[0]}<br>%{x|%b %Y}<br>'
                               'Log-perplexity: %{y:.3f}<extra></extra>'))
+        # Above or below on the flat stretch, right of the points on the steep one.
         _loss_point_labels(fig, rows, 'ppl', {
-            'GPT-4.5': 'above', 'Internal model': 'left'})
+            r['model']: ('left' if r['kind'] == 'internal' else
+                         'right' if r['date'] >= datetime(2026, 1, 1) or r['date'] < datetime(2023, 1, 1)
+                         else 'below' if r['model'] in ('GPT-4o / o1', 'GPT-4.5', 'GPT-5 / 5.1') else 'above')
+            for r in rows})
         _loss_today_vline(fig)
         fig.update_layout(
-            height=430, margin=dict(l=60, r=30, t=40, b=40),
-            xaxis=dict(title='Release or evaluation date',
-                       range=[datetime(2022, 1, 1), end],
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+            height=430, margin=dict(l=60, r=30, t=40, b=30),
+            xaxis=dict(range=[datetime(2022, 1, 1), end], tickfont=dict(color='#1a1a2e'),
                        dtick='M12', tickformat='%Y', ticks='outside',
                        showgrid=False, zeroline=False),
-            yaxis=dict(title='Log-perplexity (lower is better)', range=[0.675, 1.01],
+            yaxis=dict(title='Log-perplexity (lower is better)', range=[0.655, 1.01],
                        tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
                        gridcolor='rgba(0,0,0,0.12)', zeroline=False),
             hovermode='closest', plot_bgcolor='white', paper_bgcolor='white',
@@ -1413,10 +1407,6 @@ def _render_rsi_perplexity(end_year):
                             bordercolor='#5c6370'))
         return fig
     st.plotly_chart(_fig_memo(_build), width='stretch', theme=None)
-    old_rows = [r for r in rows if r['kind'] == 'public'
-                and datetime(2023, 1, 1) <= r['date'] < _PPL_TREND_FROM]
-    t = np.array([(r['date'] - old_rows[0]['date']).days / 365.25 for r in old_rows])
-    old_slope = float(np.polyfit(t, [r['ppl'] for r in old_rows], 1)[0])
     text = (f"Source: [Pachocki, *Perplexity and Intelligence*]({_PPL_SOURCE_URL}) "
             "(OpenAI, Nov 22 2026), with values from Anthropic's redraw.")
     notes = [("Anthropic's redraw",
@@ -1426,13 +1416,17 @@ def _render_rsi_perplexity(end_year):
               "undescribed.")]
     if when:
         pub, internal = when['public'], when['internal']
-        text += (f" On the 2026 trend the public models reach 0.70 in {pub[0]:%b %Y} and "
-                 f"0.68 in {pub[1]:%b %Y}")
+        brk = [d for d, _ in fit['knots'][1:-1]]
+        text += (f" The piecewise fit's last segment falls {-fit['slopes'][-1]:.2f} a year; on it "
+                 f"the public models reach 0.70 in {pub[0]:%b %Y} and 0.68 in {pub[1]:%b %Y}")
         text += (f"; the internal model, already ahead, in {internal[0]:%b %Y} and "
                  f"{internal[1]:%b %Y}." if internal else ".")
-        notes.append(("2026 trend",
-                      f"OLS over OpenAI's public models since Dec 2025, {fit[0]:+.3f} a year, "
-                      f"against {old_slope:+.3f} over 2023-25, when gains came mostly from "
+        notes.append(("piecewise fit",
+                      "Least squares over all of OpenAI's released models, the number of segments "
+                      "by BIC (up to three)"
+                      + (f": breaks at {' and '.join(f'{d:%b %Y}' for d in brk)}" if brk else "")
+                      + f"; slopes {', '.join(f'{x:+.3f}' for x in fit['slopes'])} a year. "
+                      "In 2023-25 gains came mostly from "
                       "reasoning, which perplexity does not see. The post expects progress "
                       "to look slower near the data's unknown entropy floor, so a straight "
                       "line may run early."))
@@ -1454,6 +1448,7 @@ def _render_anthropic_loss():
     what 2026's ECI-per-loss rate makes of its newest internal model, beside
     OpenAI's. Display only: nothing here feeds the takeoff model."""
     rows = load_anthropic_loss()
+    fit = _loss_piecewise(rows, 'loss', log=True)
     _fn_line("**Anthropic** base models, on Anthropic's codebase",
              ("Anthropic's codebase",
               "Loss on a held-out snapshot of it, in Anthropic's units: the heights do not "
@@ -1461,18 +1456,20 @@ def _render_anthropic_loss():
 
     def _build():
         fig = go.Figure()
-        for kind, name, mode, marker in (
-                ('frontier', 'Released, lowest loss so far', 'markers+lines',
+        if fit:
+            _loss_fit_line(fig, fit, '#D97757')
+        for kind, name, marker in (
+                ('frontier', 'Released, lowest loss so far',
                  dict(color='#D97757', size=9)),
-                ('other', 'Other released models', 'markers',
+                ('other', 'Other released models',
                  dict(color='white', size=9, line=dict(color='#D97757', width=2))),
-                ('internal', 'Internal models',  'markers',
+                ('internal', 'Internal models',
                  dict(color='white', size=11, symbol='circle-dot',
                       line=dict(color='#2c3e50', width=2)))):
             pts = [r for r in rows if r['kind'] == kind]
             fig.add_trace(go.Scatter(
-                x=[r['date'] for r in pts], y=[r['loss'] for r in pts], mode=mode, name=name,
-                line=dict(color='rgba(217,119,87,0.6)', width=1.5), marker=marker,
+                x=[r['date'] for r in pts], y=[r['loss'] for r in pts], mode='markers',
+                name=name, marker=marker,
                 customdata=[[r['model']] for r in pts],
                 hovertemplate='%{customdata[0]}<br>%{x|%b %Y}<br>'
                               'Loss: %{y:.4f}<extra></extra>'))
@@ -1482,9 +1479,9 @@ def _render_anthropic_loss():
             'Model 7': 'left'}, log=True)
         _loss_today_vline(fig)
         fig.update_layout(
-            height=400, margin=dict(l=60, r=30, t=40, b=40),
-            xaxis=dict(title='Date', range=[datetime(2023, 1, 1), datetime(2027, 3, 1)],
-                       tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
+            height=400, margin=dict(l=60, r=30, t=40, b=30),
+            xaxis=dict(range=[datetime(2023, 1, 1), datetime(2027, 3, 1)],
+                       tickfont=dict(color='#1a1a2e'),
                        dtick='M12', tickformat='%Y', ticks='outside',
                        showgrid=False, zeroline=False),
             yaxis=dict(title='Loss on Anthropic\'s codebase (log)', type='log',
@@ -1520,7 +1517,16 @@ def _render_anthropic_loss():
             f"Dec 2025 each 1% drop in loss has come with {a26['per_pct']:.1f} ECI points "
             f"(OpenAI: {o26['per_pct']:.1f}); at that rate the newest internal model, "
             f"{newest['loss']:.3f} in {newest['date']:%b %Y}, is about ECI {est:.0f}.")
-    notes = [
+    notes = []
+    if fit and len(fit['slopes']) > 1:
+        pct = [100 * (1 - np.exp(x)) for x in fit['slopes']]
+        text += (f" The piecewise fit falls {pct[-2]:.0f}% a year until "
+                 f"{fit['knots'][-2][0]:%b %Y}, then at a rate of {pct[-1]:.0f}% a year.")
+        last = sum(r['date'] >= fit['knots'][-2][0] for r in rows if r['kind'] != 'internal')
+        notes.append(("piecewise fit",
+                      "Least squares on log loss over all released models, the number of segments by "
+                      f"BIC (up to three). The last segment rests on {last} models."))
+    notes += [
         ("Figure 1",
          "The values the page embeds with the chart (`anthropic_pretraining_loss.csv`). "
          "Dates are internal release, so most sit a week or more before Epoch's public dates."),

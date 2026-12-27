@@ -947,21 +947,20 @@ count units and help differently, and OpenAI's months already reach the blend th
 (`TestRsiCompletion`).
 
 `_render_rsi_perplexity()` charts OpenAI's base-model log-perplexity (`openai_perplexity.csv`,
-`load_openai_perplexity`, the data Anthropic's redraw embeds), the capability lines OpenAI's chart
-draws, the post's 0.68–0.70 window, and an OLS trend over the public models since
-`_PPL_TREND_FROM` (`_ppl_trend`), run into the window from the fit and, at the same slope,
-from the internal model (`_ppl_window_dates`). `_ppl_eci_rate` puts the window on ECI at
+`load_openai_perplexity`, the data Anthropic's redraw embeds) and the post's 0.68–0.70 window; the
+capability lines OpenAI's chart draws stay in the CSV, undrawn. `_loss_piecewise` fits both labs' released
+models (OpenAI's on loss, Anthropic's on log loss, as each axis is drawn); its last segment runs into the
+window, and at the same slope from the internal model (`_ppl_window_dates`), each run ending where it
+leaves the window. `_ppl_eci_rate` puts the window on ECI at
 2026's exchange rate, which does not hold across eras (reasoning gains move ECI, not
 perplexity), so nothing here feeds the model (`TestOpenAIPerplexity`).
 `_render_anthropic_loss()` draws Anthropic's loss below it (`anthropic_pretraining_loss.csv`,
 `load_anthropic_loss`, the data Kaplan's page embeds with Figure 1; dates are internal release). `_loss_eci_fit` fits
 ECI on *log* loss, so a rate is ECI points per 1% drop and the two labs' datasets share a
 unit; `_loss_eci_at` runs the 2026 rate to the newest internal model (`TestAnthropicLoss`).
-The two charts never share an axis, and the intro and summary say the scales differ. On both, the line
-joins only released models at the lowest loss so far; the rest are hollow, so a smaller later model
-(GPT-4.1 after GPT-4.5) does not read as a reversal, though the 2026 trend still fits every public
-model. Milestones carry their model's name and sit clear of the line
-(`test_the_line_joins_only_new_lows`).
+The two charts never share an axis, and the intro and summary say the scales differ. Orange is
+Anthropic's colour, so OpenAI's chart uses none
+(`test_both_charts_draw_their_fit_and_openai_names_every_model`).
 
 `_render_lab_race()` (*Anthropic vs OpenAI on ECI*) draws each lab's released record-setters
 on Epoch's ECI from 2024 (`_race_frontiers`). A release Epoch has not scored can be an estimate from OpenAI's own OECI

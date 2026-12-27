@@ -7967,40 +7967,44 @@ class TestOpenAIPerplexity:
         eci = {m['version'] for m in d_eci._eci_rows_by_version()}
         assert all(r['epoch_model'] in eci for r in rows.values() if r['epoch_model'])
 
-    def test_the_2026_trend_reaches_the_window_in_2027(self):
-        """`_ppl_trend` over the 2026 public models falls about 0.14 a year;
-        `_ppl_window_dates` puts the window in 2027, the internal model
-        (already ahead) sooner than the public line; `_ppl_eci_rate` puts
-        the window near ECI 180-182."""
+    def test_the_piecewise_fit_reaches_the_window_in_2027(self):
+        """`_loss_piecewise` finds OpenAI's three eras, the last falling about
+        0.15 a year; `_ppl_window_dates` runs it into the window in 2027, the
+        internal model (already ahead) sooner than the public line;
+        `_ppl_eci_rate` puts the window near ECI 180-182."""
         rows = m_rsi_evidence.load_openai_perplexity()
-        slope, _ = m_rsi_evidence._ppl_trend(rows)
-        assert slope == pytest.approx(-0.14, abs=0.02)
+        fit = m_rsi_evidence._loss_piecewise(rows, 'ppl')
+        assert len(fit['slopes']) == 3 and len(fit['knots']) == 4
+        assert fit['slopes'][-1] == pytest.approx(-0.146, abs=0.02)
+        assert abs(fit['knots'][2][0] - datetime(2026, 1, 15)).days < 70
         w = m_rsi_evidence._ppl_window_dates(rows)
         assert all(d.year == 2027 for d in w['public'] + w['internal'])
         assert w['internal'][0] < w['public'][0] and w['public'][0] < w['public'][1]
         per, (p0, e0) = m_rsi_evidence._ppl_eci_rate(rows)
         assert e0 + (p0 - 0.70) * per == pytest.approx(180, abs=2)
         assert m_rsi_evidence._ppl_window_dates([r for r in rows if r['kind'] == 'public'])['internal'] is None
-        assert m_rsi_evidence._ppl_trend(rows[:3]) is None
+        assert m_rsi_evidence._loss_piecewise(rows[:3], 'ppl') is None
+        straight = [{'date': datetime(2024 + k, 1, 1), 'ppl': 1 - 0.1 * k + 0.001 * (-1) ** k,
+                     'kind': 'public'} for k in range(8)]
+        assert len(m_rsi_evidence._loss_piecewise(straight, 'ppl')['slopes']) == 1
 
     def test_the_section_summary_reads_the_lowest_value(self):
         line = m_rsi_evidence._rsi_evidence_summary("perplexity")
         assert "**0.732**" in line and "internal model" in line and "0.68–0.70" in line
         assert "Anthropic **0.225** (Model 7, Nov 2026), on a different scale" in line
 
-    def test_the_line_joins_only_new_lows(self, monkeypatch):
-        """OpenAI's line falls at every step, the other released models are
-        drawn off it, and no released model is dropped."""
+    def test_both_charts_draw_their_fit_and_openai_names_every_model(self, monkeypatch):
+        """Each chart carries its piecewise fit, OpenAI's labels every model,
+        and orange is Anthropic's alone."""
         from tracker.tabs import takeoff_evidence as te
         figs = []
         monkeypatch.setattr(te, '_fig_memo', lambda build: figs.append(build()) or figs[-1])
         te._render_rsi_perplexity(2032)
-        by = {t.name: t for t in figs[0].data}
-        line, off = by['Released, lowest so far'], by['Other released models']
-        assert all(b < a for a, b in zip(line.y, line.y[1:]))
-        assert 'GPT-4.1 / o3' in [c[0] for c in off.customdata]
-        public = [r for r in m_rsi_evidence.load_openai_perplexity() if r['kind'] == 'public']
-        assert len(line.y) + len(off.y) == len(public)
+        assert len(figs) == 2
+        assert all('Piecewise linear fit' in [t.name for t in f.data] for f in figs)
+        texts = {a.text for a in figs[0].layout.annotations}
+        assert {r['model'] for r in m_rsi_evidence.load_openai_perplexity()} <= texts
+        assert not any(c in figs[0].to_json() for c in ('#E8871E', '#D97757'))
 
 
 class TestAnthropicLoss:

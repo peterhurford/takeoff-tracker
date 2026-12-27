@@ -3,6 +3,7 @@ scale, perplexity."""
 
 from datetime import datetime, timedelta
 import csv
+import itertools
 
 import numpy as np
 
@@ -312,7 +313,7 @@ _RSI_HORIZON_TICKS = (5 / 60, 0.25, 0.5, 1, 2, 4, 8, 16, 40, 80)
 _PPL_SOURCE_URL = "https://openai.com/index/perplexity-and-intelligence/"
 _PPL_WINDOW = (0.68, 0.70)              # the post's next "transformative" window
 
-# The trend is fitted on OpenAI's public models from here: its 2026 run, which
+# The ECI-per-loss rates are fitted on models from here: OpenAI's 2026 run, which
 # the post calls a steep acceleration (footnote 5).
 _PPL_TREND_FROM = datetime(2025, 12, 1)
 
@@ -327,35 +328,67 @@ def load_openai_perplexity():
                 for r in csv.DictReader(line for line in f if not line.startswith('#'))]
 
 
-def _ppl_trend(rows, since=_PPL_TREND_FROM):
-    """OLS of log-perplexity on time over the public models from `since`:
-    (slope a year, the fit at `since`), or None under three models."""
-    pub = [r for r in rows if r['kind'] == 'public' and r['date'] >= since]
-    if len(pub) < 3:
+def _loss_piecewise(rows, value, log=False, max_segments=3):
+    """Continuous piecewise-linear fit of `value` (its log, if `log`) on time
+    over the released models: least squares, breaks searched by month with two
+    models or more on the first segment and three on each later one, the number of
+    segments by BIC. {'knots': [(date, value)] from first model to last, 'slopes':
+    [a year, in fitted units], 'gain': BIC gain over a straight line}, or None
+    under four models."""
+    pts = sorted((r['date'], r[value]) for r in rows if r['kind'] != 'internal')
+    n = len(pts)
+    if n < 4:
         return None
-    t = np.array([(r['date'] - since).days / 365.25 for r in pub])
-    slope, icpt = np.polyfit(t, [r['ppl'] for r in pub], 1)
-    return float(slope), float(icpt)
+    start = pts[0][0]
+    t = np.array([(d - start).days / 365.25 for d, _ in pts])
+    y = np.array([v for _, v in pts])
+    y = np.log(y) if log else y
+
+    def design(at, breaks):
+        return np.column_stack([np.ones_like(at), at] + [np.maximum(0, at - b) for b in breaks])
+    grid = np.arange(1, int(t[-1] * 12) + 1) / 12
+    fits = []
+    for k in range(max_segments):
+        best = None
+        for breaks in itertools.combinations(grid, k):
+            edges = [-1.0, *breaks, np.inf]
+            held = [int(((t >= a) & (t < b)).sum()) for a, b in zip(edges, edges[1:])]
+            if held[0] < 2 or any(h < 3 for h in held[1:]):
+                continue
+            X = design(t, breaks)
+            coef = np.linalg.lstsq(X, y, rcond=None)[0]
+            sse = float(((y - X @ coef) ** 2).sum())
+            if best is None or sse < best[0]:
+                best = (sse, coef, breaks)
+        if best:
+            fits.append((n * np.log(best[0] / n) + (2 + 2 * k) * np.log(n), best))
+    bic, (_, coef, breaks) = min(fits, key=lambda f: f[0])
+    at = np.array([0.0, *breaks, t[-1]])
+    fitted = design(at, breaks) @ coef
+    fitted = np.exp(fitted) if log else fitted
+    return {'knots': [(start + timedelta(days=365.25 * float(a)), float(v))
+                      for a, v in zip(at, fitted)],
+            'slopes': [float(c) for c in np.cumsum(coef[1:])],
+            'gain': float(fits[0][0] - bic)}
 
 
-def _ppl_window_dates(rows, since=_PPL_TREND_FROM):
-    """When the trend reaches each edge of `_PPL_WINDOW` (0.70, then 0.68):
-    {'public': [dates] on the fitted line, 'internal': [dates] at the same
+def _ppl_window_dates(rows):
+    """When the fit's last segment reaches each edge of `_PPL_WINDOW` (0.70, then
+    0.68): {'public': [dates] run on from the fit, 'internal': [dates] at the same
     slope from the newest internal model, or None without one}, or None
-    when the trend is not falling."""
-    fit = _ppl_trend(rows, since)
-    if fit is None or fit[0] >= 0:
+    when that segment is not falling."""
+    fit = _loss_piecewise(rows, 'ppl')
+    if fit is None or fit['slopes'][-1] >= 0:
         return None
-    slope, icpt = fit
-    edges = sorted(_PPL_WINDOW, reverse=True)
-    out = {'public': [since + timedelta(days=365.25 * (lvl - icpt) / slope) for lvl in edges],
-           'internal': None}
+    slope = fit['slopes'][-1]
+
+    def reach(date, value):
+        return [date + timedelta(days=365.25 * (lvl - value) / slope)
+                for lvl in sorted(_PPL_WINDOW, reverse=True)]
     internal = [r for r in rows if r['kind'] == 'internal']
-    if internal:
-        r = max(internal, key=lambda r: r['date'])
-        out['internal'] = [r['date'] + timedelta(days=365.25 * (lvl - r['ppl']) / slope)
-                           for lvl in edges]
-    return out
+    newest = max(internal, key=lambda r: r['date']) if internal else None
+    return {'public': reach(*fit['knots'][-1]),
+            'internal': reach(newest['date'], newest['ppl']) if newest else None}
 
 
 def _ppl_eci_rate(rows, since=_PPL_TREND_FROM):
