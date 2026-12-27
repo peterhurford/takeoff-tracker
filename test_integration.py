@@ -2052,7 +2052,7 @@ class TestRsiTab:
         start reads as the last data point."""
         import json
         at = self._rsi_app()
-        # Completion by task length and the OECI-AECI map have no calendar axis. The blend's CDF is
+        # The OECI-AECI map has no calendar axis. The blend's CDF is
         # excluded by its y-axis title: it draws no divider. Calendar charts are
         # the ones whose explicit x range is a pair of date strings.
         charts = [json.loads(el.proto.spec)["layout"]
@@ -2063,7 +2063,7 @@ class TestRsiTab:
             return (len(rng) == 2 and all(isinstance(v, str) for v in rng)
                     and L["yaxis"]["title"]["text"] != "Chance crossed by then")
         series = [L for L in charts if _calendar(L)]
-        assert series and len(series) == len(charts) - 3
+        assert series and len(series) == len(charts) - 2
         for L in series:
             notes = [a for a in L.get("annotations", [])
                      if a.get("text") == "Today"]
