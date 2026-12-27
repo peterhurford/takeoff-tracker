@@ -3325,6 +3325,8 @@ class TestRsiHorizon:
         assert (o0['start'].month, o1['start'].month) == (3, 9)
         assert m1['p50_min'] / m0['p50_min'] == pytest.approx(6.8, abs=0.05)
         assert o1['h50_min'] / o0['h50_min'] == pytest.approx(2.7, abs=0.05)
+        note = ev._rsi_horizon_gap_caveat(m0, m1, o0, o1)
+        assert "from 13 to 2,645 hours" in note and "2.2×, below the 2.7×" in note
 
     def test_declining_series_has_no_future_crossing(self):
         rows = [{'date': datetime(2026, 3, 15), 'h50_min': 60.0, 'lo_min': 40.0, 'hi_min': 90.0},

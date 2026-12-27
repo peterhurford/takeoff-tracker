@@ -1067,6 +1067,17 @@ def _rsi_horizon_vs_metr(rows, metr):
     return ends + tuple(month[m['date'].year, m['date'].month] for m in ends)
 
 
+def _rsi_horizon_gap_caveat(m0, m1, o0, o1):
+    """How far METR's 95% range on its longest horizon could close the gap to
+    OpenAI's own growth."""
+    low, own = m1['p50_lo'] / m0['p50_min'], o1['h50_min'] / o0['h50_min']
+    return (f"METR's 95% range for {pretty(m1['name'])} runs from {m1['p50_lo'] / 60:,.0f} to "
+            f"{m1['p50_hi'] / 60:,.0f} hours. At the low end, growth on METR's tests is "
+            f"{low:.1f}×, "
+            + (f"below the {own:.1f}× on OpenAI's own work, so the gap may not be real."
+               if low < own else f"against {own:.1f}× on OpenAI's own work."))
+
+
 def _render_rsi_horizon(end_year):
     _fn_line(
         "The human task length at which OpenAI's coding agents finish half their "
@@ -1207,7 +1218,7 @@ def _render_rsi_horizon(end_year):
          f"METR's 50% horizon for {pretty(m0['name'])} and {pretty(m1['name'])}, beside OpenAI's own sessions "
          f"in the months they came out ({o0['h50_min']:.0f} and {o1['h50_min']:.0f} minutes). "
          "Internal sessions are real research work, judged on whether it needed a human at "
-         "all, and staff may have used other models. METR's intervals are wide at the top."),
+         "all, and staff may have used other models. " + _rsi_horizon_gap_caveat(m0, m1, o0, o1)),
         ("Projection bands are illustrative",
          f"OLS on log(horizon) over the {len(rows)} months; 80% doubling-time range "
          "half to twice the fit. The error bars refit each month with every bin at "
