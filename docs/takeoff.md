@@ -931,9 +931,10 @@ Claude gaps of 6.4-9.1 (Opus 5 to Opus 5.6) put it at ECI 178.6-181.3, Fable 5.2
 points above GPT's on Epoch's math, puzzle and game benchmarks, whose share of ECI keeps rising,
 so recheck the gap when Epoch scores the next Claude model.
 
-`_render_rsi_horizon()` (*How long a task AI finishes alone*) charts both labs' 50% task horizons
-over time, then the success by length of each lab's latest month. One section, not two: the horizon
-is a one-number summary of the success curve, so the pair read as rival measures. Each month's
+`_render_rsi_horizon()` (*How long a task AI finishes alone*) leads with each lab's success on 2-4
+hour tasks by month, which needs no explaining, then charts both labs' 50% task horizons, the number
+the forecast reads. One section, not two: the horizon sums up the success curve, so the pair read as
+rival measures. Each month's
 horizon is fitted here, an OLS of log-odds success on log2 duration across the bins at their
 geometric midpoints (`_rsi_horizon_of`), the same fit for OpenAI (`openai_task_success.csv`,
 `load_rsi_horizon`) and Anthropic (`anthropic_autonomous_completion.csv`,

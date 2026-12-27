@@ -1080,29 +1080,70 @@ def _rsi_horizon_gap_caveat(m0, m1, o0, o1):
 
 
 def _render_rsi_horizon(end_year):
-    """Both labs' 50% task horizons over time, then the latest month's success by
-    length that each horizon summarizes. Only OpenAI's reaches the forecast."""
+    """Each lab's monthly success on 2-4 hour tasks, then the 50% task horizon that sums
+    up every length. Only OpenAI's horizon reaches the forecast."""
     rows, theirs = load_rsi_horizon(), load_rsi_completion_horizon()
-    labs = (('OpenAI', '#1f618d', rows), ('Anthropic', '#D97757', theirs))
+    labs = (('OpenAI', '#4F8DFD', rows), ('Anthropic', '#D97757', theirs))
     fits = {name: _rsi_horizon_fit(r) for name, _, r in labs}
 
     def reaches(name):
         base, icpt, slope = fits[name]
         return base + timedelta(days=float((np.log(_RSI_HORIZON_TARGET_HRS * 60) - icpt) / slope))
 
-    def hours(r):
-        return f"**{r['h50_min'] / 60:.1f} hours** ({r['date']:%b})"
+    success = [(name, color, [q for q in r if q['bin'] == '2-4h']) for name, color, r in (
+        ('OpenAI', '#4F8DFD', load_rsi_task_success()),
+        ('Anthropic', '#D97757', load_rsi_completion()))]
+
+    def went(r):
+        return (f"from {r[0]['success']:.0f}% in {r[0]['month']:%B} to "
+                f"**{r[-1]['success']:.0f}%** in {r[-1]['month']:%B}")
     _fn_line(
-        "The length of task each lab's AI finishes about half of with no human help, in the "
-        f"time it would take a person. OpenAI: {hours(rows[-1])}. Anthropic: {hours(theirs[-1])}.",
-        ("about half of",
+        "Take research tasks that would take a person 2 to 4 hours. The share AI finishes with "
+        f"no human help went {went(success[1][2])} at Anthropic, and {went(success[0][2])} at "
+        "OpenAI.",
+        ("no human help",
+         "The labs count this differently. Anthropic counts whole units of work, and one as "
+         "assisted if a person supplied access or context; OpenAI rates tasks within coding "
+         "sessions. Each has its own model estimate how long a person would take, and neither "
+         "is checked against people. Compare how fast the lines rise, not which is higher."))
+
+    def _share():
+        fig = go.Figure()
+        for name, color, r in success:
+            fig.add_trace(go.Scatter(
+                x=[q['month'] + timedelta(days=14) for q in r], y=[q['success'] for q in r],
+                mode='lines+markers', name=name, line=dict(color=color, width=3),
+                marker=dict(size=9),
+                hovertemplate=f'{name}, %{{x|%b %Y}}: %{{y:.0f}}%<extra></extra>'))
+        _add_today_vline(fig)
+        fig.update_layout(
+            height=340, margin=dict(l=60, r=30, t=40, b=40),
+            xaxis=dict(title='Month', tickformat='%b %Y',
+                       range=[min(r[0]['month'] for _, _, r in success) - timedelta(days=6),
+                              _today() + timedelta(days=20)], **_RSI_AXIS),
+            yaxis=dict(title='2-4 hour tasks finished alone', range=[0, 100], ticksuffix='%',
+                       **_RSI_AXIS),
+            hovermode='closest', plot_bgcolor='white', paper_bgcolor='white',
+            font=dict(color='#1a1a2e'),
+            legend=dict(orientation='h', x=0, xanchor='left', y=1.02, yanchor='bottom',
+                        font=dict(color='#1a1a2e', size=13)),
+            hoverlabel=dict(bgcolor='#ffffff', font_color='#1a1a2e', bordercolor='#5c6370'))
+        return fig
+    st.plotly_chart(_fig_memo(_share), width='stretch', theme=None, key='rsi_horizon_share')
+
+    def hours(r):
+        return f"{r['h50_min'] / 60:.1f} hours ({r['date']:%b})"
+    _fn_line(
+        "**How long a task can AI finish?** AI finishes more of the short tasks "
+        "and fewer of the long ones. This is the length where it finishes about half: "
+        f"{hours(rows[-1])} at OpenAI, {hours(theirs[-1])} at Anthropic. Dashed lines continue "
+        "the trend.",
+        ("about half",
          "A share of tasks, not the odds on each one. At OpenAI some kinds of work usually "
          "succeed (monitoring training runs, 79%) and others usually fail (writing code for "
          "inference and serving, 25%). Neither lab publishes repeat attempts, so how many "
-         "tasks are always, sometimes or never solved is unknown. Each month's length is "
-         "fitted here from the success rates in the second chart: a line through log-odds "
-         "on log length. It can sit away from where that chart's own line crosses 50%, as "
-         "Anthropic's does (nearer 3 hours)."))
+         "tasks are always, sometimes or never solved is unknown. Fitted here each month from "
+         "the success rates at every length: a line through log-odds on log length."))
     cur = rows[-1]['date']
     end = max(datetime(min(end_year, _RSI_MAX_END_YEAR), 12, 31), cur)
 
@@ -1115,7 +1156,7 @@ def _render_rsi_horizon(end_year):
             pct = _fan_pctiles(*draws, days, (10, 90))
             fig.add_trace(go.Scatter(
                 x=dates + dates[::-1], y=list(pct[90] / 60) + list(pct[10][::-1] / 60),
-                fill='toself', fillcolor='rgba(31,97,141,0.12)', line=dict(width=0),
+                fill='toself', fillcolor='rgba(79,141,253,0.12)', line=dict(width=0),
                 name='OpenAI, 80% range', hoverinfo='skip'))
         for name, color, r in labs:
             base, icpt, slope = fits[name]
@@ -1150,45 +1191,9 @@ def _render_rsi_horizon(end_year):
         return fig
     st.plotly_chart(_fig_memo(_trend), width='stretch', theme=None, key='rsi_horizon_trend')
 
-    success = (('OpenAI', '#1f618d', load_rsi_task_success()),
-               ('Anthropic', '#D97757', load_rsi_completion()))
-    st.markdown("**Longer tasks still fail more often.** Share finished with no human help, "
-                "each lab's latest month.")
-
-    def _by_length():
-        fig = go.Figure()
-        for name, color, r in success:
-            last = [q for q in r if q['month'] == r[-1]['month']]
-            fig.add_trace(go.Scatter(
-                x=[q['mid_h'] for q in last], y=[q['success'] for q in last],
-                mode='lines+markers', name=f"{name}, {last[0]['month']:%b %Y}",
-                line=dict(color=color, width=2), marker=dict(size=8),
-                customdata=[[q['bin']] for q in last],
-                hovertemplate=f'{name}, %{{customdata[0]}}: %{{y:.0f}}%<extra></extra>'))
-        fig.add_hline(y=50, line=dict(color='#7f8c8d', width=1))
-        ticks = [0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32]
-        fig.update_layout(
-            height=320, margin=dict(l=60, r=30, t=40, b=40),
-            xaxis=dict(title='Time the task would take a person', type='log', tickvals=ticks,
-                       ticktext=[f'{v * 60:g}m' if v < 1 else f'{v:g}h' for v in ticks],
-                       **_RSI_AXIS),
-            yaxis=dict(range=[0, 100], ticksuffix='%', **_RSI_AXIS),
-            hovermode='closest', plot_bgcolor='white', paper_bgcolor='white',
-            font=dict(color='#1a1a2e'),
-            legend=dict(orientation='h', x=0, xanchor='left', y=1.02, yanchor='bottom',
-                        font=dict(color='#1a1a2e', size=11)),
-            hoverlabel=dict(bgcolor='#ffffff', font_color='#1a1a2e', bordercolor='#5c6370'))
-        return fig
-    st.plotly_chart(_fig_memo(_by_length), width='stretch', theme=None, key='rsi_horizon_by_length')
-
     m0, m1, o0, o1 = _rsi_horizon_vs_metr(rows, _rsi_horizon_metr())
     recent = _rsi_horizon_recent(rows)
     notes = [
-        ("The labs count tasks differently",
-         "Anthropic counts whole units of work, and one as assisted if a person supplied access "
-         "or context; OpenAI rates tasks within coding sessions. Each has its own model estimate "
-         "how long a person would take, and neither is checked against people. Compare the "
-         "trends, not the levels."),
         ("may understate progress",
          "If people hand AI harder tasks as it improves, success at each length is held down. "
          "Both labs warn that the mix of tasks changes."),
@@ -1198,8 +1203,8 @@ def _render_rsi_horizon(end_year):
          "takes a doubling time from half to twice the fit.")]
     text = (f"Sources: [OpenAI, *Research acceleration*]({_RSI_EXPERIMENT_SOURCE_URL}) (updated "
             f"Dec 2026); [Anthropic, *How AI is changing AI research*]({_RSI_AUTO_SOURCE_URL}), "
-            "Figure A1 (Dec 2026). The labs count tasks differently, and both may understate "
-            f"progress. On trend, week-long tasks reach half in {reaches('OpenAI'):%b %Y} (OpenAI) "
+            "Figure A1 (Dec 2026). Both may understate progress. "
+            f"On trend, week-long tasks reach half in {reaches('OpenAI'):%b %Y} (OpenAI) "
             f"and {reaches('Anthropic'):%b %Y} (Anthropic).")
     if recent is not None and recent[2] < fits['OpenAI'][2]:
         r_base, r_icpt, r_slope = recent
