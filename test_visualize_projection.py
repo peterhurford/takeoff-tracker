@@ -7986,7 +7986,21 @@ class TestOpenAIPerplexity:
     def test_the_section_summary_reads_the_lowest_value(self):
         line = m_rsi_evidence._rsi_evidence_summary("perplexity")
         assert "**0.732**" in line and "internal model" in line and "0.68–0.70" in line
-        assert "Anthropic **0.225** (Model 7, Nov 2026)" in line
+        assert "Anthropic **0.225** (Model 7, Nov 2026), on a different scale" in line
+
+    def test_the_line_joins_only_new_lows(self, monkeypatch):
+        """OpenAI's line falls at every step, the other released models are
+        drawn off it, and no released model is dropped."""
+        from tracker.tabs import takeoff_evidence as te
+        figs = []
+        monkeypatch.setattr(te, '_fig_memo', lambda build: figs.append(build()) or figs[-1])
+        te._render_rsi_perplexity(2032)
+        by = {t.name: t for t in figs[0].data}
+        line, off = by['Released, lowest so far'], by['Other released models']
+        assert all(b < a for a, b in zip(line.y, line.y[1:]))
+        assert 'GPT-4.1 / o3' in [c[0] for c in off.customdata]
+        public = [r for r in m_rsi_evidence.load_openai_perplexity() if r['kind'] == 'public']
+        assert len(line.y) + len(off.y) == len(public)
 
 
 class TestAnthropicLoss:

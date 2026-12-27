@@ -957,6 +957,11 @@ perplexity), so nothing here feeds the model (`TestOpenAIPerplexity`).
 `load_anthropic_loss`, the data Kaplan's page embeds with Figure 1; dates are internal release). `_loss_eci_fit` fits
 ECI on *log* loss, so a rate is ECI points per 1% drop and the two labs' datasets share a
 unit; `_loss_eci_at` runs the 2026 rate to the newest internal model (`TestAnthropicLoss`).
+The two charts never share an axis, and the intro and summary say the scales differ. On both, the line
+joins only released models at the lowest loss so far; the rest are hollow, so a smaller later model
+(GPT-4.1 after GPT-4.5) does not read as a reversal, though the 2026 trend still fits every public
+model. Milestones carry their model's name and sit clear of the line
+(`test_the_line_joins_only_new_lows`).
 
 `_render_lab_race()` (*Anthropic vs OpenAI on ECI*) draws each lab's released record-setters
 on Epoch's ECI from 2024 (`_race_frontiers`). A release Epoch has not scored can be an estimate from OpenAI's own OECI

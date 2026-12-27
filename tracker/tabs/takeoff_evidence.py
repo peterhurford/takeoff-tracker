@@ -1300,6 +1300,27 @@ def _render_rsi_completion():
          "are not validated against human raters."))
 
 
+def _loss_point_labels(fig, rows, value, sides, log=False):
+    """Name the models in `sides` ({model: 'left', 'right' or 'above'}) beside
+    their points, a fixed pixel gap clear of the marker."""
+    for r in rows:
+        side = sides.get(r['model'])
+        if side:
+            y = float(np.log10(r[value])) if log else r[value]
+            xanchor, dx, dy = {'left': ('right', -9, 0), 'right': ('left', 9, 0),
+                               'above': ('center', 0, 13)}[side]
+            fig.add_annotation(x=r['date'], y=y, text=r['model'].removeprefix('Claude '),
+                               showarrow=False,
+                               xanchor=xanchor, yanchor='middle', xshift=dx, yshift=dy,
+                               font=dict(color='#1a1a2e', size=10))
+
+
+def _loss_today_vline(fig):
+    """The Today divider, its label left of the line rather than across it."""
+    _add_today_vline(fig)
+    fig.layout.annotations[-1].update(xanchor='right', xshift=-4)
+
+
 def _render_rsi_perplexity(end_year):
     """OpenAI's base-model log-perplexity by model, the capability lines its
     chart draws, the post's next window and the 2026 trend run into it.
@@ -1307,12 +1328,19 @@ def _render_rsi_perplexity(end_year):
     rows = load_openai_perplexity()
     fit, when, rate = _ppl_trend(rows), _ppl_window_dates(rows), _ppl_eci_rate(rows)
     _fn_line(
-        "How well OpenAI's base models predict held-out text (lower is better), the "
-        "measure OpenAI's chief scientist proposes labs share and set common limits on.",
+        "How well each lab's base models predict held-out text (lower is better), the "
+        "measure OpenAI's chief scientist proposes labs share and set common limits on. "
+        "Each lab scores its own codebase in its own units: compare the timing and shape "
+        "of the two charts, not their heights.",
         ("held-out text",
-         "Log-perplexity (cross-entropy loss) on a fixed snapshot of OpenAI's internal "
-         "codebase, the dataset it has tracked since GPT-3.5. It measures pretraining "
-         "alone: chain-of-thought and other post-training gains do not lower it."))
+         "Log-perplexity (cross-entropy loss) on a fixed snapshot of the lab's internal "
+         "codebase. It measures pretraining alone: chain-of-thought and other "
+         "post-training gains do not lower it."))
+    _fn_line("**OpenAI** base models, on OpenAI's codebase",
+             ("OpenAI's codebase", "The dataset OpenAI has tracked since GPT-3.5."))
+    released = [r for r in rows if r['kind'] == 'public']
+    records = [r for k, r in enumerate(released)
+               if all(r['ppl'] < q['ppl'] for q in released[:k])]
     # The chart stops half a year past the window: nothing is projected beyond it.
     end = (when['public'][-1] + timedelta(days=180) if when
            else datetime(min(end_year, _RSI_MAX_END_YEAR), 12, 31))
@@ -1328,9 +1356,14 @@ def _render_rsi_perplexity(end_year):
             if r['milestone']:
                 fig.add_hline(y=r['ppl'], line=dict(color='rgba(44,62,80,0.35)', width=1,
                                                     dash='dot'))
-                fig.add_annotation(xref='x domain', x=0.01, y=r['ppl'], showarrow=False,
-                                   xanchor='left', yanchor='bottom', text=r['milestone'],
-                                   font=dict(color='#5c6370', size=10))
+                # At the left edge, or right of its point where the line starts there.
+                early = r['date'] < datetime(2024, 1, 1)
+                fig.add_annotation(
+                    **(dict(x=r['date'], xshift=8) if early
+                       else dict(xref='x domain', x=0.01)),
+                    y=r['ppl'], showarrow=False, xanchor='left', yanchor='bottom',
+                    text=f"{r['model']}: {r['milestone'][0].lower()}{r['milestone'][1:]}",
+                    font=dict(color='#5c6370', size=10))
         if fit and when:
             slope, icpt = fit
             a, b = _PPL_TREND_FROM, when['public'][-1]
@@ -1345,27 +1378,31 @@ def _render_rsi_perplexity(end_year):
                     x=[r['date'], b], y=[r['ppl'], r['ppl'] + slope * (b - r['date']).days / 365.25],
                     mode='lines', name='Same slope from the internal model',
                     line=dict(color='#E8871E', dash='dot'), hoverinfo='skip'))
-        for kind, name, marker in (
-                ('public', 'OpenAI base models',
+        for pts, name, mode, marker in (
+                (records, 'Released, lowest so far', 'markers+lines',
                  dict(color='#4F8DFD', size=9)),
-                ('internal', 'Internal model (unreleased)',
-                 dict(color='white', size=10, line=dict(color='#E8871E', width=2)))):
-            pts = [r for r in rows if r['kind'] == kind]
+                ([r for r in released if r not in records], 'Other released models', 'markers',
+                 dict(color='white', size=9, line=dict(color='#4F8DFD', width=2))),
+                ([r for r in rows if r['kind'] == 'internal'], 'Internal model (unreleased)',
+                 'markers', dict(color='white', size=10, line=dict(color='#E8871E', width=2)))):
             fig.add_trace(go.Scatter(
                 x=[r['date'] for r in pts], y=[r['ppl'] for r in pts],
-                mode='markers+lines' if kind == 'public' else 'markers', name=name,
+                mode=mode, name=name,
                 line=dict(color='rgba(79,141,253,0.5)', width=1), marker=marker,
                 customdata=[[r['model']] for r in pts],
                 hovertemplate='%{customdata[0]}<br>%{x|%b %Y}<br>'
                               'Log-perplexity: %{y:.3f}<extra></extra>'))
-        _add_today_vline(fig)
+        _loss_point_labels(fig, rows, 'ppl', {
+            'GPT-4.5': 'above', 'Internal model': 'left'})
+        _loss_today_vline(fig)
         fig.update_layout(
-            height=500, margin=dict(l=60, r=30, t=70, b=40),
+            height=430, margin=dict(l=60, r=30, t=40, b=40),
             xaxis=dict(title='Release or evaluation date',
                        range=[datetime(2022, 1, 1), end],
                        tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
-                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
-            yaxis=dict(title='Log-perplexity (lower is better)', range=[0.66, 1.0],
+                       dtick='M12', tickformat='%Y', ticks='outside',
+                       showgrid=False, zeroline=False),
+            yaxis=dict(title='Log-perplexity (lower is better)', range=[0.675, 1.01],
                        tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
                        gridcolor='rgba(0,0,0,0.12)', zeroline=False),
             hovermode='closest', plot_bgcolor='white', paper_bgcolor='white',
@@ -1381,8 +1418,7 @@ def _render_rsi_perplexity(end_year):
     t = np.array([(r['date'] - old_rows[0]['date']).days / 365.25 for r in old_rows])
     old_slope = float(np.polyfit(t, [r['ppl'] for r in old_rows], 1)[0])
     text = (f"Source: [Pachocki, *Perplexity and Intelligence*]({_PPL_SOURCE_URL}) "
-            "(OpenAI, Nov 22 2026), with values from Anthropic's redraw. One lab on its own dataset, so "
-            "not comparable across labs.")
+            "(OpenAI, Nov 22 2026), with values from Anthropic's redraw.")
     notes = [("Anthropic's redraw",
               "Kaplan's [Figure 1](" + _ANTH_LOSS_SOURCE_URL + ") embeds OpenAI's chart as "
               "data (`openai_perplexity.csv`). Pachocki's text gives GPT-3.5 ~0.99, GPT-4 "
@@ -1418,10 +1454,10 @@ def _render_anthropic_loss():
     what 2026's ECI-per-loss rate makes of its newest internal model, beside
     OpenAI's. Display only: nothing here feeds the takeoff model."""
     rows = load_anthropic_loss()
-    _fn_line("Anthropic's base models on its own codebase (lower is better).",
-             ("its own codebase",
-              "Loss on a held-out snapshot of Anthropic's codebase, in Anthropic's units: "
-              "the heights do not compare with OpenAI's chart above."))
+    _fn_line("**Anthropic** base models, on Anthropic's codebase",
+             ("Anthropic's codebase",
+              "Loss on a held-out snapshot of it, in Anthropic's units: the heights do not "
+              "compare with OpenAI's chart above."))
 
     def _build():
         fig = go.Figure()
@@ -1440,12 +1476,17 @@ def _render_anthropic_loss():
                 customdata=[[r['model']] for r in pts],
                 hovertemplate='%{customdata[0]}<br>%{x|%b %Y}<br>'
                               'Loss: %{y:.4f}<extra></extra>'))
-        _add_today_vline(fig)
+        _loss_point_labels(fig, rows, 'loss', {
+            'Claude 3.5 Sonnet': 'left', 'Claude Opus 4': 'left',
+            'Claude Mythos Preview': 'left', 'Claude Fable 5.2': 'right',
+            'Model 7': 'left'}, log=True)
+        _loss_today_vline(fig)
         fig.update_layout(
-            height=450, margin=dict(l=60, r=30, t=50, b=40),
+            height=400, margin=dict(l=60, r=30, t=40, b=40),
             xaxis=dict(title='Date', range=[datetime(2023, 1, 1), datetime(2027, 3, 1)],
                        tickfont=dict(color='#1a1a2e'), title_font=dict(color='#1a1a2e'),
-                       gridcolor='rgba(0,0,0,0.12)', zeroline=False),
+                       dtick='M12', tickformat='%Y', ticks='outside',
+                       showgrid=False, zeroline=False),
             yaxis=dict(title='Loss on Anthropic\'s codebase (log)', type='log',
                        range=[np.log10(0.215), np.log10(0.325)],
                        tickvals=[0.22, 0.24, 0.26, 0.28, 0.30, 0.32],
