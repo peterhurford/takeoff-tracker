@@ -931,20 +931,18 @@ Claude gaps of 6.4-9.1 (Opus 5 to Opus 5.6) put it at ECI 178.6-181.3, Fable 5.2
 points above GPT's on Epoch's math, puzzle and game benchmarks, whose share of ECI keeps rising,
 so recheck the gap when Epoch scores the next Claude model.
 
-`_render_rsi_horizon()` charts OpenAI's internal 50% task horizon (`openai_task_success.csv`,
-`load_rsi_horizon`): each month's horizon is fitted here (the 80% horizon, `h80_min`, is the same fit read at 80%, drawn without a fan), an OLS of log-odds success on log2
-duration across the post's seven bins at their geometric midpoints (`_rsi_horizon_of`), with
-error bars from the same fit through every bin's sampling-envelope bound at once. The fan and
-its 40h card share `_rsi_horizon_draws`, on its own generator so the cards after it keep their
-draws; the card is in the coder blend at equal weight (`TestRsiHorizon`). Two comparisons are
-display only: the trend since `_RSI_HORIZON_RECENT_FROM` (`_rsi_horizon_recent`), and METR's
-horizons for OpenAI's models, whose growth the caption sets beside OpenAI's own
-(`_rsi_horizon_vs_metr`).
-
-`_render_rsi_completion()` sets Anthropic's autonomous completion by unit length
-(`anthropic_autonomous_completion.csv`) beside OpenAI's first and latest months. Display only: the labs
-count units and help differently, and OpenAI's months already reach the blend through the horizon
-(`TestRsiCompletion`).
+`_render_rsi_horizon()` (*How long a task AI finishes alone*) charts both labs' 50% task horizons
+over time, then the success by length of each lab's latest month. One section, not two: the horizon
+is a one-number summary of the success curve, so the pair read as rival measures. Each month's
+horizon is fitted here, an OLS of log-odds success on log2 duration across the bins at their
+geometric midpoints (`_rsi_horizon_of`), the same fit for OpenAI (`openai_task_success.csv`,
+`load_rsi_horizon`) and Anthropic (`anthropic_autonomous_completion.csv`,
+`load_rsi_completion_horizon`). Only OpenAI's reaches the forecast: its 80% range and its 40h card
+share `_rsi_horizon_draws`, on its own generator so the cards after it keep their draws, and the
+card is in the coder blend at equal weight (`TestRsiHorizon`). Anthropic's is display only, since
+the labs count tasks and help differently (`TestRsiCompletion`). OpenAI's slower trend since
+`_RSI_HORIZON_RECENT_FROM` and METR's horizons for its models (`_rsi_horizon_vs_metr`) are caption
+notes rather than lines, which crowded the chart.
 
 `_render_rsi_perplexity()` charts OpenAI's base-model log-perplexity (`openai_perplexity.csv`,
 `load_openai_perplexity`, the data Anthropic's redraw embeds) and the post's 0.68–0.70 window; the

@@ -3177,6 +3177,13 @@ class TestRsiCompletion:
         assert (ours[0], ours[-1]) == (21, 51)
         assert (round(theirs[0]), round(theirs[-1])) == (23, 45)
 
+    def test_anthropic_horizon_uses_openais_fit(self):
+        rows = d_rsi.load_rsi_completion_horizon()
+        assert [round(r['h50_min']) for r in rows] == [33, 50, 59, 113]
+        assert rows[-1]['date'] == datetime(2026, 10, 15)
+        slope = d_rsi._rsi_horizon_fit(rows)[2]
+        assert np.log(2) / slope / 30.44 == pytest.approx(5.4, abs=0.1)
+
 
 class TestTakeoffStageTrend:
     """Research stages on Anthropic's task-type trends instead of one index."""

@@ -16,7 +16,7 @@ from tracker.data.rsi import (
     _fan_start_on_trend, _RSI_AUTO_TARGET, _RSI_CODE_TARGET, _RSI_DIR_POS_CI, _RSI_DIR_TARGET,
     _RSI_EXPERIMENT_POS_FACTOR, _RSI_EXPERIMENT_TARGET, _RSI_HORIZON_TARGET_HRS,
     _RSI_SUBSTITUTION_BAR, load_rsi_automation, load_rsi_code, load_rsi_experiments,
-    load_rsi_completion, load_rsi_horizon, load_rsi_survey, load_rsibench, _RSIBENCH_PUBLISHED, _RSIBENCH_TARGET, load_tasteval,
+    load_rsi_completion_horizon, load_rsi_horizon, load_rsi_survey, load_rsibench, _RSIBENCH_PUBLISHED, _RSIBENCH_TARGET, load_tasteval,
 )
 from tracker.models.eci import _METR_BREAK, _tk_trained_frontier
 
@@ -225,13 +225,10 @@ def _rsi_evidence_summary(key):
         return reading(f"{r['mult']:g}×", f"experiments per week vs. 2025, {when(r)}",
                        f"{_RSI_EXPERIMENT_TARGET:g}×",
                        r['mult'] >= _RSI_EXPERIMENT_TARGET)
-    if key == "completion":
-        r = [r for r in load_rsi_completion() if r['bin'] == '2-4h'][-1]
-        return reading(f"{r['success']:.0f}%",
-                       f"2-4 hour work finished unaided, Anthropic, {r['month']:%b %Y}")
     if key == "horizon":
-        r = load_rsi_horizon()[-1]
-        return reading(f"{r['h50_min'] / 60:.1f}h", f"50% horizon, {r['start']:%b %Y}",
+        r, a = load_rsi_horizon()[-1], load_rsi_completion_horizon()[-1]
+        return reading(f"{r['h50_min'] / 60:.1f}h",
+                       f"OpenAI, {when(r)}; Anthropic {a['h50_min'] / 60:.1f}h, {when(a)}",
                        f"{_RSI_HORIZON_TARGET_HRS:g}h",
                        r['h50_min'] >= _RSI_HORIZON_TARGET_HRS * 60)
     if key == "direction":
@@ -307,7 +304,6 @@ def _rsi_experiment_draws(rows, n=None):
     return starts, slopes
 
 
-_RSI_HORIZON_TICKS = (5 / 60, 0.25, 0.5, 1, 2, 4, 8, 16, 40, 80)
 
 
 _PPL_SOURCE_URL = "https://openai.com/index/perplexity-and-intelligence/"

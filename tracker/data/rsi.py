@@ -1,7 +1,7 @@
 """The RSI evidence tables and their fits: Anthropic's CoBench, research direction, code merged
 per person, the R&D automation index, experiments and horizon."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import csv
 import statistics
 
@@ -853,6 +853,19 @@ def load_rsi_completion():
                 for r in csv.DictReader(line for line in f if not line.startswith('#'))]
 
 
+def load_rsi_completion_horizon():
+    """Anthropic's 50% horizon in minutes by month, dated mid-month: the fit
+    `load_rsi_horizon` makes of OpenAI's bins."""
+    rows = load_rsi_completion()
+    out = []
+    for month in dict.fromkeys(r['month'] for r in rows):
+        rs = [r for r in rows if r['month'] == month]
+        out.append({'start': month, 'date': month + timedelta(days=14),
+                    'h50_min': _rsi_horizon_of(np.array([60 * r['mid_h'] for r in rs]),
+                                               np.array([r['success'] for r in rs]))})
+    return out
+
+
 def load_rsi_task_success():
     """OpenAI's zero-intervention success by task length (`openai_task_success.csv`),
     a row per month and bin, lengths in hours."""
@@ -887,8 +900,7 @@ def load_rsi_horizon():
     """One row per month (`openai_task_success.csv`): its window, its date at
     the window's midpoint, the 50% horizon in minutes and, as `lo_min` /
     `hi_min`, the same fit through every bin's sampling-envelope bound at
-    once, so wider than a per-month interval; `h80_min` the same fit's 80%
-    horizon."""
+    once, so wider than a per-month interval."""
     with data_path('openai_task_success.csv').open() as f:
         raw = list(csv.DictReader(line for line in f if not line.startswith('#')))
     out = []
@@ -901,9 +913,7 @@ def load_rsi_horizon():
              for k in ('success', 'env_lo', 'env_hi')}
         out.append({'start': a, 'end': b, 'date': a + (b - a) / 2,
                     'h50_min': h['success'], 'lo_min': h['env_lo'],
-                    'hi_min': h['env_hi'],
-                    'h80_min': _rsi_horizon_of(
-                        mid, np.array([float(r['success']) for r in rs]), at=80)})
+                    'hi_min': h['env_hi']})
     return out
 
 

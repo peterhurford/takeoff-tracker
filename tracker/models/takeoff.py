@@ -59,7 +59,7 @@ _TK_JUMP_ROWS = (
                   ("Anthropic internal staff survey on speedup", "Staff survey"),
                   ("Code merged per Anthropic engineer", "Code merged"),
                   ("Experiment velocity at OpenAI", "Experiments"),
-                  ("OpenAI internal task horizon", "Internal horizon"),
+                  ("How long a task AI finishes alone", "Task length"),
                   ("Research direction", "Direction"),
                   ("Research taste (TasteVal)", "TasteVal"),
                   ("AI R&D tasks (Scale's RSI Bench)", "RSI Bench"),
