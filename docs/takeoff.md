@@ -936,7 +936,10 @@ so recheck the gap when Epoch scores the next Claude model.
 duration across the post's seven bins at their geometric midpoints (`_rsi_horizon_of`), with
 error bars from the same fit through every bin's sampling-envelope bound at once. The fan and
 its 40h card share `_rsi_horizon_draws`, on its own generator so the cards after it keep their
-draws; the card is in the coder blend at equal weight (`TestRsiHorizon`).
+draws; the card is in the coder blend at equal weight (`TestRsiHorizon`). Two comparisons are
+display only: the trend since `_RSI_HORIZON_RECENT_FROM` (`_rsi_horizon_recent`), and METR's
+horizons for OpenAI's models, whose growth the caption sets beside OpenAI's own
+(`_rsi_horizon_vs_metr`).
 
 `_render_rsi_completion()` sets Anthropic's autonomous completion by unit length
 (`anthropic_autonomous_completion.csv`) beside OpenAI's first and latest months. Display only: the labs

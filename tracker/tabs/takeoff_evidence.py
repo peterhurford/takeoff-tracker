@@ -11,7 +11,7 @@ import streamlit as st
 from tracker import datasets, run_state
 from tracker.dates import _today
 from tracker.config import N_SAMPLES
-from tracker.fmt import _pc_span
+from tracker.fmt import _pc_span, pretty
 from tracker.stats import (
     _dt_ci_t_widened, _fan_days, _fan_pctiles, _inv_logit, _logit, _lognormal_around,
     _lognormal_from_ci, _normal_from_ci, fit_line,
@@ -30,7 +30,8 @@ from tracker.data.rsi import (
     _rsi_auto_start, _RSI_AUTO_TARGET, _RSI_AUTO_VERSION, _RSI_CODE_CHART_FROM, _rsi_code_hover,
     _RSI_CODE_POS_FACTOR, _RSI_CODE_SOURCE_URL, _RSI_CODE_TARGET, _rsi_date_label,
     _RSI_DIR_SOURCE_URL, _RSI_DIR_TARGET, _RSI_EXPERIMENT_SOURCE_URL, _RSI_EXPERIMENT_TARGET,
-    _rsi_horizon_draws, _rsi_horizon_fit, _RSI_HORIZON_TARGET_HRS, _RSI_MULTIPLE_VIEW,
+    _rsi_horizon_draws, _rsi_horizon_fit, _rsi_horizon_recent, _RSI_HORIZON_RECENT_FROM,
+    _RSI_HORIZON_TARGET_HRS, _RSI_MULTIPLE_VIEW,
     _rsi_openai_code_shown, _RSI_OPENAI_CODE_SOURCE_URL, _RSI_SOURCE_URL, _RSI_SUBSTITUTION_BAR,
     _RSI_SURVEY_LABEL_AT, _RSI_SURVEY_POS_FACTOR, _RSI_SYSCARD_URL, _TASTEVAL_BREAK,
     _tasteval_eci_estimate, _tasteval_fit, _TASTEVAL_PREDICT_BASELINE, _TASTEVAL_PREDICT_DATES,
@@ -1049,6 +1050,23 @@ def _render_rsi_experiments(end_year):
          "source error bars; overlapping four-week averages are correlated."))
 
 
+def _rsi_horizon_metr():
+    """METR's 50% horizons for OpenAI's models on its pooled suite, since the
+    month OpenAI's own series starts."""
+    start = load_rsi_horizon()[0]['start']
+    return [m for m in datasets.metr_all() if m['name'].lower().startswith('gpt')
+            and m['suite'] == 'combined' and m['date'] >= start]
+
+
+def _rsi_horizon_vs_metr(rows, metr):
+    """METR's first model and its longest-horizon one within OpenAI's months, with
+    OpenAI's own rows for the months those two came out."""
+    month = {(r['start'].year, r['start'].month): r for r in rows}
+    metr = [m for m in metr if (m['date'].year, m['date'].month) in month]
+    ends = metr[0], max(metr, key=lambda m: m['p50_min'])
+    return ends + tuple(month[m['date'].year, m['date'].month] for m in ends)
+
+
 def _render_rsi_horizon(end_year):
     _fn_line(
         "The human task length at which OpenAI's coding agents finish half their "
@@ -1057,9 +1075,17 @@ def _render_rsi_horizon(end_year):
          "Each month's 50% horizon is fitted here, not published: a logistic fit "
          "of the post's success rate on log duration across its seven duration "
          "bins, at each bin's geometric midpoint. Uncertain outcomes count as "
-         "half a success, the post's own midpoint."))
+         "half a success, the post's own midpoint."),
+        ("no intervention",
+         "50% is a share of tasks, not the odds on each one. Some kinds of work "
+         "succeed most of the time (monitoring training runs, 79%) and others "
+         "mostly fail (writing code for inference and serving, 25%). The post does not "
+         "publish repeat attempts, so how many tasks are always, sometimes or "
+         "never solved is unknown."))
     rows = load_rsi_horizon()
     base, icpt, slope = _rsi_horizon_fit(rows)
+    recent = _rsi_horizon_recent(rows)
+    metr = _rsi_horizon_metr()
     cur = rows[-1]['date']
     end = max(datetime(min(end_year, _RSI_MAX_END_YEAR), 12, 31), cur)
     def _build():
@@ -1088,6 +1114,23 @@ def _render_rsi_horizon(end_year):
                 mode='lines',
                 name=f'Fitted trend (2×: {np.log(2) / slope / 30.44:.1f} mo)',
                 line=dict(color='#2c3e50'), hoverinfo='skip'))
+        if recent is not None:
+            r_base, r_icpt, r_slope = recent
+            r_dates = [r_base, end]
+            fig.add_trace(go.Scatter(
+                x=r_dates, mode='lines',
+                y=np.exp(r_icpt + r_slope * np.array(
+                    [(d - r_base).days for d in r_dates])) / 60,
+                name=(f"Trend since {_RSI_HORIZON_RECENT_FROM:%B} "
+                      f"(2×: {np.log(2) / r_slope / 30.44:.0f} mo)"),
+                line=dict(color='#8e44ad', dash='dot', width=2), hoverinfo='skip'))
+        fig.add_trace(go.Scatter(
+            x=[m['date'] for m in metr], y=[m['p50_min'] / 60 for m in metr],
+            mode='markers', name="METR's tests, OpenAI's models",
+            marker=dict(color='#7f8c8d', size=9, symbol='diamond-open'),
+            customdata=[[pretty(m['name'])] for m in metr],
+            hovertemplate="%{customdata[0]}, METR's tests<br>50% horizon: %{y:.1f}h"
+                          '<extra></extra>'))
         h = np.array([r['h50_min'] for r in rows]) / 60
         fig.add_trace(go.Scatter(
             x=[r['date'] for r in rows], y=h, mode='markers',
@@ -1138,22 +1181,33 @@ def _render_rsi_horizon(end_year):
         return fig
     st.plotly_chart(_fig_memo(_build), width='stretch', theme=None)
     first, last = rows[0], rows[-1]
+    m0, m1, o0, o1 = _rsi_horizon_vs_metr(rows, metr)
+    slower = recent is not None and recent[2] < slope
+    gap = (f"From {m0['date']:%B} to {m1['date']:%B %Y}, the horizon grew "
+           f"{m1['p50_min'] / m0['p50_min']:.1f}× on METR's tests and "
+           f"{o1['h50_min'] / o0['h50_min']:.1f}× on OpenAI's own work.")
+    if slower:
+        gap = f"The trend since {_RSI_HORIZON_RECENT_FROM:%B} is slower. " + gap
     _fn_caption(
         f"Source: [OpenAI, *Research acceleration*]({_RSI_EXPERIMENT_SOURCE_URL}), "
         "‘Zero-intervention success by estimated human task duration’ (updated Dec 2026), "
         f"{first['start']:%B}–{last['end']:%B %-d, %Y}, from the chart's data. "
-        "About a tenth of METR's horizon for the same models. The 80% horizon is "
-        "extrapolated. Projection bands are illustrative.",
+        f"{gap} The 80% horizon is extrapolated. Projection bands are illustrative.",
+        *([(f"The trend since {_RSI_HORIZON_RECENT_FROM:%B} is slower",
+            "Five noisy months, with the start picked after seeing the data, so this is "
+            "suggestive. OpenAI says it is deliberate about deploying its newest models, "
+            "and that the tasks people delegate may have changed. Drawn for comparison: "
+            "the fan and the forecast use every month.")] if slower else []),
         ("The 80% horizon is extrapolated",
          "The same per-month fit read at 80% success. It falls under 15 minutes, inside "
          "the post's shortest bin (<15m, already 76–85% success, its midpoint taken as "
          "7.5 minutes), so it leans on that assumption. No fan: the 40h bar is far off "
          "on its trend."),
-        ("About a tenth of METR's horizon",
-         f"METR put GPT-5.4's 50% horizon at 342 minutes in March 2026; OpenAI's own "
-         f"sessions that month give {first['h50_min']:.0f}. Internal sessions are "
-         "real research work, judged on whether it needed a human at all, so the bar "
-         "sits higher than on a benchmark's self-contained tasks."),
+        ("on METR's tests",
+         f"METR's 50% horizon for {pretty(m0['name'])} and {pretty(m1['name'])}, beside OpenAI's own sessions "
+         f"in the months they came out ({o0['h50_min']:.0f} and {o1['h50_min']:.0f} minutes). "
+         "Internal sessions are real research work, judged on whether it needed a human at "
+         "all, and staff may have used other models. METR's intervals are wide at the top."),
         ("Projection bands are illustrative",
          f"OLS on log(horizon) over the {len(rows)} months; 80% doubling-time range "
          "half to twice the fit. The error bars refit each month with every bin at "

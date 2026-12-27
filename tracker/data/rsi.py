@@ -915,6 +915,18 @@ def _rsi_horizon_fit(rows):
     return base, icpt, slope
 
 
+# The slower stretch the chart draws beside the full trend; display only.
+_RSI_HORIZON_RECENT_FROM = datetime(2026, 7, 1)
+
+
+def _rsi_horizon_recent(rows):
+    """`_rsi_horizon_fit` over the months from `_RSI_HORIZON_RECENT_FROM`, or
+    None with too few months or no growth."""
+    late = [r for r in rows if r['start'] >= _RSI_HORIZON_RECENT_FROM]
+    fit = _rsi_horizon_fit(late) if len(late) >= 3 else None
+    return fit if fit and fit[2] > 0 else None
+
+
 def _rsi_horizon_draws(rows, n=None):
     """The fan's and card's (log-minute start, slope per day) draws: doubling
     time lognormal over DT/2..DT*2 at 80%, the start on the fit with the

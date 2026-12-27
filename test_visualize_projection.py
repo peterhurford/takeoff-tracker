@@ -3307,6 +3307,25 @@ class TestRsiHorizon:
         assert m_pacing._PC_RSI_WEIGHTS["oai_horizon_40h"] == m_pacing._PC_RSI_WEIGHTS["experiments_10x"]
         assert "oai_horizon_40h" not in m_pacing._PC_RSI_CARD_ONLY
 
+    def test_the_recent_trend_is_slower_and_leaves_the_fan_alone(self, monkeypatch):
+        rows = d_rsi.load_rsi_horizon()
+        base, _, slope = d_rsi._rsi_horizon_recent(rows)
+        assert base == rows[4]['date']
+        assert np.log(2) / slope / 30.44 == pytest.approx(10.0, abs=0.1)
+        assert slope < d_rsi._rsi_horizon_fit(rows)[2]
+        before = d_rsi._rsi_horizon_draws(rows, n=20)
+        monkeypatch.setattr(d_rsi, '_RSI_HORIZON_RECENT_FROM', datetime(2027, 1, 1))
+        assert d_rsi._rsi_horizon_recent(rows) is None
+        np.testing.assert_array_equal(before, d_rsi._rsi_horizon_draws(rows, n=20))
+
+    def test_metr_growth_is_read_over_the_same_months(self):
+        from tracker.tabs import takeoff_evidence as ev
+        m0, m1, o0, o1 = ev._rsi_horizon_vs_metr(d_rsi.load_rsi_horizon(), ev._rsi_horizon_metr())
+        assert (m0['name'], m1['name']) == ('gpt_5_4', 'GPT-6 Astra')
+        assert (o0['start'].month, o1['start'].month) == (3, 9)
+        assert m1['p50_min'] / m0['p50_min'] == pytest.approx(6.8, abs=0.05)
+        assert o1['h50_min'] / o0['h50_min'] == pytest.approx(2.7, abs=0.05)
+
     def test_declining_series_has_no_future_crossing(self):
         rows = [{'date': datetime(2026, 3, 15), 'h50_min': 60.0, 'lo_min': 40.0, 'hi_min': 90.0},
                 {'date': datetime(2026, 4, 15), 'h50_min': 30.0, 'lo_min': 20.0, 'hi_min': 45.0}]
