@@ -90,11 +90,11 @@ def _evidence_section(title, key):
         yield
 
 
-def _rsi_fan_bands(fig, dates, pct):
+def _rsi_fan_bands(fig, dates, pct, rgb='52,152,219'):
     """A fan's 90%, 80% and 50% bands, `pct` its percentiles by `dates`."""
-    for lo, hi, color, label in [(5, 95, 'rgba(52,152,219,0.10)', '90% CI'),
-                                 (10, 90, 'rgba(52,152,219,0.18)', '80% CI'),
-                                 (25, 75, 'rgba(52,152,219,0.28)', '50% CI')]:
+    for lo, hi, color, label in [(5, 95, f'rgba({rgb},0.10)', '90% CI'),
+                                 (10, 90, f'rgba({rgb},0.18)', '80% CI'),
+                                 (25, 75, f'rgba({rgb},0.28)', '50% CI')]:
         fig.add_trace(go.Scatter(
             x=dates + dates[::-1],
             y=list(pct[hi]) + list(pct[lo][::-1]),
@@ -834,7 +834,7 @@ def _render_rsi_code(end_year):
             pdates = [cur['date'] + timedelta(days=int(d)) for d in pdays]
             pct = _fan_pctiles(start_log, proj_slope, pdays, (5, 10, 25, 50, 75, 90, 95))
 
-            _rsi_fan_bands(fig, pdates, pct)
+            _rsi_fan_bands(fig, pdates, pct, rgb='217,119,87')
 
             hdays = np.arange(0, (cur['date'] - base).days + 1, dtype=float)
             hdates = [base + timedelta(days=int(d)) for d in hdays]
@@ -862,14 +862,14 @@ def _render_rsi_code(end_year):
             o_dates = [o_base + timedelta(days=float(d)) for d in o_days]
             fig.add_trace(go.Scatter(
                 x=o_dates, y=o_y, mode='lines',
-                line=dict(color='#e67e22', width=1.5, dash='dot'),
+                line=dict(color='#4F8DFD', width=1.5, dash='dot'),
                 name=f"OpenAI fitted trend (2×:{np.log(2) / o_slope:.0f}d)",
                 hovertext=[f"{d:%b %d, %Y}<br>OpenAI trend: {y:.1f}×"
                            for d, y in zip(o_dates, o_y)],
                 hoverinfo='text'))
         fig.add_trace(go.Scatter(
             x=[r['date'] for r in oai], y=[r['mult'] for r in oai],
-            mode='lines', line=dict(color='#e67e22', width=2),
+            mode='lines', line=dict(color='#4F8DFD', width=2),
             name="OpenAI, lines changed",
             hovertext=[f"{r['date']:%b %d, %Y}<br>OpenAI: {r['mult']:.2f}× its pre-2025 "
                        "average<br>lines changed per active contributor, 28-day "
@@ -878,21 +878,21 @@ def _render_rsi_code(end_year):
 
         # The quarters themselves: a light connector so the quarters read as a
         # series, then markers — hollow grey for the unfitted baseline bars,
-        # hollow blue for the partial quarter, as the survey draws its estimate.
+        # hollow orange for the partial quarter, as the survey draws its estimate.
         fig.add_trace(go.Scatter(
             x=[r['date'] for r in rows], y=[r['mult'] for r in rows],
-            mode='lines', line=dict(color='rgba(79,141,253,0.30)', width=1.5),
+            mode='lines', line=dict(color='rgba(217,119,87,0.45)', width=1.5),
             hoverinfo='skip', showlegend=False))
         for grp, marker in [
                 ([r for r in rows if not r['fitted']],
                  dict(color='#aaaaaa', size=8, symbol='circle-open',
                       line=dict(color='#777777', width=2))),
                 ([r for r in rows if r['fitted'] and not r['partial']],
-                 dict(color='#4F8DFD', size=11,
+                 dict(color='#D97757', size=11,
                       line=dict(color='white', width=2))),
                 ([r for r in rows if r['partial']],
                  dict(color='white', size=11,
-                      line=dict(color='#4F8DFD', width=2)))]:
+                      line=dict(color='#D97757', width=2)))]:
             if not grp:
                 continue
             fig.add_trace(go.Scatter(
@@ -906,8 +906,8 @@ def _render_rsi_code(end_year):
         # By hand, not `annotation_text`: on a log axis plotly reads an
         # annotation's y as the exponent.
         fig.add_annotation(
-            xref='x domain', x=0.01, y=np.log10(_RSI_CODE_TARGET),
-            yanchor='bottom', xanchor='left', showarrow=False,
+            xref='x domain', x=0.99, y=np.log10(_RSI_CODE_TARGET),
+            yanchor='bottom', xanchor='right', showarrow=False,
             text=f"{_RSI_CODE_TARGET:.0f}× — one engineer shipping what "
                  f"{_RSI_CODE_TARGET:.0f} did before 2025",
             font=dict(size=11, color='#e74c3c'))
@@ -928,7 +928,7 @@ def _render_rsi_code(end_year):
                        dtick=1, ticksuffix='x',
                        **_RSI_AXIS),
             hovermode='closest',
-            # Top left, above the target label: the series climbs left to right,
+            # Top left, the target's label at the right: the series climbs left to right,
             # so the fan owns the bottom right corner too by the end.
             legend=dict(yanchor='top', y=0.99, xanchor='left', x=0.01,
                         bgcolor='rgba(255,255,255,0.95)', font=dict(color='#1a1a2e')),
@@ -938,12 +938,12 @@ def _render_rsi_code(end_year):
 
     _fn_caption(
         "Output volume, not research progress; the last quarter is partial "
-        "and the fit uses the quarters from 2025 on. The orange line is OpenAI's, "
+        "and the fit uses the quarters from 2025 on. The blue line is OpenAI's, "
         "fitted on its own. Sources: "
         f"[Anthropic, *How AI is changing AI research*]({_RSI_CODE_SOURCE_URL}), "
         f"digitized from the figure and averaged by quarter; [OpenAI, *The jagged frontier*]"
         f"({_RSI_OPENAI_CODE_SOURCE_URL}), the chart's own data.",
-        ("The orange line is OpenAI's", "Lines changed per active contributor, a "
+        ("The blue line is OpenAI's", "Lines changed per active contributor, a "
                                         "28-day average with tests excluded, each "
                                         "lab against its own pre-2025 average. "
                                         "Anthropic's count includes tests, so the "

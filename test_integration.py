@@ -2083,8 +2083,9 @@ class TestRsiTab:
         names = [t.get("name") or "" for t in fig["data"]]
         oai = next(t for t in fig["data"] if t.get("name") == "OpenAI, lines changed")
         assert oai["y"][-1] == 7.15
+        assert oai["line"]["color"] == "#4F8DFD"  # orange is Anthropic's
         assert any(n.startswith("Anthropic fitted trend") for n in names)
-        assert any("The orange line is OpenAI's" in str(c.value) for c in at.caption)
+        assert any("The blue line is OpenAI's" in str(c.value) for c in at.caption)
 
     def test_experiment_velocity_chart_and_blend(self):
         import json
