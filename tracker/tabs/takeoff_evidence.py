@@ -1136,7 +1136,7 @@ def _render_rsi_horizon(end_year):
         _add_today_vline(fig)
         fig.update_layout(
             height=420, margin=dict(l=60, r=30, t=60, b=40),
-            xaxis=dict(range=[min(r[0]['date'] for _, _, r in labs) - timedelta(days=20), end],
+            xaxis=dict(title='Month', range=[min(r[0]['date'] for _, _, r in labs) - timedelta(days=20), end],
                        **_RSI_AXIS),
             yaxis=dict(title='Task length (human work time)', type='log',
                        range=[np.log10(0.4), np.log10(_RSI_HORIZON_TARGET_HRS * 2)],
