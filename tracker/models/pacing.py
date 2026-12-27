@@ -1166,7 +1166,7 @@ def _pc_milestone_draws(timing_label, today, condition, ramp_days, n, us_lag=Non
                  f"Claude leads {_RSI_AUTO_TARGET:.0f}% of Anthropic R&D",
                  _pc_rsi_auto_eta(load_rsi_automation(), samples=True), False,
                  "The R&D automation fan above, at its defaults: single OLS "
-                 "in logit space over the months since March 2026, odds-doubling "
+                 "in logit space over the months since May 2026, odds-doubling "
                  "over that fit's t-widened rate CI, stretched to the "
                  "slower climb of the last four months; position on the fitted line, its "
                  "band reaching the latest reading, which sits below it. "
@@ -1180,8 +1180,8 @@ def _pc_milestone_draws(timing_label, today, condition, ramp_days, n, us_lag=Non
                  _pc_rsi_al5_eta(load_rsi_automation(), lag_days=_pc_al5_lag_days(),
                                  samples=True), False,
                  "The AL5 fan above: the AL4 fit shifted by the ladder's own "
-                 "step, extrapolated one rung and raised until AL5 would still "
-                 "be invisible in the last rated month. **AL5 has no "
+                 "step, extrapolated one rung, and at least as long as AL4 itself "
+                 "has been off the figure's floor. **AL5 has no "
                  "measurements — it is zero in every month.** The band "
                  "carries the AL4 fit and the lag, not the question of whether "
                  "a ladder measured inside supervised work says anything about "

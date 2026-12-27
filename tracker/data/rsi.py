@@ -494,9 +494,14 @@ _RSI_AUTO_TARGET = 90.0
 _RSI_AUTO_SAT_HI = 99.0
 _RSI_AUTO_FLOOR = 0.3
 
-# AL4 months under this share (%) are charted, not fitted: the post says only
-# "under 1% in February", and a pixel there moves the log-odds by a fifth.
-_RSI_AUTO_FIT_FROM = 1.0
+# AL4 months under this share (%) are charted, not fitted: near zero a point or two
+# is most of the log-odds climb, so those months would set the slope
+# (`test_the_fit_tracks_the_readings_and_predicted_the_held_out_months`).
+_RSI_AUTO_FIT_FROM = 5.0
+
+# ...and under this one the figure gives no reading to quote: the post says only
+# "under 1% in February", and its whiskers run into the axis.
+_RSI_AUTO_READ_FROM = 1.0
 
 # Weekly bars a month needs to be averaged (July 2025 has one).
 _RSI_AUTO_MIN_BARS = 3
@@ -510,10 +515,9 @@ _RSI_AUTO_LABELS = {'al1': 'AL1+ (minimal AI or better)',
                     'al3': 'AL3+ (AI collaborates or better)',
                     'al4': 'AL4+ (AI leads, human supervises)'}
 
-# The reference share the ladder's lag is measured at. The curves are close to
-# parallel but not exactly so — the higher rungs climb slightly faster — so the
-# horizontal gap between two of them depends a little on where it is measured,
-# and the section reports that spread rather than hiding it.
+# The reference share the ladder's lag is measured at. AL2 and AL3 are parallel in
+# log-odds but AL4 climbs slower, so the AL3-to-AL4 gap widens with the share it is
+# read at, and the section reports that spread rather than hiding it.
 _RSI_AUTO_LADDER_REF = 50.0
 
 # The lag is swept across these reference shares so the section can quote the
@@ -533,7 +537,8 @@ def load_rsi_automation():
     months the index's earlier edition published (the CSV's header has the
     errors); a month with under `_RSI_AUTO_MIN_BARS` bars is left out. `fitted`
     is off while AL4 is under `_RSI_AUTO_FIT_FROM`: charted, never fitted, as
-    the pre-2025 code bars are. `al4` is the figure's AL4+ line; `al4_dig`, the
+    the pre-2025 code bars are. `lo`, `hi` and `al4_dig` are None under
+    `_RSI_AUTO_READ_FROM`. `al4` is the figure's AL4+ line; `al4_dig`, the
     AL4 band's edge read the way the other rungs are, is only the calibration
     guard on that method.
     """
@@ -548,14 +553,15 @@ def load_rsi_automation():
         mean = {k: float(np.mean([float(b[k]) for b in bars]))
                 for k in ('al1_plus', 'al2_plus', 'al3_plus', 'al4_plus', 'al4_band')}
         fitted = mean['al4_plus'] >= _RSI_AUTO_FIT_FROM
+        read = mean['al4_plus'] >= _RSI_AUTO_READ_FROM
         rows.append({
             'month': month,
             'date': datetime(int(month[:4]), int(month[5:]), 15),
             'al1': mean['al1_plus'], 'al2': mean['al2_plus'], 'al3': mean['al3_plus'],
             'al4': mean['al4_plus'],
-            'al4_dig': mean['al4_band'] if fitted else None,
-            'lo': float(np.mean([float(b['lo90']) for b in bars])) if fitted else None,
-            'hi': float(np.mean([float(b['hi90']) for b in bars])) if fitted else None,
+            'al4_dig': mean['al4_band'] if read else None,
+            'lo': float(np.mean([float(b['lo90']) for b in bars])) if read else None,
+            'hi': float(np.mean([float(b['hi90']) for b in bars])) if read else None,
             'fitted': fitted})
     rows.sort(key=lambda r: r['date'])
     return rows
@@ -564,8 +570,7 @@ def load_rsi_automation():
 def _rsi_auto_points(rows, key):
     """The months of `key` a logit fit can use.
 
-    AL4 is restricted to its fitted months: the ones before March 2026 are
-    charted zeros, not measurements. Every level then drops whatever sits
+    AL4 is restricted to its fitted months (`_RSI_AUTO_FIT_FROM`). Every level then drops whatever sits
     against the floor or the ceiling.
     """
     src = [r for r in rows if r['fitted']] if key == 'al4' else rows
@@ -594,10 +599,8 @@ def _rsi_auto_fit(rows):
     return _rsi_auto_level_fit(rows, 'al4')
 
 
-# The AL4 ramp bends: the last four months climb at about 70% of the full
-# fit's rate (odds doubling every ~61 days against ~44), and the latest sits
-# below the fitted line, outside its own 90% interval. The uncertainty is widened to hold the reading off just these
-# months alongside the full fit, rather than refitting on four points.
+# If the ramp bends, the latest months climb slower than the full fit. The slow edge
+# is widened to hold their own reading, rather than refitting on four points.
 _RSI_AUTO_RECENT_N = 4
 
 
@@ -701,8 +704,8 @@ def _rsi_auto_ladder(rows, share=_RSI_AUTO_LADDER_REF):
 def _rsi_auto_lag_spread(rows, lower, upper):
     """(min, max) of a pair's lag over `_RSI_AUTO_REF_SWEEP`.
 
-    The rungs are near-parallel in log-odds but not exactly, so the gap
-    between two of them depends on where it is measured. The sweep is what
+    AL4 climbs slower than the rungs under it, so its gap to AL3 depends on
+    where it is measured. The sweep is what
     the section quotes instead of implying the lag is one number.
     """
     vals = [_rsi_auto_lag(rows, lower, upper, s) for s in _RSI_AUTO_REF_SWEEP]
@@ -710,10 +713,10 @@ def _rsi_auto_lag_spread(rows, lower, upper):
     return (min(vals), max(vals)) if vals else None
 
 
-# The rungs below are near-parallel in log-odds, so each level's curve is
-# roughly the one below it shifted right by a lag. Measured, that lag is ~6.1
-# months (AL2->AL3) then ~6.6 (AL3->AL4). Extrapolating the step gives an
-# AL4->AL5 lag, and AL5(t) = AL4(t - lag).
+# Each level trails the one below it: ~6.1 months (AL2->AL3), then ~8.9 at 50%
+# (AL3->AL4, which climbs slower than the rungs under it, so 6 to 12 by share).
+# Extrapolating the step gives an AL4->AL5 lag, and AL5(t) = AL4(t - lag): AL5 is
+# assumed to climb at AL4's rate.
 #
 # What makes this an assumption rather than a fit: AL5 has NO observations.
 # Every measured rung is "the model does more of the task while a human still
@@ -723,17 +726,16 @@ def _rsi_auto_lag_spread(rows, lower, upper):
 # lag is exposed as a control and the caption says the structural uncertainty
 # is not in the band.
 #
-# The zeros are not useless, though: if the AL4->AL5 lag were as short as the
-# extrapolation alone suggests, AL5 would already be a visible band in the last
-# rated month, and it is not. That censored lag is the band's median; the
-# shortest measured step is its floor.
+# The zeros bound it from below: a lag shorter than the time since AL4 itself left
+# the figure's floor would have AL5 visible by now. The larger of the two is the
+# band's median; the shortest measured step is its floor.
 
 # Deliberately the same level as `_RSI_AUTO_TARGET`: both rungs are dated
 # against one bar, so the gap between where the two fans cross it is the
 # ladder's own step made visible rather than a comparison of two thresholds.
 _RSI_AL5_TARGET = 90.0
 
-# The lag's 90th percentile, as a multiple of the censored central value: the
+# The lag's 90th percentile, as a multiple of the central value: the
 # judgement that removing the supervisor could be twice as long a step as any
 # measured rung. It is a stated assumption, not a fitted quantity — there is
 # nothing to fit it against.
@@ -747,38 +749,46 @@ _RSI_AL5_TAU_HI_MIN_DAYS = 1461.0
 _RSI_AL5_FLOOR_MAX_SHARE = 0.8
 
 
+def _rsi_auto_floor_day(rows):
+    """Days from `_RSI_AUTO_EPOCH` to AL4's last crossing of `_RSI_AUTO_FLOOR`, read
+    between the monthly readings; None if they never cross it."""
+    for a, b in zip(rows[-2::-1], rows[:0:-1]):
+        if a['al4'] <= _RSI_AUTO_FLOOR < b['al4']:
+            part = (_RSI_AUTO_FLOOR - a['al4']) / (b['al4'] - a['al4'])
+            return (a['date'] - _RSI_AUTO_EPOCH).days + part * (b['date'] - a['date']).days
+    return None
+
+
 def _rsi_al5_lag(rows):
     """The AL4->AL5 lag in days: ladder extrapolation, censored by the zeros.
 
     Returns {'ladder', 'censor', 'lag', 'slow', 'floor'} or None if the rungs
-    will not fit. `lag` is the band's median. `slow` is the same censored lag
-    read off the recent AL4 months alone (see `_RSI_AUTO_RECENT_N`), never
-    below `lag`; the band's 90th percentile is `_RSI_AL5_TAU_HI_MULT` times it.
-    `floor` is the shortest measured step between rungs over
-    `_RSI_AUTO_REF_SWEEP`, never above `lag`: no draw is shorter.
-    `ladder` continues the measured step-to-step increment; `censor` is the
-    shortest lag under which AL5 would still be invisible in the last rated
-    month (`_RSI_AUTO_FLOOR`, the figure's ~1px floor). The lag used is the
-    larger: the observed absence of any AL5 band is evidence, and where it
-    disagrees with the extrapolation it is the extrapolation that yields.
+    will not fit. `lag`, the band's median, is the larger of `ladder` and `censor`.
+    `ladder` continues the measured step-to-step increment. `censor` is how long
+    before the last rated month AL4's own readings left the figure's floor
+    (`_rsi_auto_floor_day`): a shorter lag would have AL5 visible by now. It is read
+    off the readings because the AL4 line, run back into months it is not fitted to,
+    leaves the floor far earlier than AL4 did. `slow` is the same lag with AL4 fitted
+    on its recent months alone (see `_RSI_AUTO_RECENT_N`), never below `lag`; the
+    band's 90th percentile is `_RSI_AL5_TAU_HI_MULT` times it. `floor` is the shortest
+    measured step between rungs over `_RSI_AUTO_REF_SWEEP`, never above `lag`: no
+    draw is shorter.
     """
-    def _censored(rws):
-        steps = _rsi_auto_ladder(rws)
-        floor_at = _rsi_auto_reach(rws, 'al4', _RSI_AUTO_FLOOR)
-        if len(steps) < 2 or floor_at is None:
-            return None
-        lags = [s[2] for s in steps]
-        ladder = lags[-1] + (lags[-1] - lags[-2])
-        censor = (rws[-1]['date'] - _RSI_AUTO_EPOCH).days - floor_at
-        return ladder, censor, max(ladder, censor)
-    full = _censored(rows)
-    if full is None:
+    left_floor = _rsi_auto_floor_day(rows)
+    censor = ((rows[-1]['date'] - _RSI_AUTO_EPOCH).days - left_floor
+              if left_floor is not None else 0.0)
+
+    def _ladder(rws):
+        lags = [s[2] for s in _rsi_auto_ladder(rws)]
+        return lags[-1] + (lags[-1] - lags[-2]) if len(lags) >= 2 else None
+    ladder = _ladder(rows)
+    if ladder is None:
         return None
-    recent = _censored(_rsi_auto_recent_rows(rows))
+    lag = max(ladder, censor)
     spreads = [_rsi_auto_lag_spread(rows, lo, hi) for lo, hi, _ in _rsi_auto_ladder(rows)]
-    return {'ladder': full[0], 'censor': full[1], 'lag': full[2],
-            'slow': max(full[2], recent[2] if recent else full[2]),
-            'floor': min([full[2]] + [sp[0] for sp in spreads if sp])}
+    return {'ladder': ladder, 'censor': censor, 'lag': lag,
+            'slow': max(lag, _ladder(_rsi_auto_recent_rows(rows)) or lag),
+            'floor': min([lag] + [sp[0] for sp in spreads if sp])}
 
 
 def _rsi_al5_gap_shape(lag_days, slow_days=None, floor_days=None):
@@ -800,7 +810,7 @@ def _rsi_al5_tau_draws(lag_days, n, slow_days=None, floor_days=None):
     90th percentile `_RSI_AL5_TAU_HI_MULT` x max(lag_days, slow_days), at
     least `_RSI_AL5_TAU_HI_MIN_DAYS` with `slow_days` (`_rsi_al5_gap_shape`).
 
-    The median is the censored central value; the long tail is the judgement
+    The median is the central value; the long tail is the judgement
     above, applied to the slower reading of the ladder when one is given; the
     floor keeps every draw at or above the shortest step measured.
     """

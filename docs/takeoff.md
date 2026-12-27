@@ -732,17 +732,20 @@ Nine things are load-bearing.
    that close to the ceiling further in log-odds than a month of progress does.
    AL1+ is carried in the CSV for the nesting check only and is deliberately
    not in `_RSI_AUTO_LADDER` — every usable month of it is already above 92%.
-4. **AL4's months under `_RSI_AUTO_FIT_FROM` (1%) are charted and never fitted**
-   (Aug 2025–Feb 2026): a pixel there is a fifth of the share, and the post says
-   only that February was “under 1%”.
+4. **AL4's months under `_RSI_AUTO_FIT_FROM` (5%, so before May 2026) are charted and
+   never fitted.** Near zero a point or two is most of the log-odds climb: with March and
+   April in, the odds double every 44 days, the line runs 8pt above November, and refits
+   on earlier months predicted the next one 12–18pt too high. From May the doubling is
+   61–66 days over any of the last 3 to 7 months
+   (`test_the_fit_tracks_the_readings_and_predicted_the_held_out_months`). Under
+   `_RSI_AUTO_READ_FROM` (1%) there is no reading to quote; between the two a month
+   draws hollow with its whisker.
 5. **The position CI starts from the figure's own published interval**
-   (`_rsi_auto_pos_sigma`, quoted at 90%, hence the 1.645), widened for the
-   bend. The last four months (`_RSI_AUTO_RECENT_N`) climb at about 70% of
-   the full fit's rate and the latest sits below the line (47.8% against 55%), so
-   `_rsi_auto_start` starts on the fit with an 80% band reaching the
-   reading, and `_rsi_auto_dt_ci` stretches the slow edge to the recent
-   months' own 80% t-interval. Widened, not refitted: four points can't tell a
-   bend from noise.
+   (`_rsi_auto_pos_sigma`, quoted at 90%, hence the 1.645), widened for a
+   bend: `_rsi_auto_start` starts on the fit with an 80% band reaching the latest
+   reading, and `_rsi_auto_dt_ci` stretches the slow edge to the last four months'
+   (`_RSI_AUTO_RECENT_N`) own 80% t-interval. Widened, not refitted: four points can't
+   tell a bend from noise. Neither moves much while those months climb at the fit's rate.
 6. **AL5 has no observations at all.** It is absent in every rated month and the
    post says Claude “is not operating fully autonomously for any measured
    subset”. Its curve is the AL4 rung shifted, so the band carries the AL4
@@ -752,27 +755,26 @@ Nine things are load-bearing.
    and it is stated in a visible `_fn_line` rather than a hover.
    `test_al5_has_no_column_at_all` fails the moment a refresh adds any AL5 data,
    at which point the section should be rebuilt on it.
-7. **The lag is measured at a reference share, and the reference matters a
-   little.** `_rsi_auto_lag` compares two rungs' fitted crossings of
-   `_RSI_AUTO_LADDER_REF` (50%). The rungs are near-parallel but the higher ones
-   climb slightly faster, so the gap fans with the reference; the cards quote
-   the sweep over `_RSI_AUTO_REF_SWEEP` instead of implying one number.
-   `test_the_rungs_are_near_parallel_in_log_odds` is what keeps the shift model
-   meaningful — if the rungs stop being parallel the lag stops being defined.
-8. **The zeros censor the lag from below, and the censoring binds.**
-   `_rsi_al5_lag` returns both the ladder extrapolation (continue the measured
-   step-to-step increment) and `censor`, the shortest lag under which AL5 would
-   still sit below the figure's ~`_RSI_AUTO_FLOOR` floor in the last rated
-   month. Live, the extrapolation alone would have put AL5 above that floor
-   already — a visible band — so the observed absence wins and the
-   projection uses `max(ladder, censor)`.
-   `test_the_absent_al5_band_censors_the_lag_from_below` pins that it binds;
-   retarget it deliberately rather than loosening it. The lag is drawn as a
-   floored lognormal (`_rsi_al5_gap_shape`): its median is that censored lag,
+7. **The lag is measured at a reference share, and the reference matters.**
+   `_rsi_auto_lag` compares two rungs' fitted crossings of `_RSI_AUTO_LADDER_REF` (50%).
+   AL2 and AL3 are parallel (odds doubling every ~40 days) but AL4 climbs slower (~66),
+   so the AL3→AL4 gap runs 6 to 12 months over `_RSI_AUTO_REF_SWEEP`; the cards quote
+   the sweep instead of implying one number, and AL5 is assumed to climb at AL4's rate.
+   `test_al4_climbs_slower_than_the_parallel_rungs_below` pins it: past 2x apart, the
+   shift model needs rethinking.
+8. **The zeros censor the lag from below, off AL4's readings, not its line.**
+   `_rsi_al5_lag` takes the larger of the ladder extrapolation (continue the measured
+   step-to-step increment, 11.7 months live) and `censor`, the time since AL4's own
+   readings left the figure's ~`_RSI_AUTO_FLOOR` floor (9.6). Read off the fitted line
+   run back instead, the floor crossing lands in May 2025, months before AL4 left zero,
+   and the lag reads 17.9 (Peter, Dec 27 2026: use the readings). The cost is that the
+   drawn AL5 line, a copy of AL4's, passes ~2% in the last rated month, where AL5 read
+   zero. `test_the_absent_al5_band_censors_the_lag_from_below`. The lag is drawn as a
+   floored lognormal (`_rsi_al5_gap_shape`): its median is that lag,
    its floor the shortest rung-to-rung step measured over
    `_RSI_AUTO_REF_SWEEP` (`floor`, at most `_RSI_AL5_FLOOR_MAX_SHARE` of the
    median), and its 90th percentile `_RSI_AL5_TAU_HI_MULT`x the larger of the
-   lag and `slow`, the same censored lag read off the recent AL4 months alone
+   lag and `slow`, the same lag read off the recent AL4 months alone
    (`test_lag_slow_edge_reads_the_recent_al4_months`), but never under
    `_RSI_AL5_TAU_HI_MIN_DAYS` (4 years: a judgment, Peter, Nov 18 2026, not a fit;
    it binds today, `test_lag_tail_is_at_least_four_years`). A lag set by hand with

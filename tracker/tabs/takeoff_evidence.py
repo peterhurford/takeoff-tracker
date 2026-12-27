@@ -24,7 +24,7 @@ from tracker.data.eci import _eci_rows_by_version
 from tracker.data.rsi import (
     _fan_start_on_trend, _rsi_al5_lag, _RSI_AL5_TARGET, _rsi_al5_tau_draws,
     _RSI_AL5_TAU_HI_MIN_DAYS, _RSI_AL5_TAU_HI_MULT, _rsi_auto_dt_ci, _rsi_auto_fit,
-    _RSI_AUTO_FLOOR, _RSI_AUTO_LABELS, _rsi_auto_ladder, _RSI_AUTO_LADDER_REF,
+    _RSI_AUTO_FIT_FROM, _RSI_AUTO_FLOOR, _RSI_AUTO_LABELS, _rsi_auto_ladder, _RSI_AUTO_LADDER_REF,
     _rsi_auto_lag_spread, _rsi_auto_points, _RSI_AUTO_REF_SWEEP, _RSI_AUTO_SOURCE_URL,
     _rsi_auto_start, _RSI_AUTO_TARGET, _RSI_AUTO_VERSION, _RSI_CODE_CHART_FROM, _rsi_code_hover,
     _RSI_CODE_POS_FACTOR, _RSI_CODE_SOURCE_URL, _RSI_CODE_TARGET, _rsi_date_label,
@@ -353,9 +353,10 @@ def _render_rsi_automation(end_year):
         "spacing of the rungs beneath it, which is an assumption about the "
         "step that removes the human, not a reading of it.",
         ("the spacing of the rungs beneath it",
-         "Each level's curve is close to the one below it shifted right in "
-         "time — the rungs are near-parallel in log-odds, within 50% of "
-         "each other's rate, which is what makes the shift meaningful. "
+         "Each level's curve trails the one below it. AL2+ and AL3+ climb at "
+         "about the same rate (odds doubling every 40 days or so); AL4+ climbs "
+         f"slower ({np.log(2) / slope:.0f} days), so its gap to AL3+ is still "
+         "widening. AL5 is assumed to climb at AL4+'s rate. "
          "AL2+→AL3+ and AL3+→AL4+ are the two steps the figure "
          "resolves; AL4+→AL5 is this section's extrapolation of them."),
         ("the step that removes the human",
@@ -386,9 +387,8 @@ def _render_rsi_auto_steps(rows, lag):
                       _pc_span(days / 30.44),
                       help="Measured: how far the upper rung's fitted "
                            "curve trails the lower one at "
-                           f"{_RSI_AUTO_LADDER_REF:.0f}%. The rungs are "
-                           "near-parallel but the higher ones climb "
-                           "slightly faster, so the gap depends a little "
+                           f"{_RSI_AUTO_LADDER_REF:.0f}%. The rungs do not climb "
+                           "at exactly the same rate, so the gap depends "
                            "on where it is read: over "
                            f"{_RSI_AUTO_REF_SWEEP[0]:.0f}–"
                            f"{_RSI_AUTO_REF_SWEEP[-1]:.0f}% it runs "
@@ -417,8 +417,7 @@ def _render_rsi_auto_steps(rows, lag):
             (cols[-1], f"al5_{_RSI_AL5_TARGET:.0f}",
              f"AL5 reaches {_RSI_AL5_TARGET:.0f}% (trend alone)",
              "Fully autonomous model R&D: the AL4 date shifted by the assumed "
-             "AL4 \u2192 AL5 lag, raised so AL5 would still be invisible in the "
-             "latest month, as it is. At a constant pace; the milestone card "
+             "AL4 \u2192 AL5 lag. At a constant pace; the milestone card "
              "below follows the takeoff simulation instead.")):
         if slug in by_slug:
             early, med, late = _pc_eta_dates(by_slug[slug][2], by_slug[slug][3])
@@ -433,8 +432,9 @@ def _render_rsi_auto_steps(rows, lag):
             min_value=0.0, max_value=120.0, step=0.5,
             help="Moves this chart's AL5 fan only: the takeoff model, and the AL5 "
                  "milestone card read from it, keep the ladder's own gap. "
-                 "The band's median; the default is the censored ladder "
-                 "extrapolation. Raise it to price in that removing the "
+                 "The band's median; the default continues the measured steps "
+                 "one rung, and is never shorter than the time since AL4 itself "
+                 "rose off zero, since AL5 has not. Raise it to price in that removing the "
                  "supervisor is a harder step than any rung measured "
                  "inside supervised work; the band already has a long "
                  "tail, its 90th percentile at "
@@ -543,9 +543,10 @@ def _render_rsi_auto_chart(rows, fitted_rows, fit, cur, lag, lag_days, end_year)
                                 line=dict(color=_RSI_AUTO_COLORS[key], width=2)),
                     hoverinfo='skip', showlegend=False))
 
-        # AL4: the months under 1% hollow at zero, the fitted ones with the
-        # figure's own 90% whiskers.
-        unfit = [r for r in rows if not r['fitted']]
+        # AL4: the months under 1% hollow at zero, the rest with the figure's own
+        # 90% whiskers, hollow where the fit leaves them out.
+        unfit = [r for r in rows if r['lo'] is None]
+        read_rows = [r for r in rows if r['lo'] is not None]
         if unfit:
             fig.add_trace(go.Scatter(
                 x=[r['date'] for r in unfit], y=[r['al4'] for r in unfit],
@@ -556,20 +557,29 @@ def _render_rsi_auto_chart(rows, fitted_rows, fit, cur, lag, lag_days, end_year)
                            "charted at zero, not fitted" for r in unfit],
                 hoverinfo='text', showlegend=False))
         fig.add_trace(go.Scatter(
-            x=[r['date'] for r in fitted_rows], y=[r['al4'] for r in fitted_rows],
+            x=[r['date'] for r in read_rows], y=[r['al4'] for r in read_rows],
             mode='markers+lines',
             line=dict(color=_RSI_AUTO_COLORS['al4'], width=2),
             marker=dict(color=_RSI_AUTO_COLORS['al4'], size=11,
                         line=dict(color='white', width=2)),
             name=_RSI_AUTO_LABELS['al4'],
             error_y=dict(type='data', symmetric=False,
-                         array=[r['hi'] - r['al4'] for r in fitted_rows],
-                         arrayminus=[r['al4'] - r['lo'] for r in fitted_rows],
+                         array=[r['hi'] - r['al4'] for r in read_rows],
+                         arrayminus=[r['al4'] - r['lo'] for r in read_rows],
                          color='rgba(79,141,253,0.85)', thickness=1.5, width=5),
             hovertext=[f"{r['date']:%b %Y}<br>AL4 or above: {r['al4']:.0f}%<br>"
                        f"90% measurement interval: {r['lo']:.1f}–{r['hi']:.1f}%"
-                       for r in fitted_rows],
+                       + ("" if r['fitted'] else
+                          f"<br>under {_RSI_AUTO_FIT_FROM:g}% — charted, not fitted")
+                       for r in read_rows],
             hoverinfo='text'))
+        # An overlay, since a per-point style would set the legend's key.
+        light = [r for r in read_rows if not r['fitted']]
+        fig.add_trace(go.Scatter(
+            x=[r['date'] for r in light], y=[r['al4'] for r in light], mode='markers',
+            marker=dict(color='white', size=8,
+                        line=dict(color=_RSI_AUTO_COLORS['al4'], width=2)),
+            hoverinfo='skip', showlegend=False))
         # AL5's own measurements, zero every month, as a line: AL4's pre-March
         # zeros sit on the same points. The axis floor sits below zero so the
         # axis line does not hide it.
@@ -619,7 +629,7 @@ def _render_rsi_auto_caption():
     """The ladder chart's source line and its notes."""
     _fn_caption(
         "Cumulative shares on a frozen basket of tasks, judged by a model. "
-        "Only AL4 is fitted — the rungs below it are against the ceiling "
+        f"Only AL4 is fitted, from {_RSI_AUTO_FIT_FROM:g}% up — the rungs below it are against the ceiling "
         "and AL5 is never observed at all. The bar is this app's, not the "
         f"post's. Source: [Anthropic R&D Automation Index "
         f"{_RSI_AUTO_VERSION}]({_RSI_AUTO_SOURCE_URL}), digitized from the "
@@ -630,6 +640,11 @@ def _render_rsi_auto_caption():
          "because that is the monotone quantity a bounded fit wants: a single "
          "band's height rises and then falls as work moves up past it, which "
          "is why the AL3 band is shrinking while AL3+ still climbs."),
+        (f"from {_RSI_AUTO_FIT_FROM:g}% up",
+         "March and April 2026 (hollow) are charted, not fitted. Near zero a point or two "
+         "is most of the climb in log-odds, so those two months would set the pace: with "
+         "them the odds double every 44 days, and the line runs 8 points above November. "
+         "From May on the pace is about the same over any recent stretch of months."),
         ("the rungs below it are against the ceiling",
          "AL2+ passes 99% in May 2026 and AL1+ in December 2025. A share "
          "that close to 100 carries no rate — one pixel of digitization "
