@@ -63,6 +63,9 @@ from tracker.data.rsi import (
 from tracker.models.takeoff import (
     _TK_ECI_TODAY, _TK_NUMBER_WORDS, _tk_staff_al5_note, _tk_trained_now,
 )
+from tracker.models.index_map import (
+    _IDX_NAMES, _IDX_PAIRS, _idx_best, _idx_fit, _idx_models, _idx_predict, _idx_routes,
+)
 from tracker.models.pacing import (
     _pc_blend_parts, _pc_card_rows, _pc_condition_setting, _pc_eta_dates, _pc_passed,
     _pc_rsi_components,
@@ -1658,6 +1661,110 @@ def _render_lab_race():
               f"{ld:%b %Y} model {le:.1f} ± {lh:.1f} (80%). Either lab may have internal "
               "models it has not shown.")]
     _fn_caption(text, *notes)
+    _render_index_map()
+
+
+_IDX_LAB_COLORS = {'Anthropic': _RACE_COLORS['anthropic'], 'OpenAI': _RACE_COLORS['openai'],
+                   'Google': '#4285F4'}
+
+
+def _render_index_map():
+    """Epoch's ECI, OpenAI's OECI and Anthropic's AECI against each other on
+    the models each pair shares, and each lab's best model on all three.
+    Display only: nothing here feeds the takeoff model."""
+    models = _idx_models()
+    fits = {p: _idx_fit(models, *p) for p in _IDX_PAIRS}
+    st.markdown("##### How the three indexes map to each other")
+    ao, ae, oe = (fits[p] for p in _IDX_PAIRS)
+    _fn_line(
+        f"Each lab's index favors its own models. At the same AECI, an OpenAI model scores "
+        f"{ao['offset']:.1f} points higher than a Claude model on OECI.",
+        ("favors its own models",
+         f"Against Epoch's ECI, OECI and AECI each lean toward the lab that built them: at the "
+         f"same OECI, Epoch puts OpenAI's models {-oe['offset']:.1f} ± {oe['offset_half']:.1f} "
+         f"points below Claude models; at the same AECI, {ae['offset']:.1f} ± "
+         f"{ae['offset_half']:.1f} above (80%). OpenAI says its models score higher against "
+         "competitors on OECI, likely from the benchmark mix. AECI tests Claude at its best "
+         "internal settings and OpenAI's models at public ones."))
+
+    def _build():
+        from plotly.subplots import make_subplots
+        fig = make_subplots(rows=1, cols=3, horizontal_spacing=0.08, subplot_titles=[
+            f"{_IDX_NAMES[y].split()[-1]} by {_IDX_NAMES[x].split()[-1]}" for x, y in _IDX_PAIRS])
+        for col, (x, y) in enumerate(_IDX_PAIRS, 1):
+            fit = fits[x, y]
+            for lab in fit['n']:
+                pts = [m for m in models if m['lab'] == lab and None not in (m[x], m[y])]
+                xs = [m[x] for m in pts]
+                ends = [min(xs), max(xs)]
+                fig.add_trace(go.Scatter(
+                    x=ends, y=[_idx_predict(fit, lab, v)[0] for v in ends], mode='lines',
+                    line=dict(color=_IDX_LAB_COLORS[lab], width=1.5), opacity=0.6,
+                    legendgroup=lab, showlegend=False, hoverinfo='skip'), row=1, col=col)
+                fig.add_trace(go.Scatter(
+                    x=xs, y=[m[y] for m in pts], mode='markers', name=lab, legendgroup=lab,
+                    showlegend=(x, y) == ('oeci', 'eci'),
+                    marker=dict(color=_IDX_LAB_COLORS[lab], size=8),
+                    customdata=[[m['model']] for m in pts],
+                    hovertemplate='%{customdata[0]}<br>' + _IDX_NAMES[x] + ' %{x:.1f}<br>'
+                                  + _IDX_NAMES[y] + ' %{y:.1f}<extra></extra>'), row=1, col=col)
+            fig.update_xaxes(title=_IDX_NAMES[x], row=1, col=col, **_RSI_AXIS)
+            fig.update_yaxes(title=_IDX_NAMES[y], row=1, col=col, **_RSI_AXIS)
+        fig.update_layout(
+            height=400, margin=dict(l=50, r=20, t=80, b=50), hovermode='closest',
+            plot_bgcolor='white', paper_bgcolor='white', font=dict(color='#1a1a2e'),
+            legend=dict(orientation='h', x=0, xanchor='left', y=1.12, yanchor='bottom',
+                        font=dict(color='#1a1a2e')),
+            hoverlabel=dict(bgcolor='#ffffff', font_color='#1a1a2e', bordercolor='#5c6370'))
+        return fig
+    st.plotly_chart(_fig_memo(_build), width='stretch', theme=None)
+
+    st.dataframe(pandas.DataFrame([{
+        "From": _IDX_NAMES[x], "To": _IDX_NAMES[y],
+        "Models in both": f"{sum(f['n'].values())} (" + ", ".join(
+            f"{n} {lab}" for lab, n in f['n'].items()) + ")",
+        "Slope": f"{f['slope']:.2f}", "Typical miss": f"{f['sd']:.1f}",
+        "OpenAI less Claude, same score": f"{f['offset']:+.1f} ± {f['offset_half']:.1f}"}
+        for (x, y), f in fits.items()]), hide_index=True, width='stretch')
+    routes = np.array([r[1:] for r in _idx_routes(models)])
+    direct, via = (float(np.sqrt(np.mean((routes[:, i] - routes[:, 0]) ** 2))) for i in (1, 2))
+    apart = float(np.mean(np.abs(routes[:, 1] - routes[:, 2])))
+    _fn_caption(
+        f"Going from AECI to OECI directly or through Epoch's ECI gives much the same answer: "
+        f"the two differ by {apart:.1f} points on average, and miss the real score by "
+        f"{direct:.1f} and {via:.1f}.",
+        ("miss the real score",
+         f"Root mean square over the {len(routes)} models all three indexes score, each "
+         "predicted by fits that leave it out. Fits use models released since 2025, one slope "
+         "and a level for each lab; *typical miss* is the residual sd and every ± is 80%. "
+         "OECI is v1.3.1 throughout, and AECI is Anthropic's own chart, not METR's older fit."))
+
+    best = _idx_best(models)
+
+    def cell(v):
+        return f"{v[0]:.1f}" if v[1] is None else f"~{v[0]:.0f} ± {v[1]:.0f}"
+    st.dataframe(pandas.DataFrame([{
+        "Each lab's best model": f"{b['model']} ({b['lab']})",
+        **{_IDX_NAMES[k]: cell(b[k]) for k in ('aeci', 'oeci', 'eci')}} for b in best]),
+        hide_index=True, width='stretch')
+    a, o = best
+    last = max((m for m in models if m['lab'] == 'Anthropic' and None not in (m['aeci'], m['oeci'])),
+               key=lambda m: m['date'])
+    by_gap = {k: a['aeci'][0] - (last['aeci'] - last[k]) for k in ('oeci', 'eci')}
+    def lead(k):
+        """Anthropic's best less OpenAI's on index `k`, and whether the 80% error covers it."""
+        d = a[k][0] - o[k][0]
+        return (f"{d:+.1f} on {_IDX_NAMES[k]}"
+                + (" (inside the error)" if abs(d) < np.hypot(a[k][1] or 0, o[k][1] or 0) else ""))
+    _fn_caption(
+        "Internal models included, Anthropic's best less OpenAI's: "
+        + ", ".join(lead(k) for k in ('aeci', 'oeci', 'eci')) + ". The rest is estimated.",
+        ("estimated",
+         f"~ marks an estimate from the fits above. {a['model']} scores above every shared "
+         f"Claude model, so the fit is stretched to reach it. At the gap of the newest shared "
+         f"one ({last['model']}) instead, it would be {by_gap['oeci']:.1f} on OECI and "
+         f"{by_gap['eci']:.1f} on Epoch's ECI, which is where the chart at the top puts it. "
+         f"{last['model']}'s AECI is its first internal snapshot's, so that gap may run small."))
 
 
 # Released Claudes from Fable 5.2 on are trained to know less about LLM research.

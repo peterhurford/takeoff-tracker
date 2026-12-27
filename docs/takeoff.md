@@ -975,6 +975,13 @@ point is an estimate; the caption cross-checks both labs' newest from loss (`ope
 already had being no lead and an unmatched one counted to today. Guarded by
 (`TestLabRace`).
 
+`_render_index_map()` closes that section by mapping OECI, AECI and Epoch's ECI to each other (`tracker/models/index_map.py`)
+on models released since 2025: one chart per pairing, `_idx_fit`'s single slope with a level per lab (one line for all labs hides
+that each index favors its own lab's models), and each lab's best model on all three (`_idx_best`). `_idx_routes` checks AECI to OECI
+directly against going through ECI, leaving each model out. OECI comes from `openai_oeci_public.csv` alone (v1.3.1) and AECI from
+Anthropic's own chart alone. Display only: internal models still reach the forecast at the newest shared model's gap, which puts
+Model 7 higher than this fit does (`TestIndexMap`).
+
 Both TasteVal and RSI Bench note that Fable 5.2 is trained to be limited at LLM research (`_CLAUDE_LIMITED_NOTE`, `test_the_limited_claude_note_is_on_both_research_benchmarks`); it stays in both fits.
 `_render_rsi_rsibench()` charts Scale's RSI Bench (`_RSIBENCH_RAW`, `load_rsibench`, joined to
 Epoch's ECI) by release date, models in their lab's own agent only (the open-weight models ran

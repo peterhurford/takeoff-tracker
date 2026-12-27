@@ -57,3 +57,12 @@ def load_openai_internal_dates():
         return [{'model': r['model'], 'date': datetime.strptime(r['date'], '%Y-%m-%d'),
                  'epoch_model': r['epoch_model'] or None}
                 for r in csv.DictReader(line for line in f if not line.startswith('#'))]
+
+
+def load_openai_oeci_public():
+    """Every lab's public models on OECI v1.3.1 (`openai_oeci_public.csv`; source in its header)."""
+    with data_path('openai_oeci_public.csv').open() as f:
+        return [{'lab': r['lab'], 'model': r['model'],
+                 'date': datetime.strptime(r['date'], '%Y-%m-%d'),
+                 'oeci': float(r['oeci']), 'epoch_model': r['epoch_model'] or None}
+                for r in csv.DictReader(line for line in f if not line.startswith('#'))]

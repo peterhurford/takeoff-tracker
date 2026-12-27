@@ -1,0 +1,45 @@
+# OpenAI, "Research acceleration: The jagged frontier", update of 2026-12-23,
+# https://openai.com/index/research-acceleration-jagged-frontier/, chart "OpenAI ECI v1.3.1 over time":
+# the 34 public models of every lab it draws, one version of the index. Exact: the page embeds the
+# chart's data (search the HTML for "oeci"). Its seven internal models are in openai_oeci_internal.csv.
+# Read only by the map between the indexes (`tracker/models/index_map.py`), which is display only;
+# openai_oeci.csv (v1.3, OpenAI's models at public release) stays the file behind Epoch-scale estimates.
+# date: the chart's: internal deployment for OpenAI and Anthropic, public release for Google and
+#   Claude Opus 5.6 (basis). Fable 5.1's is an earlier internal version's.
+# Each score is the model's highest effort level with enough data. oeci_lo/hi: 90% bootstrap interval.
+# epoch_model: the matching `Model version` in epoch_capabilities_index.csv, blank if Epoch has none.
+lab,model,date,oeci,oeci_lo,oeci_hi,basis,epoch_model
+OpenAI,o1,2024-12-16,145.2,142.3,148.7,internal,o1
+OpenAI,o3,2025-04-08,149.7,148.1,153.3,internal,o3
+OpenAI,GPT-5,2025-07-25,152.6,151.5,154,internal,GPT-5
+OpenAI,GPT-5 mini,2025-08-05,148.5,144.6,150.6,internal,GPT-5 mini
+OpenAI,GPT-5.1,2025-11-03,152.1,150.6,154.2,internal,GPT-5.1
+OpenAI,GPT-5.2,2025-11-25,154.6,153.1,156.1,internal,GPT-5.2
+Google,Gemini 3 Flash,2025-12-17,155.1,152.1,159.9,public,Gemini 3 Flash
+Anthropic,Claude Opus 4.6,2026-01-24,154,152.1,155,internal,Claude Opus 4.6
+Google,Gemini 3.1 Pro,2026-02-19,157.1,155.3,159.5,public,Gemini 3.1 Pro
+OpenAI,GPT-5.4,2026-02-25,157.3,156.3,157.8,internal,GPT-5.4
+OpenAI,GPT-5.4 Mini,2026-03-10,151.7,149,153.2,internal,GPT-5.4 Mini
+OpenAI,GPT-5.5,2026-04-09,160.2,158.9,161.5,internal,GPT-5.5
+Anthropic,Claude Opus 4.7,2026-04-11,155.6,155,156.1,internal,Claude Opus 4.7
+OpenAI,GPT-5.5 Instant,2026-04-27,156.3,154.1,157.5,internal,
+Anthropic,Claude Opus 4.8,2026-05-19,158.6,157.8,158.9,internal,Claude Opus 4.8
+Anthropic,Claude Fable 5,2026-06-01,161.4,158.7,163.7,internal,Claude Fable 5
+OpenAI,GPT-5.6 Sol,2026-06-03,162.5,160.8,163.6,internal,GPT-5.6 Sol
+OpenAI,GPT-5.6 Terra,2026-06-15,160,157.8,160.5,internal,GPT-5.6 Terra
+OpenAI,GPT-5.6 Luna,2026-06-18,157.3,155.6,158.5,internal,GPT-5.6 Luna
+Anthropic,Claude Opus 5,2026-07-17,161.9,160.4,162.7,internal,Claude Opus 5
+Anthropic,Claude Fable 5.1,2026-08-07,163.8,161.8,164.5,internal,Claude Fable 5.1
+OpenAI,GPT-6 Astra,2026-08-20,170,166.4,171.5,internal,GPT-6 Astra
+OpenAI,GPT-6 Sol,2026-09-03,163.1,161.2,164.1,internal,GPT-6 Sol
+Anthropic,Claude Opus 5.5,2026-09-09,166.8,164.2,167.1,internal,Claude Opus 5.5
+Anthropic,Claude Fable 5.2,2026-09-22,170.7,167.7,176.5,internal,Claude Fable 5.2
+OpenAI,GPT-6.1 Sol,2026-09-24,167.7,164.3,169.4,internal,GPT-6.1 Sol
+Google,Gemini 4 Argon,2026-10-13,164.8,162.7,165.4,public,Gemini 4 Argon
+OpenAI,GPT-6.2 Astra,2026-10-23,171.7,167.6,173.4,internal,GPT-6.2 Astra
+Google,Gemini 4 Carbon,2026-11-10,169.6,165.6,170.9,public,Gemini 4 Carbon
+OpenAI,GPT-6.2 Sol,2026-11-10,169.9,166.4,171.5,internal,GPT-6.2 Sol
+Google,Gemini 4 Neon,2026-11-18,173,167.7,174.3,public,Gemini 4 Neon
+OpenAI,GPT-Ada,2026-11-22,176.9,171.1,179.2,internal,GPT-Ada
+OpenAI,GPT-6.3 Astra,2026-12-01,174.6,169.5,176.6,internal,GPT-6.3 Astra
+Anthropic,Claude Opus 5.6,2026-12-21,176.1,170.8,178.8,public,Claude Opus 5.6

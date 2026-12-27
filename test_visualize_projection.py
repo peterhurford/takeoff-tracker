@@ -163,6 +163,7 @@ from tracker.models import china_sources as m_china_sources
 from tracker.models import datacenters as m_datacenters
 from tracker.models import eci as m_eci
 from tracker.models import eci_metr as m_eci_metr
+from tracker.models import index_map as m_index
 from tracker.models import lab_accel as m_lab_accel
 from tracker.models import pacing as m_pacing
 from tracker.models import pacing_plan as m_pacing_plan
@@ -8085,6 +8086,44 @@ class TestLabRace:
         assert line.startswith("Latest **OpenAI** ahead") and "GPT-Ada 177.2" in line
         assert "GPT-Ada" in line and "(est. from OECI)" not in line
         assert "internal, estimated" in line and "OpenAI ~177" in line
+
+
+class TestIndexMap:
+    """ECI, OECI and AECI mapped to each other (`tracker/models/index_map.py`)."""
+
+    def test_the_oeci_file_is_one_version_and_agrees_with_the_others(self):
+        """34 public models at v1.3.1, within 0.1 of v1.3's; every Claude has an AECI."""
+        rows = d_aeci.load_openai_oeci_public()
+        assert len(rows) == 34
+        by = {r['model']: r['oeci'] for r in rows}
+        assert all(abs(by[r['model']] - r['oeci']) < 0.11 for r in d_aeci.load_openai_oeci())
+        versions = {m['version'] for m in d_eci._eci_rows_by_version()}
+        assert {r['model'] for r in rows if not r['epoch_model']} == {'GPT-5.5 Instant'}
+        assert {r['epoch_model'] for r in rows if r['epoch_model']} <= versions
+        aeci = {r['epoch_model'] for r in d_aeci.load_anthropic_aeci()}
+        assert {r['model'] for r in rows if r['lab'] == 'Anthropic'} <= aeci
+
+    def test_each_labs_index_favors_its_own_models(self):
+        """The section's lead sentence, outside the 80% interval on all three pairings."""
+        models = m_index._idx_models()
+        ao, ae, oe = (m_index._idx_fit(models, *p) for p in m_index._IDX_PAIRS)
+        assert ao['n'] == {'Anthropic': 9, 'OpenAI': 8}
+        assert ao['offset'] > ao['offset_half']
+        assert ae['offset'] > ae['offset_half']
+        assert -oe['offset'] > oe['offset_half']
+
+    def test_the_direct_route_agrees_with_going_through_epoch(self):
+        """The caption's claim: the routes differ by less than either misses."""
+        r = np.array([row[1:] for row in m_index._idx_routes(m_index._idx_models())])
+        assert len(r) == 17
+        miss = [np.sqrt(np.mean((r[:, i] - r[:, 0]) ** 2)) for i in (1, 2)]
+        assert np.mean(np.abs(r[:, 1] - r[:, 2])) < min(miss) < 2
+
+    def test_best_models_keep_measured_scores(self):
+        a, o = m_index._idx_best(m_index._idx_models())
+        assert (a['model'], a['aeci']) == ('Model 7', (187.7, None))
+        assert (o['model'], o['oeci'], o['eci']) == ('GPT-Ada', (176.9, None), (177.25, None))
+        assert a['eci'][1] and a['oeci'][1] and o['aeci'][1]
 
 
 class TestRsiBench:
