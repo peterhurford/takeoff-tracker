@@ -1,7 +1,7 @@
 """Shared give-back through the app path: for each give-back config (all 1; the default draws), the no-policy run (headline, China's
 catch-up) and paired ultraintelligence delays of a 3-month wait, an indefinite wait, a compute freeze and
 abandoning AI from Jan 2027, each run given the no-policy run's difficulty stock (`giveback_ref`).
-Usage: python gb_draws_menu.py <repo>   (cpu-slots --slots 2)"""
+Usage: python gb_draws_menu.py <repo>   (job --cores 2)"""
 import sys, os
 sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), "analysis/jones-2026"))
 import run_takeoff as rt

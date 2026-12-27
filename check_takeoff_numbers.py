@@ -6,8 +6,8 @@ holds them as of the day they were computed; the doc carries each as
 `<!--=name-->value<!--/-->`. The check recomputes at production samples with the clock held
 at that day and fails on any difference, in the table or the doc. About half a minute:
 
-    cpu-slots --slots 2 -- python check_takeoff_numbers.py          # check
-    cpu-slots --slots 2 -- python check_takeoff_numbers.py --write  # recompute at today, rewrite both
+    job --cores 2 -- python check_takeoff_numbers.py          # check
+    job --cores 2 -- python check_takeoff_numbers.py --write  # recompute at today, rewrite both
     python check_takeoff_numbers.py --quick                         # skip the ablation runs (~3 s)
     python check_takeoff_numbers.py --doc                           # fill the doc's tags from the table, no run
 """

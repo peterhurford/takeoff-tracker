@@ -1,7 +1,7 @@
 """Measure how China's crossing (Pacing, no pacing) moves with the Takeoff
 scale-dependent share at its median and 80% edges, and with --write rewrite
 `_PC_SCALE_SENS_AT` in tracker/models/pacing.py. About 10 minutes at production
-samples: run as `cpu-slots --slots 3 -- python scale_sens.py --write`.
+samples: run as `job --cores 3 -- python scale_sens.py --write`.
 """
 import os
 import re

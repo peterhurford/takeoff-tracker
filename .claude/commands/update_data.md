@@ -102,13 +102,13 @@ Check whether the new data meets any "Revisit when" in `CHINA_COMPUTE_JUDGMENTS.
 
 ## What the data feeds
 
-Recompute what the change can reach, then test. Independent commands run at the same time, each under `cpu-slots`.
+Recompute what the change can reach, then test. Independent commands run at the same time, each under `job`.
 
 | After | Run | Report |
 |---|---|---|
 | A METR or ECI change | `python refit_eci_metr.py --write` | The old and new fit, and any unmatched METR model |
-| Anything that reaches Takeoff or Pacing | `cpu-slots --slots 3 -- python scale_sens.py --write` (~10 min, in the background) | The old and new `_PC_SCALE_SENS_AT` |
-| The same, once the inputs are final | `cpu-slots --slots 2 -- python check_takeoff_numbers.py --write` (~30 s) | The numbers that changed. Read the sentence around each changed tag in `TAKEOFF_MODEL.md`; only the number is rewritten |
+| Anything that reaches Takeoff or Pacing | `job --cores 3 -- python scale_sens.py --write` (~10 min, in the background) | The old and new `_PC_SCALE_SENS_AT` |
+| The same, once the inputs are final | `job --cores 2 -- python check_takeoff_numbers.py --write` (~30 s) | The numbers that changed. Read the sentence around each changed tag in `TAKEOFF_MODEL.md`; only the number is rewritten |
 | Everything | The full test suite, split into unit, integration and the rest, run together | Pass counts |
 
 A refresh is expected to break tests that name the newest model or a current value. Before retargeting one, establish that the data moved and the code did not break, and keep what the test guards. A timeout under load is rerun alone before it is believed.

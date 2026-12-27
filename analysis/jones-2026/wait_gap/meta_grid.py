@@ -2,7 +2,7 @@
 give-back kept, its no-policy run and the paired 3-month wait, indefinite wait and compute freeze from
 Jan 2027. Draws are paired across configs (same seed), so a package mixing configs per scenario is
 exact. Writes runs/meta/<tag>.npz (gitignored). Usage: python meta_grid.py <repo> <tag> kept=1,0.4
-[tk_key=value ...]   (cpu-slots --slots 2)"""
+[tk_key=value ...]   (job --cores 2)"""
 import sys, os, time
 sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), "analysis/jones-2026"))
 import run_takeoff as rt

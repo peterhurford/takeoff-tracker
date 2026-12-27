@@ -325,7 +325,7 @@ freeze 36 -> 39%, no policy 9% both.
 - `coding_calendar.py <repo>`: coding automation pinned vs capability-only.
 - `factors_along_path.py <repo>`: pace factors along the median path.
 
-They import `run_takeoff.py` (one directory up) and need `cpu-slots --slots 2`.
+They import `run_takeoff.py` (one directory up) and need `job --cores 2`.
 - `bridge_runs.py <repo> <outdir> <policy>... [key=value ...]`: base / wait1 / wait3 / waitinf
   per-scenario pace, factors and ECI to `runs/bridge/<tag>_<policy>.npz`.
 - `jones_wait.py <repo> [months ...]`: Jones's 216 cases under a finite lag.

@@ -1,7 +1,7 @@
 """Speed-up case of shared give-back: Pacing's *Reallocate compute* (half of training's compute moved to
 experiments, total unchanged) from Jan 2027 for two years, at give-back kept 1 / 0.4 / 0.2, sharing applied
 both ways or only when behind (GB_SIDED=1 with the numpy loop). Also a 3-month wait for scale.
-Usage: [GB_SIDED=1] python gb_speedup.py <repo>   (cpu-slots --slots 2)"""
+Usage: [GB_SIDED=1] python gb_speedup.py <repo>   (job --cores 2)"""
 import sys, os
 sys.path.insert(0, os.path.join(os.path.abspath(sys.argv[1]), "analysis/jones-2026"))
 import run_takeoff as rt
