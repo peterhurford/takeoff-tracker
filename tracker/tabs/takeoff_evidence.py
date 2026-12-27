@@ -102,11 +102,11 @@ def _rsi_fan_bands(fig, dates, pct, rgb='52,152,219'):
             name=label, hoverinfo='skip', showlegend=True))
 
 
-def _rsi_median_line(fig, dates, med, fmt):
+def _rsi_median_line(fig, dates, med, fmt, color='#2c3e50'):
     """A fan's dashed median, hovered as `fmt` (a format string for one value)."""
     fig.add_trace(go.Scatter(
         x=dates, y=med.tolist(), mode='lines',
-        line=dict(color='#2c3e50', width=2.5, dash='dash'),
+        line=dict(color=color, width=2.5, dash='dash'),
         name='Median projection',
         hovertext=[f"{d.strftime('%b %d, %Y')}<br>Median: {fmt.format(y)}"
                    for d, y in zip(dates, med)],
@@ -841,12 +841,12 @@ def _render_rsi_code(end_year):
             hy = np.exp(icpt + slope * hdays)
             fig.add_trace(go.Scatter(
                 x=hdates, y=hy.tolist(), mode='lines',
-                line=dict(color='#2c3e50', width=2.5),
+                line=dict(color='#D97757', width=2.5),
                 name=f"Anthropic fitted trend (2×:{dt:.0f}d)",
                 hovertext=[f"{d.strftime('%b %d, %Y')}<br>Trend: {y:.1f}×"
                            for d, y in zip(hdates, hy)],
                 hoverinfo='text'))
-            _rsi_median_line(fig, pdates, pct[50], "{:.1f}×")
+            _rsi_median_line(fig, pdates, pct[50], "{:.1f}×", color='#D97757')
             x_end = pdates[-1]
             y_top = min(float(pct[95][-1]), _RSI_CODE_TARGET * _RSI_MULTIPLE_VIEW)
             y_top = max(y_top, _RSI_CODE_TARGET * 1.3)
@@ -877,7 +877,7 @@ def _render_rsi_code(end_year):
             hoverinfo='text'))
 
         # The quarters themselves: a light connector so the quarters read as a
-        # series, then markers — hollow grey for the unfitted baseline bars,
+        # series, then markers — small, pale and hollow for the unfitted baseline bars,
         # hollow orange for the partial quarter, as the survey draws its estimate.
         fig.add_trace(go.Scatter(
             x=[r['date'] for r in rows], y=[r['mult'] for r in rows],
@@ -885,8 +885,8 @@ def _render_rsi_code(end_year):
             hoverinfo='skip', showlegend=False))
         for grp, marker in [
                 ([r for r in rows if not r['fitted']],
-                 dict(color='#aaaaaa', size=8, symbol='circle-open',
-                      line=dict(color='#777777', width=2))),
+                 dict(color='rgba(217,119,87,0.6)', size=8, symbol='circle-open',
+                      line=dict(color='rgba(217,119,87,0.6)', width=2))),
                 ([r for r in rows if r['fitted'] and not r['partial']],
                  dict(color='#D97757', size=11,
                       line=dict(color='white', width=2))),
@@ -911,7 +911,8 @@ def _render_rsi_code(end_year):
             text=f"{_RSI_CODE_TARGET:.0f}× — one engineer shipping what "
                  f"{_RSI_CODE_TARGET:.0f} did before 2025",
             font=dict(size=11, color='#e74c3c'))
-        _add_today_diamond(fig, 'Median projection', lambda v: f"{v:.1f}×", label="trend", log=True)
+        _add_today_diamond(fig, 'Median projection', lambda v: f"{v:.1f}×", label="trend", log=True,
+                           color='#D97757')
         _add_today_vline(fig)
 
         fig.update_layout(
@@ -1351,7 +1352,6 @@ def _render_rsi_perplexity(end_year):
     # The chart stops just past the window: nothing is projected beyond it.
     end = (when['public'][-1] + timedelta(days=100) if when
            else datetime(min(end_year, _RSI_MAX_END_YEAR), 12, 31))
-    navy = '#2c3e50'
 
     def _build():
         fig = go.Figure()
@@ -1369,7 +1369,7 @@ def _render_rsi_perplexity(end_year):
             if when['internal']:
                 r = max((r for r in rows if r['kind'] == 'internal'), key=lambda r: r['date'])
                 runs.append(((r['date'], r['ppl']), when['internal'],
-                             'Same slope from the internal model', navy, 'dot', 'right', 8))
+                             'Same slope from the internal model', '#4F8DFD', 'dot', 'right', 8))
             for (d, v), reach, name, color, dash, anchor, shift in runs:
                 fig.add_trace(go.Scatter(x=[d, reach[-1]], y=[v, lo], mode='lines', name=name,
                                          line=dict(color=color, dash=dash), hoverinfo='skip'))
@@ -1379,8 +1379,8 @@ def _render_rsi_perplexity(end_year):
         for kind, name, marker in (
                 ('public', 'Released models', dict(color='#4F8DFD', size=9)),
                 ('internal', 'Internal model (unreleased)',
-                 dict(color='white', size=11, symbol='circle-dot',
-                      line=dict(color=navy, width=2)))):
+                 dict(color='white', size=11, symbol='diamond',
+                      line=dict(color='#4F8DFD', width=2)))):
             pts = [r for r in rows if r['kind'] == kind]
             fig.add_trace(go.Scatter(
                 x=[r['date'] for r in pts], y=[r['ppl'] for r in pts], mode='markers', name=name,
@@ -1467,8 +1467,8 @@ def _render_anthropic_loss():
                 ('other', 'Other released models',
                  dict(color='white', size=9, line=dict(color='#D97757', width=2))),
                 ('internal', 'Internal models',
-                 dict(color='white', size=11, symbol='circle-dot',
-                      line=dict(color='#2c3e50', width=2)))):
+                 dict(color='white', size=11, symbol='diamond',
+                      line=dict(color='#D97757', width=2)))):
             pts = [r for r in rows if r['kind'] == kind]
             fig.add_trace(go.Scatter(
                 x=[r['date'] for r in pts], y=[r['loss'] for r in pts], mode='markers',

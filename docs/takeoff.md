@@ -865,7 +865,7 @@ things are load-bearing.
 
 The S-1/A's Q3 2026 code per engineer ("over 45 times" the 2024 average) is not a row: this series covers the quarter on one definition.
 
-OpenAI's lines changed per active contributor (`openai_code_per_contributor.csv`, `load_rsi_openai_code`) runs beside it in blue, Anthropic's dots and fan in orange: each lab against its own pre-2025 average, so the slopes compare and the levels do not (OpenAI's leaves tests out). It never enters Anthropic's fit; averaged by quarter (`load_rsi_openai_code_quarters`) it has its own, dotted on the chart and behind the `oai_code_30x` card, in the coder blend at equal weight since Anthropic's card has passed the bar (`test_eta_reproduces_the_section_defaults`). `_rsi_openai_code_shown` thins the daily 28-day average to one point a week from the chart's left edge, keeping the latest (`test_openai_line_sits_on_its_own_baseline_outside_the_fit`).
+OpenAI's lines changed per active contributor (`openai_code_per_contributor.csv`, `load_rsi_openai_code`) runs beside it in blue, everything of Anthropic's in orange: each lab against its own pre-2025 average, so the slopes compare and the levels do not (OpenAI's leaves tests out). It never enters Anthropic's fit; averaged by quarter (`load_rsi_openai_code_quarters`) it has its own, dotted on the chart and behind the `oai_code_30x` card, in the coder blend at equal weight since Anthropic's card has passed the bar (`test_eta_reproduces_the_section_defaults`). `_rsi_openai_code_shown` thins the daily 28-day average to one point a week from the chart's left edge, keeping the latest (`test_openai_line_sits_on_its_own_baseline_outside_the_fit`).
 
 Lines changed is an output proxy a coding model inflates directly, so the caption
 and the milestone card's hover both have to keep saying it measures how much code
@@ -958,8 +958,8 @@ perplexity), so nothing here feeds the model (`TestOpenAIPerplexity`).
 `load_anthropic_loss`, the data Kaplan's page embeds with Figure 1; dates are internal release). `_loss_eci_fit` fits
 ECI on *log* loss, so a rate is ECI points per 1% drop and the two labs' datasets share a
 unit; `_loss_eci_at` runs the 2026 rate to the newest internal model (`TestAnthropicLoss`).
-The two charts never share an axis, and the intro and summary say the scales differ. Orange is
-Anthropic's colour, so OpenAI's chart uses none
+The two charts never share an axis, and the intro and summary say the scales differ. Each lab
+has one colour, orange for Anthropic and blue for OpenAI, its internal models hollow diamonds in it
 (`test_both_charts_draw_their_fit_and_openai_names_every_model`).
 
 `_render_lab_race()` (*Anthropic vs OpenAI on ECI*) draws each lab's released record-setters
