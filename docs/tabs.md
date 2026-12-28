@@ -28,9 +28,11 @@ least two days long when the data already passes the chosen year. Projection car
 from `_card_targets()`, which drops any date not after today. `TestEndYearFromToday` and
 `test_cards_are_dated_after_today` guard these.
 
-On METR, ECI and RLI the CI inputs and breakpoints default off the fit at *Project as of*,
+On METR, ECI, RLI and Revenue the CI inputs, breakpoints and fit windows default off the fit at *Project as of*,
 so `_reset_on_as_of_change()` pops them when that changes, and switching the vantage point
-gives what a session opened there gives (`TestAsOfRederivesCi`).
+gives what a session opened there gives (`TestAsOfRederivesCi`). Revenue's
+*Fit to last N points* pops its line's doubling-time inputs the same way
+(`test_moving_the_fit_window_refits_that_labs_doubling_time`).
 
 Their frontiers are running maxima, so readings floor at the newest record, a milestone it
 passed reads 100% and arrives at its date, and the record's own card says "measured" with no
@@ -44,7 +46,13 @@ Revenue's fans start at each line's last report, at the growth fit over the last
 reports (`_rev_year_n`; Anthropic's and the combined line's from its first report after it
 passed OpenAI, `_rev_caught_up`, since its growth before was catch-up), and that growth halves every sampled half-life (`rev_hl_lo` /
 `rev_hl_hi`, 80% CI, `_REV_HALF_LIFE`), so each fan levels off instead of compounding
-(`TestRevenueGrowthSlows`).
+(`TestRevenueGrowthSlows`). A fan's width is mostly its growth rate's: it starts
+within `_REV_START_SD` of the last report, about the reports' own scatter, and its doubling
+time ranges over `_REV_DT_SPREAD` times the fit (`test_the_fan_starts_tight_and_widens`). The
+combined line carries each lab past its last report at its fitted pace, from the reports in by
+*Project as of* (`_rev_combined_carried`,
+`test_the_combined_line_carries_the_earlier_reporter_forward`); US vs China's sums still hold
+it flat.
 
 Revenue and Employment arrival tables come from `_arrival_row()`: percentiles over every
 sample, a non-crosser counting as past the window, so a median inside the window does not

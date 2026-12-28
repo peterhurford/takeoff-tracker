@@ -13,7 +13,8 @@ from tracker.fmt import _pc_span
 from tracker.stats import _lognormal_from_ci, fit_line
 from tracker.captions import _fn_caption, _fn_line, _newest, _tab_intro
 from tracker.widgets import (
-    _arrival_row, _default_end_year, _end_year_options, _proj_end, _ss_number_input,
+    _arrival_row, _default_end_year, _end_year_options, _proj_end,
+    _reset_on_as_of_change, _ss_number_input,
 )
 from tracker.today_forward import _add_today_vline, _tf
 from tracker.backtest import _backtest_stats, _backtest_summary, _bt_color_for
@@ -36,24 +37,49 @@ def _rev_value_at(dates, vals, d):
     return float(2.0 ** (np.log2(vals[i - 1]) * (1 - f) + np.log2(vals[i]) * f))
 
 
-def _rev_combined_series(a_dates, a_vals, b_dates, b_vals):
+def _rev_combined_series(a_dates, a_vals, b_dates, b_vals, rates=None):
     """Sum two ARR series onto the union of their report dates.
 
     The two companies are reported on different days, so each side is
     interpolated to the other's dates by `_rev_value_at`. Starts where both
     have data, so the sum never steps up merely because a series began.
+    `rates` as in `_rev_sum_series`.
     """
-    return _rev_sum_series([(a_dates, a_vals), (b_dates, b_vals)])
+    return _rev_sum_series([(a_dates, a_vals), (b_dates, b_vals)], rates)
 
 
-def _rev_sum_series(series):
+def _rev_sum_series(series, rates=None):
     """Sum any number of `(dates, vals)` ARR series the same way: on the union
-    of their report dates, from the first date every one has data."""
+    of their report dates, from the first date every one has data. Past its last
+    report a series is held flat, or with `rates` (log2 units a day, one per
+    series) carried forward at its rate."""
     start = max(dates[0] for dates, _ in series)
     out_dates = sorted({d for dates, _ in series for d in dates if d >= start})
-    out_vals = [sum(_rev_value_at(dates, vals, d) for dates, vals in series)
+    rates = rates or [0.0] * len(series)
+    out_vals = [sum(_rev_value_at(dates, vals, d)
+                    * 2.0 ** (rate * max((d - dates[-1]).days, 0))
+                    for (dates, vals), rate in zip(series, rates))
                 for d in out_dates]
     return out_dates, out_vals
+
+
+def _rev_fit_rate(dates, vals, since=None):
+    """Growth in log2 units a day over the default fit window (`_rev_year_n`),
+    never negative; 0 with under three reports."""
+    if len(dates) < 3:
+        return 0.0
+    n = _rev_year_n(dates, since)
+    days = np.array([(d - dates[0]).days for d in dates[-n:]], dtype=float)
+    return max(float(fit_line(days, np.log2(vals[-n:]))[1]), 0.0)
+
+
+def _rev_combined_carried(oai, ant):
+    """The combined line from two `(dates, vals)` series: each lab past its last
+    report grows at its fitted pace, so the sum's latest points do not read low
+    for the lab that reported earlier."""
+    since = _rev_caught_up(*oai, *ant)
+    return _rev_combined_series(*oai, *ant,
+                                rates=[_rev_fit_rate(*oai), _rev_fit_rate(*ant, since)])
 
 
 def _rev_first_reach(dates, vals, target):
@@ -102,14 +128,13 @@ def _rev_fit_and_project(dates, vals, n_recent, proj_end, n_samples=None,
     proj_dates_out = [last_date + timedelta(days=int(d)) for d in proj_days_arr]
 
     # Doubling time CI
-    dt_lo = dt_lo_override if dt_lo_override is not None else max(10, ols_dt * 0.65)
-    dt_hi = dt_hi_override if dt_hi_override is not None else ols_dt * 1.5
+    dt_lo = dt_lo_override if dt_lo_override is not None else max(10, ols_dt * _REV_DT_SPREAD[0])
+    dt_hi = dt_hi_override if dt_hi_override is not None else ols_dt * _REV_DT_SPREAD[1]
     sampled_dt = _lognormal_from_ci(dt_lo, dt_hi, n_samples)
 
-    # Position noise in log-space (±0.3 log2 units ≈ ±23% revenue), around the
-    # last report: a fit through decelerating points runs above it.
-    pos_sigma = 0.3
-    start_log = np.random.normal(log_vals[-1], pos_sigma, n_samples)
+    # Position noise in log-space, around the last report: a fit through
+    # decelerating points runs above it.
+    start_log = np.random.normal(log_vals[-1], _REV_START_SD, n_samples)
 
     # Doublings so far at each day: t / dt at constant growth, else growth
     # decays as exp(-t / tau) and the doublings saturate at tau / dt.
@@ -154,15 +179,23 @@ _REV_N_HELP = ("Points the starting growth is fit to. Default: the last year of 
                "(and the one before), so the fan starts at today's pace, not the faster "
                "early years'. Anthropic's, and the combined line's, start at its first "
                "report after it passed OpenAI (Apr 2026): its faster growth before was "
-               "catch-up, and since then it has grown at about OpenAI's pace.")
+               "catch-up, and since then it has grown at about OpenAI's pace. Moving it "
+               "resets this line's doubling-time inputs to the new fit.")
 _REV_ANT_PRESS_POINT = datetime(2026, 7, 31)
 
-# Growth half-life, 80% CI in years: each projection's growth rate halves
-# this often (`_rev_fit_and_project`). From Nov 2026 the two labs' medians sum
-# to $0.39T at end-2028 and $0.46T at end-2030: Anthropic near its own 2028
-# forecast ($190-200B), OpenAI a third under its own 2030 one ($280B). A
-# judgment, with Anthropic's S-1 warning that run-rate growth will slow.
-_REV_HALF_LIFE = (0.4, 1.5)
+# Growth half-life, 80% CI in years: each projection's growth rate halves this
+# often (`_rev_fit_and_project`). From Nov 2026 the two labs' medians sum to
+# $0.51T at end-2028 and $0.72T at end-2030: OpenAI a little over its own 2030
+# forecast ($280B), Anthropic about half over its own 2028 one ($190-200B). A
+# judgment: replayed from past reports, a faster slowdown (0.4-1.5 years) read
+# further below what followed at 6-12 months, and no replay reaches past a year.
+_REV_HALF_LIFE = (0.6, 2.0)
+
+# The 80% CI on each doubling time, as multiples of the fitted one, and the sd
+# (log2 units, about 7%) of the start around the last report. The reports sit
+# within about 5% of their trend, so the fan's width is in the growth rate.
+_REV_DT_SPREAD = (0.53, 1.85)
+_REV_START_SD = 0.1
 
 
 def _rev_year_n(dates, since=None):
@@ -226,14 +259,15 @@ def _rev_series_controls(sr, since, fallback_dt):
     sr['n_recent'] = st.slider("Fit to last N points", 3, len(vals_fit),
                                value=_rev_year_n(dates_fit, since), key=f"{key}_n_recent",
                                help=_REV_N_HELP)
+    _reset_on_as_of_change(f"_{key}_n_seen", sr['n_recent'], [f"{key}_dt_lo", f"{key}_dt_hi"])
     _log = np.log2(np.array(vals_fit))
     _days = np.array([(d - dates_fit[0]).days for d in dates_fit], dtype=float)
     _p = fit_line(_days[-sr['n_recent']:], _log[-sr['n_recent']:])
     _ols_dt = 1.0 / _p[1] if _p[1] > 0 else fallback_dt
     sr['dt_lo'] = _ss_number_input(st, "DT CI low (days)", f"{key}_dt_lo",
-                                   float(round(max(10, _ols_dt * 0.65))), min_value=5.0, step=5.0)
+                                   float(round(max(10, _ols_dt * _REV_DT_SPREAD[0]))), min_value=5.0, step=5.0)
     sr['dt_hi'] = _ss_number_input(st, "DT CI high (days)", f"{key}_dt_hi",
-                                   float(round(_ols_dt * 1.5)), min_value=10.0, step=5.0)
+                                   float(round(_ols_dt * _REV_DT_SPREAD[1])), min_value=10.0, step=5.0)
 
 
 def _rev_sidebar(series, date_labels, as_of_label, ant_since):
@@ -251,8 +285,8 @@ def _rev_sidebar(series, date_labels, as_of_label, ant_since):
         "Combined line", value=False, key="rev_combined",
         help="Add OpenAI + Anthropic as one series, fitted and projected "
              "like the other two. The two companies report on different "
-             "days, so each is interpolated to the other's dates (held "
-             "flat past its own last report) before summing. The sum "
+             "days, so each is interpolated to the other's dates (past its "
+             "own last report, carried on at its fitted pace) before summing. The sum "
              "mixes bases: Anthropic's figures include cloud-partner "
              "sales and OpenAI's do not.")
 
@@ -270,9 +304,10 @@ def _rev_sidebar(series, date_labels, as_of_label, ant_since):
             help="Every lab's growth rate halves this often, so each fan levels off "
                  "instead of compounding at today's pace: a fan starting at D "
                  "doublings a year levels off D × half-life ÷ ln 2 doublings up. "
-                 "The default is a judgment, set between the companies' own "
-                 "forecasts ($280B for OpenAI in 2030, $190-200B for Anthropic in "
-                 "2028) and bullish outside ones. 50 is close to no slowdown.")
+                 "The default is a judgment. It puts the medians above the companies' "
+                 "own forecasts ($280B for OpenAI in 2030, $190-200B for Anthropic in "
+                 "2028), because a faster slowdown, replayed from past reports, "
+                 "came in further below what followed. 50 is close to no slowdown.")
         cfg['hl_hi'] = _ss_number_input(
             st, "Growth half-life, 80% CI high (years)", "rev_hl_hi", _REV_HALF_LIFE[1],
             min_value=0.1, max_value=50.0, step=0.1)
@@ -546,8 +581,8 @@ def render_revenue():
     _rev_backtesting = _rev_as_of_idx < len(_all_rev_dates) - 1
 
     # One dict per series; "as of" filters the fitted reports.
-    comb_dates, comb_vals = _rev_combined_series(
-        openai_dates, openai_vals, anthropic_dates, anthropic_vals)
+    comb_dates, comb_vals = _rev_combined_carried(
+        (openai_dates, openai_vals), (anthropic_dates, anthropic_vals))
     series = [dict(name=name, key=key, bt_prefix=bt_prefix, dates=dates, vals=vals, color=color,
                    dates_fit=[d for d in dates if d <= _rev_as_of_date],
                    vals_fit=[v for d, v in zip(dates, vals) if d <= _rev_as_of_date],
@@ -557,12 +592,20 @@ def render_revenue():
                   ("Anthropic", "ant", "Ant", anthropic_dates, anthropic_vals, '#d4a574'),
                   (_REV_COMBINED_NAME, "comb", "Sum", comb_dates, comb_vals, _REV_COMBINED_COLOR))]
     oai, ant, comb = series
+    # The sum is refitted from the reports in by *Project as of*, so a backtest
+    # neither interpolates toward a later report nor skips the carry-forward.
+    if _rev_backtesting and oai['dates_fit'] and ant['dates_fit']:
+        comb['dates_fit'], comb['vals_fit'] = _rev_combined_carried(
+            (oai['dates_fit'], oai['vals_fit']), (ant['dates_fit'], ant['vals_fit']))
     for sr in series:
         sr['can_project'] = len(sr['vals_fit']) >= 3
 
     # Anthropic's fit, and the sum's, start once it has caught up with OpenAI.
     _rev_ant_since = _rev_caught_up(oai['dates_fit'], oai['vals_fit'],
                                     ant['dates_fit'], ant['vals_fit'])
+
+    _reset_on_as_of_change("_rev_as_of_seen", _rev_as_of_label, [
+        f"{sr['key']}_{k}" for sr in series for k in ("n_recent", "dt_lo", "dt_hi")])
 
     # Clamp slider session state values if they exceed filtered data length
     for sr in series:

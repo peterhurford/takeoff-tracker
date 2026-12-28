@@ -212,10 +212,12 @@ class TestAsOfRederivesCi:
     so switching it in a session gives what a fresh session there gives."""
 
     @pytest.mark.parametrize("tab,key", [
-        ("metr", "_proj_as_of"), ("eci", "_eci_proj_as_of"), ("rli", "_rli_proj_as_of")])
+        ("metr", "_proj_as_of"), ("eci", "_eci_proj_as_of"), ("rli", "_rli_proj_as_of"),
+        ("revenue", "rev_proj_as_of")])
     def test_switch_matches_fresh_session(self, tab, key):
         def snapshot(at):
-            nums = {w.key: w.value for w in at.sidebar.get("number_input")}
+            nums = {w.key: w.value for kind in ("number_input", "slider")
+                    for w in at.sidebar.get(kind)}
             return nums, [(m.label, m.value) for m in at.metric][:3]
 
         at = _fresh_app()
@@ -1597,6 +1599,25 @@ class TestRevenueDefaults:
         assert at.slider(key="ant_n_recent").value == t_revenue._rev_year_n(ant[0], since)
         assert at.number_input(key="rev_hl_lo").value == t_revenue._REV_HALF_LIFE[0]
         assert at.number_input(key="rev_hl_hi").value == t_revenue._REV_HALF_LIFE[1]
+
+    def test_moving_the_fit_window_refits_that_labs_doubling_time(self):
+        """The fan runs on the doubling-time inputs, so they follow *Fit to last
+        N points*; a typed value holds until it moves, and the other lab's stay."""
+        at = self._rev_app()
+        def dts(lab):
+            return [at.number_input(key=f"{lab}_dt_{end}").value for end in ("lo", "hi")]
+        oai, ant = dts("oai"), dts("ant")
+        at.number_input(key="ant_dt_lo").set_value(100.0).run()
+        assert dts("ant") == [100.0, ant[1]]
+        n = 5
+        assert at.slider(key="oai_n_recent").value != n
+        at.slider(key="oai_n_recent").set_value(n).run()
+        _assert_no_error(at, "Revenue / fit window")
+        dates, vals = d_revenue._parse_revenue(d_revenue._OPENAI_REVENUE)
+        days = np.array([(d - dates[0]).days for d in dates[-n:]], dtype=float)
+        dt = 1 / np.polyfit(days, np.log2(vals[-n:]), 1)[0]
+        assert dts("oai") == [round(dt * m) for m in t_revenue._REV_DT_SPREAD] != oai
+        assert dts("ant") == [100.0, ant[1]]
 
     def test_combined_line_is_off_until_toggled(self):
         """Off by default; on, it adds a fitted sum series with its own

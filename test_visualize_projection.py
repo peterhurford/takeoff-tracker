@@ -7462,6 +7462,18 @@ class TestRevenueGrowthSlows:
         assert np.median(out[7][:, 0]) == pytest.approx(self._VALS[-1], rel=0.05)
         assert med == pytest.approx(5 + 365.25 / 91, abs=0.05)
 
+    def test_the_fan_starts_tight_and_widens(self):
+        """The start stays near the last report; the default doubling-time
+        range is `_REV_DT_SPREAD` times the fitted one."""
+        np.random.seed(0)
+        end = self._DATES[-1] + timedelta(days=365)
+        _, pcts, dt, lo, hi, *_ = t_revenue._rev_fit_and_project(
+            self._DATES, self._VALS, 6, end, n_samples=4000, half_life=t_revenue._REV_HALF_LIFE)
+        assert (lo / dt, hi / dt) == pytest.approx(t_revenue._REV_DT_SPREAD)
+        width = np.log2(pcts[90] / pcts[10])
+        assert width[0] == pytest.approx(2 * 1.2816 * t_revenue._REV_START_SD, rel=0.1)
+        assert width[-1] > 4 * width[0]
+
     def test_default_window_spans_the_last_year(self):
         dates = [datetime(2026, 1, 1) + timedelta(days=30 * i) for i in range(20)]
         n = t_revenue._rev_year_n(dates)
@@ -7515,13 +7527,24 @@ class TestRevenueCombined:
             assert v >= max(t_revenue._rev_value_at(od, ov, d), t_revenue._rev_value_at(ad, av, d))
 
     def test_past_a_series_last_report_it_is_held_flat(self):
-        """Never extrapolated: past one side's last report the sum moves only
+        """Without `rates`: past one side's last report the sum moves only
         with the side still reporting."""
         a_d = [datetime(2025, 1, 1), datetime(2025, 2, 1)]
         b_d = [datetime(2025, 1, 1), datetime(2025, 3, 1)]
         cd, cv = t_revenue._rev_combined_series(a_d, [1.0, 2.0], b_d, [1.0, 4.0])
         assert cd == [datetime(2025, 1, 1), datetime(2025, 2, 1), datetime(2025, 3, 1)]
         assert cv[-1] == pytest.approx(2.0 + 4.0)
+
+    def test_the_combined_line_carries_the_earlier_reporter_forward(self):
+        """Past its last report a lab grows at its fitted pace in the fitted
+        sum; every date both labs cover is unchanged."""
+        month = [datetime(2025, 1, 1) + timedelta(days=30 * i) for i in range(6)]
+        a = (month[:5], [2.0 ** i for i in range(5)])     # doubles every 30 days
+        b = (month, [10.0] * 6)
+        flat = t_revenue._rev_combined_series(*a, *b)[1]
+        dates, vals = t_revenue._rev_combined_carried(a, b)
+        assert dates == month and vals[:5] == pytest.approx(flat[:5])
+        assert flat[-1] == pytest.approx(26.0) and vals[-1] == pytest.approx(42.0)
 
     def test_interpolation_is_log_linear(self):
         dates = [datetime(2025, 1, 1), datetime(2025, 1, 3)]
