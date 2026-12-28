@@ -48,7 +48,9 @@ from tracker.models.china import (
     _CC_TRAIN_FLOOR_DAYS, _cc_trainflop_frontier, _CC_X_START,
 )
 from tracker.models.pacing import _PC_TIMING_RELEASE
+from tracker.ship_lag import _SHIP_LAG_MAX, _US_MODEL_LAG, _US_MODEL_LAG_KEY, _us_model_lag
 from tracker.tabs.shared import _ship_lag_inputs
+from tracker.widgets import _ss_number_input
 from tracker.tabs.china import _cc_eci_forecast
 
 
@@ -369,10 +371,18 @@ def _dc_sidebar():
         timing_label = st.selectbox(
             "Date points at", list(_DC_TIMING_OPTIONS), key="dc_timing",
             help="Capacity online, + one run for training finished, + the "
-                 "trained-to-release lag of whoever trains there for a "
-                 "release (China's for Chinese sites, the US's otherwise).")
+                 "time that model takes to come out for a release (China's "
+                 "lag for Chinese sites, the US's otherwise).")
         if timing_label == _PC_TIMING_RELEASE:
-            _ship_lag_inputs(st)
+            _ss_number_input(
+                st, "US model's training-to-release lag (days)", _US_MODEL_LAG_KEY,
+                _US_MODEL_LAG, min_value=0, max_value=_SHIP_LAG_MAX, step=7,
+                help="Days from a run finishing to that same model's release. Default "
+                     f"{_US_MODEL_LAG}, the median 2026 release by OpenAI and Anthropic, 7 of "
+                     "them assumed; the largest models may be held longer. Takeoff and "
+                     "Pacing use a longer lag for a different question: how far the best "
+                     "trained model leads the best released one.")
+            _ship_lag_inputs(st, us=False)
         if st.session_state.get("dc_pool_n") not in _DC_NETWORK_OPTIONS:
             st.session_state.pop("dc_pool_n", None)
         net_label = st.selectbox("Data centers networked together",
@@ -776,9 +786,8 @@ def render_data_centers():
     series = {n: v for n, v in series.items() if v['company'] not in hidden}
 
     # Shift every point from the site's availability date to the chosen
-    # milestone. A release comes each site's own trained-to-release lag after
-    # its run (`_dc_release_lag`); `shift_days` is the US one, for the
-    # catalogue cap.
+    # milestone. A release comes that model's own lag after its run
+    # (`_dc_release_lag`); `shift_days` is the US one, for the catalogue cap.
     _run = cfg.get("run_days", _DAYS_2MO)
     _site_country = {dc['name']: _dc_site_country(dc) for dc in dc_view}
 
@@ -787,7 +796,7 @@ def render_data_centers():
 
     def site_shift(n):
         return _dc_timing_shift(timing_label, _run, site_lag(n))
-    shift_days = _dc_timing_shift(timing_label, _run)
+    shift_days = _dc_timing_shift(timing_label, _run, _us_model_lag())
     # Hover milestones name a training run only for the train-OP metrics, and
     # then the run length that metric assumes (2mo or 6mo).
     hover_run_days = cfg.get("run_days") if key in ('train_flop', 'train_flop_6mo') else None

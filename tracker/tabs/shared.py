@@ -7,7 +7,7 @@ from tracker.widgets import _ss_number_input
 from tracker.ship_lag import _SHIP_LAG_DEFAULTS, _SHIP_LAG_MAX
 
 
-def _ship_lag_inputs(parent, china=True):
+def _ship_lag_inputs(parent, us=True, china=True):
     """The sidebar's lag settings; shared keys, so Takeoff and Pacing agree."""
     for key, label, help_ in (
             ("us_ship_lag", "US trained-to-release lag (days)",
@@ -22,7 +22,7 @@ def _ship_lag_inputs(parent, china=True):
              "China's trained-to-release lag. Labs mostly ship open weights soon "
              "after a run ends. Default 21. Takeoff's China settings use the "
              "same value.")):
-        if key == "cn_ship_lag" and not china:
+        if not (us if key == "us_ship_lag" else china):
             continue
         _ss_number_input(parent, label, key, _SHIP_LAG_DEFAULTS[key],
                          min_value=0, max_value=_SHIP_LAG_MAX, step=7, help=help_)

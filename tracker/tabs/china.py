@@ -19,6 +19,7 @@ from tracker.models.eci_metr import _eci_to_metr_p50_min, _eci_to_metr_p80_min
 from tracker.models.datacenters import (
     _cc_cn_band, _dc_add_projection_band, _DC_CTY_CN_ACCESS,
     _DC_CTY_CN, _DC_CTY_CN_DOMESTIC, _DC_CTY_US, _dc_layout, _dc_milestone_dates, _DC_REGION_COLORS,
+    _dc_release_lag,
     _dc_through, _PC_HORIZON, _dc_rgba, _dc_legend_topleft,
 )
 from tracker.models.china_sources import (
@@ -443,7 +444,7 @@ def _cc_vs_compute_chart(today, horizon, *, us_cf, cn_cf, us_cap_hist, us_cap_lf
             mode='lines', line=dict(color='#D62728', width=1.5, dash='dash'),
             opacity=0.7, name='China capacity (buildout)',
             text=[f"<b>{n}</b><br>{_logop_lbl(lf)} ({run_days // 30}-mo run)<br>"
-                  f"{_dc_milestone_dates(sd, run_days, run_days)}"
+                  f"{_dc_milestone_dates(sd, run_days, run_days, _dc_release_lag(country=_DC_CTY_CN))}"
                   for d, lf, n, sd in cn_cap['hist']],
             hoverinfo='text'))
     figc.add_trace(go.Scatter(

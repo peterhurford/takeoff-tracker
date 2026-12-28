@@ -15,7 +15,7 @@ from tracker.fmt import _fmt_duration_days, _log_op
 from tracker.stats import fit_line
 from tracker.captions import _newest
 from tracker.data.datacenters import _DAYS_2MO, _DAYS_6MO
-from tracker.ship_lag import _ship_lag
+from tracker.ship_lag import _ship_lag, _US_MODEL_LAG, _US_MODEL_LAG_KEY, _us_model_lag
 
 
 def _dc_through():
@@ -31,13 +31,13 @@ def _dc_milestone_dates(record_date, shift_days=0, run_days=None, release_lag=No
     offers: DC online, and — only when `run_days` names a training-run length,
     i.e. the capacity metric is a train-OP one — training done / model out
     for a run of that length, out `release_lag` days later (`_dc_release_lag`;
-    the US's when None). Other metrics assume no run, so they get the
+    a US model's own when None). Other metrics assume no run, so they get the
     DC-online line alone.
     """
     base = record_date - timedelta(days=shift_days)
     out = f"DC online ~{base:%b %d, %Y}"
     if run_days is not None:
-        lag = _ship_lag("us") if release_lag is None else release_lag
+        lag = _us_model_lag() if release_lag is None else release_lag
         done = base + timedelta(days=run_days)
         out += (f"<br>Training done ({run_days // 30}mo run) ~{done:%b %d, %Y}"
                 f"<br>Model out ~{(done + timedelta(days=lag)):%b %d, %Y}")
@@ -70,8 +70,7 @@ _DC_METRICS = {
 #   • DC construction   — no shift (the site's availability date)
 #   • Training finished  — +one training run (the metric's `run_days`: a run
 #                          started at availability finishes that much later)
-#   • Model release      — + run + ~1mo post-training/eval lag (matches the
-#                          buildout-vs-release panel's model-release dating)
+#   • Model release      — + run + the release lag
 _DC_TIMING_OPTIONS = (
     "Data center construction",
     "Training run finished",
@@ -83,8 +82,9 @@ def _dc_timing_shift(label, run_days=_DAYS_2MO, release_lag=None):
     """Days to shift a site's availability date to reach the chosen milestone.
 
     `run_days` comes from the selected metric, so the 6-month FLOP metric dates
-    its models six months out rather than two. A release adds `release_lag`
-    (`_dc_release_lag`; the US trained-to-release lag when None).
+    its models six months out rather than two. A release adds `release_lag`: the
+    Data Centers tab passes the one model's own (`_dc_release_lag`); None is the US
+    frontier's trained-to-release lag, which Pacing's race runs on.
     """
     if label == "Training run finished":
         return run_days
@@ -94,12 +94,13 @@ def _dc_timing_shift(label, run_days=_DAYS_2MO, release_lag=None):
 
 
 def _dc_release_lag(name=None, country=None):
-    """Days from a run finishing to its model's release: China's
+    """Days from a run finishing to that same model's release: China's
     trained-to-release lag for a Chinese site or country line (mainland, or
-    the sites abroad its labs use), the US's for everyone else."""
+    the sites abroad its labs use), `_us_model_lag` for everyone else (not
+    `us_ship_lag`, the frontier's lead, which is longer)."""
     cn = (country in (_DC_CTY_CN, _DC_CTY_CN_ACCESS, _DC_CTY_CN_DOMESTIC)
           or name in _DC_CN_ACCESS_ABROAD)
-    return _ship_lag("cn" if cn else "us")
+    return _ship_lag("cn") if cn else _us_model_lag()
 
 
 # Stable colors for the most common companies; others fall back to a palette.
@@ -1065,7 +1066,7 @@ def _dc_cty_projection(series, country_of, cluster_of, *, dcs, today, x_start,
 
 _DC_RESET_KEYS = ["dc_metric", "dc_log", "dc_future", "dc_timing", "dc_pool_n",
                   "dc_party", "dc_start_year", "dc_end_year", "dc_cty_cones", "dc_cty_pace",
-                  "dc_cty_since"]
+                  "dc_cty_since", _US_MODEL_LAG_KEY]
 _DC_DEFAULTS = {
     "dc_metric": "Compute (H100-equiv)",
     "dc_party": "Tenant (who trains there)",
@@ -1078,6 +1079,7 @@ _DC_DEFAULTS = {
     "dc_cty_cones": True,
     "dc_cty_pace": "China on its evidence band, others the US trend",
     "dc_cty_since": 2024,
+    _US_MODEL_LAG_KEY: _US_MODEL_LAG,
 }
 
 # Chart/projection window options. The start clips the left edge of every chart

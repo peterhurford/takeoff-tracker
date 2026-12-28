@@ -20,7 +20,7 @@ _FIG_MEMO_LOCK = takeoff.__dict__.setdefault("_vp_fig_memo_lock", threading.Lock
 _FIG_MEMO_MAX = 64
 
 # Settings a builder reaches through shared helpers (the ECI dating), keyed.
-_FIG_MEMO_STATE = ("us_ship_lag", "cn_ship_lag", "_eci_internal_on", "_eci_trained_on",
+_FIG_MEMO_STATE = ("us_ship_lag", "cn_ship_lag", "dc_us_model_lag", "_eci_internal_on", "_eci_trained_on",
                    "cn_export_law")
 
 

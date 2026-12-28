@@ -16,11 +16,14 @@ milestone cards are pulled back over 0.7–1.3× the US lag (`_pc_report_lag_day
 a China release at t races the US as of t less China's lag (`_PcUsPath.path_cn`); the bar, the
 milestone table and the time to surpass are trained against trained on every clock, while
 on *Model release* each side's dates add its own lag (the race's too, by site country), so
-China's sit 49 days nearer the US's (the lag difference) (`test_pause_dates_follow_timing_in_lockstep`,
+China's sit 39 days nearer the US's (the lag difference) (`test_pause_dates_follow_timing_in_lockstep`,
 `test_a_longer_us_release_lag_raises_the_trained_bar`). The Data Centers tab's *Model
-release* does the same per site (`_dc_release_lag`: China's lag for mainland and Johor sites
-and China's country lines), shows the settings only on that clock, and its hovers' *Model
-out* line uses the site's lag (`test_release_dates_follow_each_countrys_lag`).
+release* and every *Model out* hover ask when one model ships, not how far the frontier leads,
+so US sites use `dc_us_model_lag` (21, the median 2026 release's training-to-release days,
+`test_the_data_center_lag_is_the_median_releases_own`), never `us_ship_lag`; mainland and Johor
+sites and China's country lines use `cn_ship_lag` (`_dc_release_lag`). The settings show only on
+that clock (`test_release_dates_follow_each_countrys_lag`). Pacing's data-center race keeps
+`us_ship_lag`.
 
 ## Section deep links
 

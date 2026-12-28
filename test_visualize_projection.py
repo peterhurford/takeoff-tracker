@@ -1410,6 +1410,13 @@ class TestEciGap:
         lo, hi = sorted((np.mean(list(leads.values())), np.mean(m_eci._rl_level_leads(since))))
         assert lo <= ship_lag._SHIP_LAG_DEFAULTS["us_ship_lag"] <= hi
 
+    def test_the_data_center_lag_is_the_median_releases_own(self):
+        """Data Centers' US lag is the median 2026 release's days from training
+        finish to its own release, within a few days."""
+        days = [r['days'] for r in m_eci._rl_release_rows()
+                if datetime(2026, 1, 1) <= r['released'] <= datetime(2026, 12, 28)]
+        assert abs(m_eci._rl_median(days) - ship_lag._US_MODEL_LAG) <= 4
+
     def test_models_with_a_known_release_are_not_matched_on_score(self):
         """Anthropic says what Models 3 and 6 became, so they count to their own
         release; the rest count to the first release at their ECI."""
@@ -4596,7 +4603,9 @@ class TestDcTrainFlopWindows:
         assert m_datacenters._dc_release_lag(country=m_datacenters._DC_CTY_CN) == cn
         assert m_datacenters._dc_release_lag(country=m_datacenters._DC_CTY_CN_ACCESS) == cn
         assert m_datacenters._dc_release_lag(m_datacenters._DC_CN_ACCESS_ABROAD[0], "Malaysia") == cn
-        assert m_datacenters._dc_release_lag("Any US site", m_datacenters._DC_CTY_US) == lag
+        # A US site's is one model's own lag, not the frontier's lead.
+        assert (m_datacenters._dc_release_lag("Any US site", m_datacenters._DC_CTY_US)
+                == ship_lag._US_MODEL_LAG)
         assert (m_datacenters._dc_timing_shift("Model release", d_datacenters._DAYS_2MO, cn)
                 == d_datacenters._DAYS_2MO + cn)
 
@@ -5889,10 +5898,10 @@ class TestDcMilestoneDates:
         assert f"~{base + timedelta(days=d_datacenters._DAYS_2MO):%b %d, %Y}" in two
         assert f"~{base + timedelta(days=d_datacenters._DAYS_6MO):%b %d, %Y}" in six
         done = base + timedelta(days=d_datacenters._DAYS_6MO)
-        lag = ship_lag._SHIP_LAG_DEFAULTS["us_ship_lag"]
+        lag = ship_lag._US_MODEL_LAG
         assert f"Model out ~{done + timedelta(days=lag):%b %d, %Y}" in six
-        china = m_datacenters._dc_milestone_dates(base, 0, d_datacenters._DAYS_6MO, release_lag=21)
-        assert f"Model out ~{done + timedelta(days=21):%b %d, %Y}" in china
+        china = m_datacenters._dc_milestone_dates(base, 0, d_datacenters._DAYS_6MO, release_lag=35)
+        assert f"Model out ~{done + timedelta(days=35):%b %d, %Y}" in china
 
     def test_shift_is_undone_before_expanding(self):
         base = datetime(2026, 3, 1)
