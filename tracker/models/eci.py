@@ -75,11 +75,12 @@ _ECI_DEFAULT_BREAKS = {"US best": _ECI_DEFAULT_BREAK,
                        "China best": "GLM-5.1"}
 
 
-def _eci_default_break_idx(frontier, named=_ECI_DEFAULT_BREAK, min_side=3):
+def _eci_default_break_idx(frontier, named=_ECI_DEFAULT_BREAK, min_side=3,
+                           min_days=90):
     """Index of the default breakpoint in `frontier`: the first model in
     `named` (a name or a tuple of them) present that leaves `min_side` models on
-    each side; else the split with the least two-segment squared error, else
-    the middle model."""
+    each side; else the split with the least two-segment squared error whose
+    last segment, the projection's slope, spans `min_days`; else the middle model."""
     names = [m['display_name'] for m in frontier]
     n = len(names)
     for name in ((named,) if isinstance(named, str) else named or ()):
@@ -94,7 +95,8 @@ def _eci_default_break_idx(frontier, named=_ECI_DEFAULT_BREAK, min_side=3):
     def sse(lo, hi):
         b, k = fit_line(d[lo:hi], y[lo:hi])
         return float(np.sum((y[lo:hi] - (b + k * d[lo:hi])) ** 2))
-    return min(range(min_side - 1, n - min_side + 1),
+    splits = range(min_side - 1, n - min_side + 1)
+    return min([i for i in splits if d[-1] - d[i] >= min_days] or splits,
                key=lambda i: sse(0, i + 1) + sse(i, n))
 
 
@@ -280,9 +282,9 @@ def _eci_same_frontier(a, b):
 
 def _eci_entity_models(label, full_window=False, internal=None, trained=None):
     """Every model of a comparison entity, its frontier marked. With `internal`
-    (default: the ECI tab's *Anthropic internal models* toggle, set only while
-    that tab renders), Anthropic's internal models join any entity that has
-    Anthropic, at their projected ECI (`_eci_internal_models`)."""
+    (default: the ECI tab's *Known internal models* toggle, set only while
+    that tab renders), Anthropic's and OpenAI's internal models join any entity
+    that has their lab, at their projected ECI (`_eci_internal_models`)."""
     spec = _ECI_ENTITY_SPECS[label]
     models = load_eci_frontier(
         mtime=_eci_mtime(), country=spec.get("country"),
@@ -292,11 +294,11 @@ def _eci_entity_models(label, full_window=False, internal=None, trained=None):
         internal = bool(st.session_state.get(_ECI_INTERNAL_ON, False))
     if trained is None:
         trained = bool(st.session_state.get(_ECI_TRAINED_ON, False))
-    has_anthropic = (spec.get("country") in (None, "United States of America")
-                     if "orgs" not in spec else "Anthropic" in spec["orgs"])
-    if internal and has_anthropic:
-        extra = [m for m in _eci_internal_models()
-                 if full_window or m['date'] >= datetime(2024, 2, 29)]
+    extra = [m for m in (_eci_internal_models() if internal else [])
+             if (m['organization'] in spec["orgs"] if "orgs" in spec
+                 else spec.get("country") in (None, m['country']))
+             and (full_window or m['date'] >= datetime(2024, 2, 29))]
+    if extra:
         # Copies: the loader is cached, and re-marking the frontier mutates.
         models = _mark_eci_frontier(sorted([dict(m) for m in models] + extra,
                                            key=lambda m: m['date']), 'eci_score')
@@ -305,8 +307,9 @@ def _eci_entity_models(label, full_window=False, internal=None, trained=None):
 
 def _eci_redate_trained(models):
     """Copies of `models` dated at estimated training finish, the release kept
-    as 'released': METR's `produced` for Anthropic's models (internal ones
-    included), else the release less the snapshot lag (`_eci_snapshot_lag_days`:
+    as 'released': its own finish where one is known (`_eci_training_finish`),
+    an inference tier's the finish of the model it runs (GPT-5.5 Pro's is
+    GPT-5.5's), else the release less the labs' median (`_eci_snapshot_lag_days`:
     US) or China's lag; the frontier re-marked on the new dates."""
     fin = _eci_training_finish()
     lag = {'China': _ship_lag("cn")}
@@ -314,6 +317,8 @@ def _eci_redate_trained(models):
     for m in models:
         m = dict(m, released=m['date'])
         key = m['display_name'] if m.get('internal') else m['version']
+        if key not in fin and _eci_is_inference_tier(m):
+            key = _INFERENCE_TIER.sub('', key).strip()
         m['date'] = fin.get(key) or m['date'] - timedelta(
             days=lag.get(m.get('country'), _eci_snapshot_lag_days()))
         out.append(m)
@@ -325,13 +330,16 @@ def _eci_training_finish():
     internal models after METR's assessment (`_aeci_later_internal`) finish
     `_AECI_FINISH_LEAD` before their internal release, METR's central lead, and
     a release that was one of them takes its date (`released_as`), and OpenAI's
-    public models finish as long before their first internal deployment."""
+    models finish as long before their first internal deployment (an internal
+    one without it, its first recorded evaluation)."""
     out = {f"{r['model']} (internal)": r['date'] - _AECI_FINISH_LEAD
            for r in _aeci_later_internal(0.0)}
     out.update({r['released_as']: r['date'] - _AECI_FINISH_LEAD
                 for r in load_anthropic_aeci() if r['released_as']})
     out.update({r['epoch_model']: r['date'] - _AECI_FINISH_LEAD
                 for r in load_openai_internal_dates() if r['epoch_model']})
+    out.update({f"{r['model']} (internal)": r['date'] - _AECI_FINISH_LEAD
+                for r in load_openai_oeci_internal()})
     for r in load_metr_aeci():
         if r['chart'] != 'anthropic' or r['produced'] is None:
             continue
@@ -356,36 +364,24 @@ def _rl_snapshot_rows():
             and r['epoch_model'] in rel]
 
 
-def _rl_held_rows():
-    """Anthropic's shipped internal models, newest first. 'known' is the first
-    internal use; 'produced' is the estimated finish before it."""
-    out = [dict(r, known=r['available'], evidence=f"internal use, as {r['model']}")
-           for r in _rl_snapshot_rows() if r['internal_first']]
-    out += [{'epoch_model': r['released_as'], 'known': r['date'], 'released': r['released'],
-             'evidence': "internal use"}
-            for r in load_anthropic_aeci() if r['released_as']]
-    fin = _eci_training_finish()
-    for r in out:
-        r['produced'] = fin[r['epoch_model']]
-        r['days'] = (r['released'] - r['produced']).days
-        r['days_known'] = (r['released'] - r['known']).days
-    return sorted(out, key=lambda r: r['released'], reverse=True)
-
-
-def _rl_use_rows(lab):
-    """A lab's releases with a published first internal use ('available'), oldest
-    first: OpenAI's own dates, or Anthropic's (METR's chart and `released_as`).
-    'days' is that use to release, with no assumption about training finish."""
+def _rl_release_rows():
+    """Every release with a published first internal use ('available'), oldest
+    first: OpenAI's own dates, Anthropic's from METR's chart and `released_as`.
+    'days_use' is that use to release, with no assumption in it; 'days' runs
+    from the estimated training finish ('finished'). 'internal_name' is set
+    where the release was first known as an internal model."""
     rel = {m['version']: m['date'] for m in _eci_rows_by_version()}
-    if lab == "OpenAI":
-        got = [(r['epoch_model'], r['date'], rel[r['epoch_model']])
-               for r in load_openai_internal_dates() if r['epoch_model'] in rel]
-    else:
-        got = [(r['epoch_model'], r['available'], r['released']) for r in _rl_snapshot_rows()]
-        got += [(r['released_as'], r['date'], r['released'])
-                for r in load_anthropic_aeci() if r['released_as']]
-    return [{'epoch_model': k, 'available': a, 'released': d, 'days': (d - a).days}
-            for k, a, d in sorted(got, key=lambda x: (x[2], x[1]))]
+    fin = _eci_training_finish()
+    got = [('OpenAI', r['epoch_model'], r['date'], rel[r['epoch_model']], None)
+           for r in load_openai_internal_dates() if r['epoch_model'] in rel]
+    got += [('Anthropic', r['epoch_model'], r['available'], r['released'],
+             r['model'] if r['internal_first'] else None) for r in _rl_snapshot_rows()]
+    got += [('Anthropic', r['released_as'], r['date'], r['released'], None)
+            for r in load_anthropic_aeci() if r['released_as']]
+    return [{'lab': lab, 'epoch_model': k, 'internal_name': n, 'finished': fin[k],
+             'available': a, 'released': d, 'days_use': (d - a).days,
+             'days': (d - fin[k]).days}
+            for lab, k, a, d, n in sorted(got, key=lambda x: (x[3], x[2]))]
 
 
 def _rl_model_days(model):
@@ -394,10 +390,10 @@ def _rl_model_days(model):
 
 
 def _eci_snapshot_lag_days():
-    """Median days from training finish to release over `_rl_snapshot_rows`'
-    public snapshots: how far a non-Anthropic US release is moved back."""
-    days = [r['days'] for r in _rl_snapshot_rows() if not r['internal_first']]
-    return float(np.median(days)) if days else 21.0
+    """Median days from estimated training finish to release over both labs'
+    dated releases (`_rl_release_rows`): how far a US release with no finish of
+    its own is moved back."""
+    return float(round(np.median([r['days'] for r in _rl_release_rows()])))
 
 
 # Session key the ECI tab sets while it renders: its internal-models toggle.
@@ -408,22 +404,25 @@ _ECI_INTERNAL_ON = "_eci_internal_on"
 _ECI_TRAINED_ON = "_eci_trained_on"
 
 
-def _eci_internal_models():
-    """Anthropic's internal models from METR's chart, on Epoch's scale
-    (`_metr_on_eci`: AECI less Claude's AECI-ECI gap trend), dated at METR's
-    date, in `load_eci_frontier`'s shape with 'internal' True."""
+def _eci_internal_models(lab=None):
+    """Anthropic's and OpenAI's internal models (or one `lab`'s) on Epoch's
+    scale (`_metr_on_eci`, `_oeci_internal_on_eci`), dated at first internal
+    use, in `load_eci_frontier`'s shape with 'internal' True."""
     return [{'version': r['model'], 'name': r['model'],
              'display_name': f"{r['model']} (internal)", 'date': r['date'],
-             'eci_score': float(r['eci']), 'organization': 'Anthropic',
+             'eci_score': float(r['eci']), 'organization': org,
              'country': 'United States of America', 'internal': True}
-            for r in _metr_on_eci() if r['kind'] == 'internal']
+            for org, rows in (('Anthropic', _metr_on_eci()),
+                              ('OpenAI', _oeci_internal_on_eci()))
+            if lab in (None, org)
+            for r in rows if r['kind'] == 'internal']
 
 
 def _eci_internal_ranges(trained):
     """{display name: {'eci': (lo, hi), 'date': (lo, hi) or None}} for
-    Anthropic's internal models: the ECI range Takeoff's lab race draws
+    the internal models: the ECI range Takeoff's lab race draws
     (`_race_internal_bar`) and, dated at training finish, METR's plausible
-    window, 0-28 days before first internal use for models after METR's. First
+    window, 0-28 days before first internal use for models METR does not date. First
     internal use itself is known, so it has no window."""
     from tracker.models.rsi_evidence import _race_internal_bar   # imports this module
     window = {r['model']: (r['produced_lo'], r['produced_hi']) for r in load_metr_aeci()
@@ -432,7 +431,7 @@ def _eci_internal_ranges(trained):
                 'eci': _race_internal_bar(r),
                 'date': (window.get(r['model'], (r['date'] - 2 * _AECI_FINISH_LEAD, r['date']))
                          if trained else None)}
-            for r in _metr_on_eci() if r['kind'] == 'internal'}
+            for r in _metr_on_eci() + _oeci_internal_on_eci() if r['kind'] == 'internal'}
 
 
 def _eci_entity_data(label):
@@ -549,19 +548,21 @@ def _aeci_later_internal(sd):
 
     def gap(date):
         anchor = max((r for r in scored if r['date'] <= date), key=lambda r: (r['date'], r['aeci']))
-        return anchor['aeci'] - eci[anchor['epoch_model']]
+        return anchor['aeci'] - eci[anchor['epoch_model']], anchor['epoch_model']
     newest = max(r['date'] for r in load_metr_aeci() if r['chart'] == 'anthropic')
     return [{'model': r['model'], 'date': r['date'], 'kind': 'internal',
-             'eci': r['aeci'] - gap(r['date']), 'projected': True, 'sd': sd}
+             'eci': r['aeci'] - gap(r['date'])[0], 'projected': True, 'sd': sd,
+             'index': r['aeci'], 'gap_from': gap(r['date'])[1], 'refit': True}
             for r in rows if r['kind'] == 'internal' and r['date'] > newest]
 
 
 def _metr_on_eci(rows=None):
     """METR's Anthropic rows on Epoch's scale: [{'model', 'date' (METR's),
     'eci', 'projected', 'sd', 'kind'}]. A model Epoch scores keeps its score;
-    the rest are AECI less Claude's gap trend at their date
+    the rest are its AECI ('index') less Claude's gap trend at their date
     (`_metr_gap_trend`), or, after the newest scored Claude model, less that
-    model's own gap; either way with the trend's residual sd. Called without
+    model's own gap ('gap_from', None on the trend); either way with the
+    trend's residual sd. Called without
     `rows`, it appends the internal models newer than METR's assessment
     (`_aeci_later_internal`); with `rows`, METR's rows alone, for METR's fits."""
     later = rows is None
@@ -579,12 +580,14 @@ def _metr_on_eci(rows=None):
         if r['chart'] != 'anthropic':
             continue
         known = r['epoch_model'] in eci
-        gap = (anchor['aeci'] - eci[anchor['epoch_model']]
-               if anchor and r['date'] > anchor['date'] else
+        after = anchor and r['date'] > anchor['date']
+        gap = (anchor['aeci'] - eci[anchor['epoch_model']] if after else
                icpt + slope * (r['date'] - _METR_BREAK).days / 365.25)
         out.append({'model': r['model'], 'date': r['date'], 'kind': r['kind'],
                     'eci': eci[r['epoch_model']] if known else r['aeci'] - gap,
-                    'projected': not known, 'sd': 0.0 if known else sd})
+                    'projected': not known, 'sd': 0.0 if known else sd, 'index': r['aeci'],
+                    'gap_from': (r['epoch_model'] if known else
+                                 anchor['epoch_model'] if after else None)})
     return out + (_aeci_later_internal(sd) if later else [])
 
 
@@ -593,15 +596,30 @@ def _oeci_internal_on_eci():
     less the gap of the newest model, at its date, that OECI and Epoch both
     score, with the sd of those gaps since 2026 (`TestOpenAIOeciInternal`)."""
     eci = {m['version']: m['eci'] for m in _eci_rows_by_version()}
-    gaps = sorted((r['date'], r['oeci'], r['oeci'] - eci[r['epoch_model']])
+    gaps = sorted((r['date'], r['oeci'], r['oeci'] - eci[r['epoch_model']], r['epoch_model'])
                   for r in load_openai_oeci() if r['epoch_model'] in eci)
-    recent = [g for d, _, g in gaps if d >= datetime(2026, 1, 1)]
+    recent = [g for d, _, g, _ in gaps if d >= datetime(2026, 1, 1)]
     if len(recent) < 2:
         return []
     sd = float(np.std(recent, ddof=1))
-    return [{'model': r['model'], 'date': r['date'], 'kind': 'internal',
-             'eci': r['oeci'] - [g for d, _, g in gaps if d <= r['date']][-1],
-             'projected': True, 'sd': sd} for r in load_openai_oeci_internal()]
+    out = []
+    for r in load_openai_oeci_internal():
+        *_, gap, anchor = [g for g in gaps if g[0] <= r['date']][-1]
+        out.append({'model': r['model'], 'date': r['date'], 'kind': 'internal',
+                    'eci': r['oeci'] - gap, 'projected': True, 'sd': sd,
+                    'index': r['oeci'], 'gap_from': anchor})
+    return out
+
+
+def _rl_shipped_as():
+    """{internal model: Epoch version it was released as}, where its lab has said:
+    METR's internal rows with a public name, and Anthropic's `metr_model`."""
+    out = {r['model']: r['epoch_model'] for r in load_metr_aeci()
+           if r['chart'] == 'anthropic' and r['kind'] == 'internal' and r['epoch_model']}
+    internal = {r['model'] for r in load_metr_aeci() if r['kind'] == 'internal'}
+    out.update({r['metr_model']: r['epoch_model'] for r in load_anthropic_aeci()
+                if r['metr_model'] in internal and r['epoch_model']})
+    return out
 
 
 def _tk_trained_frontier(since=datetime(2023, 6, 1)):
@@ -626,45 +644,50 @@ def _tk_trained_frontier(since=datetime(2023, 6, 1)):
     return out
 
 
-def _rl_leads_claude():
-    """Days each matched internal model led the first Claude release at its ECI."""
-    return [r['Anthropic'][2] for r in _rl_lead_rows() if r['Anthropic'][0]]
-
-
-def _rl_leads_us():
-    """Days each matched internal model led the first US release at its ECI."""
-    return [r['US best'][2] for r in _rl_lead_rows() if r['US best'][0]]
-
-
-# How far Anthropic's trained frontier leads its released one, from METR's
-# internal models: the evidence behind `us_ship_lag` and ECI's *Date at
-# training finish*.
-
-# Anthropic's top tier, by Epoch's name (Mythos 5.x is the same model as Fable 5.x).
-_RL_TOP_TIER = ("Claude Fable",)
+def _rl_leads(key, lab=None, rows=None):
+    """Days each internal model (or one `lab`'s) led the first release at its
+    ECI, its own lab's ('own') or any US lab's ('us'), matched ones only."""
+    return [r[key]['days'] for r in rows or _rl_lead_rows()
+            if r[key]['state'] == 'matched' and lab in (None, r['lab'])]
 
 
 def _rl_lead_rows(today=None):
-    """Each internal model against the first later release at or above its
-    ECI, Anthropic's and any US lab's: days from its estimated training
-    finish, or (None, days so far) while none has caught it."""
+    """Each internal model mapped to a release, its own lab's ('own') and any US
+    lab's ('us'), each {'state', 'model', 'eci', 'released', 'days', 'same'}:
+    'matched' by the first release at or above its ECI, or by its own release
+    ('same', `_rl_shipped_as`) if that came first, days from its estimated
+    training finish; 'open' while there is none, days so far; 'behind' if one
+    was already out at its first internal use, so it never led. 'index' less
+    'gap' is its ECI, the gap being `gap_from`'s (None: Claude's gap trend)."""
     today = today or datetime.now()
-    fin = _eci_training_finish()
-    pools = {k: [m for m in _eci_entity_models(k, full_window=True, internal=False,
-                                               trained=False)]
-             for k in ("Anthropic", "US best")}
+    fin, shipped = _eci_training_finish(), _rl_shipped_as()
+    how = {r['model']: r for r in _metr_on_eci() + _oeci_internal_on_eci()}
+    pool = {k: _eci_entity_models(k, full_window=True, internal=False, trained=False)
+            for k in ("Anthropic", "OpenAI", "US best")}
+
+    def lead(m, t, models):
+        same = shipped.get(m['name'])
+        first = min((p for p in models
+                     if p['eci_score'] >= m['eci_score'] or p['version'] == same),
+                    key=lambda p: p['date'], default=None)
+        if first is None:
+            return {'state': 'open', 'model': None, 'eci': None, 'released': None,
+                    'days': (today - t).days, 'same': False}
+        behind = first['date'] < m['date']
+        return {'state': 'behind' if behind else 'matched', 'model': first['display_name'],
+                'eci': first['eci_score'], 'released': first['date'],
+                'days': None if behind else (first['date'] - t).days,
+                'same': first['version'] == same}
     rows = []
     for m in _eci_internal_models():
-        t = fin.get(m['display_name'], m['date'])
-        row = {'model': m['display_name'], 'eci': m['eci_score'], 'trained': t,
-               'available': m['date']}
-        for k, pool in pools.items():
-            c = [p for p in pool if p['eci_score'] >= m['eci_score'] and p['date'] >= m['date']]
-            c = min(c, key=lambda p: p['date']) if c else None
-            row[k] = (c['display_name'], c['date'], (c['date'] - t).days) if c \
-                else (None, None, (today - t).days)
-        rows.append(row)
-    return rows
+        t, h = fin[m['display_name']], how[m['name']]
+        rows.append({'lab': m['organization'], 'model': m['name'], 'eci': m['eci_score'],
+                     'index': h['index'], 'gap': h['index'] - h['eci'], 'gap_from': h['gap_from'],
+                     'refit': h.get('refit', False),
+                     'trained': t, 'available': m['date'],
+                     'own': lead(m, t, pool[m['organization']]),
+                     'us': lead(m, t, pool["US best"])})
+    return sorted(rows, key=lambda r: r['available'])
 
 
 def _rl_median(days):

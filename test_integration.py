@@ -503,21 +503,30 @@ class TestLabAccelTab:
 
 
 class TestReleaseLagTab:
-    def test_it_shows_snapshot_lag_and_frontier_lead(self):
+    def test_it_shows_both_labs_leads_and_waits(self):
         at = _fresh_app()
         at.run()
         _switch_tab(at, "Release Lag")
         _assert_no_error(at, "Release Lag")
         labels = [str(m.label) for m in at.metric]
-        assert any("Snapshot lag" in l for l in labels)
-        assert any("Frontier lead, Anthropic" in l for l in labels)
-        fable = next(t.value for t in at.table if "Internal name" in t.value.columns)
-        row = fable[fable["Release"] == "Claude Fable 5.2"].iloc[0]
-        assert row["Internal name"] == "Model 3 Early"
-        assert int(row["Days, training to release"]) == 75
-        use = next(t.value for t in at.table if "Lab" in t.value.columns)
-        assert set(use["Lab"]) == {"OpenAI", "Anthropic"}
+        assert {"Lead over any US release", "Anthropic's lead over its own",
+                "OpenAI's lead over its own"} <= set(labels)
+        inner = next(t.value for t in at.table if "Internal model" in t.value.columns)
+        rows = inner.set_index("Internal model")
+        assert {"Gacrux", "Model 7"} <= set(rows.index)
+        assert rows.loc["Model 3", "Matched on"] == "Lab's statement"
+        assert rows.loc["Gacrux", "Matched on"] == "Score"
+        assert rows.loc["Gacrux", "Maps to (ECI)"].startswith("GPT-Ada (")
+        waits = next(t.value for t in at.table if "Release" in t.value.columns)
+        assert set(waits["Lab"]) == {"OpenAI", "Anthropic"}
+        row = waits[waits["Release"] == "Claude Fable 5.2 (internally Model 3 Early)"].iloc[0]
+        assert int(row["Days, training to release (est.)"]) == 75
         assert _qp(at, "tab") == ["releaselag"]
+        for view, own, other in (("OpenAI", "Gacrux", "Model 7"), ("Anthropic", "Model 7", "Gacrux")):
+            at.radio(key="rl_view").set_value(view).run()
+            _assert_no_error(at, f"Release Lag / {view}")
+            for chart in at.get("plotly_chart")[:2]:     # the mapping, then the frontiers
+                assert own in chart.proto.spec and other not in chart.proto.spec
 
     def test_frontiers_chart_carries_its_gap_hover(self):
         """The trained and released lines ride on the chart for the gap bars
@@ -526,7 +535,8 @@ class TestReleaseLagTab:
         at = _fresh_app()
         at.run()
         _switch_tab(at, "Release Lag")
-        g = json.loads(at.get("plotly_chart")[0].proto.spec)["layout"]["meta"]["vpGap"]
+        g = next(json.loads(c.proto.spec)["layout"]["meta"]["vpGap"]
+                 for c in at.get("plotly_chart") if "vpGap" in c.proto.spec)
         assert len(g["top"]) > 10 and len(g["bottom"]) > 10
         for x, y in g["bottom"]:
             above = [ty for tx, ty in g["top"] if tx <= x]
@@ -553,25 +563,26 @@ class TestEciTab:
     """The ECI tab carries the old ECI Company Gap tab: a leaderboard, the
     projection, then the subject's months behind the reference."""
 
-    def test_internal_models_toggle_adds_anthropic_internal_frontier(self):
-        """On by default: Anthropic's internal models (METR's AECI projected
-        onto ECI) join US best's frontier, and only while the ECI tab renders."""
+    def test_internal_models_toggle_adds_both_labs_internal_models(self):
+        """On by default: Anthropic's and OpenAI's internal models join US best's
+        frontier, and only while the ECI tab renders."""
         at = _fresh_app()
         at.run()
         _switch_tab(at, "ECI")
         names = lambda: " ".join(str(c.proto.spec) for c in at.get("plotly_chart"))
         assert at.toggle(key="eci_internal").value is True
-        assert "Model 4 (internal)" in names()
+        assert at.toggle(key="eci_internal").label == "Known internal models"
+        assert "Model 4 (internal)" in names() and "Gacrux (internal)" in names()
         assert "eci_internal" not in at.query_params
         at.toggle(key="eci_internal").set_value(False).run()
         _assert_no_error(at, "ECI / internal off")
-        assert "Model 4 (internal)" not in names()
+        assert "Model 4 (internal)" not in names() and "Gacrux" not in names()
         assert at.query_params.get("eci_internal") in ("0", ["0"])
         assert not at.session_state[m_eci._ECI_INTERNAL_ON]
         assert all(not m.get('internal') for m in m_eci._eci_entity_models("US best"))
 
     def test_internal_models_carry_range_bars(self):
-        """Each Anthropic internal model draws its ECI range and, dated at
+        """Each internal model on the frontier draws its ECI range and, dated at
         training finish, its date window; released ones only say Epoch's."""
         at = _fresh_app()
         at.run()

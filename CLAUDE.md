@@ -61,7 +61,7 @@ Test deps: `pip install -r requirements-dev.txt` (adds `pytest-xdist`). Unit tes
 - **`anthropic_automation_by_fuzziness.csv`** — AL4+ share of whole workstreams, crispest to fuzziest fifth, digitized; evidence for how fast the split moves
 - **`openai_forecast_error.csv`** — OpenAI's ForecastBench error reductions by model (Voyager page, Dec 2026); on file only, read by nothing (`docs/data-sources.md`)
 - **`openai_oeci.csv`** — OpenAI's own ECI (OECI v1.3, GPT-Ada's system card addendum); a release Epoch has not scored yet joins the ECI frontier as an estimate (`docs/data-sources.md`)
-- **`openai_oeci_internal.csv`** — OpenAI's seven internal models on OECI (Dec 23, 2026 update); they join Takeoff's trained frontier
+- **`openai_oeci_internal.csv`** — OpenAI's seven internal models on OECI (Dec 23, 2026 update); they join Takeoff's trained frontier, ECI and Release Lag
 - **`openai_oeci_public.csv`** — OECI v1.3.1 for every lab's public models (same page); maps OECI, AECI and ECI to each other, display only
 - **`openai_internal_dates.csv`** — first internal deployment of OpenAI's public models (same page); dates their training finish on ECI and Release Lag
 - **`metr_aeci.csv`** — METR's AECI points for Anthropic and the all-developer frontier, chart-digitized; read by Takeoff's *METR's acceleration assessment* section, beside Epoch's ECI
@@ -122,7 +122,7 @@ Keep this file an index: new design detail goes in the matching `docs/` file, no
 | China (`china`) | `render_compute_capabilities()` | `dc_all` + ECI, `china_compute_sources.csv`, `company_compute.csv`, `cts_duv_production.csv` |
 | Pacing (`pacing`) | `render_pacing()` | `dc_all`, Takeoff's `_tk_run` |
 | Frontier Thresholds (`thresholds`) | `frontier_thresholds.render(st)` | `frontier_thresholds.json` |
-| Release Lag (`releaselag`) | `render_release_lag()` | `metr_aeci.csv` + ECI |
+| Release Lag (`releaselag`) | `render_release_lag()` | `metr_aeci.csv`, `anthropic_aeci.csv`, the `openai_*internal*` files + ECI |
 | Lab Acceleration (`labs`) | `render_lab_accel()` | ECI, inference tiers out |
 
 Metrics, sections and guarding tests per tab: `docs/tabs.md`.

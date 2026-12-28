@@ -33,7 +33,7 @@ from tracker.models.eci import (
     _ECI_INTERNAL_ON, _eci_label_positions, _eci_leader_first, _eci_next_milestones,
     _ECI_NONE_LABEL, _eci_order_entities, _ECI_PPY_HELP, _eci_same_frontier,
     _eci_snapshot_lag_days, _eci_tab_defaults, _eci_tab_reset_keys, _ECI_TRAINED_ON,
-    _eci_yearly_gain_range, _rl_model_days, _rl_snapshot_rows,
+    _eci_yearly_gain_range, _rl_model_days, _rl_release_rows,
 )
 from tracker.models.eci_metr import _eci_metr_hover, _eci_to_metr_p50_min
 from tracker.models.china import _eci_months_behind
@@ -615,25 +615,31 @@ def _eci_add_models(fig, cfg, tab_all, tab_frontier_all, bt_lookup, fr_textpos, 
         if eci_metr_proj:
             hover += _eci_metr_hover(m['eci_score'])
         if m.get('internal'):
-            hover += "<br>Internal model: ECI projected from METR's AECI"
+            hover += ("<br>Internal model: ECI projected from "
+                      + _ECI_INTERNAL_INDEX[m['organization']])
         hover += range_hover(m)
 
-        # Anthropic's internal models (the *Anthropic internal models* toggle)
-        # are orange diamonds, METR's colour for them.
+        # Internal models (the *Known internal models* toggle) are diamonds in
+        # their lab's colour.
         _fc_add_frontier_point(
             fig, m['date'], m['eci_score'], m['display_name'], hover, fr_textpos[idx_m],
             cfg['labels'], used=is_used, selected=is_selected,
             bt=bt_lookup.get(m['display_name']),
-            color='#e67e22' if m.get('internal') else '#4F8DFD',
+            color=_ECI_INTERNAL_RGB[m['organization']][0] if m.get('internal') else '#4F8DFD',
             symbol='diamond' if m.get('internal') else 'circle')
         if m['display_name'] in ranges:
-            _eci_add_range_bars(fig, m['date'], m['eci_score'], ranges[m['display_name']])
+            _eci_add_range_bars(fig, m['date'], m['eci_score'], ranges[m['display_name']],
+                                _ECI_INTERNAL_RGB[m['organization']][1])
 
 
-_ECI_BAR_COLOR = 'rgba(230,126,34,0.28)'   # faint; `_render_bar_hover` lifts the hovered one
+# Each lab's internal models: marker colour, and its range bars' (faint;
+# `_render_bar_hover` lifts the hovered one).
+_ECI_INTERNAL_RGB = {'Anthropic': ('#e67e22', 'rgba(230,126,34,0.28)'),
+                     'OpenAI': ('#10a37f', 'rgba(16,163,127,0.32)')}
+_ECI_INTERNAL_INDEX = {'Anthropic': "Anthropic's AECI", 'OpenAI': "OpenAI's OECI"}
 
 
-def _eci_add_range_bars(fig, date, eci, rng):
+def _eci_add_range_bars(fig, date, eci, rng, color):
     """Faint error bars on the last trace drawn, an estimated point: `rng['eci']`
     and, where the date is an estimate too, `rng['date']`. The date bar is a
     trace of its own, right after the point's, where the hover script looks for
@@ -641,13 +647,13 @@ def _eci_add_range_bars(fig, date, eci, rng):
     lo, hi = rng['eci']
     fig.data[-1].update(error_y=dict(
         type='data', symmetric=False, array=[hi - eci], arrayminus=[eci - lo],
-        color=_ECI_BAR_COLOR, thickness=1.5, width=3))
+        color=color, thickness=1.5, width=3))
     if rng['date']:
         fig.add_trace(go.Scatter(
             x=list(rng['date']), y=[eci, eci], mode='lines+markers', meta='vpDateBar',
-            line=dict(color=_ECI_BAR_COLOR, width=1.5),
-            marker=dict(symbol='line-ns', size=6, color=_ECI_BAR_COLOR,
-                        line=dict(color=_ECI_BAR_COLOR, width=1.5)),
+            line=dict(color=color, width=1.5),
+            marker=dict(symbol='line-ns', size=6, color=color,
+                        line=dict(color=color, width=1.5)),
             hoverinfo='skip', showlegend=False))
 
 
@@ -905,13 +911,17 @@ def render_eci():
             st.caption(f"Swapped: {swapped[0]} leads {swapped[1]}, so it is the Entity.")
         st.session_state.setdefault("eci_internal", _eci_tab_defaults("eci")["eci_internal"])
         internal = st.toggle(
-            "Anthropic internal models", key="eci_internal",
+            "Known internal models", key="eci_internal",
             on_change=_eci_order_entities,
-            help="Adds Anthropic's internal models (Mythos Preview, Model 2-4 and "
-                 "their early versions) from METR's October 2026 assessment, at "
-                 "projected ECI scores: METR's AECI less Claude's AECI-minus-ECI "
-                 "gap at that date. Dated when METR dates them, at first internal "
-                 "use, not at a public release. "
+            help="Adds the internal models Anthropic and OpenAI have published "
+                 "scores for, at projected ECI: the lab's own index less its gap "
+                 "to Epoch's at that date. Orange diamonds are Anthropic's "
+                 "(Mythos Preview, Models 2-7), from METR's October 2026 "
+                 "assessment and Anthropic's own chart. Green are OpenAI's "
+                 "(Altair to Gacrux), from its December 2026 update. Dated at "
+                 "first internal use, or for five of OpenAI's seven at the first "
+                 "recorded evaluation, the only date given. Other labs have "
+                 "published none. "
                  "Faint bars are 80% ranges for the ECI and, at training "
                  "finish, the plausible dates. "
                  "China has no internal models in the data, and none are left out: "
@@ -919,19 +929,21 @@ def render_eci():
                  "ending (the 21-day China lag), so US internal against China "
                  "released is close to like for like.")
         st.session_state.setdefault("eci_trained", _eci_tab_defaults("eci")["eci_trained"])
+        rl = _rl_release_rows()
         trained = st.toggle(
             "Date at training finish", key="eci_trained",
             help="Dates every model when its training finished rather than at "
                  "release, so public models line up with the internal ones: "
                  "METR's estimated finish for Anthropic's models (Fable 5.2 is "
                  f"Model 3 Early, {_rl_model_days('Model 3 Early')} days before "
-                 "release), OpenAI's internal deployment dates less an assumed ~14 days, other US releases "
-                 f"less the median Anthropic snapshot lag ({_eci_snapshot_lag_days():.0f} "
+                 "release), OpenAI's internal deployment dates less an assumed "
+                 "~14 days (a Pro model takes its base model's), other US releases "
+                 f"less the median of the {len(rl)} OpenAI and Anthropic releases "
+                 f"with a known first internal use ({_eci_snapshot_lag_days():.0f} "
                  "days), Chinese releases less China's lag. That US lag is "
-                 "measured on Claude models only, and only in part: internal "
-                 "availability to release is METR's dates (median "
-                 f"{np.median([(r['released'] - r['available']).days for r in _rl_snapshot_rows() if not r['internal_first']]):.0f} "
-                 "days); training finish to availability is an assumed ~14. "
+                 "measured only in part: internal use to release is published "
+                 f"dates (median {np.median([r['days_use'] for r in rl]):.0f} "
+                 "days); training finish to internal use is an assumed ~14. "
                  "One check on the ~14 is GPT-5.5: pretraining done ~Mar 24, "
                  "2026, deployed internally Apr 9, released Apr 23. A longer "
                  "hold at Google would pull its models earlier "

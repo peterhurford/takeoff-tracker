@@ -10,7 +10,7 @@ import takeoff_model as takeoff
 from tracker.data.eci import _eci_mtime, load_eci_compute, load_eci_frontier
 from tracker.ship_lag import _ship_lag
 from tracker.models.eci import (
-    _metr_on_eci, _oeci_internal_on_eci, _rl_leads_claude, _rl_median, _rl_model_days,
+    _metr_on_eci, _oeci_internal_on_eci, _rl_leads, _rl_median, _rl_model_days,
 )
 from tracker.models.datacenters import _cc_cn_band, _dc_cty_cn_access_pace
 from tracker.models.china_sources import _cn_src_projection, load_china_compute_sources
@@ -337,7 +337,7 @@ def _cn_tk_start_rows(cn, eci, today):
     us_now_rel, cn_now_rel = recent(us_fr), recent(_cc_country_frontier(full, 'China'))
     fmt = lambda v: f"{v:.1f}" if v is not None else "—"
     gap_how = (f"The trained gap is wider: Anthropic's best trained model leads its "
-               f"releases by a median {_rl_median(_rl_leads_claude()):.0f} days (Fable "
+               f"releases by a median {_rl_median(_rl_leads('own', 'Anthropic')):.0f} days (Fable "
                f"5.2 shipped {_rl_model_days('Model 3 Early')} days after it "
                "finished as Model 3 Early), while China's "
                f"labs ship within {_ship_lag('cn'):.0f} days")

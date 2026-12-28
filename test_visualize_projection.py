@@ -1366,7 +1366,54 @@ class TestEciGap:
         assert f52['released'] == datetime(2026, 11, 9)
         assert ms["GPT-5.5"]['date'] == datetime(2026, 4, 9) - m_eci._AECI_FINISH_LEAD
         g = ms["Gemini 4 Neon"]
-        assert (g['released'] - g['date']).days == round(m_eci._eci_snapshot_lag_days())
+        assert (g['released'] - g['date']).days == m_eci._eci_snapshot_lag_days()
+        # A Pro model is its base model run with more compute: one finish.
+        assert ms["GPT-5.5 Pro"]['date'] == ms["GPT-5.5"]['date']
+        assert ms["o3-pro"]['date'] == ms["o3"]['date']
+
+    def test_the_best_split_leaves_the_last_segment_90_days(self):
+        """Three models trained within weeks do not set a projection's slope."""
+        days = [0, 60, 120, 180, 240, 300, 360, 375, 390]
+        fr = [{"date": datetime(2025, 1, 1) + timedelta(days=d), "eci_score": float(s),
+               "display_name": str(d)}
+              for d, s in zip(days, [100, 102, 104, 106, 108, 110, 112, 117, 122])]
+        assert m_eci._eci_default_break_idx(fr, named=None, min_days=0) == 6
+        assert days[-1] - days[m_eci._eci_default_break_idx(fr, named=None)] >= 90
+
+    def test_the_undated_us_lag_is_both_labs_median(self):
+        rows = m_eci._rl_release_rows()
+        assert {r['lab'] for r in rows} == {"OpenAI", "Anthropic"} and len(rows) >= 35
+        assert m_eci._eci_snapshot_lag_days() == round(np.median([r['days'] for r in rows]))
+
+    def test_internal_models_join_only_their_own_lab(self):
+        inner = lambda e: {m['name'] for m in m_eci._eci_entity_models(
+            e, full_window=True, internal=True, trained=True) if m.get('internal')}
+        assert "Gacrux" in inner("OpenAI") and "Model 7" not in inner("OpenAI")
+        assert "Model 7" in inner("Anthropic") and "Gacrux" not in inner("Anthropic")
+        assert inner("US best") == inner("OpenAI") | inner("Anthropic")
+        assert not inner("Google") and not inner("China best")
+
+    def test_a_model_already_beaten_at_first_use_has_no_lead(self):
+        """GPT-5.2 Pro was out before Altair's first evaluation, so Altair led nobody."""
+        rows = {r['model']: r for r in m_eci._rl_lead_rows()}
+        assert rows['Altair']['us']['state'] == rows['Altair']['own']['state'] == 'behind'
+        own = rows['Gacrux']['own']
+        assert (own['state'], own['model'], own['released'], own['days'], own['same']) == \
+            ('matched', 'GPT-Ada', datetime(2026, 12, 21), 56, False)
+        assert all(r['us']['days'] is None or r['us']['days'] > 0 for r in rows.values())
+
+    def test_a_model_its_lab_says_shipped_maps_to_that_release(self):
+        """Model 3 shipped as Fable 5.2 (Risk Update, Dec 2026), whose ECI is under
+        its estimate; the rest map to the first release at their ECI."""
+        assert m_eci._rl_shipped_as() == {'Model 3 Early': 'Claude Fable 5.2',
+                                          'Model 3': 'Claude Fable 5.2'}
+        rows = {r['model']: r for r in m_eci._rl_lead_rows()}
+        m3 = rows['Model 3']['own']
+        assert m3['same'] and m3['model'] == 'Claude Fable 5.2' and m3['eci'] < rows['Model 3']['eci']
+        for r in rows.values():
+            assert r['index'] - r['gap'] == pytest.approx(r['eci'])
+            for v in (r['own'], r['us']):
+                assert v['state'] == 'open' or v['same'] or v['eci'] >= r['eci']
 
     def test_piecewise_breaks_at_the_named_model_else_at_the_best_fit(self):
         fr = [{"date": datetime(2025, m, 1), "eci_score": float(s),
@@ -8255,12 +8302,13 @@ class TestInternalRangesAndDates:
                 assert r['date'] <= rel[r['epoch_model']]
 
     def test_use_to_release_reads_published_dates_only(self):
-        days = {lab: {r['epoch_model']: r['days'] for r in m_eci._rl_use_rows(lab)}
+        days = {lab: {r['epoch_model']: r['days_use'] for r in m_eci._rl_release_rows()
+                      if r['lab'] == lab}
                 for lab in ("OpenAI", "Anthropic")}
         assert (days["OpenAI"]["GPT-5.6 Sol"], days["OpenAI"]["GPT-Ada"]) == (36, 29)
         assert (days["Anthropic"]["Claude Fable 5.2"], days["Anthropic"]["Claude Opus 5.6"]) == (62, 45)
 
-    def test_anthropic_ranges_hold_their_points(self):
+    def test_internal_ranges_hold_their_points(self):
         fin = m_eci._eci_training_finish()
         ranges = m_eci._eci_internal_ranges(trained=True)
         for m in m_eci._eci_internal_models():
@@ -8349,8 +8397,8 @@ class TestAeciEstimates:
         assert rec['eci_score'] == eci['Claude Opus 5.6']['eci']
 
     def test_held_releases_count_from_their_own_evidence(self):
-        held = {r['epoch_model']: r for r in m_eci._rl_held_rows()}
-        assert [(held[k]['days_known'], held[k]['days']) for k in
+        held = {r['epoch_model']: r for r in m_eci._rl_release_rows()}
+        assert [(held[k]['days_use'], held[k]['days']) for k in
                 ('Claude Opus 5.6', 'Claude Fable 5.2')] == [(45, 59), (62, 75)]
 
 

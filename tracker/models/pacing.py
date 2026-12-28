@@ -799,7 +799,7 @@ def _pc_internal_pts(names=False):
     if not st.session_state.get("pc_internal", _PC_DEFAULTS["pc_internal"]):
         return []
     return [(m['date'], m['eci_score']) + ((m['display_name'],) if names else ())
-            for m in _eci_internal_models()]
+            for m in _eci_internal_models("Anthropic")]
 
 
 def _pc_when_options(today, end=_PC_HORIZON):
