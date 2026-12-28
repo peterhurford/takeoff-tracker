@@ -1836,7 +1836,7 @@ def _render_rsi_metr():
          "least squares with the slope changing on Oct 7, 2025, refitted here on "
          "the digitized points. METR dates each model by when most staff could use "
          "it; here Anthropic's models sit at an estimated end of training (bars: the "
-         "plausible window), which moves 1.90× to 1.91×. Re-dated 10,000 ways at "
+         f"plausible window), which moves 1.90× to {fit['ratio']:.2f}×. Re-dated 10,000 ways at "
          "random within those windows, it stays within 1.80–2.01×."),
         ("judges AI R&D there about 2× as fast",
          "Capabilities on well-specified tasks improving ~2× the Mar 2024–Oct 2025 "

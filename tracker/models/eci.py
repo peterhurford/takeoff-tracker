@@ -431,7 +431,7 @@ def _eci_internal_ranges(trained):
               if r['chart'] == 'anthropic' and r['produced_lo'] and r['produced_hi']}
     return {f"{r['model']} (internal)": {
                 'eci': _race_internal_bar(r),
-                'date': (window.get(r['model'], (r['date'] - 2 * _AECI_FINISH_LEAD, r['date']))
+                'date': (window.get(r['model'], (r['date'] - _AECI_FINISH_MAX, r['date']))
                          if trained else None)}
             for r in _metr_on_eci() + _oeci_internal_on_eci() if r['kind'] == 'internal'}
 
@@ -533,9 +533,12 @@ def _metr_gap_trend(rows=None):
     return float(icpt), float(slope), sd
 
 
-# Training finish to first internal use: our assumption, the middle of a 0-28 day
-# window. No lab publishes it; METR gives finish months for Models 2-4 only.
-_AECI_FINISH_LEAD = timedelta(days=14)
+# Training finish to first internal use: our assumption, in a 0-28 day window.
+# No lab publishes it. Bounds: Model 2 6-36 days and Model 4 at most 24 (METR's finish
+# months), GPT-5.5 under 16, Model 8 about 1 (`tabs/release_lag.py`). `metr_aeci.csv`'s
+# `produced` dates hold the same lead (`test_metr_finish_dates_use_the_same_lead`).
+_AECI_FINISH_LEAD = timedelta(days=7)
+_AECI_FINISH_MAX = timedelta(days=28)
 
 
 def _aeci_later_internal(sd):

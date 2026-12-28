@@ -7,7 +7,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from tracker.captions import _fn_caption, _heading_anchor, _newest, _tab_intro
-from tracker.models.eci import _ECI_COMPANIES
+from tracker.models.eci import _AECI_FINISH_LEAD, _ECI_COMPANIES, _eci_training_finish
 from tracker.models.rsi_evidence import _metr_local_slope
 from tracker.models.lab_accel import (
     _la_anthropic_internal, _la_pace, _la_rows, _la_us_base, _la_vs_trend,
@@ -184,8 +184,10 @@ def render_lab_accel():
          "unlikely on the old trend; grey: inside it. The bar's whisker is the trend's 80% "
          "interval. " + _LA_START_NOTE),
         ("estimated training finish",
-         "Anthropic's from METR (Fable 5.2 finished ~Aug 26 and shipped Nov 9); OpenAI's "
-         "from its internal deployment dates, both ~14 days before first internal use; every other model's is release less "
+         "Anthropic's from METR (Fable 5.2 finished "
+         f"~{_eci_training_finish()['Claude Fable 5.2']:%b %d} and shipped Nov 9); OpenAI's "
+         f"from its internal deployment dates, both ~{_AECI_FINISH_LEAD.days} days before first "
+         "internal use; every other model's is release less "
          "one assumed lag, so a lab that also held a model back would not show it. At release "
          "dates OpenAI reads "
          f"{_la_mo(at_release['OpenAI']['months'])} (±{at_release['OpenAI']['months_hi']:.1f}), "

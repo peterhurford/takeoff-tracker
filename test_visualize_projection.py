@@ -1362,7 +1362,7 @@ class TestEciGap:
         ms = {m['version']: m for m in m_eci._eci_entity_models(
             "US best", full_window=True, internal=False, trained=True)}
         f52 = ms["Claude Fable 5.2"]
-        assert f52['date'] == datetime(2026, 8, 26)
+        assert f52['date'] == datetime(2026, 9, 1)
         assert f52['released'] == datetime(2026, 11, 9)
         assert ms["GPT-5.5"]['date'] == datetime(2026, 4, 9) - m_eci._AECI_FINISH_LEAD
         g = ms["Gemini 4 Neon"]
@@ -1399,7 +1399,7 @@ class TestEciGap:
         assert rows['Altair']['us']['state'] == rows['Altair']['own']['state'] == 'behind'
         own = rows['Gacrux']['own']
         assert (own['state'], own['model'], own['released'], own['days'], own['days_use']) == \
-            ('matched', 'GPT-Ada', datetime(2026, 12, 21), 56, 42)
+            ('matched', 'GPT-Ada', datetime(2026, 12, 21), 49, 42)
         assert all(r['us']['days'] is None or r['us']['days'] > 0 for r in rows.values())
 
     def test_models_with_a_known_release_are_not_matched_on_score(self):
@@ -8284,6 +8284,14 @@ class TestMetrAeci:
         by_made = m_rsi_evidence._metr_hinge([r['produced'] for r in fitted], [r['aeci'] for r in fitted])
         assert abs(by_made['ratio'] - by_avail['ratio']) < 0.05
 
+    def test_metr_finish_dates_use_the_same_lead(self):
+        """The CSV's central dates are availability less `_AECI_FINISH_LEAD`, held in
+        their windows, so changing the constant alone cannot split the two."""
+        for r in d_aeci.load_metr_aeci():
+            if r['chart'] == 'anthropic':
+                want = r['date'] - m_eci._AECI_FINISH_LEAD
+                assert r['produced'] == min(max(want, r['produced_lo']), r['produced_hi'])
+
     def test_every_matched_model_is_in_epochs_file(self):
         versions = {m['version'] for m in d_eci._eci_rows_by_version()}
         named = {r['epoch_model'] for r in d_aeci.load_metr_aeci() if r['epoch_model']}
@@ -8423,7 +8431,7 @@ class TestAeciEstimates:
     def test_held_releases_count_from_their_own_evidence(self):
         held = {r['epoch_model']: r for r in m_eci._rl_release_rows()}
         assert [(held[k]['days_use'], held[k]['days']) for k in
-                ('Claude Opus 5.6', 'Claude Fable 5.2')] == [(45, 59), (62, 75)]
+                ('Claude Opus 5.6', 'Claude Fable 5.2')] == [(45, 52), (62, 69)]
 
 
 class TestAnthropicAeci:

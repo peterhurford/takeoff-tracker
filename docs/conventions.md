@@ -4,7 +4,7 @@ Cross-tab mechanisms: ship lags, section deep links, today-forward mode, and whe
 
 ## Trained-to-release lags
 
-`us_ship_lag` (70 days: near the median, 61, from each unreleased known internal model's training finish to the first US release at its ECI, the *Release Lag* tab's lead; a release's own training-to-release lag, median 24, is not this) and `cn_ship_lag` (21), `_SHIP_LAG_DEFAULTS`, are app-wide sidebar
+`us_ship_lag` (70 days: above the median, 54, from each unreleased known internal model's training finish to the first US release at its ECI, the *Release Lag* tab's lead; a release's own training-to-release lag, median 17, is not this) and `cn_ship_lag` (21), `_SHIP_LAG_DEFAULTS`, are app-wide sidebar
 settings (`_ship_lag_inputs`: US on Takeoff, both on Pacing), read by `_ship_lag` and
 reassigned at dispatch so a tab switch keeps them. Takeoff and Pacing date *trained* models.
 Takeoff's ECI paths start at today's trained frontier (`_tk_trained_now`: the latest

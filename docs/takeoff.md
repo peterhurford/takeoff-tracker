@@ -910,7 +910,7 @@ line (the fits take the paper's frontier set plus the frontier models P-Zero's l
 90% bar: the paper's, refit with the models P-Zero scored since (`_TASTEVAL_PREDICT_HELDOUT`, Fable 5.2, drawn in orange), 1/CI-weighted over Figure 7's ten digitized models plus those; the same fit on the ten alone returns the paper's path (`test_refit_reproduces_the_paper_then_adds_the_later_models`). The multiplier runs on as a fan from the post-GPT-5.2 fit (80% from half to double its doubling time, widened to the t-interval) with today's diamond; no bar or ETA, since the expert line is already passed and the card dates the prediction curve (`test_tasteval_section_charts_without_dating`).
 
 `_render_rsi_metr()` sets METR's AECI (`metr_aeci.csv`, `load_metr_aeci`) against
-Epoch's ECI on one chart, Anthropic's models at their estimated end of training (`produced`, with its plausible window as a segment; METR dated by staff availability, 1.90× → 1.91×): Claude models on both indexes, internal models' projected ECI
+Epoch's ECI on one chart, Anthropic's models at their estimated end of training (`produced`, with its plausible window as a segment; METR dated by staff availability, which barely moves its 1.90×): Claude models on both indexes, internal models' projected ECI
 (`_metr_on_eci`: AECI less Claude's AECI–ECI gap, which `_metr_gap_trend` fits as growing
 ~2.9 points a year since 2025, 80% bars from its residual sd; Model 3 Early is matched to
 Fable 5.2, per its system card, and the models after it, Model 3 and Model 4, take Fable 5.2's
@@ -925,7 +925,7 @@ same 4 December scores in Jones et al.'s working paper, Figure 1, read off its v
 Model 7 is the paper's name for Kaplan's Nov 2026 model, at the AI R&D Risk Update's 187.7
 rather than Kaplan's 186.3, read off its figure): `_metr_on_eci()` called without rows appends them
 (`_aeci_later_internal`), on Epoch's scale as AECI less that chart's gap for the newest Claude Epoch scores at their date, with
-training finish 14 days before internal release. So they reach the trained frontier, today's
+training finish `_AECI_FINISH_LEAD` (7 days, assumed) before internal release. So they reach the trained frontier, today's
 pace (`_TK_ECI_TODAY`), the start draws, Release Lag and Pacing, but not METR's fits, which
 pass METR's rows explicitly. METR's chart draws them apart from its fit, as orange triangles (that chart's AECI) and squares (projected ECI), training ending `_AECI_FINISH_LEAD` before internal release (`test_metr_chart_carries_the_internal_models_after_metrs`). The two charts put Model 4 within 0.2 ECI of each other this way
 (`TestAnthropicAeci`). Model 7 takes Opus 5.6's gap (8.89 on Epoch's Dec 23 scores), a central pick, not a fixed bias: recent

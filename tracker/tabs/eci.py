@@ -27,7 +27,7 @@ from tracker.projection import (
     _fc_yaxis, _last_piecewise_segment, _piecewise_segments, _superexp_fit,
 )
 from tracker.models.eci import (
-    _eci_default_break_idx, _ECI_DEFAULT_BREAKS, _eci_edge_label_groups, _eci_entity_data,
+    _AECI_FINISH_LEAD, _eci_default_break_idx, _ECI_DEFAULT_BREAKS, _eci_edge_label_groups, _eci_entity_data,
     _eci_internal_ranges,
     _ECI_ENTITY_FOR_SLUG, _ECI_ENTITY_OPTIONS, _eci_entity_short, _ECI_ENTITY_SLUG,
     _ECI_INTERNAL_ON, _eci_label_positions, _eci_leader_first, _eci_next_milestones,
@@ -937,14 +937,14 @@ def render_eci():
                  "METR's estimated finish for Anthropic's models (Fable 5.2 is "
                  f"Model 3 Early, {_rl_model_days('Model 3 Early')} days before "
                  "release), OpenAI's internal deployment dates less an assumed "
-                 "~14 days (a Pro model takes its base model's), other US releases "
+                 f"~{_AECI_FINISH_LEAD.days} days (a Pro model takes its base model's), other US releases "
                  f"less the median of the {len(rl)} OpenAI and Anthropic releases "
                  f"with a known first internal use ({_eci_snapshot_lag_days():.0f} "
                  "days), Chinese releases less China's lag. That US lag is "
                  "measured only in part: internal use to release is published "
                  f"dates (median {np.median([r['days_use'] for r in rl]):.0f} "
-                 "days); training finish to internal use is an assumed ~14. "
-                 "One check on the ~14 is GPT-5.5: pretraining done ~Mar 24, "
+                 f"days); training finish to internal use is an assumed ~{_AECI_FINISH_LEAD.days}. "
+                 "One check on it is GPT-5.5: pretraining done ~Mar 24, "
                  "2026, deployed internally Apr 9, released Apr 23. A longer "
                  "hold at Google would pull its models earlier "
                  "and shrink Fable 5.2's lead. Evidence: the *Release Lag* tab.")

@@ -9,7 +9,7 @@ import streamlit as st
 from tracker.captions import _fn_caption, _newest, _tab_intro
 from tracker.ship_lag import _ship_lag
 from tracker.models.eci import (
-    _AECI_FINISH_LEAD, _eci_snapshot_lag_days, _rl_lead_rows, _rl_leads, _rl_median,
+    _AECI_FINISH_LEAD, _AECI_FINISH_MAX, _eci_snapshot_lag_days, _rl_lead_rows, _rl_leads, _rl_median,
     _rl_release_rows,
 )
 from tracker.tabs.eci import _ECI_INTERNAL_RGB
@@ -163,8 +163,8 @@ def render_release_lag():
         f"training** is ahead of the best one **any US lab has released**. So it counts from the "
         f"end of training, and it lets any US lab's release close the gap. **The {lead} days from "
         "end of training to first internal use are our assumption, not a published figure.** We "
-        f"think 0 to {2 * lead} is plausible, which would put the last row at roughly "
-        f"{any_use:.0f} to {any_use + 2 * lead:.0f} days.")
+        f"think 0 to {_AECI_FINISH_MAX.days} is plausible, which would put the last row at roughly "
+        f"{any_use:.0f} to {any_use + _AECI_FINISH_MAX.days:.0f} days.")
     st.table([{"Median days until": what, "From first internal use": f"{use:.0f}",
                "From end of training (est.)": f"{fin:.0f}"} for what, use, fin in (
         [(f"The same model is released ({year})", same, _rl_median([r['days'] for r in recent]))]
@@ -200,11 +200,11 @@ def render_release_lag():
         other = _eci_snapshot_lag_days()
         st.table([
             {"Models": "Anthropic's, in METR's assessment",
-             "Training finish": "METR's date for use by most staff, less ~14 days",
-             "Rests on": "METR's finish months where it gives them; 14 days assumed"},
+             "Training finish": f"METR's date for use by most staff, less {lead} days",
+             "Rests on": f"METR's finish months where it gives them; {lead} days assumed"},
             {"Models": "OpenAI's, and Anthropic's newer ones",
-             "Training finish": "First internal use, less 14 days",
-             "Rests on": "The labs' dates; 14 days assumed. Five of OpenAI's seven internal models "
+             "Training finish": f"First internal use, less {lead} days",
+             "Rests on": f"The labs' dates; {lead} days assumed. Five of OpenAI's seven internal models "
                          "have only a first recorded evaluation"},
             {"Models": "OpenAI's Pro models", "Training finish": "Its base model's",
              "Rests on": "Pro is the same model run with more compute"},
@@ -215,7 +215,7 @@ def render_release_lag():
         _fn_caption(
             f"The {lead} days are assumed, on thin evidence.",
             ("thin evidence", "METR says Model 2 finished in July 2026 and most staff had it on Aug "
-             "6: 6 to 36 days. Model 4 finished in September or October and was in use on Sep 25: "
+             "6: 6 to 36 days, though an early version was in use on Jul 9. Model 4 finished in September or October and was in use on Sep 25: "
              "24 days at most. Anthropic says Model 8 finished on Dec 3, 2026, and its waiting-period "
              "policy covers staff use from Dec 4: about a day. GPT-5.5 reportedly finished pretraining ~Mar 24, "
              "2026, 16 days before internal deployment, with post-training still to come. Both "

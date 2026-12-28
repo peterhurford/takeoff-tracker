@@ -14,9 +14,9 @@ def _ship_lag_inputs(parent, china=True):
             ("us_ship_lag", "US trained-to-release lag (days)",
              "How long the US's best trained model leads its best released "
              "one. Dates on Takeoff and Pacing are for trained models, so "
-             "release-dated evidence is pulled back by this. Default 70: the "
-             "median days from each known internal model's training finish "
-             "to the first US release at its ECI is "
+             "release-dated evidence is pulled back by this. Default 70, "
+             "above the measured median: from each known internal model's training "
+             "finish, itself an assumed date, to the first US release at its ECI is "
              f"{_rl_median(_rl_leads('us')):.0f} (against its own lab's releases, "
              f"Anthropic {_rl_median(_rl_leads('own', 'Anthropic')):.0f} and "
              f"OpenAI {_rl_median(_rl_leads('own', 'OpenAI')):.0f}), and "
