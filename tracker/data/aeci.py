@@ -29,6 +29,7 @@ def load_anthropic_aeci():
                  'aeci': float(r['aeci']), 'kind': r['kind'],
                  'epoch_model': r['epoch_model'] or None, 'metr_model': r['metr_model'] or None,
                  'released_as': r['released_as'] or None,
+                 'internal_name': r['internal_name'] or None,
                  'released': (datetime.strptime(r['released'], '%Y-%m-%d')
                               if r['released'] else None)}
                 for r in csv.DictReader(line for line in f if not line.startswith('#'))]

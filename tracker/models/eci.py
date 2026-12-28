@@ -328,7 +328,7 @@ def _eci_redate_trained(models):
 def _eci_training_finish():
     """{Epoch version or internal display name: METR's estimated finish}; the
     internal models after METR's assessment (`_aeci_later_internal`) finish
-    `_AECI_FINISH_LEAD` before their internal release, METR's central lead, and
+    `_AECI_FINISH_LEAD` before their internal release, our assumed lead, and
     a release that was one of them takes its date (`released_as`), and OpenAI's
     models finish as long before their first internal deployment (an internal
     one without it, its first recorded evaluation)."""
@@ -366,22 +366,24 @@ def _rl_snapshot_rows():
 
 def _rl_release_rows():
     """Every release with a published first internal use ('available'), oldest
-    first: OpenAI's own dates, Anthropic's from METR's chart and `released_as`.
-    'days_use' is that use to release, with no assumption in it; 'days' runs
-    from the estimated training finish ('finished'). 'internal_name' is set
-    where the release was first known as an internal model."""
+    first: OpenAI's own dates, Anthropic's from METR's chart ('source') and its
+    own (`released_as`). 'days_use' is that use to release, with no assumption
+    in it; 'days' runs from the estimated training finish ('finished').
+    'internal_names' are those its lab has tied to it (`_rl_named_rows`)."""
     rel = {m['version']: m['date'] for m in _eci_rows_by_version()}
-    fin = _eci_training_finish()
-    got = [('OpenAI', r['epoch_model'], r['date'], rel[r['epoch_model']], None)
+    fin, names = _eci_training_finish(), {}
+    for r in _rl_named_rows():
+        names.setdefault(r['epoch_model'], []).append(r['model'])
+    got = [('OpenAI', r['epoch_model'], r['date'], rel[r['epoch_model']], 'OpenAI')
            for r in load_openai_internal_dates() if r['epoch_model'] in rel]
-    got += [('Anthropic', r['epoch_model'], r['available'], r['released'],
-             r['model'] if r['internal_first'] else None) for r in _rl_snapshot_rows()]
-    got += [('Anthropic', r['released_as'], r['date'], r['released'], None)
+    got += [('Anthropic', r['epoch_model'], r['available'], r['released'], 'METR')
+            for r in _rl_snapshot_rows()]
+    got += [('Anthropic', r['released_as'], r['date'], r['released'], 'Anthropic')
             for r in load_anthropic_aeci() if r['released_as']]
-    return [{'lab': lab, 'epoch_model': k, 'internal_name': n, 'finished': fin[k],
-             'available': a, 'released': d, 'days_use': (d - a).days,
-             'days': (d - fin[k]).days}
-            for lab, k, a, d, n in sorted(got, key=lambda x: (x[3], x[2]))]
+    return [{'lab': lab, 'epoch_model': k, 'internal_names': names.get(k, []),
+             'source': src, 'finished': fin[k], 'available': a, 'released': d,
+             'days_use': (d - a).days, 'days': (d - fin[k]).days}
+            for lab, k, a, d, src in sorted(got, key=lambda x: (x[3], x[2]))]
 
 
 def _rl_model_days(model):
@@ -531,7 +533,8 @@ def _metr_gap_trend(rows=None):
     return float(icpt), float(slope), sd
 
 
-# Training finish to first internal use: METR's window for Anthropic is 0-28 days.
+# Training finish to first internal use: our assumption, the middle of a 0-28 day
+# window. No lab publishes it; METR gives finish months for Models 2-4 only.
 _AECI_FINISH_LEAD = timedelta(days=14)
 
 
@@ -611,15 +614,20 @@ def _oeci_internal_on_eci():
     return out
 
 
-def _rl_shipped_as():
-    """{internal model: Epoch version it was released as}, where its lab has said:
-    METR's internal rows with a public name, and Anthropic's `metr_model`."""
-    out = {r['model']: r['epoch_model'] for r in load_metr_aeci()
-           if r['chart'] == 'anthropic' and r['kind'] == 'internal' and r['epoch_model']}
-    internal = {r['model'] for r in load_metr_aeci() if r['kind'] == 'internal'}
-    out.update({r['metr_model']: r['epoch_model'] for r in load_anthropic_aeci()
-                if r['metr_model'] in internal and r['epoch_model']})
-    return out
+def _rl_named_rows():
+    """The internal models whose lab has said which release they became, oldest
+    first: METR's internal rows with a public name and Anthropic's
+    `internal_name`s. [{'model', 'epoch_model', 'available', 'released', 'days_use'}],
+    first internal use to release."""
+    rel = {m['version']: m['date'] for m in _eci_rows_by_version()}
+    metr = {r['model']: r for r in load_metr_aeci() if r['chart'] == 'anthropic'}
+    got = {r['model']: (r['epoch_model'], r['date']) for r in metr.values()
+           if r['kind'] == 'internal' and r['epoch_model']}
+    got.update({r['internal_name']: (r['epoch_model'], metr.get(r['internal_name'], r)['date'])
+                for r in load_anthropic_aeci() if r['internal_name']})
+    return sorted(({'model': k, 'epoch_model': e, 'available': d, 'released': rel[e],
+                    'days_use': (rel[e] - d).days} for k, (e, d) in got.items() if e in rel),
+                  key=lambda r: r['available'])
 
 
 def _tk_trained_frontier(since=datetime(2023, 6, 1)):
@@ -644,47 +652,46 @@ def _tk_trained_frontier(since=datetime(2023, 6, 1)):
     return out
 
 
-def _rl_leads(key, lab=None, rows=None):
+def _rl_leads(key, lab=None, rows=None, days='days'):
     """Days each internal model (or one `lab`'s) led the first release at its
-    ECI, its own lab's ('own') or any US lab's ('us'), matched ones only."""
-    return [r[key]['days'] for r in rows or _rl_lead_rows()
+    ECI, its own lab's ('own') or any US lab's ('us'), matched ones only: from
+    training finish ('days') or first internal use ('days_use')."""
+    return [r[key][days] for r in rows or _rl_lead_rows()
             if r[key]['state'] == 'matched' and lab in (None, r['lab'])]
 
 
 def _rl_lead_rows(today=None):
-    """Each internal model mapped to a release, its own lab's ('own') and any US
-    lab's ('us'), each {'state', 'model', 'eci', 'released', 'days', 'same'}:
-    'matched' by the first release at or above its ECI, or by its own release
-    ('same', `_rl_shipped_as`) if that came first, days from its estimated
-    training finish; 'open' while there is none, days so far; 'behind' if one
-    was already out at its first internal use, so it never led. 'index' less
-    'gap' is its ECI, the gap being `gap_from`'s (None: Claude's gap trend)."""
+    """Each internal model not known to have been released (`_rl_named_rows` are)
+    against the releases at or above its ECI, its own lab's ('own') and any US
+    lab's ('us'), each {'state', 'model', 'eci', 'released', 'days', 'days_use'}:
+    'matched' by the first one, days from its estimated training finish and
+    from its first internal use; 'open' while there is none, days so far;
+    'behind' if one was already out at that first use, so it never led. 'index'
+    less 'gap' is its ECI, the gap being `gap_from`'s (None: Claude's trend)."""
     today = today or datetime.now()
-    fin, shipped = _eci_training_finish(), _rl_shipped_as()
+    fin, named = _eci_training_finish(), {r['model'] for r in _rl_named_rows()}
     how = {r['model']: r for r in _metr_on_eci() + _oeci_internal_on_eci()}
     pool = {k: _eci_entity_models(k, full_window=True, internal=False, trained=False)
             for k in ("Anthropic", "OpenAI", "US best")}
 
     def lead(m, t, models):
-        same = shipped.get(m['name'])
-        first = min((p for p in models
-                     if p['eci_score'] >= m['eci_score'] or p['version'] == same),
+        first = min((p for p in models if p['eci_score'] >= m['eci_score']),
                     key=lambda p: p['date'], default=None)
-        if first is None:
-            return {'state': 'open', 'model': None, 'eci': None, 'released': None,
-                    'days': (today - t).days, 'same': False}
-        behind = first['date'] < m['date']
-        return {'state': 'behind' if behind else 'matched', 'model': first['display_name'],
-                'eci': first['eci_score'], 'released': first['date'],
-                'days': None if behind else (first['date'] - t).days,
-                'same': first['version'] == same}
+        end = first['date'] if first else today
+        behind = end < m['date']
+        return {'state': 'open' if first is None else 'behind' if behind else 'matched',
+                'model': first and first['display_name'], 'eci': first and first['eci_score'],
+                'released': first and first['date'],
+                'days': None if behind else (end - t).days,
+                'days_use': None if behind else (end - m['date']).days}
     rows = []
     for m in _eci_internal_models():
+        if m['name'] in named:
+            continue
         t, h = fin[m['display_name']], how[m['name']]
         rows.append({'lab': m['organization'], 'model': m['name'], 'eci': m['eci_score'],
                      'index': h['index'], 'gap': h['index'] - h['eci'], 'gap_from': h['gap_from'],
-                     'refit': h.get('refit', False),
-                     'trained': t, 'available': m['date'],
+                     'refit': h.get('refit', False), 'trained': t, 'available': m['date'],
                      'own': lead(m, t, pool[m['organization']]),
                      'us': lead(m, t, pool["US best"])})
     return sorted(rows, key=lambda r: r['available'])

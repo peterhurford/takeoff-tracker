@@ -1398,22 +1398,23 @@ class TestEciGap:
         rows = {r['model']: r for r in m_eci._rl_lead_rows()}
         assert rows['Altair']['us']['state'] == rows['Altair']['own']['state'] == 'behind'
         own = rows['Gacrux']['own']
-        assert (own['state'], own['model'], own['released'], own['days'], own['same']) == \
-            ('matched', 'GPT-Ada', datetime(2026, 12, 21), 56, False)
+        assert (own['state'], own['model'], own['released'], own['days'], own['days_use']) == \
+            ('matched', 'GPT-Ada', datetime(2026, 12, 21), 56, 42)
         assert all(r['us']['days'] is None or r['us']['days'] > 0 for r in rows.values())
 
-    def test_a_model_its_lab_says_shipped_maps_to_that_release(self):
-        """Model 3 shipped as Fable 5.2 (Risk Update, Dec 2026), whose ECI is under
-        its estimate; the rest map to the first release at their ECI."""
-        assert m_eci._rl_shipped_as() == {'Model 3 Early': 'Claude Fable 5.2',
-                                          'Model 3': 'Claude Fable 5.2'}
-        rows = {r['model']: r for r in m_eci._rl_lead_rows()}
-        m3 = rows['Model 3']['own']
-        assert m3['same'] and m3['model'] == 'Claude Fable 5.2' and m3['eci'] < rows['Model 3']['eci']
-        for r in rows.values():
+    def test_models_with_a_known_release_are_not_matched_on_score(self):
+        """Anthropic says what Models 3 and 6 became, so they count to their own
+        release; the rest count to the first release at their ECI."""
+        named = {r['model']: (r['epoch_model'], r['days_use']) for r in m_eci._rl_named_rows()}
+        assert named == {'Model 3 Early': ('Claude Fable 5.2', 62),
+                         'Model 3': ('Claude Fable 5.2', 49),
+                         'Model 6': ('Claude Opus 5.6', 45)}
+        rows = m_eci._rl_lead_rows()
+        assert not set(named) & {r['model'] for r in rows}
+        for r in rows:
             assert r['index'] - r['gap'] == pytest.approx(r['eci'])
             for v in (r['own'], r['us']):
-                assert v['state'] == 'open' or v['same'] or v['eci'] >= r['eci']
+                assert v['state'] == 'open' or v['eci'] >= r['eci']
 
     def test_piecewise_breaks_at_the_named_model_else_at_the_best_fit(self):
         fr = [{"date": datetime(2025, m, 1), "eci_score": float(s),

@@ -503,44 +503,23 @@ class TestLabAccelTab:
 
 
 class TestReleaseLagTab:
-    def test_it_shows_both_labs_leads_and_waits(self):
+    def test_it_answers_same_model_and_as_good_apart(self):
         at = _fresh_app()
         at.run()
         _switch_tab(at, "Release Lag")
         _assert_no_error(at, "Release Lag")
-        labels = [str(m.label) for m in at.metric]
-        assert {"Lead over any US release", "Anthropic's lead over its own",
-                "OpenAI's lead over its own"} <= set(labels)
-        inner = next(t.value for t in at.table if "Internal model" in t.value.columns)
-        rows = inner.set_index("Internal model")
-        assert {"Gacrux", "Model 7"} <= set(rows.index)
-        assert rows.loc["Model 3", "Matched on"] == "Lab's statement"
-        assert rows.loc["Gacrux", "Matched on"] == "Score"
-        assert rows.loc["Gacrux", "Maps to (ECI)"].startswith("GPT-Ada (")
-        waits = next(t.value for t in at.table if "Release" in t.value.columns)
-        assert set(waits["Lab"]) == {"OpenAI", "Anthropic"}
-        row = waits[waits["Release"] == "Claude Fable 5.2 (internally Model 3 Early)"].iloc[0]
-        assert int(row["Days, training to release (est.)"]) == 75
         assert _qp(at, "tab") == ["releaselag"]
-        for view, own, other in (("OpenAI", "Gacrux", "Model 7"), ("Anthropic", "Model 7", "Gacrux")):
-            at.radio(key="rl_view").set_value(view).run()
-            _assert_no_error(at, f"Release Lag / {view}")
-            for chart in at.get("plotly_chart")[:2]:     # the mapping, then the frontiers
-                assert own in chart.proto.spec and other not in chart.proto.spec
-
-    def test_frontiers_chart_carries_its_gap_hover(self):
-        """The trained and released lines ride on the chart for the gap bars
-        (`_render_gap_hover`): the trained line never below the released."""
-        import json
-        at = _fresh_app()
-        at.run()
-        _switch_tab(at, "Release Lag")
-        g = next(json.loads(c.proto.spec)["layout"]["meta"]["vpGap"]
-                 for c in at.get("plotly_chart") if "vpGap" in c.proto.spec)
-        assert len(g["top"]) > 10 and len(g["bottom"]) > 10
-        for x, y in g["bottom"]:
-            above = [ty for tx, ty in g["top"] if tx <= x]
-            assert above and max(above) >= y - 1e-6
+        assert [str(m.label) for m in at.metric] == [
+            "Until the same model is released", "Until Anthropic releases one as good",
+            "Until OpenAI releases one as good"]
+        rel = at.dataframe[0].value.set_index("Released as")
+        assert set(rel["Lab"]) == {"OpenAI", "Anthropic"} and len(rel) >= 35
+        assert rel.loc["Claude Fable 5.2", "Internal name"] == "Model 3 Early, Model 3"
+        assert rel.loc["Claude Opus 5.6", "Internal name"] == "Model 6"
+        # Each lab's internal models are matched to its own releases only.
+        ours, theirs = (c.proto.spec for c in at.get("plotly_chart")[1:3])
+        assert "Model 7" in ours and "GPT-" not in ours and "Gacrux" not in ours
+        assert "Gacrux" in theirs and "Claude" not in theirs and "Model 7" not in theirs
 
 
 @pytest.mark.parametrize("tab", ["ECI", "METR Horizon", "Remote Labor Index", "Employment", "Revenue"])
