@@ -3563,7 +3563,7 @@ class TestPacingTab:
         assert cards() == china
 
     def test_internal_models_join_the_race_charts_us_line_by_default(self):
-        """Anthropic's internal models are on the drawn US line (which China's
+        """Known internal models are on the drawn US line (which China's
         gap hovers read) unless the toggle is off."""
         import json
         at = self._app()
@@ -3576,7 +3576,7 @@ class TestPacingTab:
         def behind():
             return [v for v in self._state(at)["Behind the US"] if v != "—"]
         assert at.toggle(key="pc_internal").value is True
-        assert "Model 4 (internal)" in us_line()
+        assert "Model 4 (internal)" in us_line() and "Capella (internal)" in us_line()
         # Pause late enough that China's ECI lies between the released
         # frontier and Model 7, where only the internal line covers it.
         _plan(at, start=m_pacing._pc_pause_default_mo() + 8)

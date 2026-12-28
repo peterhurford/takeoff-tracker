@@ -2794,11 +2794,11 @@ def _pc_render_sidebar():
                          "as the mainland alone and as China-accessible (mainland "
                          "+ Chinese labs' sites abroad).")
         st.toggle(
-            "Anthropic internal models", key="pc_internal",
+            "Known internal models", key="pc_internal",
             value=_PC_DEFAULTS["pc_internal"],
-            help="Draws Anthropic's internal models (Mythos Preview, Model 2-4) on "
-                 "the race chart's US line, at their ECI projected from METR's AECI "
-                 "and dated at first internal use, so China's gap reads against "
+            help="Draws Anthropic's internal models (Mythos Preview to Model 7) and "
+                 "OpenAI's (Altair to Gacrux) on the race chart's US line, at their ECI "
+                 "projected from each lab's own index and dated at first internal use, so China's gap reads against "
                  "them. The US projection starts from them either way. "
                  "China has no internal models in the data, and none are left out: "
                  "Chinese labs mostly ship open weights within weeks of a run "

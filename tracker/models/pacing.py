@@ -794,12 +794,12 @@ _PC_END_YEARS = list(range(2027, 2036))
 
 
 def _pc_internal_pts(names=False):
-    """Anthropic's internal models as (first internal use, ECI[, name]) when
-    Pacing's *Anthropic internal models* toggle is on, else none."""
+    """Anthropic's and OpenAI's internal models as (first internal use, ECI[, name]) when
+    Pacing's *Known internal models* toggle is on, else none."""
     if not st.session_state.get("pc_internal", _PC_DEFAULTS["pc_internal"]):
         return []
     return [(m['date'], m['eci_score']) + ((m['display_name'],) if names else ())
-            for m in _eci_internal_models("Anthropic")]
+            for m in _eci_internal_models()]
 
 
 def _pc_when_options(today, end=_PC_HORIZON):
