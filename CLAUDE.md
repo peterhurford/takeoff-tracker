@@ -9,7 +9,7 @@ streamlit run visualize_projection.py    # http://localhost:8501
 ```
 
 After every push to `master`, run `python warm_deploy.py` (background is fine): it waits
-for Streamlit Cloud's redeploy and runs the Takeoff tab once, so the first visitor does not
+until the live page carries the pushed version (`tracker/deploy_version.py`; exit 1 if it never does) and runs the Takeoff tab once, so the first visitor does not
 sit on "step 2 of 4" for a minute or more while numba compiles. `--now` warms without waiting.
 
 ## Random seed
@@ -131,7 +131,7 @@ Metrics, sections and guarding tests per tab: `docs/tabs.md`.
 
 `tracker/` is layered; each module imports only from those above it in this list:
 
-1. Shared helpers: `config` (`N_SAMPLES`, `data_path`), `run_state`, `dates`, `fmt`, `stats`,
+1. Shared helpers: `config` (`N_SAMPLES`, `data_path`), `deploy_version`, `run_state`, `dates`, `fmt`, `stats`,
    `captions`, `widgets`, `today_forward`, `fig_memo`, `backtest`, `tab_names`, `url_state`
 2. `data/` — loaders and hardcoded tables (`_RLI_RAW` in `data/rli.py`, the revenue tables in
    `data/revenue.py`, the RSI tables in `data/rsi.py`); `datasets` — this run's loaded data

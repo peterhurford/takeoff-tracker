@@ -10,7 +10,8 @@ import frontier_thresholds as thresholds
 import takeoff_model as takeoff
 
 from tracker import datasets, run_state
-from tracker.config import _APP_SEED
+from tracker.config import _APP_SEED, DATA_DIR
+from tracker.deploy_version import deploy_version, version_mark
 from tracker.stats import _seeded_rng
 from tracker.today_forward import _render_gap_hover, _today_fwd_toggle, _TODAY_FWD_TABS
 from tracker.tab_names import (
@@ -47,7 +48,10 @@ _RENDER = {
 # Tighten default Streamlit padding, and style the inline hover footnotes
 # `_fn()` emits (see "Caveats belong on the thing they qualify" in docs/conventions.md).
 # The bubble is dark on purpose: it floats above the (light-only) page.
-_STYLE = """<style>
+# Read at import: the package reloads when the code or a data file changes.
+_VERSION = deploy_version(DATA_DIR)
+
+_STYLE = f"<style>{version_mark(_VERSION)}\n" + """
     .block-container { padding-top: 2rem !important; }
     /* The sidebar's tab list (`_active_tab`): small chips with no radio dots,
        packed tight, so the main tabs take a few short rows. */
