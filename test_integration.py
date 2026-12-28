@@ -212,10 +212,12 @@ class TestAsOfRederivesCi:
     so switching it in a session gives what a fresh session there gives."""
 
     @pytest.mark.parametrize("tab,key", [
-        ("metr", "_proj_as_of"), ("eci", "_eci_proj_as_of"), ("rli", "_rli_proj_as_of")])
+        ("metr", "_proj_as_of"), ("eci", "_eci_proj_as_of"), ("rli", "_rli_proj_as_of"),
+        ("revenue", "rev_proj_as_of")])
     def test_switch_matches_fresh_session(self, tab, key):
         def snapshot(at):
-            nums = {w.key: w.value for w in at.sidebar.get("number_input")}
+            nums = {w.key: w.value for kind in ("number_input", "slider")
+                    for w in at.sidebar.get(kind)}
             return nums, [(m.label, m.value) for m in at.metric][:3]
 
         at = _fresh_app()

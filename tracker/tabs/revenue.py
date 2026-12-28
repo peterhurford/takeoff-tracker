@@ -13,7 +13,8 @@ from tracker.fmt import _pc_span
 from tracker.stats import _lognormal_from_ci, fit_line
 from tracker.captions import _fn_caption, _fn_line, _newest, _tab_intro
 from tracker.widgets import (
-    _arrival_row, _default_end_year, _end_year_options, _proj_end, _ss_number_input,
+    _arrival_row, _default_end_year, _end_year_options, _proj_end,
+    _reset_on_as_of_change, _ss_number_input,
 )
 from tracker.today_forward import _add_today_vline, _tf
 from tracker.backtest import _backtest_stats, _backtest_summary, _bt_color_for
@@ -600,6 +601,9 @@ def render_revenue():
     # Anthropic's fit, and the sum's, start once it has caught up with OpenAI.
     _rev_ant_since = _rev_caught_up(oai['dates_fit'], oai['vals_fit'],
                                     ant['dates_fit'], ant['vals_fit'])
+
+    _reset_on_as_of_change("_rev_as_of_seen", _rev_as_of_label, [
+        f"{sr['key']}_{k}" for sr in series for k in ("n_recent", "dt_lo", "dt_hi")])
 
     # Clamp slider session state values if they exceed filtered data length
     for sr in series:
