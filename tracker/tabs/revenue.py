@@ -179,7 +179,8 @@ _REV_N_HELP = ("Points the starting growth is fit to. Default: the last year of 
                "(and the one before), so the fan starts at today's pace, not the faster "
                "early years'. Anthropic's, and the combined line's, start at its first "
                "report after it passed OpenAI (Apr 2026): its faster growth before was "
-               "catch-up, and since then it has grown at about OpenAI's pace.")
+               "catch-up, and since then it has grown at about OpenAI's pace. Moving it "
+               "resets this line's doubling-time inputs to the new fit.")
 _REV_ANT_PRESS_POINT = datetime(2026, 7, 31)
 
 # Growth half-life, 80% CI in years: each projection's growth rate halves this
@@ -258,6 +259,7 @@ def _rev_series_controls(sr, since, fallback_dt):
     sr['n_recent'] = st.slider("Fit to last N points", 3, len(vals_fit),
                                value=_rev_year_n(dates_fit, since), key=f"{key}_n_recent",
                                help=_REV_N_HELP)
+    _reset_on_as_of_change(f"_{key}_n_seen", sr['n_recent'], [f"{key}_dt_lo", f"{key}_dt_hi"])
     _log = np.log2(np.array(vals_fit))
     _days = np.array([(d - dates_fit[0]).days for d in dates_fit], dtype=float)
     _p = fit_line(_days[-sr['n_recent']:], _log[-sr['n_recent']:])
