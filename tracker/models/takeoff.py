@@ -208,7 +208,7 @@ def _tk_uplift_band(centre, spread=takeoff.DEFAULTS["human_uplift_spread"]):
 
 # Compute growth slows from the end of this year, where the largest site's
 # cost (~$340B in 2030 on the projected trend) outruns what lab revenue
-# (`_REV_HALF_LIFE`'s ~$0.46T) and hyperscaler capex can fund;
+# (`_REV_HALF_LIFE`'s ~$0.72T) and hyperscaler capex can fund;
 # `tk_compute_slowdown` sets by how much.
 _TK_COMPUTE_SLOW_YEAR = 2029
 
