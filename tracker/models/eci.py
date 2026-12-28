@@ -710,22 +710,36 @@ def _rl_lead_rows(today=None):
     return sorted(rows, key=lambda r: r['available'])
 
 
-def _rl_frontier_lead(since, today=None):
-    """How far the best US model trained leads the best one released, which is
-    what `us_ship_lag` sets: [(day, days)] from `since` to today, the days being
-    since any US lab's training first passed that day's best release (0 if none
-    had), internal models included, at training finish."""
-    today = today or datetime.now()
-    trained, out = _eci_entity_models("US best", full_window=True, internal=True, trained=True), []
-    released = _eci_entity_models("US best", full_window=True, internal=False, trained=False)
-    d = since
-    while d <= today:
-        best = max(m['eci_score'] for m in released if m['date'] <= d)
-        first = min((m['date'] for m in trained
-                     if m['eci_score'] > best + 1e-6 and m['date'] <= d), default=d)
-        out.append((d, (d - first).days))
-        d += timedelta(days=1)
+def _rl_release_leads(since):
+    """For each US release since `since` that set a new best ECI, how long before it
+    a US lab had finished training a model as good: [(name, days)]. What
+    `us_ship_lag` sets, which the forecasts add to the days since the release, so
+    this stops at the release day."""
+    trained = _eci_entity_models("US best", full_window=True, internal=True, trained=True)
+    out, best = [], float('-inf')
+    for m in sorted(_eci_entity_models("US best", full_window=True, internal=False,
+                                       trained=False), key=lambda m: m['date']):
+        if m['eci_score'] <= best:
+            continue
+        best = m['eci_score']
+        if m['date'] >= since:
+            first = min((t['date'] for t in trained if t['eci_score'] >= best - 1e-6
+                         and t['date'] <= m['date']), default=m['date'])
+            out.append((m['display_name'], (m['date'] - first).days))
     return out
+
+
+def _rl_level_leads(since):
+    """The same lag by capability: days from the first US model trained to the first
+    released at each 0.1 ECI between the best release at `since` and the best now."""
+    trained = _eci_entity_models("US best", full_window=True, internal=True, trained=True)
+    released = _eci_entity_models("US best", full_window=True, internal=False, trained=False)
+    lo = max(m['eci_score'] for m in released if m['date'] <= since)
+    hi = max(m['eci_score'] for m in released)
+
+    def first(models, x):
+        return min(m['date'] for m in models if m['eci_score'] >= x)
+    return [(first(released, x) - first(trained, x)).days for x in np.arange(lo + 0.1, hi, 0.1)]
 
 
 def _rl_median(days):

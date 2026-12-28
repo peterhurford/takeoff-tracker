@@ -9,7 +9,7 @@ import streamlit as st
 # ran restricted first); Chinese labs, mostly open-weight, ship soon after
 # the run ends. App-wide sidebar settings, drawn on Takeoff and Pacing
 # (`_ship_lag_inputs`); every date there is on trained models.
-_SHIP_LAG_DEFAULTS = {"us_ship_lag": 70, "cn_ship_lag": 21}
+_SHIP_LAG_DEFAULTS = {"us_ship_lag": 60, "cn_ship_lag": 21}
 _SHIP_LAG_MAX = 365
 
 

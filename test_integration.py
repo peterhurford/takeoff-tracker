@@ -27,6 +27,7 @@ from tracker import captions
 from tracker import datasets
 from tracker import dates as tr_dates
 from tracker import fmt
+from tracker import ship_lag
 from tracker import tab_names
 from tracker import widgets
 from tracker.data import datacenters as d_datacenters
@@ -4919,7 +4920,9 @@ class TestPacingTab:
         assert abs(s_rel - s_con) <= 1
         clock = next(m.help for m in at.metric if "paused US frontier" in str(m.label))
         assert "Dates are model releases" in clock
-        assert "China's dates sit 49 days nearer" in clock
+        lags = ship_lag._SHIP_LAG_DEFAULTS
+        assert (f"China's dates sit {lags['us_ship_lag'] - lags['cn_ship_lag']} days nearer"
+                in clock)
 
     def test_a_longer_us_release_lag_raises_the_trained_bar(self):
         """The bar is the best model the US has trained by the pause: the

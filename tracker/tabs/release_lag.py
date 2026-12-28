@@ -9,15 +9,15 @@ import streamlit as st
 from tracker.captions import _fn_caption, _newest, _tab_intro
 from tracker.ship_lag import _ship_lag
 from tracker.models.eci import (
-    _AECI_FINISH_LEAD, _eci_snapshot_lag_days, _rl_frontier_lead, _rl_lead_rows, _rl_leads,
-    _rl_median, _rl_release_rows,
+    _AECI_FINISH_LEAD, _eci_snapshot_lag_days, _rl_lead_rows, _rl_leads, _rl_level_leads,
+    _rl_median, _rl_release_leads, _rl_release_rows,
 )
 from tracker.tabs.eci import _ECI_INTERNAL_RGB
 
 _RL_LABS = ("Anthropic", "OpenAI")
 _RL_SOURCE = {"OpenAI": "OpenAI's report", "METR": "METR's chart", "Anthropic": "Anthropic's chart"}
 _RL_INDEX = {"Anthropic": "AECI", "OpenAI": "OECI"}
-_RL_LEAD_FROM = datetime(2026, 8, 1)   # the months the 70-day setting is checked on
+_RL_LEAD_FROM = datetime(2026, 8, 1)   # the US lag setting is measured from here
 
 
 def _day(d):
@@ -122,13 +122,19 @@ def render_release_lag():
                    "points higher than the earlier one, so its shift is larger too.")
     with st.expander("Training dates, and the lag used in Takeoff and Pacing"):
         lead, lag = _AECI_FINISH_LEAD.days, _ship_lag('us')
-        ahead = [n for _, n in _rl_frontier_lead(_RL_LEAD_FROM, today)]
+        ahead, levels = _rl_release_leads(_RL_LEAD_FROM), _rl_level_leads(_RL_LEAD_FROM)
+        mean = lambda v: sum(v) / len(v)
         st.markdown(
             f"**The {lag:.0f}-day lag** is how far the best model any US lab has trained runs ahead "
-            f"of the best any has released. It is a round number set by hand. As a check: in "
-            "mid-October 2026 the best release was GPT-6 Astra, and a better model, Electra, had "
-            "finished training about 81 days before. Doing that for every day since "
-            f"{_RL_LEAD_FROM:%B %Y} averages {sum(ahead) / len(ahead):.0f} days.\n\n"
+            "of the best any has released. It is a round number, set between two measurements "
+            f"since {_RL_LEAD_FROM:%B %Y}:\n"
+            "- When a new best model came out, a US lab had finished training one as good "
+            f"**{mean([n for _, n in ahead]):.0f} days** earlier on average ("
+            + ", ".join(f"{name} {n}" for name, n in ahead) + ").\n"
+            "- Each level of capability (ECI) reached in that time was released "
+            f"**{mean(levels):.0f} days** after it was first trained, on average.\n\n"
+            "Before July 2026 the first figure was only 15 to 21 days, and both rest on the assumed "
+            "training dates below.\n\n"
             f"**Training dates** are mostly assumed: {lead} days before first internal use, since "
             "labs rarely publish them. The ECI tab uses these rules:")
         other = _eci_snapshot_lag_days()
