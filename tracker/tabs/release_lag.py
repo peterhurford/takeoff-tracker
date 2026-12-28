@@ -216,7 +216,7 @@ def render_release_lag():
             f"The {lead} days are assumed, on thin evidence.",
             ("thin evidence", "METR says Model 2 finished in July 2026 and most staff had it on Aug "
              "6: 6 to 36 days. Model 4 finished in September or October and was in use on Sep 25: "
-             "24 days at most. Anthropic's Model 8 finished Dec 3, 2026 and staff were using "
-             "it within its 14-day waiting period. GPT-5.5 reportedly finished pretraining ~Mar 24, "
+             "24 days at most. Anthropic says Model 8 finished on Dec 3, 2026, and its waiting-period "
+             "policy covers staff use from Dec 4: about a day. GPT-5.5 reportedly finished pretraining ~Mar 24, "
              "2026, 16 days before internal deployment, with post-training still to come. Both "
              "labs also use unfinished versions internally."))
