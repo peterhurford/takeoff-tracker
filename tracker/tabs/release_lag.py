@@ -9,174 +9,102 @@ import streamlit as st
 from tracker.captions import _fn_caption, _newest, _tab_intro
 from tracker.ship_lag import _ship_lag
 from tracker.models.eci import (
-    _AECI_FINISH_LEAD, _AECI_FINISH_MAX, _eci_snapshot_lag_days, _rl_lead_rows, _rl_leads, _rl_median,
-    _rl_release_rows,
+    _AECI_FINISH_LEAD, _eci_snapshot_lag_days, _rl_frontier_lead, _rl_lead_rows, _rl_leads,
+    _rl_median, _rl_release_rows,
 )
 from tracker.tabs.eci import _ECI_INTERNAL_RGB
 
 _RL_LABS = ("Anthropic", "OpenAI")
 _RL_SOURCE = {"OpenAI": "OpenAI's report", "METR": "METR's chart", "Anthropic": "Anthropic's chart"}
 _RL_INDEX = {"Anthropic": "AECI", "OpenAI": "OECI"}
+_RL_LEAD_FROM = datetime(2026, 8, 1)   # the months the 70-day setting is checked on
 
 
 def _day(d):
     return f"{d:%b %d, %Y}"
 
 
-def _rl_wait_fig(rows):
-    """Days from first internal use to release, by release date and lab; the
-    longest waits named."""
-    named = {r['epoch_model'] for r in sorted(rows, key=lambda r: -r['days_use'])[:5]}
-    fig = go.Figure()
-    for lab in _RL_LABS:
-        rs = [r for r in rows if r['lab'] == lab]
-        fig.add_trace(go.Scatter(
-            x=[r['released'] for r in rs], y=[r['days_use'] for r in rs],
-            mode='markers+text', name=lab, cliponaxis=False, textposition='top center', textfont=dict(size=11),
-            marker=dict(size=10, color=_ECI_INTERNAL_RGB[lab][0],
-                        line=dict(color='white', width=1.5)),
-            text=[r['epoch_model'].removeprefix("Claude ") if r['epoch_model'] in named else ""
-                  for r in rs],
-            hoverinfo='text',
-            hovertext=[f"<b>{r['epoch_model']}</b>"
-                       + (f" (internally {', '.join(r['internal_names'])})"
-                          if r['internal_names'] else "") + f"<br>{r['days_use']} days: internal use "
-                       f"{_day(r['available'])}, released {_day(r['released'])}" for r in rs]))
-    fig.update_layout(height=360, margin=dict(l=10, r=10, t=10, b=10), hovermode='closest',
-                      yaxis=dict(title="Days, first internal use to release", rangemode='tozero'),
-                      legend=dict(orientation='h', y=1.02, yanchor='bottom', x=0))
-    return fig
+def _rl_label(r):
+    if r['state'] == 'open':
+        return f"{r['days_use']} days so far" + ("" if r['eci'] else ", no score published")
+    if r['state'] == 'behind':
+        return f"{r['release']} was already as good"
+    return f"{r['days_use']} days, " + ("released as " if r['same'] else "matched by ") + r['release']
 
 
-def _rl_equal_fig(lab, rows, today):
-    """One line per internal model of `lab`: first internal use (diamond) to the
-    lab's own first release at least as capable (circle)."""
-    color, rs = _ECI_INTERNAL_RGB[lab][0], [(r, r['own']) for r in rows if r['lab'] == lab]
-    x, y = [], []
-    for r, v in rs:
-        if v['state'] != 'behind':
-            x += [r['available'], v['released'] or today, None]
-            y += [r['model'], r['model'], None]
-    fig = go.Figure(go.Scatter(x=x, y=y, mode='lines', hoverinfo='skip',
-                               line=dict(color=color, width=2.5)))
+def _rl_hover(r):
+    score = f"ECI ~{r['eci']:.1f}" if r['eci'] else "no score published"
+    return (f"<b>{r['model']}</b> · {score}<br>first used {_day(r['available'])}"
+            + (f"<br><b>{r['release']}</b> · ECI {r['release_eci']:.1f}"
+               f"<br>released {_day(r['released'])}" if r['release'] else "<br>nothing as good released yet"
+               if r['eci'] else ""))
+
+
+def _rl_fig(lab, rows, today):
+    """One bar per internal model of `lab`: first internal use to its release, or
+    the lab's first as good. Both labs' charts share one time axis."""
+    color, rs = _ECI_INTERNAL_RGB[lab][0], [r for r in rows if r['lab'] == lab]
+    end = [r['available'] if r['state'] == 'behind' else r['released'] or today for r in rs]
+    names, hover = [r['model'] for r in rs], [_rl_hover(r) for r in rs]
+    fig = go.Figure(go.Bar(
+        orientation='h', y=names, base=[r['available'] for r in rs], width=0.32,
+        x=[(e - r['available']).total_seconds() * 1000 for e, r in zip(end, rs)],
+        marker_color=color, hoverinfo='text', hovertext=hover))
     fig.add_trace(go.Scatter(
-        x=[r['available'] for r, _ in rs], y=[r['model'] for r, _ in rs],
-        mode='markers', hoverinfo='text',
-        marker=dict(size=12, symbol='diamond', color=color, line=dict(color='white', width=1.5)),
-        hovertext=[f"<b>{r['model']}</b> · ECI ~{r['eci']:.0f}<br>first used inside {lab} "
-                   f"{_day(r['available'])}" for r, _ in rs]))
-    fig.add_trace(go.Scatter(
-        x=[r['available'] if v['state'] == 'behind' else v['released'] or today for r, v in rs],
-        y=[r['model'] for r, _ in rs], mode='markers+text',
-        cliponaxis=False, textposition='middle right', textfont=dict(size=12), hoverinfo='text',
-        marker=dict(size=[10 if v['state'] == 'matched' else 0.1 for _, v in rs],
-                    color='white', line=dict(color=color, width=2.5)),
-        text=["\u2003" * (2 if v['state'] == 'behind' else 1)
-              + {'open': f"nothing as good yet, {v['days_use']} days so far",
-                 'behind': f"{v['model']} was already as good"}.get(
-                     v['state'], f"{v['days_use']} days, {v['model']}") for _, v in rs],
-        hovertext=[f"<b>{v['model']}</b> · ECI {v['eci']:.0f}<br>released {_day(v['released'])}"
-                   if v['released'] else "" for _, v in rs]))
-    # Both labs' charts share one time axis, so their lines compare by eye.
-    fig.update_layout(height=60 + 32 * len(rs), margin=dict(l=130, r=10, t=10, b=10),
+        x=end, y=names, mode='text', cliponaxis=False, text=["\u2002" + _rl_label(r) for r in rs],
+        textposition='middle right', textfont=dict(size=13), hoverinfo='text', hovertext=hover))
+    fig.update_layout(height=50 + 30 * len(rs), margin=dict(l=130, r=10, t=5, b=10),
                       hovermode='closest', showlegend=False,
-                      xaxis=dict(range=[rows[0]['available'] - timedelta(days=7),
-                                        today + timedelta(days=95)]),
-                      yaxis=dict(automargin=False, categoryorder='array',
-                                 categoryarray=[r['model'] for r, _ in reversed(rs)]))
+                      xaxis=dict(type='date', range=[rows[0]['available'] - timedelta(days=7),
+                                                     today + timedelta(days=110)]),
+                      yaxis=dict(automargin=False, showgrid=False, categoryorder='array',
+                                 categoryarray=names[::-1]))
     return fig
 
 
 def render_release_lag():
     today = datetime.now()
-    waits, leads = _rl_release_rows(), _rl_lead_rows(today)
-    year = max(r['released'].year for r in waits)
-    recent = [r for r in waits if r['released'].year == year]
-    same = _rl_median([r['days_use'] for r in recent])
-    own = {lab: _rl_median(_rl_leads('own', lab, leads, 'days_use')) for lab in _RL_LABS}
+    rows, waits = _rl_lead_rows(today), _rl_release_rows()
+    typical = {lab: _rl_median(_rl_leads(lab, rows, 'days_use')) for lab in _RL_LABS}
     _tab_intro("Release Lag",
-               "**Labs use new models internally before anyone else can. How long before?** "
-               "It depends on the question. A model that ships reaches the public a median "
-               f"**{same:.0f} days** after its lab starts using it. But for the internal models "
-               "that no lab has tied to a release, it takes longer until the same lab releases "
-               f"something as good: a median **{own['Anthropic']:.0f} days** at Anthropic and "
-               f"**{own['OpenAI']:.0f}** at OpenAI.",
-               through=[("Internal models", _newest(r['available'] for r in leads)),
+               "**How long do labs use a model internally before the public gets it, or one as "
+               f"good?** Typically **{typical['Anthropic']:.0f} days** at Anthropic and "
+               f"**{typical['OpenAI']:.0f}** at OpenAI.",
+               through=[("Internal models", _newest(r['available'] for r in rows)),
                         ("Releases", _newest(r['released'] for r in waits))])
-    cols = st.columns(3)
-    cols[0].metric("Until the same model is released", f"{same:.0f} days",
-                   help=f"Median over {year}'s {len(recent)} dated releases, first internal use to "
-                        "release. " + "; ".join(
-                            f"{lab} {_rl_median([r['days_use'] for r in recent if r['lab'] == lab]):.0f}"
-                            for lab in _RL_LABS) + ".")
-    for col, lab in zip(cols[1:], _RL_LABS):
-        n = len(_rl_leads('own', lab, leads))
-        col.metric(f"Until {lab} releases one as good", f"{own[lab]:.0f} days",
-                   help=f"Median over {n} {lab} internal models, first internal use to {lab}'s "
-                        "first release with at least their ECI. Models nothing has matched yet, "
-                        "or that a release already matched when first used, are left out.")
-
-    st.subheader("1. The same model: from internal use to release")
-    st.markdown(
-        "Each dot is one released model. Its height is the days between the lab's staff first "
-        "using it and its release.")
-    st.plotly_chart(_rl_wait_fig(waits), width="stretch")
-    st.dataframe(pandas.DataFrame([{
-        "Released as": r['epoch_model'], "Internal name": ", ".join(r['internal_names']) or "not given",
-        "Lab": r['lab'], "First used internally": _day(r['available']),
-        "Released": _day(r['released']), "Days": r['days_use'],
-        "First-use date from": _RL_SOURCE[r['source']]} for r in reversed(waits)]),
-        hide_index=True, width="stretch", height=390)
-    st.caption(
-        "**Where the dates come from.** OpenAI: the data behind the capability chart in its "
-        "[December 2026 report](https://openai.com/index/research-acceleration-jagged-frontier/). "
-        "Anthropic: the chart in [METR's November 2026 assessment]"
-        "(https://metr.org/blog/2026-11-05-anthropic-ai-rd-acceleration-assessment), read off to "
-        "within a day or so, when a model became available to most staff; Opus 5.6 is from "
-        "Anthropic's own chart. Release dates are Epoch's. "
-        "**Internal names:** Anthropic has said what Models 3 and 6 became. OpenAI lists its "
-        "releases under their public names, and has not said whether any of its seven star-named "
-        "models, Altair to Gacrux, was released. With two names, the days count from the first.")
-
-    st.subheader("2. Internal models with no known release: until the lab ships one as good")
-    st.markdown(
-        "We cannot say when these models themselves shipped, or if they did. So we ask when the "
-        "**same lab** released **one at least as capable**, by score on Epoch's index (ECI). Each "
-        "line runs from first internal use (diamond) to that release (circle).")
     for lab in _RL_LABS:
-        st.markdown(f"**{lab}**: median {own[lab]:.0f} days")
-        st.plotly_chart(_rl_equal_fig(lab, leads, today), width="stretch")
+        st.subheader(f"{lab}'s internal models")
+        st.plotly_chart(_rl_fig(lab, rows, today), width="stretch")
     _fn_caption(
-        "The release named is as good, not the same model. Some OpenAI dates are first tests.",
-        ("first tests", "For five of OpenAI's seven (all but Deneb and Electra) it gives only the "
-         "first recorded evaluation, so internal use may have begun later."),
-        ("as good", "Internal models' ECI is estimated to within a point or so, and releases often "
-         "sit that close together, so the release named can be off by one."),
-        ("release", "GPT-Ada counts as a release though only selected partners have it. Mythos "
-         "Preview also went only to selected users, but Epoch does not score it as a release."))
+        "Each bar starts when staff first used the model. It ends when the lab released it "
+        "(\"released as\") or, if the lab hasn't said, when it first released one scoring as high "
+        "(\"matched by\").",
+        ("first used", "For five of OpenAI's seven (all but Deneb and Electra) this is the first "
+         "recorded test. OpenAI has not said whether any of the seven was released."),
+        ("scoring as high", "On Epoch's index (ECI), estimated to within a point or so, so the "
+         "match can be off by one release."))
 
-    lag, lead = _ship_lag('us'), _AECI_FINISH_LEAD.days
-    any_use = _rl_median(_rl_leads('us', rows=leads, days='days_use'))
-    st.subheader(f"3. How this relates to the {lag:.0f}-day lag in Takeoff and Pacing")
-    st.markdown(
-        f"That setting asks a third question: how far the best model **any US lab has finished "
-        f"training** is ahead of the best one **any US lab has released**. So it counts from the "
-        f"end of training, and it lets any US lab's release close the gap. **The {lead} days from "
-        "end of training to first internal use are our assumption, not a published figure.** We "
-        f"think 0 to {_AECI_FINISH_MAX.days} is plausible, which would put the last row at roughly "
-        f"{any_use:.0f} to {any_use + _AECI_FINISH_MAX.days:.0f} days.")
-    st.table([{"Median days until": what, "From first internal use": f"{use:.0f}",
-               "From end of training (est.)": f"{fin:.0f}"} for what, use, fin in (
-        [(f"The same model is released ({year})", same, _rl_median([r['days'] for r in recent]))]
-        + [(f"{lab} releases one as good", own[lab], _rl_median(_rl_leads('own', lab, leads)))
-           for lab in _RL_LABS]
-        + [(f"Any US lab releases one as good (what the {lag:.0f}-day setting stands for)",
-            any_use,
-            _rl_median(_rl_leads('us', rows=leads)))])])
-
-    st.subheader("How the estimates are made")
-    with st.expander("How we score an internal model on ECI"):
-        eg = next(r for r in reversed(leads) if r['own']['state'] == 'matched')
+    st.subheader("Details")
+    recent = [r['days_use'] for r in waits if r['released'].year == waits[-1]['released'].year]
+    with st.expander("First use and release dates for every released model"):
+        st.markdown(f"Most releases are quick: a median {_rl_median(recent):.0f} days in "
+                    f"{waits[-1]['released'].year}. The models above are the few their labs "
+                    "singled out as internal.")
+        st.dataframe(pandas.DataFrame([{
+            "Released as": r['epoch_model'], "Internal name": ", ".join(r['internal_names']),
+            "Lab": r['lab'], "First used": _day(r['available']), "Released": _day(r['released']),
+            "Days": r['days_use'], "First-use date from": _RL_SOURCE[r['source']]}
+            for r in reversed(waits)]), hide_index=True, width="stretch")
+        st.caption(
+            "Sources: [OpenAI's December 2026 report]"
+            "(https://openai.com/index/research-acceleration-jagged-frontier/), "
+            "[METR's November 2026 assessment of Anthropic]"
+            "(https://metr.org/blog/2026-11-05-anthropic-ai-rd-acceleration-assessment) (read off "
+            "its chart, to a day or so), and Anthropic's own chart for Opus 5.6. Release dates are "
+            "Epoch's.")
+    with st.expander("How internal models are scored"):
+        scored = [r for r in rows if r['eci'] and not r['same']]
+        eg = next(r for r in reversed(scored) if r['state'] == 'matched')
         st.markdown(
             "Epoch has not tested these models, but each lab scores them on its own version of the "
             "index (Anthropic's AECI, OpenAI's OECI). Those run a little above or below ECI. So we "
@@ -189,14 +117,20 @@ def render_release_lag():
                    "Lab's score": f"{r['index']:.1f}" + ("*" if r['refit'] else ""),
                    "Shift": f"{-r['gap']:+.1f}".replace("-0.0", "0.0"),
                    "Shift taken from": r['gap_from'] or "Trend of Claude models",
-                   "ECI (est.)": f"{r['eci']:.1f}"} for r in reversed(leads)])
+                   "ECI (est.)": f"{r['eci']:.1f}"} for r in reversed(scored)])
         st.caption("\\* On Anthropic's December 2026 version of AECI, which reads recent models 2-3 "
                    "points higher than the earlier one, so its shift is larger too.")
-    with st.expander("How we date the end of training"):
+    with st.expander("Training dates, and the lag used in Takeoff and Pacing"):
+        lead, lag = _AECI_FINISH_LEAD.days, _ship_lag('us')
+        ahead = [n for _, n in _rl_frontier_lead(_RL_LEAD_FROM, today)]
         st.markdown(
-            f"Labs rarely publish it, so we assume training ends about {lead} days before first "
-            "internal use. The ECI tab's *Date at training finish* uses these "
-            "rules:")
+            f"**The {lag:.0f}-day lag** is how far the best model any US lab has trained runs ahead "
+            f"of the best any has released. It is a round number set by hand. As a check: in "
+            "mid-October 2026 the best release was GPT-6 Astra, and a better model, Electra, had "
+            "finished training about 81 days before. Doing that for every day since "
+            f"{_RL_LEAD_FROM:%B %Y} averages {sum(ahead) / len(ahead):.0f} days.\n\n"
+            f"**Training dates** are mostly assumed: {lead} days before first internal use, since "
+            "labs rarely publish them. The ECI tab uses these rules:")
         other = _eci_snapshot_lag_days()
         st.table([
             {"Models": "Anthropic's, in METR's assessment",
@@ -213,7 +147,7 @@ def render_release_lag():
             {"Models": "Chinese releases", "Training finish": f"Release, less {_ship_lag('cn'):.0f} days",
              "Rests on": "The China lag setting; no Chinese lab has published dates"}])
         _fn_caption(
-            f"The {lead} days are assumed, on thin evidence.",
+            f"The {lead} days rest on thin evidence.",
             ("thin evidence", "METR says Model 2 finished in July 2026 and most staff had it on Aug "
              "6: 6 to 36 days, though an early version was in use on Jul 9. Model 4 finished in September or October and was in use on Sep 25: "
              "24 days at most. Anthropic says Model 8 finished on Dec 3, 2026, and its waiting-period "

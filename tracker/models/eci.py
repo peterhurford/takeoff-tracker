@@ -655,49 +655,77 @@ def _tk_trained_frontier(since=datetime(2023, 6, 1)):
     return out
 
 
-def _rl_leads(key, lab=None, rows=None, days='days'):
-    """Days each internal model (or one `lab`'s) led the first release at its
-    ECI, its own lab's ('own') or any US lab's ('us'), matched ones only: from
-    training finish ('days') or first internal use ('days_use')."""
-    return [r[key][days] for r in rows or _rl_lead_rows()
-            if r[key]['state'] == 'matched' and lab in (None, r['lab'])]
+def _rl_leads(lab, rows=None, days='days'):
+    """Days from each of `lab`'s internal models to its release, or the lab's
+    first as good, where there is one: from training finish ('days') or first
+    internal use ('days_use')."""
+    return [r[days] for r in rows or _rl_lead_rows()
+            if r['state'] == 'matched' and r['lab'] == lab]
+
+
+# In use inside its lab but with no score published, so nothing can match it yet:
+# (lab, model, first use). Model 8 finished training Dec 3, 2026, and Anthropic's
+# waiting-period policy covers its output from that day. Drop it here once
+# `anthropic_aeci.csv` has a score.
+_RL_UNSCORED = (("Anthropic", "Model 8", datetime(2026, 12, 3)),)
 
 
 def _rl_lead_rows(today=None):
-    """Each internal model not known to have been released (`_rl_named_rows` are)
-    against the releases at or above its ECI, its own lab's ('own') and any US
-    lab's ('us'), each {'state', 'model', 'eci', 'released', 'days', 'days_use'}:
-    'matched' by the first one, days from its estimated training finish and
-    from its first internal use; 'open' while there is none, days so far;
-    'behind' if one was already out at that first use, so it never led. 'index'
-    less 'gap' is its ECI, the gap being `gap_from`'s (None: Claude's trend)."""
+    """Each known internal model and what its own lab released, by first internal
+    use. 'state' is 'matched' by the release its lab says it became
+    (`_rl_named_rows`, 'same' True), else by the lab's first at or above its ECI; 'open' while there is none, days so far; 'behind'
+    if one was already out. 'index' less 'gap' is an estimated ECI, the gap
+    being `gap_from`'s (None: Claude's trend). 'eci' is None in `_RL_UNSCORED`."""
     today = today or datetime.now()
-    fin, named = _eci_training_finish(), {r['model'] for r in _rl_named_rows()}
+    fin, named = _eci_training_finish(), {r['model']: r for r in _rl_named_rows()}
     how = {r['model']: r for r in _metr_on_eci() + _oeci_internal_on_eci()}
     pool = {k: _eci_entity_models(k, full_window=True, internal=False, trained=False)
-            for k in ("Anthropic", "OpenAI", "US best")}
+            for k in ("Anthropic", "OpenAI")}
+    epoch = {m['version']: m['eci'] for m in _eci_rows_by_version()}
 
-    def lead(m, t, models):
-        first = min((p for p in models if p['eci_score'] >= m['eci_score']),
-                    key=lambda p: p['date'], default=None)
-        end = first['date'] if first else today
-        behind = end < m['date']
-        return {'state': 'open' if first is None else 'behind' if behind else 'matched',
-                'model': first and first['display_name'], 'eci': first and first['eci_score'],
-                'released': first and first['date'],
-                'days': None if behind else (end - t).days,
-                'days_use': None if behind else (end - m['date']).days}
-    rows = []
+    def row(lab, name, use, t, release, end, same=False, **kw):
+        behind = end < use
+        return dict(kw, lab=lab, model=name, available=use, trained=t, release=release, same=same,
+                    released=end if release else None,
+                    state='open' if release is None else 'behind' if behind else 'matched',
+                    days=None if behind else (end - t).days,
+                    days_use=None if behind else (end - use).days)
+    rows = [row('Anthropic', k, r['available'], fin.get(f"{k} (internal)", fin[r['epoch_model']]),
+                r['epoch_model'], r['released'], same=True,
+                eci=how[k]['eci'] if k in how else epoch[r['epoch_model']],
+                release_eci=epoch[r['epoch_model']]) for k, r in named.items()]
+    rows += [row(lab, k, use, use, None, today, eci=None, release_eci=None)
+             for lab, k, use in _RL_UNSCORED]
     for m in _eci_internal_models():
         if m['name'] in named:
             continue
-        t, h = fin[m['display_name']], how[m['name']]
-        rows.append({'lab': m['organization'], 'model': m['name'], 'eci': m['eci_score'],
-                     'index': h['index'], 'gap': h['index'] - h['eci'], 'gap_from': h['gap_from'],
-                     'refit': h.get('refit', False), 'trained': t, 'available': m['date'],
-                     'own': lead(m, t, pool[m['organization']]),
-                     'us': lead(m, t, pool["US best"])})
+        first = min((p for p in pool[m['organization']] if p['eci_score'] >= m['eci_score']),
+                    key=lambda p: p['date'], default=None)
+        h = how[m['name']]
+        rows.append(row(
+            m['organization'], m['name'], m['date'], fin[m['display_name']],
+            first and first['display_name'], first['date'] if first else today,
+            eci=m['eci_score'], release_eci=first and first['eci_score'], index=h['index'],
+            gap=h['index'] - h['eci'], gap_from=h['gap_from'], refit=h.get('refit', False)))
     return sorted(rows, key=lambda r: r['available'])
+
+
+def _rl_frontier_lead(since, today=None):
+    """How far the best US model trained leads the best one released, which is
+    what `us_ship_lag` sets: [(day, days)] from `since` to today, the days being
+    since any US lab's training first passed that day's best release (0 if none
+    had), internal models included, at training finish."""
+    today = today or datetime.now()
+    trained, out = _eci_entity_models("US best", full_window=True, internal=True, trained=True), []
+    released = _eci_entity_models("US best", full_window=True, internal=False, trained=False)
+    d = since
+    while d <= today:
+        best = max(m['eci_score'] for m in released if m['date'] <= d)
+        first = min((m['date'] for m in trained
+                     if m['eci_score'] > best + 1e-6 and m['date'] <= d), default=d)
+        out.append((d, (d - first).days))
+        d += timedelta(days=1)
+    return out
 
 
 def _rl_median(days):

@@ -1396,11 +1396,19 @@ class TestEciGap:
     def test_a_model_already_beaten_at_first_use_has_no_lead(self):
         """GPT-5.2 Pro was out before Altair's first evaluation, so Altair led nobody."""
         rows = {r['model']: r for r in m_eci._rl_lead_rows()}
-        assert rows['Altair']['us']['state'] == rows['Altair']['own']['state'] == 'behind'
-        own = rows['Gacrux']['own']
-        assert (own['state'], own['model'], own['released'], own['days'], own['days_use']) == \
-            ('matched', 'GPT-Ada', datetime(2026, 12, 21), 49, 42)
-        assert all(r['us']['days'] is None or r['us']['days'] > 0 for r in rows.values())
+        assert (rows['Altair']['state'], rows['Altair']['release']) == ('behind', 'GPT-5.2 Pro')
+        assert rows['Altair']['days_use'] is None
+        g = rows['Gacrux']
+        assert (g['state'], g['release'], g['days'], g['days_use']) == ('matched', 'GPT-Ada', 49, 42)
+
+    def test_the_us_lag_default_is_near_the_measured_frontier_lead(self):
+        """`us_ship_lag` is the trained US frontier's lead over the released one:
+        its daily average over Aug-Dec 2026 is within 10 days of the default."""
+        days = [n for _, n in m_eci._rl_frontier_lead(datetime(2026, 8, 1), datetime(2026, 12, 28))]
+        # The worked example Release Lag gives in words.
+        assert dict(m_eci._rl_frontier_lead(datetime(2026, 10, 1), datetime(2026, 10, 15)))[
+            datetime(2026, 10, 15)] == 81
+        assert abs(np.mean(days) - ship_lag._SHIP_LAG_DEFAULTS["us_ship_lag"]) < 10
 
     def test_models_with_a_known_release_are_not_matched_on_score(self):
         """Anthropic says what Models 3 and 6 became, so they count to their own
@@ -1410,11 +1418,11 @@ class TestEciGap:
                          'Model 3': ('Claude Fable 5.2', 49),
                          'Model 6': ('Claude Opus 5.6', 45)}
         rows = m_eci._rl_lead_rows()
-        assert not set(named) & {r['model'] for r in rows}
+        assert {r['model']: (r['release'], r['days_use']) for r in rows if r['same']} == named
         for r in rows:
-            assert r['index'] - r['gap'] == pytest.approx(r['eci'])
-            for v in (r['own'], r['us']):
-                assert v['state'] == 'open' or v['eci'] >= r['eci']
+            if r['eci'] and not r['same']:
+                assert r['index'] - r['gap'] == pytest.approx(r['eci'])
+                assert r['state'] == 'open' or r['release_eci'] >= r['eci']
 
     def test_piecewise_breaks_at_the_named_model_else_at_the_best_fit(self):
         fr = [{"date": datetime(2025, m, 1), "eci_score": float(s),

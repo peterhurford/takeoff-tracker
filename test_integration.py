@@ -505,23 +505,21 @@ class TestLabAccelTab:
 
 
 class TestReleaseLagTab:
-    def test_it_answers_same_model_and_as_good_apart(self):
+    def test_each_labs_models_against_its_own_releases(self):
         at = _fresh_app()
         at.run()
         _switch_tab(at, "Release Lag")
         _assert_no_error(at, "Release Lag")
         assert _qp(at, "tab") == ["releaselag"]
-        assert [str(m.label) for m in at.metric] == [
-            "Until the same model is released", "Until Anthropic releases one as good",
-            "Until OpenAI releases one as good"]
         rel = at.dataframe[0].value.set_index("Released as")
         assert set(rel["Lab"]) == {"OpenAI", "Anthropic"} and len(rel) >= 35
-        assert rel.loc["Claude Fable 5.2", "Internal name"] == "Model 3 Early, Model 3"
         assert rel.loc["Claude Opus 5.6", "Internal name"] == "Model 6"
-        # Each lab's internal models are matched to its own releases only.
-        ours, theirs = (c.proto.spec for c in at.get("plotly_chart")[1:3])
-        assert "Model 7" in ours and "GPT-" not in ours and "Gacrux" not in ours
-        assert "Gacrux" in theirs and "Claude" not in theirs and "Model 7" not in theirs
+        # One chart a lab, its models set only against its own releases.
+        ours, theirs = (c.proto.spec for c in at.get("plotly_chart"))
+        assert "released as Claude Opus 5.6" in ours and "Model 7" in ours
+        assert "GPT-" not in ours and "Gacrux" not in ours
+        assert "so far, no score published" in ours and "ECI ~178.8" in ours    # Models 8 and 7
+        assert "matched by GPT-Ada" in theirs and "Claude" not in theirs
 
 
 @pytest.mark.parametrize("tab", ["ECI", "METR Horizon", "Remote Labor Index", "Employment", "Revenue"])

@@ -5,7 +5,6 @@ import streamlit as st
 from tracker.export_law import _EXPORT_LAW_DEFAULTS, _EXPORT_LAW_KEY, _EXPORT_LAW_URL
 from tracker.widgets import _ss_number_input
 from tracker.ship_lag import _SHIP_LAG_DEFAULTS, _SHIP_LAG_MAX
-from tracker.models.eci import _rl_leads, _rl_median, _rl_model_days
 
 
 def _ship_lag_inputs(parent, china=True):
@@ -15,13 +14,8 @@ def _ship_lag_inputs(parent, china=True):
              "How long the US's best trained model leads its best released "
              "one. Dates on Takeoff and Pacing are for trained models, so "
              "release-dated evidence is pulled back by this. Default 70, "
-             "above the measured median: from each known internal model's training "
-             "finish, itself an assumed date, to the first US release at its ECI is "
-             f"{_rl_median(_rl_leads('us')):.0f} (against its own lab's releases, "
-             f"Anthropic {_rl_median(_rl_leads('own', 'Anthropic')):.0f} and "
-             f"OpenAI {_rl_median(_rl_leads('own', 'OpenAI')):.0f}), and "
-             f"Fable 5.2 shipped {_rl_model_days('Model 3 Early')} days after "
-             "it finished as Model 3 Early. "
+             "about its average since August 2026, known internal models included "
+             "and training finish assumed a week before first internal use. "
              "Evidence: the *Release Lag* tab."),
             ("cn_ship_lag", "Chinese models' internal lead before release (days)",
              "How long a Chinese lab has a model internally before it ships: "
