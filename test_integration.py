@@ -374,10 +374,11 @@ def _in_order(node):
 class TestTabTopOrder:
     """Every tab but Takeoff and Pacing (whose orders are deliberate, see their
     docs/ records) opens on its label, a lead that asks the tab's question, its
-    headline cards, the main chart, then any *How to read this* notes."""
+    headline cards (Release Lag's numbers are in its lead), the main chart, then any
+    *How to read this* notes."""
 
     _CARDS = {"ECI", "Remote Labor Index", "METR Horizon", "Employment", "China",
-              "Release Lag", "Lab Acceleration"}
+              "Lab Acceleration"}
 
     @pytest.mark.parametrize("tab", [t for t in _SLUG_FOR_TAB
                                      if t not in ("Takeoff", "Pacing")])
