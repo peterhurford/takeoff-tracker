@@ -291,7 +291,7 @@ Rates are power growth times compute per watt (×1.3–1.6/yr, as in 2). They sp
 
 ### 16. The Export Controls Modernization Act, on by default (`cn_export_law`, `_CN_LAW_*`, `_cc_cn_band`)
 
-- **Status (Dec 23, 2026):** S. 6088 passed the Senate by unanimous consent and the House 331-0 (Dec 21); not signed, and the president has not committed. Peter's call: assume it is law. The sidebar switch on Takeoff, China and Pacing turns it off, back to CTS's no-new-controls path.
+- **Status (Dec 31, 2026):** S. 6088 passed the Senate by unanimous consent and the House 331-0 (Dec 21). The president said on Dec 27 that he will neither sign nor veto it ([CNBC](https://www.cnbc.com/2026/12/27/trump-chip-export-control-bill.html)), so it is reported to become law unsigned on Jan 1, 2027; confirm on congress.gov. Peter's call, Dec 23: assume it is law. The sidebar switch on Takeoff, China and Pacing turns it off, back to CTS's no-new-controls path.
 - **Source:** the [bill text](https://www.govinfo.gov/content/pkg/BILLS-119s6088es/xhtml/BILLS-119s6088es.html), mapped to CTS's options (compute paper, section 6 and Table G4). The path sits between CTS's no-new-controls and targeted cases.
 - **Chipmaking tools (sec. 3), like CTS's options 1 and part of 2-3:** a presumption of denial China-wide on DUV immersion and other chokepoint tools, a ban on any item, spare parts included, going to advanced fabs, and licences for servicing. Allies get 150 days to match, extendable once by 90, before the US applies its own rules to their exports. CTS's targeted case keeps 93%, 73%, 49% and 31% of output in 2027-30 with the controls in force from early 2027; half a year later, averaging neighbouring years, is `_CN_LAW_DOMESTIC_KEEP`: 96.5%, 83%, 61%, 40%. Not counted: tools beyond DUV immersion. The section sunsets after five years; the banned ceiling is held to 2035.
 - **Remote access (sec. 2(f)), CTS's option 16:** within 60 days, a licence for any person in or headquartered in a country of concern to use a covered chip over a network. It is not limited to data centers abroad and it covers the H20 and firms located in China, the three gaps option 16 closes. Commerce sets the compute threshold. `_CN_LAW_REMOTE_KEEP` is CTS's targeted over no-new-controls stock: 60%, 44%, 35%, 33%, which assumes the recommender exception survives.
@@ -303,7 +303,7 @@ Rates are power growth times compute per watt (×1.3–1.6/yr, as in 2). They sp
 - **Result (Dec 23, 2026):** end-2030 use 65M H100e against 113M (CTS targeted: 58M). China's median full RSI stays Dec 2028 with no US stop. If the US stops Apr 1, 2027, China passes it after 34 months against 32, and 39 with distillation also halved.
 - **Pacing's levers act on top:** the two DUVi boxes are shut while the law is on, since it already holds both.
 - **Guards:** `TestExportLaw`.
-- **Revisit when:** the bill is signed, vetoed or lapses into law; BIS sets the remote-access threshold or licenses the Johor sites; the Netherlands and Japan match the tool controls or not; CTS re-runs its paper with the act.
+- **Revisit when:** the bill is confirmed as law (expected Jan 1, 2027) or vetoed; BIS sets the remote-access threshold or licenses the Johor sites; the Netherlands and Japan match the tool controls or not; CTS re-runs its paper with the act.
 
 ### 17. Distillation after the labs' 2026 defenses (`tk_cn_distill`)
 

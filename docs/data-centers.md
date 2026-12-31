@@ -29,7 +29,7 @@ full users list (falling back to `[tenant]`).
 Load-bearing:
 
 1. **Shared sites count under every listed tenant.** Epoch lists Anthropic, Cursor
-   *and* SpaceXAI as Colossus 2 users; crediting only the first made SpaceXAI's roster
+   *and* SpaceXSI as Colossus 2 users; crediting only the first made SpaceXSI's roster
    exclude its own flagship building. `_dc_series_for_metric` carries `companies`, and
    the two per-company aggregators (`_dc_company_series`,
    `_dc_company_networked_series`) group each site under **each** member. This never
@@ -293,9 +293,9 @@ The CC tab's compute inputs are the DC tab's machinery, not a parallel implement
 Four contracts, each guarded:
 
 1. **Site→lab attribution reads the loader's fields.** `_cc_lab_attribution()` derives
-   from `dc_all`'s `operator`/`users` (already folded by `_DC_COMPANY_ALIASES`) plus the
-   one CC-only identity `_CC_LAB_ALIASES` (`SpaceXAI` → `xAI`); it never re-reads the CSV.
-   Attribution is **operator-first, then primary tenant** — Colossus 2 is *xAI's* buildout
+   from `dc_all`'s `operator`/`users` (already folded by `_DC_COMPANY_ALIASES`,
+   which reads SpaceXAI and xAI as SpaceXSI, one company); it never re-reads the CSV.
+   Attribution is **operator-first, then primary tenant** — Colossus 2 is *SpaceXSI's* buildout
    though Anthropic is its first-listed user — deliberately unlike the DC/Pacing
    shared-tenancy rule, because the timing panel asks whose *buildout* predicts whose
    releases. Fallback-labelled sites (`attributed` False) never map to a lab.

@@ -11,7 +11,7 @@ import numpy as np
 from tracker.models.eci import _eci_pace_models
 from tracker.models.rsi_evidence import _metr_local_slope, _t80
 
-_LA_LABS = ("Anthropic", "OpenAI", "Google", "xAI", "DeepSeek", "Moonshot", "Alibaba")
+_LA_LABS = ("Anthropic", "OpenAI", "Google", "SpaceXSI", "DeepSeek", "Moonshot", "Alibaba")
 
 # The trend window opens here, the start of the 2024-25 average every pace on
 # Takeoff is a multiple of; the average itself closes at `_LA_BASE_TO`.

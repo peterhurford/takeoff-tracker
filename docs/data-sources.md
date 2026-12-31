@@ -54,5 +54,5 @@ timeline name Epoch never catalogues materializes a site with no owner and no co
 duplicates a catalogued one, it double-counts it. Check
 `set(timelines['Data center']) - set(metadata['Name'])` on every refresh.
 
-Empty as of the 2026-09-29 pull. If a re-scoped site leaves stale timeline rows covering capacity
+Empty as of the 2026-12-31 pull. If a re-scoped site leaves stale timeline rows covering capacity
 now catalogued under a new name, delete them locally until Epoch fixes the export.

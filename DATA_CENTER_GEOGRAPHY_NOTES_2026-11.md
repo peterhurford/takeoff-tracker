@@ -71,7 +71,7 @@ All figures are H100e.
 | Google | Columbus OH metro, 0.54M | Columbus, 0.66M | Goodnight TX, 2.28M | Fort Wayne IN, 2.94M |
 | Anthropic | Memphis (Colossus 1+2), 0.55M | Memphis, 1.39M | Memphis, 2.10M | Memphis, 2.10M |
 | OpenAI | Fairwater WAN (GA+WI), 0.39M | Fairwater, 1.21M | Abilene TX (Abilene + Shackelford), 2.08M | Abilene, 5.58M (Fairwater leads briefly May–Nov 2028 at 5.30M) |
-| xAI | Memphis (Colossus 2 only), 0.28M | 1.11M | 1.82M | 1.82M |
+| SpaceXSI | Memphis (Colossus 2 only), 0.28M | 1.11M | 1.82M | 1.82M |
 | Meta | Temple TX, 0.17M | New Albany OH (Prometheus), 0.77M | Cedar Rapids IA, 2.25M | Holly Ridge LA (Hyperion), 4.14M |
 
 `'plausible'` level, end 2028 (also pools regional groups with no announced link, so read it as an upper bound):
@@ -82,13 +82,13 @@ All figures are H100e.
 | Meta | Mid-South around Hyperion | 5.17M |
 | Anthropic | Mid-South (Memphis + New Carlisle + Amazon Madison/Ridgeland, MS) | 5.15M |
 | Google | Great Lakes | 3.97M (Texas & Oklahoma leads in 2027 at 3.34M) |
-| xAI | unchanged | 1.82M |
+| SpaceXSI | unchanged | 1.82M |
 
 ### Caveats
 
-- **Colossus 2 counts in full for both Anthropic and xAI.** Epoch lists both (plus Cursor) as users, and the app credits a shared site to every listed tenant. Colossus 1 lists only Anthropic, so xAI can't pool it.
+- **Colossus 2 counts in full for both Anthropic and SpaceXSI.** Epoch lists both (plus Cursor) as users, and the app credits a shared site to every listed tenant. Colossus 1 lists only Anthropic, so SpaceXSI can't pool it.
   - Anthropic without Colossus: New Carlisle IN, 0.47M / 0.82M / 0.82M / 1.75M.
-  - xAI with Colossus 1 included: 2.10M from 2027.
+  - SpaceXSI with Colossus 1 included: 2.10M from 2027.
 - **Almost nothing is dated after 2028.** The only later points are CoreWeave Helios (Jan 2029) and Stream Phoenix (Jan 2030), so the 2029–2030 columns repeat 2028.
 - **China is undercounted** (2%), because Epoch covers few Chinese sites. See `china_compute_sources.csv`.
 - **Planned peaks are announcements:** about 50M of the 66M H100e is unbuilt.

@@ -2787,9 +2787,9 @@ def _pc_render_sidebar():
                     index=list(_PC_PARTY_OPTIONS).index(_PC_DEFAULTS["pc_party"]),
                     key="pc_party",
                     help="Tenant credits a site to every user Epoch lists — "
-                         "Colossus 2 counts for Anthropic, Cursor and SpaceXAI "
+                         "Colossus 2 counts for Anthropic, Cursor and SpaceXSI "
                          "alike — falling back to the owner; operator credits the "
-                         "owner alone (Colossus → SpaceXAI, Stargate → Oracle). "
+                         "owner alone (Colossus → SpaceXSI, Stargate → Oracle). "
                          "Country races countries instead, with China shown both "
                          "as the mainland alone and as China-accessible (mainland "
                          "+ Chinese labs' sites abroad).")

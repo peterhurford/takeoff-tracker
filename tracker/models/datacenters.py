@@ -107,7 +107,7 @@ def _dc_release_lag(name=None, country=None):
 _DC_COLORS = {
     "Google": "#4285F4", "Meta": "#0866FF", "Microsoft": "#7CBB00",
     "OpenAI": "#10A37F", "Oracle": "#C74634", "Amazon": "#FF9900",
-    "CoreWeave": "#FF4D4D", "SpaceXAI": "#1DA1F2", "Anthropic": "#D97757",
+    "CoreWeave": "#FF4D4D", "SpaceXSI": "#1DA1F2", "Anthropic": "#D97757",
     "Softbank": "#7A2E8E", "Alibaba": "#FF6A00", "Fluidstack": "#00B5AD",
     "Nscale": "#5C6BC0", "G42": "#16A085",
 }
@@ -490,10 +490,10 @@ def _dc_with_party(dcs, party):
     'tenant' keeps the single `company` label (first-listed user → owner →
     name token) but sets `companies` to **every** listed user, so a shared
     site counts under each of its tenants — Colossus 2 under Anthropic,
-    Cursor and SpaceXAI alike, since all three train there. Per-company lines
+    Cursor and SpaceXSI alike, since all three train there. Per-company lines
     are capability views (max per company), so this never double-counts
     within a line, but lines aren't additive across companies. 'operator'
-    credits each building to its owner alone — Colossus to SpaceXAI,
+    credits each building to its owner alone — Colossus to SpaceXSI,
     Stargate Abilene to Oracle."""
     if party == 'operator':
         return [dict(dc, company=dc['operator'], companies=[dc['operator']])

@@ -41,8 +41,14 @@ def _dc_clean_owner(s):
 # one fleet in two on whether Epoch filled an optional, self-tagged-speculative
 # cell. The rest of the app merges them the same way: _cc_lab_for_site() maps
 # owner "Google*" to Google, and the ECI tabs substring-match "Google".
+#
+# SpaceXSI, SpaceXAI and xAI are one company, named SpaceXSI here. Epoch's
+# data-center files say so since the 2026-12-31 pull; its chip-users and owners
+# files still said SpaceXAI then, and its ECI files xAI (`_ECI_COMPANIES`).
 _DC_COMPANY_ALIASES = {
     "Google DeepMind": "Google",
+    "SpaceXAI": "SpaceXSI",
+    "xAI": "SpaceXSI",
 }
 
 

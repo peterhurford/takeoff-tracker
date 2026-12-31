@@ -393,7 +393,7 @@ def _dc_sidebar():
         party_label = st.radio(
             "Attribute each site to", list(_DC_PARTY_OPTIONS), key="dc_party",
             help="Tenant credits a site to every user Epoch lists (Colossus 2 "
-                 "counts for Anthropic, Cursor and SpaceXAI alike), falling "
+                 "counts for Anthropic, Cursor and SpaceXSI alike), falling "
                  "back to the owner; operator credits the owner alone.")
         with st.expander("Country projection"):
             cty_cones = st.checkbox("Show projection cones", key="dc_cty_cones",

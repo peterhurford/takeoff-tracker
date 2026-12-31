@@ -1929,22 +1929,22 @@ class TestCcDcDerivation:
                 continue
             mapped += 1
             assert dc['attributed'], name
-            cands = {m_china._CC_LAB_ALIASES.get(dc['operator'], dc['operator'])}
-            cands |= {m_china._CC_LAB_ALIASES.get(u, u) for u in dc['users']}
+            cands = {dc['operator']}
+            cands |= set(dc['users'])
             assert any(c == lab or (lab == 'Google' and c.startswith('Google'))
                        for c in cands), (name, lab, cands)
         assert mapped > 0
 
-    def test_colossus_is_xais_buildout_not_its_tenants(self):
+    def test_colossus_is_spacexsis_buildout_not_its_tenants(self):
         """Operator outranks tenants here (unlike the DC/Pacing shared-tenancy
         rule): Colossus 2 lists Anthropic first among its users, but the
-        release-timing panel credits the buildout to its builder, xAI — which
-        also pins the SpaceXAI→xAI alias against the live CSV."""
+        release-timing panel credits the buildout to its builder, SpaceXSI, whose
+        name the live CSV must still carry."""
         attr = m_china._cc_lab_attribution()
-        spacex = [dc['name'] for dc in datasets.dc_all() if dc['operator'] == 'SpaceXAI']
-        assert spacex, "no SpaceXAI-operated site in the live CSV — retire the alias?"
+        spacex = [dc['name'] for dc in datasets.dc_all() if dc['operator'] == 'SpaceXSI']
+        assert spacex, "no SpaceXSI-operated site in the live CSV — retire the alias?"
         for name in spacex:
-            assert attr[name] == 'xAI', name
+            assert attr[name] == 'SpaceXSI', name
 
     def test_milestones_match_the_shared_envelope(self):
         """_cc_lab_dc_milestones is the DC envelope filtered to record steps:
@@ -7879,6 +7879,18 @@ class TestTakeoffEciRates:
         assert t_takeoff._tk_eci_base_line({"trained": rows[2:], "frontier": []}, end) is None
 
 
+class TestTakeoffDateChart:
+    def test_the_date_chart_draws_on_the_years_last_day(self):
+        """On Dec 31, *Project through* this year ends the calendar chart
+        before now: it keeps one bin instead of raising."""
+        from tracker.tabs import takeoff as t_takeoff
+        today = datetime(2026, 12, 31, 6)
+        rsi, ultra = np.array([0.5, 1.5, np.inf]), np.array([1.0, 2.0, np.inf])
+        fig = t_takeoff._tk_dist_fig(rsi, ultra, np.array([0.5, 0.5, np.inf]), today,
+                                     datetime(2026, 12, 31), datetime(2031, 12, 31))
+        assert all(len(tr.x) == len(tr.y) >= 1 for tr in fig.data)
+
+
 class TestTakeoffEciToday:
     """`tk_eci_today` sets today's software pace: modeled ECI growth today
     equals it, at the fitted line's ECI per unit of efficiency."""
@@ -8170,13 +8182,13 @@ class TestLabRace:
         assert f['anthropic_pro'] == []
         assert [n for _, _, n in f['anthropic']][-2:] == \
             ['Claude Fable 5.2', 'Claude Opus 5.6']
-        assert f['anthropic_internal'][0][1] == pytest.approx(159.2, abs=0.1)
-        assert f['anthropic_internal'][-1][1] == pytest.approx(178.81, abs=0.1)
+        assert f['anthropic_internal'][0][1] == pytest.approx(159.33, abs=0.1)
+        assert f['anthropic_internal'][-1][1] == pytest.approx(180.57, abs=0.1)
         # The Nov model's bar: its AECI 187.7 less the gaps of Opus 5 to Opus 5.6
-        # (6.4 to 9.1), joined with the sd band (from 177.34).
-        assert f['anthropic_internal'][-1][3:] == pytest.approx((177.34, 181.27), abs=0.1)
+        # (6.2 to 8.8), joined with the sd band (to 182.03).
+        assert f['anthropic_internal'][-1][3:] == pytest.approx((178.88, 182.03), abs=0.1)
         _, eci, half = f['openai_loss']
-        assert eci == pytest.approx(176.0, abs=0.1) and half == pytest.approx(1.48, abs=0.1)
+        assert eci == pytest.approx(176.46, abs=0.1) and half == pytest.approx(1.45, abs=0.1)
         # OpenAI's own index puts its newest internal model inside the loss estimate's interval.
         assert abs(f['openai_internal'][-1][1] - eci) < half
         assert all(lo <= e <= hi for _, e, _, lo, hi in f['openai_internal'])
@@ -8199,7 +8211,7 @@ class TestLabRace:
 
     def test_the_section_summary_names_the_leader(self):
         line = m_rsi_evidence._rsi_evidence_summary("labrace")
-        assert line.startswith("Latest **OpenAI** ahead") and "GPT-Ada 177.2" in line
+        assert line.startswith("Latest **OpenAI** ahead") and "GPT-Ada 177.7" in line
         assert "GPT-Ada" in line and "(est. from OECI)" not in line
         assert "internal, estimated" in line and "OpenAI ~177" in line
 
@@ -8238,7 +8250,7 @@ class TestIndexMap:
     def test_best_models_keep_measured_scores(self):
         a, o = m_index._idx_best(m_index._idx_models())
         assert (a['model'], a['aeci']) == ('Model 7', (187.7, None))
-        assert (o['model'], o['oeci'], o['eci']) == ('GPT-Ada', (176.9, None), (177.25, None))
+        assert (o['model'], o['oeci'], o['eci']) == ('GPT-Ada', (176.9, None), (177.67, None))
         assert a['eci'][1] and a['oeci'][1] and o['aeci'][1]
 
 
@@ -8252,13 +8264,13 @@ class TestRsiBench:
         assert rows['GPT-6.2 Astra']['score'] == 29.7
         assert rows['GPT-6 Astra']['score'] == 24.9
 
-    def test_the_cross_model_fit_reaches_90_near_eci_198(self):
-        """The logit fit over the 9 puts 90 near ECI 198 and 50 near 179; from
+    def test_the_cross_model_fit_reaches_90_near_eci_199(self):
+        """The logit fit over the 9 puts 90 near ECI 199 and 50 near 179; from
         ECI 180 at 23.5 a year, 90 comes in 2027 and 50 is already passed."""
         rows = d_rsi.load_rsibench()
         fit = m_rsi_evidence._rsibench_eci_fit(rows)
-        assert m_rsi_evidence._rsibench_eci_at(fit, 90) == pytest.approx(197.7, abs=0.5)
-        assert m_rsi_evidence._rsibench_eci_at(fit, 50) == pytest.approx(178.9, abs=0.5)
+        assert m_rsi_evidence._rsibench_eci_at(fit, 90) == pytest.approx(198.8, abs=0.5)
+        assert m_rsi_evidence._rsibench_eci_at(fit, 50) == pytest.approx(179.4, abs=0.5)
         start = (datetime(2026, 12, 3), 180.0)
         early, mid, late = m_rsi_evidence._rsibench_eta(rows, 23.5, start)
         assert early < mid < late and mid.year == 2027

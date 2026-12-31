@@ -638,7 +638,7 @@ def _render_cc_largest_sites(today):
                     "company Epoch lists as using it, or its owner when none "
                     "is listed; a site with no recorded user counts for no "
                     "one. The chart counts a shared site in full for each "
-                    "user and marks it (shared): Anthropic and SpaceXAI both "
+                    "user and marks it (shared): Anthropic and SpaceXSI both "
                     "get Colossus 2, though one run probably could not use "
                     "all of it."),
         ("where no tenant is recorded", "Reports name ByteDance as the "

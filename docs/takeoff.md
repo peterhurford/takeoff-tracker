@@ -928,8 +928,8 @@ rather than Kaplan's 186.3, read off its figure): `_metr_on_eci()` called withou
 training finish `_AECI_FINISH_LEAD` (7 days, assumed) before internal release. So they reach the trained frontier, today's
 pace (`_TK_ECI_TODAY`), the start draws, Release Lag and Pacing, but not METR's fits, which
 pass METR's rows explicitly. METR's chart draws them apart from its fit, as orange triangles (that chart's AECI) and squares (projected ECI), training ending `_AECI_FINISH_LEAD` before internal release (`test_metr_chart_carries_the_internal_models_after_metrs`). The two charts put Model 4 within 0.2 ECI of each other this way
-(`TestAnthropicAeci`). Model 7 takes Opus 5.6's gap (8.89 on Epoch's Dec 23 scores), a central pick, not a fixed bias: recent
-Claude gaps of 6.4-9.1 (Opus 5 to Opus 5.6) put it at ECI 178.6-181.3, Fable 5.2's 7.31 at 180.4. A model that ships leaves the internal points: Opus 5.6 is the papers' Model 6 (its system card), so it carries its public name and Epoch's score, and joins the trained frontier at its first internal use (`_tk_trained_frontier`); one Epoch has not scored yet joins the released frontier "(est. from AECI)" (`_aeci_estimates`, `TestAeciEstimates`). Claude's gap runs ~3
+(`TestAnthropicAeci`). Model 7 takes Opus 5.6's gap (7.13 on Epoch's Dec 31 scores, 8.89 on Dec 23's), a central pick, not a fixed bias: recent
+Claude gaps of 6.2-8.8 (Opus 5 to Opus 5.6) put it at ECI 178.9-181.5, Fable 5.2's 6.79 at 180.9. A model that ships leaves the internal points: Opus 5.6 is the papers' Model 6 (its system card), so it carries its public name and Epoch's score, and joins the trained frontier at its first internal use (`_tk_trained_frontier`); one Epoch has not scored yet joins the released frontier "(est. from AECI)" (`_aeci_estimates`, `TestAeciEstimates`). Claude's gap runs ~3
 points above GPT's on Epoch's math, puzzle and game benchmarks, whose share of ECI keeps rising,
 so recheck the gap when Epoch scores the next Claude model.
 

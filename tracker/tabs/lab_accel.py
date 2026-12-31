@@ -225,7 +225,7 @@ def render_lab_accel():
                 "model.",
                 ("2024–25 average",
                  "A straight line through the lab's frontier models trained before 2026. A "
-                 "lab that was catching up then (xAI, from Grok-2) has a fast average and "
+                 "lab that was catching up then (SpaceXSI, from Grok-2) has a fast average and "
                  "reads slow now; the US-average column sets every lab against one line. "
                  "Labs with under three models before 2026 have no average."))
     st.table(table)

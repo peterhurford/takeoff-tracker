@@ -9,7 +9,7 @@
 # basis = owners: Epoch AI, "AI chip owners" (epoch.ai/data/ai-chip-owners,
 #   cumulative_by_designer.csv), every designer's row at 2025-12-31 summed per
 #   owner. The fleets the labs above rent from. Epoch publishes no 90% interval
-#   for xAI's row. China's own rows are not copied: china_compute_sources.csv
+#   for SpaceXSI's row (SpaceXAI in both Epoch files). China's own rows are not copied: china_compute_sources.csv
 #   holds China's total.
 # basis = reported: a Chinese company's compute as published.
 #   ByteDance and Tencent abroad: The Substrate, "How much US compute is China
@@ -30,14 +30,14 @@ OpenAI,US,users,home,1743000,1251000,2185000,"All rented: Microsoft, Oracle, Cor
 Google DeepMind,US,users,home,1583000,1008000,2549000,"DeepMind's share of Google's fleet"
 Anthropic,US,users,home,1190000,842000,1717000,"All rented: Amazon, Google and others"
 Meta,US,users,home,996000,606000,1638000,"Meta Superintelligence Labs' share of Meta's fleet"
-SpaceXAI,US,users,home,635000,587000,787000,"Colossus 1 and the first Colossus 2 cluster"
+SpaceXSI,US,users,home,635000,587000,787000,"Colossus 1 and the first Colossus 2 cluster"
 Google,US,owners,home,5050000,4039000,6128000,"TPUs and Nvidia"
 Microsoft,US,owners,home,3416000,2620000,4434000,
 Amazon,US,owners,home,2449000,2013000,3004000,"Trainium and Nvidia"
 Meta,US,owners,home,2302000,1771000,2996000,
 Oracle,US,owners,home,1144000,845000,1560000,
 CoreWeave,US,owners,home,832000,785000,882000,
-SpaceXAI,US,owners,home,554000,,,
+SpaceXSI,US,owners,home,554000,,,
 ByteDance,China,reported,abroad,91000,,,"36k B200s via Aolani Cloud in Malaysia (WSJ)"
 ByteDance,China,reported,abroad,520000,,,"Inferred from a reported $7B 2025 remote-access budget; ByteDance disputed it"
 Tencent,China,reported,abroad,51000,,,"B200s from Datasection in Osaka and B300s in Australia (FT)"

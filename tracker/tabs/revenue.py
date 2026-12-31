@@ -876,7 +876,7 @@ def _render_rev_us_china(us_series):
         f"{us_names} against all {len(cn_series)} Chinese labs above, each side "
         "summed. China's total starts when the last of its labs first reports.",
         (f"{us_names}", "Only the two US labs this tab tracks. Other US model "
-                        "sellers (Google, xAI and others) are not in it, so the "
+                        "sellers (Google, SpaceXSI and others) are not in it, so the "
                         "US side is a floor."),
         ("each side summed", "Each lab is interpolated log-linearly between its "
                              "reports and held flat past its last one, never "

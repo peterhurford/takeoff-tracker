@@ -1367,7 +1367,7 @@ def _cc_release_gap_days(fr, since=None):
 # single largest data center (capacity stepping up as it builds) against its own
 # frontier model (a new ECI high). The pipeline predicts a model ~90 days after a
 # capacity step (2mo training + ~1mo release lag).
-_CC_PANEL_LABS = ["OpenAI", "Anthropic", "Google", "xAI", "Meta"]
+_CC_PANEL_LABS = ["OpenAI", "Anthropic", "Google", "SpaceXSI", "Meta"]
 _CC_RELEASE_LAG_DAYS = _DAYS_2MO + _CC_RUN_COMPLETION_LAG.days   # 90d, expected release
 
 # Causal eligibility floor for "could this cluster have *trained* the model?" — the
@@ -1426,32 +1426,28 @@ def _cc_responsible_cluster(release, name, lab, milestones):
 
 
 # Match a DC site to one of the 5 labs, owner-first for self-built clusters
-# (xAI/Meta/Google) then primary-user for labs that rent (OpenAI on
+# (SpaceXSI/Meta/Google) then primary-user for labs that rent (OpenAI on
 # Microsoft/Oracle, Anthropic on Amazon/Fluidstack). This deliberately differs
-# from load_data_centers' generic company_for so Colossus maps to xAI (its owner)
+# from load_data_centers' generic company_for so Colossus maps to SpaceXSI (its owner)
 # rather than its listed Anthropic tenant.
-# Epoch's owner label for the Colossus sites is SpaceXAI; the releasing lab
-# this panel races is xAI. This is the only spelling _DC_COMPANY_ALIASES does
-# not already fold (it maps presentation labels, not owner→lab identities).
-_CC_LAB_ALIASES = {'SpaceXAI': 'xAI'}
 
 
 def _cc_lab_for_site(operator, primary_user):
     """The releasing lab a site's buildout belongs to, or None.
 
-    Operator-first for the labs that own their buildings (xAI, Meta, Google),
-    then the primary listed tenant — so Colossus 2 stays *xAI's* buildout even
+    Operator-first for the labs that own their buildings (SpaceXSI, Meta, Google),
+    then the primary listed tenant — so Colossus 2 stays *SpaceXSI's* buildout even
     though Anthropic and Cursor are listed as users. This panel asks whose
     buildout predicts whose releases, so the builder outranks its tenants;
     that is deliberately different from the DC/Pacing tabs' shared-tenancy
     rule, which credits a shared site to every listed tenant.
     """
-    op = _CC_LAB_ALIASES.get(operator, operator)
+    op = operator
     if op.startswith('Google'):
         return 'Google'
-    if op in ('xAI', 'Meta'):
+    if op in ('SpaceXSI', 'Meta'):
         return op
-    u = _CC_LAB_ALIASES.get(primary_user, primary_user)
+    u = primary_user
     if u.startswith('Google'):
         return 'Google'
     if u in _CC_PANEL_LABS:
@@ -1505,7 +1501,7 @@ _CC_LAB_ORG_MATCH = {
     'OpenAI': lambda o: o == 'OpenAI',
     'Anthropic': lambda o: o == 'Anthropic',
     'Google': lambda o: o.startswith('Google'),
-    'xAI': lambda o: o == 'xAI',
+    'SpaceXSI': lambda o: o in ('xAI', 'SpaceXAI', 'SpaceXSI'),
     'Meta': lambda o: o in ('Meta AI', 'Meta'),
 }
 
@@ -1826,7 +1822,7 @@ def _cc_largest_sites(dcs, as_of):
     """{party: (H100e, site, country)}: the largest catalogued site each
     party can use at `as_of`, at its last capacity on or before then. A site
     counts for every user Epoch lists, or its operator when none is listed,
-    so Colossus 2 counts for Anthropic, Cursor and SpaceXAI alike. A site with
+    so Colossus 2 counts for Anthropic, Cursor and SpaceXSI alike. A site with
     no recorded party counts for no one (`TestCcLargestSites`)."""
     out = {}
     for dc in dcs:

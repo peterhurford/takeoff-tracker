@@ -568,7 +568,8 @@ def _tk_dist_fig(rsi, ultra, gap, today, view_end, sim_end):
                                         "RSI \u2192 ultraintelligence", "", ""])
     month = 1 / 12
     view_years = (view_end - today).total_seconds() / (365.25 * 86400)
-    edges = np.arange(0, view_years + month, month)
+    # At least one bin on the last day of the chart's year (`test_the_date_chart_draws_on_the_years_last_day`).
+    edges = np.arange(0, max(view_years, month / 2) + month, month)
     mids = [today + timedelta(days=float(y * 365.25)) for y in (edges[:-1] + edges[1:]) / 2]
     for name, samples, color in (("RSI", rsi, "#d68910"),
                                  ("Ultraintelligence", ultra, "#c0392b")):

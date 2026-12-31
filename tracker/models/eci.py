@@ -138,7 +138,7 @@ def _eci_tab_defaults(p):
 _ECI_COMPANIES = {
     "Anthropic":         {"orgs": ["Anthropic"], "country": "US", "color": "#d4a574", "slug": "anthropic"},
     "OpenAI":            {"orgs": ["OpenAI"],    "country": "US", "color": "#10a37f", "slug": "openai"},
-    "xAI":               {"orgs": ["xAI"],       "country": "US", "color": "#555555", "slug": "xai"},
+    "SpaceXSI":          {"orgs": ["xAI", "SpaceXSI"], "country": "US", "color": "#555555", "slug": "xai"},
     "Google":            {"orgs": ["Google"],    "country": "US", "color": "#4285F4", "slug": "google"},
     "Meta":              {"orgs": ["Meta AI"],   "country": "US", "color": "#0668E1", "slug": "meta"},
     "Alibaba":           {"orgs": ["Alibaba"],   "country": "CN", "color": "#E74C3C", "slug": "alibaba"},

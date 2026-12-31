@@ -520,7 +520,7 @@ class TestReleaseLagTab:
         ours, theirs = (c.proto.spec for c in at.get("plotly_chart"))
         assert "released as Claude Opus 5.6" in ours and "Model 7" in ours
         assert "GPT-" not in ours and "Gacrux" not in ours
-        assert "so far, no score published" in ours and "ECI ~178.8" in ours    # Models 8 and 7
+        assert "so far, no score published" in ours and "ECI ~180.6" in ours    # Models 8 and 7
         assert "matched by GPT-Ada" in theirs and "Claude" not in theirs
 
 
