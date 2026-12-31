@@ -14,7 +14,7 @@ def _ship_lag_inputs(parent, us=True, china=True):
              "How long the US's best trained model leads its best released "
              "one. Dates on Takeoff and Pacing are for trained models, so "
              "release-dated evidence is pulled back by this. Default 60, "
-             "between two measurements since August 2026 (about 57 and 70 days), known "
+             "set by hand near two measurements since August 2026 (about 65 and 70 days), known "
              "internal models included and training finish assumed a week before first internal use. "
              "Evidence: the *Release Lag* tab."),
             ("cn_ship_lag", "Chinese models' internal lead before release (days)",

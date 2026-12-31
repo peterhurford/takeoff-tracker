@@ -126,7 +126,7 @@ def render_release_lag():
         mean = lambda v: sum(v) / len(v)
         st.markdown(
             f"**The {lag:.0f}-day lag** is how far the best model any US lab has trained runs ahead "
-            "of the best any has released. It is a round number, set between two measurements "
+            "of the best any has released. It is a round number, set by hand near two measurements "
             f"since {_RL_LEAD_FROM:%B %Y}:\n"
             "- When a new best model came out, a US lab had finished training one as good "
             f"**{mean([n for _, n in ahead]):.0f} days** earlier on average ("
