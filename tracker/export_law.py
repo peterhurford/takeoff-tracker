@@ -3,8 +3,7 @@
 import streamlit as st
 
 
-# S. 6088, passed by Congress Dec 21, 2026 and assumed in force from early
-# 2027. App-wide (drawn on Takeoff, China and Pacing by `_export_law_input`);
+# S. 6088, law since Jan 1, 2027 without the president's signature. App-wide (drawn on Takeoff, China and Pacing by `_export_law_input`);
 # what it does to China's chips is `china_sources._CN_LAW_*`
 # (CHINA_COMPUTE_JUDGMENTS.md, 16).
 _EXPORT_LAW_KEY = "cn_export_law"

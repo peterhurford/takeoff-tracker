@@ -101,10 +101,6 @@ CoreWeave Denton TX,252652.85497726125,262,9.925084,CoreWeave #confident,OpenAI 
 - [TMF - Core Scientific Q4 2025 Earnings Transcript](https://www.fool.com/earnings/call-transcripts/2026/03/02/core-scientific-corz-q4-2025-earnings-transcript/)
 - [WSJ - plans to rent to OpenAI](https://www.wsj.com/tech/ai/coreweave-stock-market-ai-bubble-a3c8c321)
 ",https://docs.google.com/spreadsheets/d/1xIG1Y6Rg3s4ShcmUUgwodjgLphcXRLqMqpDcrXh34jQ/edit?usp=sharingsharing,,B200,B200,,,,United States,"8171 Jim Christal Rd, Denton, TX 76207"
-OpenAI Stargate UAE,252652.85497726125,200,7.5764,G42 #likely,OpenAI #confident,"- [News update with timelapse of construction](https://www.khaleejtimes.com/uae/stargate-uae-phase-1-in-two-years)
-- [Announcement of the (separate) 100 MW Khazna Ajman data center](https://khaznadatacenters.com/press-release/khazna-announces-the-uaes-first-ai-optimized-data-center-and-the-largest-in-its-portfolio-powering-the-nations-drive-toward-ai-leadership/), which started earlier and has a similar design to the Stargate buildings.
-- [News about the US approval of NVIDIA chips in the UAE](https://www.bloomberg.com/news/articles/2025-10-09/us-approves-several-billion-dollars-of-nvidia-nvda-ai-chip-sales-to-uae)
-",https://docs.google.com/spreadsheets/d/11es1WqQ3StAuMjFOYQ1wzq6YpwQCb-Uz996EvZpnsAs/edit?usp=sharing,Stargate #confident,B300,"B300,Rubin","Softbank,Oracle,NVIDIA,Cisco,G42",,,United Arab Emirates,"Nexus L&T Project Office, Al Bihouth, Al Dhafrah, Abu Dhabi, United Arab Emirates"
 QTS Richmond 1,242546.7407781708,238,9.015915999999999,,,"- [Richmond 1 factsheet](https://qtsdatacenters.com/data-centers/richmond-1/)
 - [Environmental permit detailing power generation](https://www.deq.virginia.gov/home/showpublisheddocument/25650/638627871515730000)
 ",https://docs.google.com/spreadsheets/d/1tCoNEu-EK4B261RUWGlDO_341hPs9hnwBtkGO2dDOcA/edit?usp=sharing,,,,,,Dominion Energy,United States,"6000 Technology Blvd, Sandston, VA 23150"
@@ -279,12 +275,14 @@ CoreWeave Chester VA,88428.49924204143,82,3.106324,CoreWeave #confident,OpenAI #
 - [Blue Owl-led JV secures $750m to build out data centers for CoreWeave](https://www.datacenterdynamics.com/en/news/blue-owl-led-jv-secures-750m-to-build-out-data-centers-for-coreweave/)
 - [Chirisa offers former Capital One data center in Virginia to hyperscalers](https://www.datacenterdynamics.com/en/news/chirisa-offers-former-capital-one-data-center-in-virginia-to-hyperscalers/)
 ",https://docs.google.com/spreadsheets/d/1d6BKTzXUVmUCBOjAv2WR8GOHKXodNaD0vrDpE6Zmvms/edit?usp=sharing,,"H100,B200","H100,B200",,,,United States,"1401 Meadowville Technology Parkway, Chester, VA"
-Oracle Batam,84386.05356240526,72,2.7275039999999997,Oracle #likely,Tencent #speculative,"- [DayOne discloses a partnership with ""leading global tech company"" at their Batam campus](https://www.linkedin.com/posts/digitaltransformation-datacenter-ugcPost-7264614420276744194-aQSa/)
+Oracle Batam,84386.05356240526,72,2.7275039999999997,Oracle #likely,,"- [DayOne discloses a partnership with ""leading global tech company"" at their Batam campus](https://www.linkedin.com/posts/digitaltransformation-datacenter-ugcPost-7264614420276744194-aQSa/)
 - [Oracle announces their Batam cloud compute region](https://docs.oracle.com/en-us/iaas/releasenotes/oci/new-region-batam.htm)
 - [Oracle is later reported to be leasing DayOne data centers in Indonesia](https://www.datacenterdynamics.com/en/news/oracle-establishes-cloud-presence-in-indonesia/)
 - [DayOne video stating 72 MW of IT power and NVIDIA partnership, and showing cooling tower fan movement](https://www.linkedin.com/posts/dayonedc-datacenter-batam-ugcPost-7450899048925986816-Wxqu/)
 - [Tencent deal with Oracle for 100,000 AI chips in Southeast Asian data centers](https://www.ft.com/content/8799b33d-f07c-4a03-82f0-bf5d3d1d29e9?accessToken=zwAAAaD3-or2kdOHmbM98HxKA9OC8L9dPR0p6Q.MEQCIA_pBrPOlGsccPd3UEtachg3kZ3Mwf4xusSWqcN8MiuLAiAv5TwQnZRSQuibHbQhluPLV6Qy1l8-MGIP01Q1j867sg&sharetype=gift&token=6796be6f-e465-4115-beae-a3ca06ad8cbf&syn-25a6b1a6=1)
 ",https://docs.google.com/spreadsheets/d/1C4sc-3wUDCdAm9aKw8xC8xcCCnD4EdXEIM5azFZ4rR4/edit?usp=sharing,,"B200,B300","B200,B300",,,,Indonesia,
+China Mobile Horinger,82870.1364325417,216,8.182512,China Mobile #confident,,"_Sources have been withheld to protect their availability. Those sources are available to researchers on request at info@epoch.ai._
+",https://docs.google.com/spreadsheets/d/1X0WYHmPzLEi-d-przoq_F2AV3Zqassez6NzpWwKN86k/edit?usp=sharing,,"Ascend 910C,Ascend 910B,Ascend 950PR,Ascend 950DT","Ascend 910C,Ascend 910B,Ascend 950PR,Ascend 950DT",,,,China,"Yun Zhan Xi Jie, He Lin Ge Er Xian, Hu He Hao Te Shi, Nei Meng Gu Zi Zhi Qu, China, 010111"
 AWS Berwick,81354.21930267812,108,4.091256,Amazon #confident,Anthropic #speculative,"- [NYT reporting that one of the Project Rainier sites may be in Pennsylvania](https://www.nytimes.com/2025/06/24/technology/amazon-ai-data-centers.html)
 - [Talen SEC filing detailing the $650M sale of the Cumulus data center campus to AWS](https://www.sec.gov/Archives/edgar/data/1622536/000162828024036935/tln-20240630.htm)
 - [Pennsylvania PUC filing describing the planned 16-building AWS data center development](https://www.puc.pa.gov/pcdocs/1861638.pdf)
@@ -340,8 +338,6 @@ Vantage TX1,38706.417382516425,32,1.212224,,,"- [Construction Permitting for TX1
 - [Construction Permitting for TX12](https://www.tdlr.texas.gov/TABS/Search/Project/TABS2026001234)
 - [Air quality permitting that references TX13](https://drive.google.com/file/d/1rbF-RT5Sq-iZ26hK5cKzbM2K4Vq2vObY/view?usp=sharing)
 ",https://docs.google.com/spreadsheets/d/1PA0eDftvbL8OQPbFyoGGPzBK_j1xEtYcZqs-cGOreVE/edit?usp=drivesdk,,B200,B200,,,,United States,"14720 Omicron Dr, San Antonio, TX 78245"
-China Mobile Horinger,34916.6245578575,72,2.7275039999999997,China Mobile #confident,,"_Sources have been withheld to protect their availability. Those sources are available to researchers on request at info@epoch.ai._
-",https://docs.google.com/spreadsheets/d/1X0WYHmPzLEi-d-przoq_F2AV3Zqassez6NzpWwKN86k/edit?usp=sharing,,"Ascend 910C,Ascend 910B","Ascend 910C,Ascend 910B,Ascend 950PR,Ascend 950DT",,,,China,"Yun Zhan Xi Jie, He Lin Ge Er Xian, Hu He Hao Te Shi, Nei Meng Gu Zi Zhi Qu, China, 010111"
 Mistral Bruyères-le-Châtel,34866.09398686205,31,1.174342,Mistral AI #likely,Mistral AI #confident,"- [Mistral Compute](https://mistral.ai/products/compute/)
 - [Mistral raises $830M in debt for a data center near Paris (TechCrunch)](https://techcrunch.com/2026/03/30/mistral-ai-raises-830m-in-debt-to-set-up-a-data-center-near-paris/)
 - [Eclairion Bruyères-le-](https://baxtel.com/data-center/eclairion-bruyeres-le-chatel)[Châtel ](https://eclairion.com/sites/bruyeres-le-chatel)[facility](https://baxtel.com/data-center/eclairion-bruyeres-le-chatel)
@@ -422,7 +418,7 @@ OpenAI Stargate Michigan,0,0,0,Oracle #confident,OpenAI #confident,"- [Related D
 OpenAI Stargate Milam,0,0,0,Softbank #confident,OpenAI #confident,"- [Data Center Dynamics article on the site](https://www.datacenterdynamics.com/en/news/softbanks-sb-energy-to-build-and-operate-openais-12gw-stargate-data-center-in-milam-county-texas/)
 - [SB Energy article, source for 1.2 GW capacity ](https://sbenergy.com/openai-and-softbank-group-partner-with-sb-energy/)
 - [TDLR page for the first building of the site, indicating construction completion date](https://www.tdlr.texas.gov/TABS/Search/Project/TABS2026017746)
-",https://docs.google.com/spreadsheets/d/1Ngd8mud1gHPmwamHYb7VhfYMZLiS9hfjMlHxdsu6d28/edit?usp=sharing,Stargate #confident,,,,,,United States,
+",https://docs.google.com/spreadsheets/d/1Ngd8mud1gHPmwamHYb7VhfYMZLiS9hfjMlHxdsu6d28/edit?usp=sharing,Stargate #confident,,Rubin,,,,United States,
 OpenAI Stargate New Mexico,0,0,0,Oracle #confident,OpenAI #confident,"- [Project Jupiter Website](https://projectjupitertogether.com/)
 - [Stormwater Permitting](https://drive.google.com/file/d/1vVKvPogq2TkeFn7ibnp0GNqz8aB4tZXz/view?usp=sharing)
 - [Oracle, BorderPlex and Bloom Energy to power Project Jupiter with fuel cell technology (Apr 27, 2026)](https://www.oracle.com/news/announcement/oracle-borderplex-and-bloom-energy-to-power-project-jupiter-with-fuel-cell-technology-2026-04-27/)
@@ -432,9 +428,17 @@ OpenAI Stargate Shackelford,0,0,0,Oracle #confident,OpenAI #confident,"- [Vantag
 - [Vantage LinkedIn post connecting the data center to OpenAI Stargate](https://web.archive.org/web/20260226203340/https://www.linkedin.com/posts/vantage-data-centers_ai-digitalinfrastructure-stargate-activity-7405254667062124544-FOcd/?rcm=ACoAAAmuuF4BvsgagH4Z8-Z8-0LaBPPY6467cAs)
 - [TDLR filing for first building (other buildings are also on TDLR)](https://www.tdlr.texas.gov/TABS/Search/Project/TABS2026024094)
 ",https://docs.google.com/spreadsheets/d/1MzNM0bbxwhChbKF-x1RT3ilZ0r8pU_ZPi9r5-w0z4A4/edit?usp=sharing,Stargate #confident,,Rubin,"Oracle,OpenAI",,,United States,"175 Private Road 1604, Abilene, TX 79601, Shackelford County"
+OpenAI Stargate UAE,0,0,0,G42 #likely,OpenAI #confident,"- [News update with timelapse of construction](https://www.khaleejtimes.com/uae/stargate-uae-phase-1-in-two-years)
+- [Announcement of the (separate) 100 MW Khazna Ajman data center](https://khaznadatacenters.com/press-release/khazna-announces-the-uaes-first-ai-optimized-data-center-and-the-largest-in-its-portfolio-powering-the-nations-drive-toward-ai-leadership/), which started earlier and has a similar design to the Stargate buildings.
+- [News about the US approval of NVIDIA chips in the UAE](https://www.bloomberg.com/news/articles/2025-10-09/us-approves-several-billion-dollars-of-nvidia-nvda-ai-chip-sales-to-uae)
+",https://docs.google.com/spreadsheets/d/11es1WqQ3StAuMjFOYQ1wzq6YpwQCb-Uz996EvZpnsAs/edit?usp=sharing,Stargate #confident,,"B300,Rubin","Softbank,Oracle,NVIDIA,Cisco,G42",,,United Arab Emirates,"Nexus L&T Project Office, Al Bihouth, Al Dhafrah, Abu Dhabi, United Arab Emirates"
 OpenAI Stargate Wisconsin,0,0,0,Oracle #confident,OpenAI #confident,"- [Data center page on Vantage website](https://vantage-dc.com/data-center-locations/north-america/port-washington-wisconsin)
 - [Environmental Analysis Summary](https://drive.google.com/file/d/1ft2ZzqAYZtsTqMwyML4eo_EFYuclVxE6/view?usp=sharing)
 ",https://docs.google.com/spreadsheets/d/1fjTxXhhaiFa7x1YBAAa7d2CcUrnSLGNJYOTd6o3xd04/edit?usp=sharing,Stargate #confident,,,,,,United States,
+PORTS-Pike Technology Campus,0,0,0,OpenAI #likely,OpenAI #confident,"- [Project website](https://portscampus.com/)
+- [OpenAI joins PORTS-Pike project](https://openai.com/index/openai-joins-ports-pike-project/)
+- [SB Energy SEC filing with details of the project](https://www.sec.gov/Archives/edgar/data/2133037/000162828026075026/sbenergy-sx1a3.htm)
+",https://docs.google.com/spreadsheets/d/1qCrekxp523yj5gAn-f6KCX1fGSO78sXOnvb_5YDfcHA/edit?usp=sharing,,,,"NVIDIA,Softbank,OpenAI","Bechtel,Kiewit",AEP Ohio,United States,
 Starbase,0,0,0,SpaceXSI #confident,SpaceXSI #likely,"- [SpaceX announcement with a site rendering](https://www.spacex.com/updates#building-the-future)
 - [City of Starbase notice of a tax-abatement hearing for SpaceX’s $24 billion gas plant and “super-compute facility”](https://cdn.prod.website-files.com/67fcab04e05680343de9ea4e/6aee00848f7bbe0cdee604da_6aee005cf2854ef8fc7713ed_Public_Hearing_Notice_Tax_Abatement_Dec9_2026.pdf)
 - [SemiAnalysis report with an October 2026 satellite image of the two buildings](https://newsletter.semianalysis.com/p/elon-is-doing-it-again-spacex-will)

@@ -63,8 +63,8 @@ _WC_NOTES = {
     "UAE":
         "Epoch's AI chip imports explorer puts the UAE at 92k H100e "
         "cumulative to Jun 2026, 0.3% of the world. Epoch's Stargate UAE page has 0 MW operational "
-        "at its last image, 200 MW projected for Dec 2026 and a 1 GW median "
-        "for Jan 2028, nothing sourced beyond; after Iranian strikes on Gulf "
+        "in Dec 2026, 200 MW projected for Mar 2027 and 1 GW as a best guess "
+        "for end-2028, nothing sourced beyond; after Iranian strikes on Gulf "
         "data centers (Mar 2026), Reuters reports the 5 GW campus being "
         "redesigned as dispersed sites. Grown at Other's rate.",
     "Europe/UK":
@@ -101,8 +101,8 @@ _WC_NOTES = {
 #   • UAE (2.2×, 1.5–3.5×): Other's central rate, so its share roughly holds.
 #     Epoch's AI chip imports explorer has it at 92k H100e cumulative to
 #     Jun 2026 (Dec 2026 update), and Epoch's Stargate UAE
-#     page has 0 MW operational, 253k H100e / 200 MW projected Dec 2026 and
-#     2.02M H100e / 1 GW median Jan 2028, nothing sourced beyond. Reuters has
+#     page has 0 MW operational, 253k H100e / 200 MW projected Mar 2027 and
+#     2.91M H100e / 1 GW best guess end-2028, nothing sourced beyond. Reuters has
 #     the 5 GW campus redesigned as dispersed sites after Iranian strikes on
 #     Gulf data centers (Mar 2026). Little more chip supply given Iran.
 #   • Europe keeps pace with the US because most of its buildout *is* US firms

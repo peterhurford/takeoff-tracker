@@ -13,7 +13,7 @@ import textwrap
 
 import plotly.graph_objects as go
 
-AS_OF = '2026-12-21'
+AS_OF = '2027-01-01'
 LABS = ['OpenAI', 'Anthropic', 'Google DeepMind']
 COLORS = dict(zip(LABS, ['#10a37f', '#cc785c', '#4285f4']))
 SYMBOLS = {

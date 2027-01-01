@@ -2767,7 +2767,9 @@ class TestTakeoffTab:
         at = self._app()
         starts = [at.number_input(key="tk_human_" + k).value for k in m_takeoff.takeoff.WORKFLOW_KEYS]
         line = next(c.value for c in at.caption if "the model starts from" in str(c.value))
-        assert all(f"{v:.0f}% for " in line for v in starts)
+        shown = [int(n) for n in re.findall(r"(\d+)% for ", line)]
+        # The inputs hold one decimal and the line rounds the unrounded start.
+        assert len(shown) == len(starts) and all(abs(a - b) <= 0.56 for a, b in zip(shown, starts))
         assert not [n for n in at.number_input if n.key == "tk_human_accel"]
         table = next(df.value for df in at.dataframe
                      if "All stages, weighted" in df.value.columns)
@@ -2860,13 +2862,16 @@ class TestTakeoffTab:
         assert at.session_state["rsi_atc_penalty"] == 50
 
     def test_horizon_at_its_minimum_renders(self):
-        """*Project through* this year leaves under the rate chart's six-month
-        window: the chart gives way to a caption and every section after it
-        still draws."""
+        """*Project through* this year can leave under the rate chart's six-month
+        window (from July on): the chart gives way to a caption, and every section
+        after it still draws either way."""
         at = self._app()
         at.number_input(key="tk_end_year").set_value(datetime.now().year).run()
         _assert_no_error(at, "Takeoff / project through this year")
-        assert any("six-month rate" in c.value for c in at.caption)
+        now = datetime.now()
+        days_left = (datetime(now.year, 12, 31) - now).days
+        if not 170 <= days_left <= 200:      # either way near the boundary
+            assert any("six-month rate" in c.value for c in at.caption) == (days_left < 170)
         assert any(e.label.startswith("How fast ECI climbs") for e in at.expander)
 
     def test_reset_and_url_roundtrip(self):

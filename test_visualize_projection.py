@@ -1107,7 +1107,7 @@ class TestSyncSessionToUrl:
         original = {
             "metr_proj_basis": "Superexponential",
             "milestones": False,
-            "metr_end_year": 2028,
+            "metr_end_year": datetime.now().year + 3,   # not the default, which is left out of the URL
             "custom_dt_lo": 75.5,
         }
         ss = dict(original)
